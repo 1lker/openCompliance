@@ -114,6 +114,7 @@ async fn propose(
     let mut body = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":format!("p-{}", &check[check.len() - 12..]),
         "evidenceRevisionDigest":digest,"ownerMemberId":owner,
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
         "reason":"Release while the second approver is on leave.",
         "expiresAt":(Utc::now() + Duration::days(20)).to_rfc3339()
     });
@@ -236,6 +237,7 @@ async fn only_an_independent_internal_approver_decides_and_the_auditor_reads_the
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"proposal",
             "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
             "reason":"Release while the second approver is on leave.","expiresAt":expires
         })),
     )
@@ -362,6 +364,7 @@ async fn a_single_operator_approves_their_own_exception_only_with_the_mark_and_k
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"proposal",
             "evidenceRevisionDigest":check_digest,"ownerMemberId":"operator",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
             "reason":"The only operator releases alone this month.",
             "expiresAt":(Utc::now() + Duration::days(10)).to_rfc3339()
         })),
@@ -1534,4 +1537,314 @@ async fn control_owners_follow_a_github_repository_by_its_id_and_a_settings_rule
             );
         }
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_exception_records_structured_reason_code_for_auditor_and_handoff_export() {
+    let pool = migrated().await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::handoff_package::signed_app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let _owner = login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+
+    let excepted = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C09reason",
+        Utc::now() - Duration::hours(2),
+        &[true, false],
+        None,
+    )
+    .await;
+    let excepted_digest = digest(&app, &operator, &excepted).await;
+    let auditor = login(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some(&excepted),
+    )
+    .await;
+
+    let route = format!("/api/checks/{excepted}/exceptions");
+    let expires = (Utc::now() + Duration::days(20)).to_rfc3339();
+    // Missing or unknown reasonCode is refused with 400 invalid_request.
+    assert_eq!(
+        call(
+            &app,
+            &route,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": "missing-code",
+                "evidenceRevisionDigest": excepted_digest, "ownerMemberId": "owner",
+                "reason": "Missing code.", "expiresAt": expires
+            })),
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &route,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": "unknown-code",
+                "evidenceRevisionDigest": excepted_digest, "ownerMemberId": "owner",
+                "reasonCode": "NOT_A_REASON_CODE", "reason": "Unknown code.",
+                "expiresAt": expires
+            })),
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    let proposal = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": "reason-code-proposal",
+        "evidenceRevisionDigest": excepted_digest, "ownerMemberId": "owner",
+        "reasonCode": "PROPORTIONALITY_COST_VS_IMPACT",
+        "reason": "  Hardware rollout costs outweigh single-account impact. ",
+        "expiresAt": expires
+    });
+    let (status, proposed) = call(&app, &route, &operator, Some(proposal.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    assert_eq!(
+        proposed["exception"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+    assert_eq!(
+        proposed["exception"]["reason"],
+        "Hardware rollout costs outweigh single-account impact."
+    );
+    let exception_id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+
+    // Replay with the same requestId and same reasonCode returns 200 OK; changing reasonCode
+    // returns 409 request_id_reused.
+    let (status, replayed) = call(&app, &route, &operator, Some(proposal.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["exception"], proposed["exception"]);
+    let mut changed_code = proposal;
+    changed_code["reasonCode"] = json!("SHARED_CLOUD_PLATFORM_LIMITATION");
+    assert_eq!(
+        call(&app, &route, &operator, Some(changed_code)).await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // Every risk-acceptance reason code is accepted on check exception proposals.
+    for (idx, code) in [
+        "RESIDUAL_RISK_WITHIN_APPETITE",
+        "SHARED_CLOUD_PLATFORM_LIMITATION",
+        "INSURED_OR_CONTRACTUALLY_CAPPED",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let check = failed_check(&pool, &workspace, 900 + idx as u64, false).await;
+        let check_digest = digest(&app, &operator, &check).await;
+        let (status, created) = call(
+            &app,
+            &format!("/api/checks/{check}/exceptions"),
+            &operator,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator",
+                "requestId": format!("code-{idx}"),
+                "evidenceRevisionDigest": check_digest, "ownerMemberId": "owner",
+                "reasonCode": code, "reason": format!("Reason for {code}."),
+                "expiresAt": expires
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{code}: {created}");
+        assert_eq!(created["exception"]["reasonCode"], code);
+    }
+
+    // Approve the proposal and record a later failing run of the same subject so coverage applies.
+    let (status, approved) = call(
+        &app,
+        &format!("{route}/{exception_id}/decision"),
+        &approver,
+        Some(decision_body(
+            &workspace,
+            "approver",
+            "approve-reason",
+            &excepted_digest,
+            "approved",
+            false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(
+        approved["exception"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+
+    let covered = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C09reason",
+        Utc::now(),
+        &[true, false],
+        None,
+    )
+    .await;
+    let covered_digest = digest(&app, &operator, &covered).await;
+    let (status, covered_read) = call(
+        &app,
+        &format!("/api/checks/{covered}/exceptions?evidenceRevisionDigest={covered_digest}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{covered_read}");
+    assert_eq!(
+        covered_read["coveredBy"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+    assert_eq!(
+        covered_read["coveredBy"]["reason"],
+        "Hardware rollout costs outweigh single-account impact."
+    );
+
+    // Direct auditor read on the check carries reasonCode.
+    let (status, direct_auditor) = call(
+        &app,
+        &format!("{route}?evidenceRevisionDigest={excepted_digest}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{direct_auditor}");
+    assert_eq!(
+        direct_auditor["exception"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+
+    // Audit engagement read and signed handoff export carry reasonCode on both the excepted check
+    // and the covered check.
+    let today = Utc::now().date_naive();
+    let (status, engagement) = call(
+        &app,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "reason-audit",
+            "title": "Exception reason audit", "reviewerMemberId": "auditor",
+            "periodFrom": (today - Duration::days(1)).to_string(),
+            "periodUntil": (today + Duration::days(1)).to_string(),
+            "accessStartsOn": "2026-01-01", "accessEndsOn": "2999-12-31",
+            "selections": [
+                {"kind": "check", "checkId": excepted, "evidenceRevisionDigest": excepted_digest},
+                {"kind": "check", "checkId": covered, "evidenceRevisionDigest": covered_digest}
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement_id = engagement["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement_id}/release"),
+        &operator,
+        Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    let (status, pinned_excepted) = call(
+        &app,
+        &format!(
+            "/api/audit-engagements/{engagement_id}/checks/{excepted}/revisions/{excepted_digest}"
+        ),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned_excepted}");
+    assert_eq!(
+        pinned_excepted["exception"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+
+    let (status, pinned_covered) = call(
+        &app,
+        &format!(
+            "/api/audit-engagements/{engagement_id}/checks/{covered}/revisions/{covered_digest}"
+        ),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned_covered}");
+    assert_eq!(
+        pinned_covered["coveredBy"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+
+    let exported = send(
+        &app,
+        &format!("/api/audit-engagements/{engagement_id}/export"),
+        Some(&auditor),
+        ORIGIN,
+        Some(json!({"workspaceId": workspace, "memberId": "auditor"})),
+    )
+    .await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
+    let checks = handoff["checks"].as_array().unwrap();
+    let exported_excepted = checks
+        .iter()
+        .find(|row| row["checkId"] == json!(excepted))
+        .unwrap();
+    assert_eq!(
+        exported_excepted["exception"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+    let exported_covered = checks
+        .iter()
+        .find(|row| row["checkId"] == json!(covered))
+        .unwrap();
+    assert_eq!(
+        exported_covered["coveredBy"]["reasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+
+    // Database CHECK refuses unknown reason codes while allowing NULL for pre-migration proposals.
+    let exception_pk = exception_id.parse::<i64>().unwrap();
+    let bad_code = sqlx::query(
+        "UPDATE check_exception_proposals SET reason_code = 'NOT_A_CODE'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(exception_pk)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        bad_code.as_database_error().unwrap().code().as_deref(),
+        Some("23514"),
+        "{bad_code}"
+    );
+    sqlx::query(
+        "UPDATE check_exception_proposals SET reason_code = NULL
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(exception_pk)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, legacy_read) = call(
+        &app,
+        &format!("{route}?evidenceRevisionDigest={excepted_digest}"),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{legacy_read}");
+    assert_eq!(legacy_read["exception"]["reasonCode"], Value::Null);
 }

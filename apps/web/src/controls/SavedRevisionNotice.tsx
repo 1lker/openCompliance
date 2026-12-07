@@ -10,7 +10,7 @@ export function SavedRevisionNotice({ receipt, failed, onRetry }: { receipt: Con
       role={failed ? "alert" : "status"}
       title={`Revision ${receipt.revision} was saved`}
       description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
-      endContent={failed ? <Button label="Retry" onClick={onRetry} /> : undefined}
+      endContent={failed ? <Button label="Retry" variant="secondary" onClick={onRetry} /> : undefined}
     />
   );
 }

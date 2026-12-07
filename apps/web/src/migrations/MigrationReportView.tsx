@@ -30,6 +30,7 @@ import {
   isFileContentLink,
   PROVENANCE_BOUNDARY_NOTE,
   reasonCodeLabel,
+  sourcePlatformLabels,
   totalPreserved,
   totalUnresolved,
 } from "./labels";
@@ -39,7 +40,7 @@ import { useMigrationReport } from "./useMigrations";
 
 /**
  * DESIGN.md pattern 1 (record detail):
- * Persisted post-import report linking every migrated record to its CISO Assistant source ID
+ * Persisted post-import report linking every migrated record to its source platform ID
  * and stating the reason for every unresolved item.
  */
 export default function MigrationReportView({
@@ -138,6 +139,7 @@ export default function MigrationReportView({
 
   const { report } = vm;
   const summary = report.import;
+  const platformLabel = sourcePlatformLabels[summary.sourcePlatform];
   const migratedCount = totalPreserved(summary.counts);
   const unresolvedCount = totalUnresolved(summary.counts);
 
@@ -175,7 +177,7 @@ export default function MigrationReportView({
         <PageWithHeader
           header={{
             title,
-            description: "Migrated records linked to their CISO Assistant source IDs and every unresolved item from this import.",
+            description: `Migrated records linked to their ${platformLabel} source IDs and every unresolved item.`,
           }}
         >
           <PageHeaderActions>
@@ -190,7 +192,7 @@ export default function MigrationReportView({
           status="info"
           role="status"
           title="Existing import reused."
-          description="This archive had already been imported. Existing records were reused without creating duplicate evidence."
+          description="This export had already been imported. Existing records were reused without creating duplicate evidence."
         />
       )}
 
@@ -215,7 +217,7 @@ export default function MigrationReportView({
       <Region
         title="Migrated records"
         meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
-        description="Each record created or reused in Open Compliance linked to its CISO Assistant source ID."
+        description={`Each record created or reused in Open Compliance linked to its ${platformLabel} source ID.`}
         actions={report.nextAfterLinkId && vm.pagingError !== "links" ? (
           <Button
             label="Load more migrated records"
@@ -227,7 +229,7 @@ export default function MigrationReportView({
       >
         {report.sourceLinks.length > 0 ? (
           <VStack gap={3}>
-            <SourceLinksTable links={report.sourceLinks} />
+            <SourceLinksTable links={report.sourceLinks} sourcePlatform={summary.sourcePlatform} />
             {vm.pagingError === "links" && (
               <Banner
                 status="error"
@@ -280,7 +282,7 @@ export default function MigrationReportView({
               headingLevel={3}
               isCompact
               title="No unresolved items"
-              description="Every record, link, and file in this archive carried over cleanly."
+              description="Every record, link, and file in this export carried over cleanly."
             />
           </Panel>
         )}
@@ -317,6 +319,14 @@ export default function MigrationReportView({
             />
           )}
           <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Source platform">
+              {platformLabel}
+            </MetadataListItem>
+            {summary.sourceWorkspaceName && (
+              <MetadataListItem label="Source workspace">
+                {summary.sourceWorkspaceName}
+              </MetadataListItem>
+            )}
             <MetadataListItem label="Source workspace ID">
               <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" />
             </MetadataListItem>

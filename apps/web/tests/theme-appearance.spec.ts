@@ -889,6 +889,86 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     });
   }
 
+  async function verifyAccountAppearanceOnShortViewport(trigger: Locator, contextLabel: string) {
+    await page.mouse.move(1, 1);
+    await expect(trigger, `${contextLabel} trigger visible`).toBeVisible();
+    await focusInKeyboardModality(page, trigger, browserName);
+    await page.keyboard.press("Enter");
+
+    const appearanceItem = page.getByRole("menuitem", { name: "Appearance", exact: true });
+    await expect(appearanceItem, `${contextLabel} Appearance row focused`).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    const menu = page.getByRole("menu", { name: "Appearance", exact: true });
+    await expect(menu, `${contextLabel} Appearance submenu visible`).toBeVisible();
+    await settleAnimations(page);
+    await expect(menu.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System", ...accentNames]);
+
+    const bounds = await menu.evaluate((el) => {
+      const pop = el.closest("[popover]") ?? el;
+      const popRect = pop.getBoundingClientRect();
+      return {
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        pop: { left: popRect.left, top: popRect.top, right: popRect.right, bottom: popRect.bottom },
+      };
+    });
+
+    expect(bounds.pop.left, `${contextLabel} popover left >= 0`).toBeGreaterThanOrEqual(-0.5);
+    expect(bounds.pop.top, `${contextLabel} popover top >= 0`).toBeGreaterThanOrEqual(-0.5);
+    expect(bounds.pop.right, `${contextLabel} popover right <= innerWidth`).toBeLessThanOrEqual(bounds.vw + 0.5);
+    expect(bounds.pop.bottom, `${contextLabel} popover bottom <= innerHeight`).toBeLessThanOrEqual(bounds.vh + 0.5);
+
+    const amber = menu.getByRole("menuitemradio", { name: "Amber", exact: true });
+    await arrowDownToMenuItem(page, menu, amber);
+    await expect(amber, `${contextLabel} Amber focused via ArrowDown`).toBeFocused();
+
+    const amberVisibility = await amber.evaluate((item) => {
+      const pop = item.closest("[popover]") ?? item.closest('[role="menu"]')!;
+      const popRect = pop.getBoundingClientRect();
+      const itemRect = item.getBoundingClientRect();
+      return {
+        popTop: popRect.top,
+        popBottom: popRect.bottom,
+        itemTop: itemRect.top,
+        itemBottom: itemRect.bottom,
+      };
+    });
+    expect(amberVisibility.itemTop, `${contextLabel} Amber top >= popover top`).toBeGreaterThanOrEqual(
+      amberVisibility.popTop - 0.5,
+    );
+    expect(amberVisibility.itemBottom, `${contextLabel} Amber bottom <= popover bottom`).toBeLessThanOrEqual(
+      amberVisibility.popBottom + 0.5,
+    );
+
+    await page.keyboard.press("ArrowUp");
+    await expect(menu.getByRole("menuitemradio", { name: "Orange", exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(amber).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(appearanceItem).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(appearanceItem).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await arrowDownToMenuItem(page, menu, amber);
+    await expect(amber).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-amber");
+
+    await page.evaluate(() => {
+      const next = JSON.stringify({ mode: "light", accent: "monochrome" });
+      window.localStorage.setItem("open-compliance.appearance", next);
+      window.dispatchEvent(new StorageEvent("storage", { key: "open-compliance.appearance", newValue: next }));
+    });
+  }
+
   const baseWidth = page.viewportSize()?.width ?? 1440;
 
   if (baseWidth === 360) {
@@ -921,8 +1001,8 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    await verifyTriggerOnShortViewport(
-      drawer.getByRole("button", { name: "Appearance", exact: true }),
+    await verifyAccountAppearanceOnShortViewport(
+      drawer.getByRole("button", { name: "Operator", exact: true }),
       "360x560 operator drawer",
     );
     await page.keyboard.press("Escape");
@@ -932,8 +1012,8 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await page.goto("/?view=findings");
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     await expect(drawer).toBeVisible();
-    await verifyTriggerOnShortViewport(
-      drawer.getByRole("button", { name: "Appearance", exact: true }),
+    await verifyAccountAppearanceOnShortViewport(
+      drawer.getByRole("button", { name: "Tester", exact: true }),
       "360x560 tester drawer",
     );
     await page.keyboard.press("Escape");
@@ -950,8 +1030,8 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await page.goto("/");
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     await expect(drawer).toBeVisible();
-    await verifyTriggerOnShortViewport(
-      drawer.getByRole("button", { name: "Appearance", exact: true }),
+    await verifyAccountAppearanceOnShortViewport(
+      drawer.getByRole("button", { name: "Operator", exact: true }),
       "360x640 operator drawer",
     );
     await page.keyboard.press("Escape");
@@ -988,8 +1068,8 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await expectNoHorizontalOverflow(page);
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     await expect(drawer).toBeVisible();
-    await verifyTriggerOnShortViewport(
-      drawer.getByRole("button", { name: "Appearance", exact: true }),
+    await verifyAccountAppearanceOnShortViewport(
+      drawer.getByRole("button", { name: "Operator", exact: true }),
       "320x568 200% operator drawer",
     );
   } else if (baseWidth === 768) {
@@ -1006,8 +1086,8 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    await verifyTriggerOnShortViewport(
-      drawer.getByRole("button", { name: "Appearance", exact: true }),
+    await verifyAccountAppearanceOnShortViewport(
+      drawer.getByRole("button", { name: "Operator", exact: true }),
       "768x600 operator drawer",
     );
   } else {
@@ -1024,16 +1104,16 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
       await page.goto("/");
       const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
       await expect(nav).toBeVisible();
-      await verifyTriggerOnShortViewport(
-        nav.getByRole("button", { name: "Appearance", exact: true }),
+      await verifyAccountAppearanceOnShortViewport(
+        nav.getByRole("button", { name: "Operator", exact: true }),
         `${vw}x600 expanded rail`,
       );
 
-      // Collapse rail and verify icon-only trigger (placement="end" alignment="start")
+      // Collapse rail and verify icon-only trigger (placement="end" alignment="end")
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
       await settleAnimations(page);
-      await verifyTriggerOnShortViewport(
-        nav.getByRole("button", { name: "Appearance", exact: true }),
+      await verifyAccountAppearanceOnShortViewport(
+        nav.getByRole("button", { name: "Operator", exact: true }),
         `${vw}x600 collapsed rail`,
       );
       await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
@@ -1324,19 +1404,6 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.goto("/?view=evidence&check=check-44");
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
-    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
-    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
-    await ownerCombo.click();
-    await page.getByRole("option", { name: "Example Operator" }).click();
-    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
-    const expiryInput = page.getByLabel("Expires at (UTC)");
-    await expiryInput.fill("2027-01-15T12:00");
-
-    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
-    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
-    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
-    await expect(submitPrimary).toBeEnabled();
-
     const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
     const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
     const selectedRepo = selectedRow.locator(".check-trigger-repo");
@@ -1371,9 +1438,6 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
         expect(badges, `${themeTag} semantic badges invariant across accents`).toEqual(baselineBadges);
       }
 
-      await measureControlStates(page, submitPrimary, [submitPrimary], `${themeTag} primary button`, browserName);
-      await measureControlStates(page, secondaryBtn, [secondaryBtn], `${themeTag} secondary button`, browserName);
-      await measureControlStates(page, ghostBtn, [ghostBtn], `${themeTag} ghost button`, browserName);
       await measureControlStates(
         page,
         selectedRow,
@@ -1390,6 +1454,28 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
         browserName,
         { checkUnclipped: true },
       );
+    }
+
+    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
+    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
+    await ownerCombo.click();
+    await page.getByRole("option", { name: "Example Operator" }).click();
+    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
+    const expiryInput = page.getByLabel("Expires at (UTC)");
+    await expiryInput.fill("2027-01-15T12:00");
+
+    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
+    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
+    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(submitPrimary).toBeEnabled();
+
+    for (const accent of accentKeys) {
+      const themeTag = `${modeLabel}/${accent}`;
+      await applyThemeChoice(page, mode, colorScheme, accent);
+
+      await measureControlStates(page, submitPrimary, [submitPrimary], `${themeTag} primary button`, browserName);
+      await measureControlStates(page, secondaryBtn, [secondaryBtn], `${themeTag} secondary button`, browserName);
+      await measureControlStates(page, ghostBtn, [ghostBtn], `${themeTag} ghost button`, browserName);
 
       // Real hover, focus, and border/text/outline contrast on .exception-expiry-input
       await expiryInput.scrollIntoViewIfNeeded();

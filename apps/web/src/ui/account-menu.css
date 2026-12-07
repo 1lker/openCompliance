@@ -1,0 +1,33 @@
+.oc-account-menu {
+  min-inline-size: 0;
+}
+
+.oc-account-workspace-tag {
+  padding-inline: var(--spacing-2);
+}
+
+.oc-account-trigger {
+  height: auto;
+  min-block-size: var(--spacing-10);
+  padding-block: var(--spacing-1-5);
+  padding-inline: var(--spacing-2);
+  justify-content: space-between;
+  text-align: start;
+  white-space: normal;
+}
+
+.oc-account-trigger-collapsed {
+  padding-inline: var(--spacing-1);
+}
+
+.oc-account-trigger-topbar {
+  padding-inline: var(--spacing-2);
+  text-align: start;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .oc-account-trigger,
+  .oc-account-trigger-topbar {
+    min-block-size: var(--spacing-11);
+  }
+}

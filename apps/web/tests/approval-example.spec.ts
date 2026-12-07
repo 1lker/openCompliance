@@ -112,7 +112,8 @@ test("enters every example role from the browser and records each switch", { tag
     return drawer;
   };
   const switchFromAccountArea = async (role: string) => {
-    await (await navigation()).getByRole("button", { name: "Switch role", exact: true }).click();
+    await (await navigation()).getByRole("button", { name: /Example workspace/ }).click();
+    await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
     // A roster item is named by the person, with the role after it ("Lena Fischer Tester").
     await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();
   };
@@ -126,7 +127,7 @@ test("enters every example role from the browser and records each switch", { tag
 
   await page.goto("/");
   await page.getByRole("region", { name: "Example workspace" })
-    .getByRole("button", { name: /^Reviewer/ }).click();
+    .getByRole("button", { name: /· Reviewer/ }).click();
   await openRoleList("Audit engagements", /\/audit-engagements$/);
   await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
 

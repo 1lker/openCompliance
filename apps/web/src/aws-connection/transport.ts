@@ -29,7 +29,8 @@ function isTest(value: unknown): value is AwsTest {
 
 function decodeConnection(payload: Record<string, unknown>): AwsConnection {
   const { schedule, latestRun } = payload;
-  if (typeof payload.configured !== "boolean" || typeof payload.running !== "boolean" || !isStrings(payload.regions)
+  if (typeof payload.configured !== "boolean" || typeof payload.disconnected !== "boolean"
+    || typeof payload.running !== "boolean" || !isStrings(payload.regions)
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || (payload.accountId !== null && typeof payload.accountId !== "string")
     || (payload.roleName !== null && typeof payload.roleName !== "string")

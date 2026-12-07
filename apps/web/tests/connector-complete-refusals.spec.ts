@@ -27,7 +27,7 @@ const connections = [
     param: "consentError",
     sessionEnded: "google_session_ended",
     roleNotAllowed: "google_role_not_allowed",
-    connectAction: "Start collection",
+    connectAction: "Connect Google Workspace",
   },
 ] as const;
 type Connection = (typeof connections)[number];
@@ -189,8 +189,11 @@ for (const connection of connections) {
       await expect(main).toContainText(`${connection.name} was not connected`);
       await expect(page).toHaveURL(connection.path);
       const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
-      if (await navigation.isVisible()) await navigation.click();
-      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      const nav = (await navigation.isVisible())
+        ? (await navigation.click(), page.getByRole("dialog", { name: "Navigation", exact: true }))
+        : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+      await nav.getByRole("button", { name: "Reviewer", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: /^Sign in to view/ })).toBeVisible();
       await page.getByLabel("Access code").fill("one-time-code");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();

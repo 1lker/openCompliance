@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listControlRevisions, type Control } from "./transport";
+import { listControlRevisions, type ControlRevision } from "./transport";
 
 type State =
   | { kind: "loading" | "error" }
-  | { kind: "ready"; revisions: Control[]; nextBefore: string | null };
+  | { kind: "ready"; revisions: ControlRevision[]; nextBefore: string | null };
 
 export function useControlHistory(
   access: WorkspaceAccess,

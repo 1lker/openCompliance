@@ -1,16 +1,13 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { StatusMark } from "../ui/status/StatusMark";
 import GoogleAccountName from "./GoogleAccountName";
 import {
@@ -45,7 +42,6 @@ function Differences({
   busy: boolean;
   onReview: (difference: GoogleRosterDifferenceView) => void;
 }) {
-  const headingId = useId();
   const isNarrow = useIsNarrow();
   const account = (difference: GoogleRosterDifferenceView) => (
     <GoogleAccountName
@@ -81,60 +77,52 @@ function Differences({
     />
   );
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={3} id={headingId}>
-          Differences
-        </Heading>
-        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {differences.length} open
-        </Text>
-      </HStack>
-      <Banner
-        status="warning"
-        title="Coverage stays partial until every difference is accepted or excluded"
-        description="Google reports administrators that differ from the confirmed roster. The roster never changes on its own."
-      />
-      <VStack className="gws-table-scroll">
-        <Table
-          aria-labelledby={headingId}
-          data={[...differences]}
-          idKey="userId"
-          density="compact"
-          dividers="rows"
-          columns={isNarrow ? [{
+    <Region
+      level={3}
+      title="Differences"
+      meta={`${differences.length} open`}
+      description="Coverage stays partial until every difference is accepted or excluded. The roster never changes on its own."
+    >
+      <Table
+        aria-label="Differences"
+        data={[...differences]}
+        idKey="userId"
+        density="compact"
+        dividers="rows"
+        hasHover
+        verticalAlign="middle"
+        columns={isNarrow ? [{
+          key: "userId",
+          header: "Administrator",
+          width: proportional(1),
+          renderCell: (difference) => (
+            <VStack gap={2}>
+              {account(difference)}
+              {facts(difference)}
+              {review(difference, true)}
+            </VStack>
+          ),
+        }] : [
+          {
             key: "userId",
             header: "Administrator",
-            width: proportional(1),
+            width: proportional(1, { minWidth: 0 }),
+            renderCell: account,
+          },
+          {
+            key: "kind",
+            header: "Difference",
+            width: proportional(1, { minWidth: 0 }),
             renderCell: (difference) => (
-              <VStack gap={2}>
-                {account(difference)}
+              <VStack gap={1} hAlign="start">
                 {facts(difference)}
-                {review(difference, true)}
+                {review(difference, false)}
               </VStack>
             ),
-          }] : [
-            {
-              key: "userId",
-              header: "Administrator",
-              width: proportional(1, { minWidth: 140 }),
-              renderCell: account,
-            },
-            {
-              key: "kind",
-              header: "Difference",
-              width: proportional(1, { minWidth: 140 }),
-              renderCell: (difference) => (
-                <VStack gap={1} hAlign="start">
-                  {facts(difference)}
-                  {review(difference, false)}
-                </VStack>
-              ),
-            },
-          ]}
-        />
-      </VStack>
-    </VStack>
+          },
+        ]}
+      />
+    </Region>
   );
 }
 
@@ -149,7 +137,6 @@ function Entries({
   busy: boolean;
   onReturn: (entry: GoogleRosterEntry) => void;
 }) {
-  const headingId = useId();
   const isNarrow = useIsNarrow();
   const count = (state: GoogleRosterEntry["state"]) => entries.filter((entry) => entry.state === state).length;
   const removed = count("removed");
@@ -203,8 +190,8 @@ function Entries({
       ),
     }]
     : [
-      { key: "userId", header: "Administrator", width: proportional(1, { minWidth: 140 }), renderCell: account },
-      { key: "decidedBy", header: "Decision", width: proportional(1, { minWidth: 140 }), renderCell: decision },
+      { key: "userId", header: "Administrator", width: proportional(1, { minWidth: 0 }), renderCell: account },
+      { key: "decidedBy", header: "Decision", width: proportional(1, { minWidth: 0 }), renderCell: decision },
       ...(excluded > 0 ? [{
         key: "actions",
         header: "Actions",
@@ -222,32 +209,25 @@ function Entries({
       }] : []),
     ];
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={3} id={headingId}>
-          Confirmed roster
-        </Heading>
-        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {count("expected")} checked · {excluded} excluded{removed > 0 ? ` · ${removed} removed` : ""}
-        </Text>
-      </HStack>
-      {seededAt && (
-        <Text as="p" type="supporting" color="secondary">
-          The upgrade on <DateText value={seededAt} withTime /> started this roster from the retired
-          OPEN_COMPLIANCE_GOOGLE_USER_IDS list.
-        </Text>
-      )}
-      <VStack className="gws-table-scroll">
-        <Table
-          aria-labelledby={headingId}
-          data={[...entries]}
-          idKey="userId"
-          density="compact"
-          dividers="rows"
-          columns={columns}
-        />
-      </VStack>
-    </VStack>
+    <Region
+      level={3}
+      title="Confirmed roster"
+      meta={`${count("expected")} checked · ${excluded} excluded${removed > 0 ? ` · ${removed} removed` : ""}`}
+      description={seededAt
+        ? <>The upgrade on <DateText value={seededAt} withTime /> started this roster from the retired OPEN_COMPLIANCE_GOOGLE_USER_IDS list.</>
+        : undefined}
+    >
+      <Table
+        aria-label="Confirmed roster"
+        data={[...entries]}
+        idKey="userId"
+        density="compact"
+        dividers="rows"
+        hasHover
+        verticalAlign="middle"
+        columns={columns}
+      />
+    </Region>
   );
 }
 
@@ -262,26 +242,22 @@ export default function GoogleRosterSection({
   onReview: (difference: GoogleRosterDifferenceView) => void;
   onReturn: (entry: GoogleRosterEntry) => void;
 }) {
-  const headingId = useId();
   const empty = roster.entries.length === 0 && roster.differences.length === 0;
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={4} className="gws-surface gws-surface-padded">
-      <VStack gap={1}>
-        <Heading level={2} id={headingId}>
-          Administrator roster
-        </Heading>
-        <Text as="p" color="secondary">
+    <Region
+      title="Administrator roster"
+      description={(
+        <>
           Each collection reads role assignments, including delegated roles and roles held through
           groups, and compares them with the roster an operator confirmed.{" "}
           {roster.discoveredAt ? (
-            <>
-              Last read on <DateText value={roster.discoveredAt} withTime />.
-            </>
+            <>Last read on <DateText value={roster.discoveredAt} withTime />.</>
           ) : (
             "Role assignments have not been read in full yet."
           )}
-        </Text>
-      </VStack>
+        </>
+      )}
+    >
       {empty ? (
         <EmptyState
           title="No administrators confirmed yet"
@@ -290,15 +266,15 @@ export default function GoogleRosterSection({
           isCompact
         />
       ) : (
-        <>
+        <VStack gap={4}>
           {roster.differences.length > 0 && (
             <Differences differences={roster.differences} busy={busy} onReview={onReview} />
           )}
           {roster.entries.length > 0 && (
             <Entries entries={roster.entries} seededAt={roster.seededAt} busy={busy} onReturn={onReturn} />
           )}
-        </>
+        </VStack>
       )}
-    </VStack>
+    </Region>
   );
 }

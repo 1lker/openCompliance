@@ -10,6 +10,7 @@ pub mod custom_rule_view;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
+pub mod ops_metrics;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;

@@ -474,7 +474,7 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "241559065ad989aada64e56588562307d79751a130513223bd5e98e8cb3ac989",
+                    "9262f086047061d1034e29f312bd110988a7071135515b83e7bd81653b1d1ba1",
                     61
                 ),
                 (
@@ -486,43 +486,43 @@ mod tests {
                 (
                     "au-essential-eight",
                     "2023-11-ism-2026.09.4",
-                    "fd96f471cdf9ef479ecb953106092f83db40c29224c28dde8bc97743cb312fb7",
+                    "4325a3c3396152d70323a4e2e3799266ba3bc6d8ed14fd997d107d18344493aa",
                     126
                 ),
                 (
                     "eu-nis2",
                     "2022-2555-2024-2690",
-                    "80aeef9822e64ae45f48c4bf079bee893e0b549556174f52d9c92214a02359ad",
+                    "5c9e69e9d687993c9f88ab764b7cb63aaa6e1db8182d1af49b7097c077740ff5",
                     258
                 ),
                 (
                     "eu-dora",
                     "2022-2554-l2-2024-2025",
-                    "4ecdeadba3c38ba3551da2da422eb38eedce9ee8ae425639a98a995476a38274",
+                    "4cd54238036234541029f0590dd6de1f80b605c660ab1021d3b17e4b71fd77e3",
                     174
                 ),
                 (
                     "eu-ai-act",
                     "2024-1689-2026-07-27",
-                    "c7dca772a7d8b10beaff1e77c9386ebd5797c09b69fbc8399ce8b7284fab14e7",
+                    "0737c1e4bfce6e0bd20458091c56f5152b5b3b29471f189012f6cbe5a9b3f2f6",
                     178
                 ),
                 (
                     "eu-cra",
                     "2024-2847",
-                    "aa2dac46915123bc731a215b228766a926ff2008238455fef2b8aeb3f793d65c",
+                    "6519a76919d084d77912f18a5c701913963f70f9ab5eb9211da1cbe91fa941cf",
                     116
                 ),
                 (
                     "uk-gdpr",
                     "2016-679-uk-2026-09-30",
-                    "a77c74d247e9ee25d8d74466de48ed2a7e3607a00910c628acc9a577dfa2090d",
+                    "62711f84db90388ac2c63d7a62decd2cfd5b30d4ca9b175755ff4c6c2601ceb1",
                     60
                 ),
                 (
                     "uk-cyber-essentials",
                     "v3.3",
-                    "a03c7b82cbe11943f657fd616f11cbaac53a5cd3bba2a4cf3b5c35cab5b4fda7",
+                    "a053a6ef539de5fcc21fe79bed030d799ea4d25c1eb75dc6a57e9d614e6d6a76",
                     40
                 ),
             ]

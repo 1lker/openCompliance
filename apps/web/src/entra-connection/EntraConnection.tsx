@@ -1,38 +1,30 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
+import { PageHeaderActions, PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
+import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
 import EntraResultRegion from "./EntraResultRegion";
-import EntraScheduleDialog from "./EntraScheduleDialog";
 import { notObservedReads } from "./notObserved";
-import type { EntraConnection as Connection, EntraCredentialSource, EntraRun } from "./transport";
+import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
-
-const credentialLabels: Record<EntraCredentialSource, string> = {
-  client_secret: "Client secret file",
-  client_certificate: "Client certificate file",
-};
-
-function intervalText(hours: number) {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
-}
 
 function LatestRun({ connection }: { connection: Connection }) {
   const run = connection.lastRun;
@@ -68,53 +60,42 @@ function RunCoverage({ coverage }: { coverage: EntraRun["coverage"] }) {
   }
 }
 
-function ConnectionFacts({ connection }: { connection: Connection }) {
-  return (
-    <MetadataList orientation="horizontal">
-      <MetadataListItem label="Connection">
-        <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
-      </MetadataListItem>
-      {connection.tenantId && (
-        <MetadataListItem label="Tenant">
-          <Identifier value={connection.tenantId} label="tenant ID" />
-        </MetadataListItem>
-      )}
-      {connection.clientId && (
-        <MetadataListItem label="Application">
-          <Identifier value={connection.clientId} label="application client ID" />
-        </MetadataListItem>
-      )}
-      {connection.credentialSource && (
-        <MetadataListItem label="Signs in with">{credentialLabels[connection.credentialSource]}</MetadataListItem>
-      )}
-      <MetadataListItem label="Accounts selected">
-        {connection.selectedAccounts === 1 ? "1 account" : `${connection.selectedAccounts} accounts`}
-      </MetadataListItem>
-    </MetadataList>
-  );
-}
-
-function ScheduleFacts({ connection }: { connection: Connection }) {
+function EntraFacts({ connection }: { connection: Connection }) {
   const { schedule } = connection;
   return (
-    <MetadataList orientation="horizontal">
-      <MetadataListItem label="Schedule">
-        {schedule === null ? "Not set up" : schedule.enabled ? intervalText(schedule.intervalHours) : "Off"}
-      </MetadataListItem>
-      <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
-      <MetadataListItem label="Next run">
-        {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-          : connection.disconnected ? "Stopped" : "Not scheduled"}
-      </MetadataListItem>
-    </MetadataList>
+    <section aria-label="Connection">
+      <Panel>
+        <ConnectionFacts>
+          <MetadataListItem label="Tenant">
+            {connection.tenantId ? <Identifier value={connection.tenantId} label="tenant ID" /> : "Not available"}
+          </MetadataListItem>
+          <MetadataListItem label="Schedule">
+            {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+          </MetadataListItem>
+          <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
+          <MetadataListItem label="Next run">
+            {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
+              : connection.disconnected ? "Stopped" : "Not scheduled"}
+          </MetadataListItem>
+          <MetadataListItem label="Accounts selected">
+            {connection.selectedAccounts === 1 ? "1 account" : `${connection.selectedAccounts} accounts`}
+          </MetadataListItem>
+        </ConnectionFacts>
+      </Panel>
+    </section>
   );
 }
 
-function NotConfigured({ connection, access }: { connection: Connection; access: WorkspaceAccess }) {
+function NotConfigured({ connection, access, headingId }: {
+  connection: Connection;
+  access: WorkspaceAccess;
+  headingId: string | undefined;
+}) {
   return (
     <VStack gap={5}>
       <NotSetUp
-        capability="Microsoft Entra ID connection"
+        capability="Microsoft Entra ID"
+        labelledBy={headingId}
         consequence={`The ${connection.test.title} test does not run until the server has Microsoft Entra ID settings for this workspace.`}
         access={access}
       />
@@ -130,9 +111,14 @@ export default function EntraConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { viewState, starting, savingSchedule, retry, runNow, saveSchedule } = useEntraConnection(access, onAccessChange);
+  const headingId = usePageHeadingId();
+  const {
+    viewState, starting, savingSchedule, togglingConnection, retry, runNow, saveSchedule, setConnectionState,
+  } = useEntraConnection(access, onAccessChange);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [disconnectError, setDisconnectError] = useState("");
   const toast = useActionToast();
 
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;
@@ -160,13 +146,14 @@ export default function EntraConnection({ access, onAccessChange }: {
   }
 
   const { connection } = viewState;
-  if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
+  if (!connection.configured) return <NotConfigured connection={connection} access={access} headingId={headingId} />;
 
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
 
   function openSchedule() {
+    toast.clearFailures();
     setScheduleError("");
     setEditingSchedule(true);
   }
@@ -179,58 +166,89 @@ export default function EntraConnection({ access, onAccessChange }: {
     else if (editingSchedule) setScheduleError(error);
     else toast.failed(error);
   }
+
+  async function confirmDisconnect() {
+    setDisconnectError("");
+    const error = await setConnectionState(false);
+    if (error) setDisconnectError(error);
+    else setConfirmingDisconnect(false);
+  }
+
+  async function reconnect() {
+    const error = await setConnectionState(true);
+    if (error) toast.failed(error);
+  }
+
   return (
     <VStack gap={6}>
-      <EntraNotice connection={connection} />
-
-      <Region
-        title="Connection"
-        description="A read-only app registration reads who holds a directory role and how each selected account signs in. Open Compliance keeps no Microsoft token."
-      >
-        <Panel><ConnectionFacts connection={connection} /></Panel>
-      </Region>
-
-      <ActionRegion
-        title="Schedule"
-        description="Every scheduled run reads the tenant and records one result. A run that cannot read records insufficient evidence and the schedule keeps running."
-        menu={scheduleOn ? (
-          <MoreMenu label="Schedule actions" size="lg" alignment="end" items={[
-            { label: "Edit schedule", isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
-            { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
-          ]} />
-        ) : undefined}
-        actions={scheduleOn ? undefined : (
+      <PageHeaderStatus>
+        <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
+      </PageHeaderStatus>
+      <PageHeaderActions>
+        {!scheduleOn && (
           <Button label="Enable schedule" variant="secondary"
             isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
         )}
-      >
-        <Panel><ScheduleFacts connection={connection} /></Panel>
-      </ActionRegion>
+        <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting || running}
+          isDisabled={connection.disconnected || running || starting} onClick={() => void runNow()} />
+        <PageHeaderMenu label="Microsoft Entra ID connection actions" items={[
+          ...(scheduleOn ? [
+            { label: "Edit schedule", isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
+            { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
+            { type: "divider" as const },
+          ] : []),
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+          { type: "divider" as const },
+          ...(connection.disconnected
+            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: () => void reconnect() }]
+            : [{
+              label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+              onClick: () => {
+                setDisconnectError("");
+                setConfirmingDisconnect(true);
+              },
+            }]),
+        ]} />
+      </PageHeaderActions>
+
+      <EntraNotice connection={connection} />
+      <EntraFacts connection={connection} />
+      <EntraResultRegion connection={connection} />
+      <EntraPermissions
+        permissions={connection.permissions}
+        description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."
+        notObserved={notObservedReads(connection.result)}
+        clientId={connection.clientId}
+        credentialSource={connection.credentialSource}
+      />
 
       {editingSchedule && (
-        <EntraScheduleDialog
+        <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
+          subtitle="Scheduled runs read the tenant at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />
       )}
 
-      <EntraResultRegion
-        connection={connection}
-        action={(
-          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
-            isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
-        )}
-      />
-
-      <EntraPermissions
-        permissions={connection.permissions}
-        description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."
-        notObserved={notObservedReads(connection.result)}
-      />
+      {confirmingDisconnect && (
+        <AlertDialog
+          isOpen
+          onOpenChange={(open) => { if (!open && !togglingConnection) setConfirmingDisconnect(false); }}
+          title="Disconnect Microsoft Entra ID?"
+          description={[
+            disconnectError,
+            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
+          ].filter(Boolean).join(" ")}
+          actionLabel="Disconnect"
+          isActionLoading={togglingConnection}
+          onAction={() => void confirmDisconnect()}
+        />
+      )}
     </VStack>
   );
 }

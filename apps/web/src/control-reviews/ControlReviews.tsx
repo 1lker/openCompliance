@@ -158,7 +158,7 @@ function ReviewsPending() {
 }
 
 /** The review fields of a control that a review or an interval change moves. */
-export type ControlSchedule = Pick<Control, "reviewDueOn" | "reviewIntervalMonths">;
+export type ControlSchedule = Pick<Control, "reviewDueOn" | "reviewIntervalMonths" | "reviewState">;
 
 /** The review schedule of one control, its recorded reviews, and the review action. */
 export default function ControlReviews({ access, control, canChange, onAccessError, onReloadControl, onControlChange }: {
@@ -211,7 +211,10 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
 
   function scheduleChanged(next: ControlReviewSchedule) {
     if (next.revision === control.revision) {
-      onControlChange({ reviewDueOn: next.dueOn, reviewIntervalMonths: next.intervalMonths });
+      const reviewState = next.state === "overdue" ? "overdue"
+        : next.state === "due_soon" || next.state === "due" ? "due_soon"
+          : next.dueOn ? "upcoming" : null;
+      onControlChange({ reviewDueOn: next.dueOn, reviewIntervalMonths: next.intervalMonths, reviewState });
     }
   }
 

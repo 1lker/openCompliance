@@ -164,7 +164,21 @@ test("the submit panel fills a narrow screen and stays readable", { tag: "@matri
 async function routeOperator(page: Page, request: EvidenceRequest) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null, hasMore: false, owners: [] } }));
+  await page.route(/\/api\/controls\/17\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, configuredAccountId: null, evidence: [], nextBefore: null } }));
   await page.route(/\/api\/controls\/17\/evidence-requests(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, requests: [request], nextBefore: null } }));
   await page.route(/\/api\/controls\/17\/evidence-requests\/21$/, (route) => route.fulfill({ json: { access: operator, request } }));
@@ -182,9 +196,7 @@ test("an operator reviews a resubmission beside its history and sees why a self-
         reviewedByMemberId: operator.memberId, reviewedBy: priya, followUpRequestId: null, independent: false },
     } } });
   });
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
+  await page.goto(`/controls/${control.id}`);
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await expect(panel.getByRole("region", { name: "History" })).toContainText(returnedReview.reason);
   await panel.getByRole("button", { name: "Review submission", exact: true }).click();
@@ -220,9 +232,7 @@ test("an operator reads each due date change beside the reassignments, with its 
     ],
   };
   await routeOperator(page, moved);
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
+  await page.goto(`/controls/${control.id}`);
   const history = page.getByRole("region", { name: "Evidence requests", exact: true }).getByRole("region", { name: "History" });
   const entries = history.getByRole("listitem");
   await expect(entries).toHaveCount(3);
@@ -252,9 +262,7 @@ test("an operator asks a participant for evidence", async ({ page }) => {
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, json: { access: operator, request: { ...open, dueOn: "2026-12-10" } } });
   });
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
+  await page.goto(`/controls/${control.id}`);
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await panel.getByRole("button", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });

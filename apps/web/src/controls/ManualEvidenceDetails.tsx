@@ -2,6 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
@@ -61,7 +62,12 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
       <Text type="supporting">Control revision {controlRevision}</Text>
       <EvidenceFile file={file} canDownload={canDownload} />
       <EvidenceDates evidence={evidence} />
-      <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
+      <Text type="supporting">
+        Document reference{" "}
+        <Code size="inherit" className="oc-break-at-separators">
+          <BreakAtSeparators value={documentReference} />
+        </Code>
+      </Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
         <Identifier value={documentDigest} label="SHA-256 hash" />

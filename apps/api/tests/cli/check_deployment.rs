@@ -31,7 +31,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
-                "azure":"disabled"
+                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
             })
         )
     );
@@ -54,7 +54,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
-            "azure":"not_checked"
+            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked"
         })
     );
     assert_eq!(
@@ -104,7 +104,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
-            "azure":"disabled"
+            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
         })
     );
     assert_eq!(
@@ -498,8 +498,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -653,7 +653,7 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let bind = listener.local_addr().unwrap().to_string();
             let router = Router::new().route(
-                "/api/health",
+                "/api/health/ready",
                 get(move || async move {
                     (status, [("content-type", "application/json")], body).into_response()
                 }),
@@ -684,19 +684,27 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_container_healthcheck_follows_the_health_endpoint() {
     assert_eq!(
-        healthcheck(Some((StatusCode::OK, r#"{"status":"ok"}"#))).await,
+        healthcheck(Some((
+            StatusCode::OK,
+            r#"{"status":"ok","checks":{"database":"ok","migrations":"ok","evidenceDirectory":"not_configured"}}"#
+        )))
+        .await,
         0
     );
     assert_eq!(
         healthcheck(Some((
             StatusCode::SERVICE_UNAVAILABLE,
-            r#"{"error":"database_unavailable"}"#
+            r#"{"status":"not_ready","checks":{"database":"unavailable","migrations":"unavailable","evidenceDirectory":"not_configured"}}"#
         )))
         .await,
         1
     );
     assert_eq!(
-        healthcheck(Some((StatusCode::OK, r#"{"status":"starting"}"#))).await,
+        healthcheck(Some((
+            StatusCode::OK,
+            r#"{"status":"not_ready","checks":{"database":"ok","migrations":"pending","evidenceDirectory":"ok"}}"#
+        )))
+        .await,
         1
     );
     assert_eq!(healthcheck(None).await, 1);
@@ -860,4 +868,137 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
         probe(&report, "active_operator")["code"],
         "no_active_operator"
     );
+}
+
+#[test]
+fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let rippling_file = directory.path().join("rippling-token");
+    let entra_file = directory.path().join("entra-secret");
+    let okta_file = directory.path().join("okta-key.pem");
+
+    let rippling_secret = "cli-rippling-token-sentinel-must-not-print";
+    let entra_secret = "cli-entra-secret-sentinel-must-not-print";
+    let okta_key_bytes = rsa_private_key();
+    let okta_key_pem = String::from_utf8(okta_key_bytes.clone()).unwrap();
+
+    let run_live = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(rippling_secret));
+        assert!(!stdout.contains(entra_secret));
+        for line in okta_key_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty())
+        {
+            assert!(!stdout.contains(line));
+        }
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Missing named settings fail offline and name the missing variable in live probes.
+    let (exit, report) = run_live(&[
+        ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(report["rippling"], "invalid");
+    assert_eq!(report["entra"], "invalid");
+    assert_eq!(report["okta"], "invalid");
+    assert_eq!(
+        probe(&report, "rippling_connection")["code"],
+        "token_file_missing"
+    );
+    assert!(
+        probe(&report, "rippling_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE")
+    );
+    assert_eq!(
+        probe(&report, "entra_connection")["code"],
+        "tenant_id_missing"
+    );
+    assert!(
+        probe(&report, "entra_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_ENTRA_TENANT_ID")
+    );
+    assert_eq!(probe(&report, "okta_connection")["code"], "org_url_missing");
+    assert!(
+        probe(&report, "okta_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_OKTA_ORG_URL")
+    );
+
+    // Complete settings with missing/unreadable secret files report unreadable.
+    let full = [
+        ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+            rippling_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+            "33333333-3333-3333-3333-333333333333",
+        ),
+        (
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+            entra_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_OKTA_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+        ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+        (
+            "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+            okta_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, unreadable) = run_live(&full);
+    assert_eq!(unreadable["rippling"], "invalid");
+    assert_eq!(unreadable["entra"], "invalid");
+    assert_eq!(unreadable["okta"], "invalid");
+    assert_eq!(
+        probe(&unreadable, "rippling_connection")["code"],
+        "token_unreadable"
+    );
+    assert_eq!(
+        probe(&unreadable, "entra_connection")["code"],
+        "client_secret_unreadable"
+    );
+    assert_eq!(
+        probe(&unreadable, "okta_connection")["code"],
+        "private_key_unreadable"
+    );
+
+    // Readable secret files report configured offline and ok in Setup check / live probes.
+    fs::write(&rippling_file, format!("{rippling_secret}\n")).unwrap();
+    fs::write(&entra_file, format!("{entra_secret}\n")).unwrap();
+    fs::write(&okta_file, &okta_key_bytes).unwrap();
+    let (_, configured) = run_live(&full);
+    assert_eq!(configured["rippling"], "configured");
+    assert_eq!(configured["entra"], "configured");
+    assert_eq!(configured["okta"], "configured");
+    assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
+    assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
+    assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
 }
