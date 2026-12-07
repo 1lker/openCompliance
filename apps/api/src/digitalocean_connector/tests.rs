@@ -184,7 +184,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
 
     // 4. Missing scope (403 on firewalls) -> InsufficientEvidence with missing_permission
     fake.set(
-        "/v2/firewalls?per_page=200",
+        "/v2/firewalls?per_page=200&page=1",
         vec![Page::status(StatusCode::FORBIDDEN, json!({"id": "forbidden", "message": "missing firewall:read"}))],
     );
     let (run2_status, _) = post(&router, "/api/connectors/digitalocean/runs", Some(&operator), json!({})).await;

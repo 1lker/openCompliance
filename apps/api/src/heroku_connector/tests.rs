@@ -193,9 +193,9 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
         );
     }
 
-    // 5. Missing permission (403 on Enterprise audit events) -> InsufficientEvidence naming permission
+    // 5. Missing permission (403 on Enterprise audit archives) -> InsufficientEvidence naming permission
     fake.set(
-        "/enterprise-accounts/northwind-enterprise/audit-trail-events",
+        "/enterprise-accounts/ent-nw-1/archives",
         vec![Page::status(StatusCode::FORBIDDEN, "forbidden", "Requires Enterprise manage permission")],
     );
     let (run2_status, _) = post(&router, "/api/connectors/heroku/runs", Some(&operator), json!({})).await;
@@ -204,7 +204,7 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
         "SELECT c.status::text, r.coverage_reasons
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
-         WHERE r.workspace_id = $1 AND r.rule_id = 'heroku-enterprise-audit-trail-active'
+         WHERE r.workspace_id = $1 AND r.rule_id = 'heroku-enterprise-audit-archives-retained'
          ORDER BY c.checked_at DESC, r.check_id DESC LIMIT 1",
     )
     .bind(&workspace)

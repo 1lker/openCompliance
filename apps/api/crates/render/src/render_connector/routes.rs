@@ -755,6 +755,11 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&render, &member.workspace_id).ok_or_else(not_found)?;
+    let target_id = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(access::unavailable)?
+        .map(|stored| stored.target_id)
+        .unwrap_or_else(|| crate::render_connector::rules::TARGET_DEFAULT.to_owned());
     store::disconnect(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
@@ -765,7 +770,7 @@ pub async fn disconnect(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
-        &[],
+        std::slice::from_ref(&target_id),
         &member.member_id,
     )
     .await
