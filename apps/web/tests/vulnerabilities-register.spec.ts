@@ -435,7 +435,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
       json: makeDetail(operator, openPastDueFinding, {
         history: [
           {
-            id: "h-3",
+            id: "3",
             kind: "updated",
             summary: "Assigned remediation owner.",
             actorMemberId: priya.id,
@@ -443,7 +443,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
             recordedAt: "2026-11-05T10:00:00Z",
           },
           {
-            id: "h-2",
+            id: "2",
             kind: "reviewer_selected",
             summary: "Shared with SOC 2 Type II 2026.",
             actorMemberId: priya.id,
@@ -451,7 +451,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
             recordedAt: "2026-11-03T10:00:00Z",
           },
         ],
-        historyNextBefore: "h-2",
+        historyNextBefore: "2",
       }),
     }),
   );
@@ -496,7 +496,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(historyList).toContainText("Assigned remediation owner.");
-  expect(requestedCursors).toEqual(["h-2", "h-2"]);
+  expect(requestedCursors).toEqual(["2", "2"]);
 
   failHistoryPage = false;
   await retry.click();
@@ -509,7 +509,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   await expect(prevPage).toBeEnabled();
   await prevPage.click();
   await expect(historyList).toContainText("Assigned remediation owner.");
-  expect(requestedCursors).toEqual(["h-2", "h-2", "h-2"]);
+  expect(requestedCursors).toEqual(["2", "2", "2"]);
 });
 
 test("withdraws vulnerability history immediately on 401, 403, or scope mismatch and shows missing state on 404", async ({ page }) => {
@@ -519,8 +519,19 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   const reviewerFinding: Vulnerability = { ...openPastDueFinding };
   delete reviewerFinding.ownerActive;
 
-  let historyMode: "404" | "scope_mismatch" | "403" | "401" = "404";
+  let historyMode: "404" | "ok" | "scope_mismatch" | "403" | "401" = "404";
   let historyCalls = 0;
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: reviewer,
+        vulnerabilities: [reviewerFinding],
+        nextBefore: null,
+        summary: { ...defaultSummary, total: 1, open: 1, inProgress: 0, fixedLate: 0 },
+      },
+    }),
+  );
 
   await page.route(/\/api\/vulnerabilities\/101(?:\?|$)/, (route) =>
     route.fulfill({
@@ -553,6 +564,24 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
     if (historyMode === "404") {
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     }
+    if (historyMode === "ok") {
+      return route.fulfill({
+        json: {
+          access: reviewer,
+          history: [
+            {
+              id: "1",
+              kind: "created",
+              summary: "Initial scanner import recorded.",
+              actorMemberId: priya.id,
+              actor: priya,
+              recordedAt: "2026-11-01T09:00:00Z",
+            },
+          ],
+          nextBefore: null,
+        },
+      });
+    }
     if (historyMode === "scope_mismatch") {
       return route.fulfill({
         json: {
@@ -580,6 +609,18 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(historyCalls).toBe(1);
 
+  // Returning through SPA navigation after the finding is shared again clears the stale 404 from QueryClient cache.
+  historyMode = "ok";
+  await page.getByRole("link", { name: "Back to vulnerabilities", exact: true }).click();
+  await page.getByRole("link", { name: reviewerFinding.title, exact: true }).click();
+  await page.getByRole("dialog", { name: reviewerFinding.title }).getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
+  await page.getByRole("navigation", { name: "Vulnerability history pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page.getByText("Initial scanner import recorded.")).toBeVisible();
+  expect(historyCalls).toBe(2);
+
   // 2. A scope mismatch clears loaded history entries immediately and shows the unavailable state without Retry.
   historyMode = "scope_mismatch";
   await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
@@ -590,7 +631,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await expect(page.getByRole("heading", { name: "Vulnerability unavailable", level: 2 })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  expect(historyCalls).toBe(2);
+  expect(historyCalls).toBe(3);
 
   // 3. A 403 withdraws loaded history entries at once and transitions through the shared refusal boundary.
   historyMode = "403";
@@ -601,7 +642,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
     .click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
-  expect(historyCalls).toBe(3);
+  expect(historyCalls).toBe(4);
 
   // 4. A 401 withdraws loaded history entries at once and returns to sign-in.
   historyMode = "401";
@@ -612,5 +653,5 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
     .click();
   await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
-  expect(historyCalls).toBe(4);
+  expect(historyCalls).toBe(5);
 });
