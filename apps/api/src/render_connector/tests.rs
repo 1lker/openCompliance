@@ -266,8 +266,8 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert!(run2_status.is_success());
-    let ws_audit_status: String = sqlx::query_scalar(
-        "SELECT c.status::text
+    let (ws_audit_status, ws_audit_reasons): (String, Vec<String>) = sqlx::query_as(
+        "SELECT c.status::text, r.coverage_reasons
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.rule_id = 'render-workspace-audit-logs-active'
@@ -278,6 +278,10 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await
     .unwrap();
     assert_eq!(ws_audit_status, "insufficient_evidence");
+    assert!(
+        ws_audit_reasons.iter().any(|r| r == "out_of_licence"),
+        "{ws_audit_reasons:?}"
+    );
 
     // 5. Inventory disconnect stops collection immediately
     let hits_before = fake.hits("/v1/owners");
