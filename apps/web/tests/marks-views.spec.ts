@@ -92,6 +92,8 @@ for (const mode of modes) {
         ["/google-workspace", "Google Workspace", "google_workspace"], ["/google-cloud", "Google Cloud", "google_cloud"], ["/slack", "Slack", "slack"],
         ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure", "azure"], ["/aws", "AWS", "aws"],
         ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"], ["/rippling", "Rippling", "rippling"],
+        ["/supabase", "Supabase", "supabase"], ["/vercel", "Vercel", "vercel"],
+        ["/cloudflare", "Cloudflare", "cloudflare"], ["/netlify", "Netlify", "netlify"],
       ] as const;
       for (const [path, title, provider] of others) {
         await page.goto(path);

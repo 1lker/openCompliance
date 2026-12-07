@@ -52,6 +52,13 @@ test("every view hides by the capability its route requires in the contract", ()
   ]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.okta?.requires);
   }
+  for (const [view, prefix] of [
+    ["supabase", "supabase"], ["vercel", "vercel"], ["cloudflare", "cloudflare"], ["netlify", "netlify"],
+  ] as const) {
+    for (const route of [`POST /api/connectors/${prefix}/schedule`, `POST /api/connectors/${prefix}/runs`]) {
+      expect(contractRequirement(route), route).toBe(viewRequirements[view]?.requires);
+    }
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }

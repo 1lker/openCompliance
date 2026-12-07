@@ -306,6 +306,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const supabaseRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.supabase,
+    validateSearch: searchParams(),
+    ...screenOptions("supabase", () => import("./screens/SupabaseScreen")),
+  });
+  const vercelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vercel,
+    validateSearch: searchParams(),
+    ...screenOptions("vercel", () => import("./screens/VercelScreen")),
+  });
+  const cloudflareRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.cloudflare,
+    validateSearch: searchParams(),
+    ...screenOptions("cloudflare", () => import("./screens/CloudflareScreen")),
+  });
+  const netlifyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.netlify,
+    validateSearch: searchParams(),
+    ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -466,6 +490,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      supabaseRoute,
+      vercelRoute,
+      cloudflareRoute,
+      netlifyRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

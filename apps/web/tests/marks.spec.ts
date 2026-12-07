@@ -251,6 +251,10 @@ const connectorRows = ([
   { provider: "entra", label: "Microsoft Entra ID", reads: "directory", inventory: true },
   { provider: "okta", label: "Okta", reads: "directory", inventory: true },
   { provider: "rippling", label: "Rippling", reads: "directory", inventory: true },
+  { provider: "supabase", label: "Supabase", reads: "cloud", inventory: true },
+  { provider: "vercel", label: "Vercel", reads: "cloud", inventory: true },
+  { provider: "cloudflare", label: "Cloudflare", reads: "cloud", inventory: true },
+  { provider: "netlify", label: "Netlify", reads: "cloud", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));
 
 type ConnectorRow = (typeof connectorRows)[number];

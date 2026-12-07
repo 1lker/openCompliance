@@ -103,6 +103,44 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Supabase",
+    path: viewPaths.supabase,
+    apiPath: "**/api/connectors/supabase",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Vercel",
+    path: viewPaths.vercel,
+    apiPath: "**/api/connectors/vercel",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Cloudflare",
+    path: viewPaths.cloudflare,
+    apiPath: "**/api/connectors/cloudflare",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, permissions: [], latestRun: null,
+    },
+  },
+  {
+    name: "Netlify",
+    path: viewPaths.netlify,
+    apiPath: "**/api/connectors/netlify",
+    payload: {
+      access: operator, configured: false, target: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      readOnlyWarning: "Netlify does not offer a read-only token.",
+      permissions: [], latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
