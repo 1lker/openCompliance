@@ -1023,6 +1023,7 @@ async fn a_slack_test_counts_only_while_its_latest_run_read_the_whole_scope() {
         slack_rules::ADMINS_TWO_FACTOR.id,
         slack_rules::MEMBERS_TWO_FACTOR.id,
         slack_rules::OWNER_ADMIN_COUNT.id,
+        slack_rules::LEAVERS_DEACTIVATED.id,
     ];
 
     // A connected workspace whose tests have not run covers nothing.

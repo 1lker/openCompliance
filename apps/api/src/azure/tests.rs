@@ -6,17 +6,24 @@ use std::{collections::HashMap, sync::Mutex};
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 
+use open_compliance_entra::entra::{
+    Config as EntraConfig, Credentials as EntraCredentials, collect as entra_collect,
+    source::{Fetch as EntraFetch, SourceError as EntraSourceError},
+};
+
 use super::{
     Config, Credentials, Parameters,
     auth::{self, AuthError},
     collect::{self, PERMISSIONS_API},
+    groups::{GroupDirectory, GroupMemberKind, GroupResolutionError},
     routes::{SubscriptionAccess, action_matches, missing_permissions, verify_with},
     rules::{self, RULES},
     run,
-    source::{Fetch, RESOURCE_MANAGER, SourceError},
+    source::{Fetch, GRAPH, RESOURCE_MANAGER, SourceError},
 };
 use crate::{
     access::AccessPolicy,
+    azure_entra_groups::{EntraGroupDirectory, resolve_groups_with_fetch},
     connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
 };
 
@@ -26,6 +33,7 @@ const OTHER_SUBSCRIPTION: &str = "a3d5f7b9-2c4e-4a68-8d0f-1b3c5e7a9d21";
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
 const OTHER_TENANT: &str = "9d4a1e27-3c6b-48f0-a5d9-e2b17c3f6a80";
 const SQL_SERVER_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-data/providers/Microsoft.Sql/servers/northwind-orders";
+const SQL_DB_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-data/providers/Microsoft.Sql/servers/northwind-orders/databases/northwind-orders-db";
 const VM_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Compute/virtualMachines/northwind-web-01";
 const NIC_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Network/networkInterfaces/northwind-web-nic";
 const PIP_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Network/publicIPAddresses/northwind-web-pip";
@@ -34,12 +42,19 @@ const RSV_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resour
 const WEBAPP_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-web/providers/Microsoft.Web/sites/northwind-portal";
 const AKS_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-aks/providers/Microsoft.ContainerService/managedClusters/northwind-aks";
 const BACKUP_ADMIN: &str = "11111111-2222-3333-4444-555555555555";
+const OWNER_ROLE_GUID: &str = "8e3af657-a8ff-443c-a75c-2fe8c4bcb635";
+const OWNER_USER: &str = "22222222-3333-4444-5555-666666666666";
+const BACKUP_GROUP_ID: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const NESTED_BACKUP_GROUP_ID: &str = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff";
+const UNAPPROVED_MEMBER: &str = "99999999-8888-7777-6666-555555555555";
 
 struct Recorded {
     responses: HashMap<String, Result<Value, SourceError>>,
     graph_responses: HashMap<String, Result<Value, SourceError>>,
+    graph_users: HashMap<String, Result<Value, SourceError>>,
     requested: Mutex<Vec<String>>,
     graph_requested: Mutex<Vec<Value>>,
+    graph_user_requested: Mutex<Vec<String>>,
 }
 
 impl Recorded {
@@ -49,6 +64,10 @@ impl Recorded {
 
     fn set_graph(&mut self, needle: &str, response: Result<Value, SourceError>) {
         self.graph_responses.insert(needle.to_owned(), response);
+    }
+
+    fn set_graph_user(&mut self, url: String, response: Result<Value, SourceError>) {
+        self.graph_users.insert(url, response);
     }
 
     fn list(&mut self, path: &str, api: &str, items: Value) {
@@ -88,6 +107,55 @@ impl Fetch for Recorded {
             }
         }
         Ok(json!({ "data": [] }))
+    }
+
+    async fn get_graph(&self, url: String) -> Result<Value, SourceError> {
+        self.graph_user_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(url.clone());
+        self.graph_users
+            .get(&url)
+            .cloned()
+            .unwrap_or(Err(SourceError::NotFound))
+    }
+}
+
+struct RecordedEntraFetch {
+    responses: HashMap<String, Result<Value, EntraSourceError>>,
+    requested: Mutex<Vec<String>>,
+}
+
+impl RecordedEntraFetch {
+    fn new() -> Self {
+        Self {
+            responses: HashMap::new(),
+            requested: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn set(&mut self, url: String, response: Result<Value, EntraSourceError>) {
+        self.responses.insert(url, response);
+    }
+
+    fn requests(&self) -> Vec<String> {
+        self.requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl EntraFetch for RecordedEntraFetch {
+    async fn get(&self, url: String) -> Result<Value, EntraSourceError> {
+        self.requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(url.clone());
+        self.responses
+            .get(&url)
+            .cloned()
+            .unwrap_or(Err(EntraSourceError::NotFound))
     }
 }
 
@@ -190,8 +258,10 @@ fn compliant() -> Recorded {
     let mut recorded = Recorded {
         responses: HashMap::new(),
         graph_responses: HashMap::new(),
+        graph_users: HashMap::new(),
         requested: Mutex::new(Vec::new()),
         graph_requested: Mutex::new(Vec::new()),
+        graph_user_requested: Mutex::new(Vec::new()),
     };
     let recent = (Utc::now() - Duration::hours(2)).to_rfc3339();
     recorded.set(
@@ -223,6 +293,33 @@ fn compliant() -> Recorded {
     recorded.set(
         firewall_url(),
         Ok(json!({ "value": [firewall_rule("office", "203.0.113.10", "203.0.113.10")] })),
+    );
+    recorded.set(
+        collect::sql_auditing_url(SQL_SERVER_ID),
+        Ok(json!({
+            "name": "default",
+            "properties": {
+                "state": "Enabled",
+                "storageEndpoint": "https://northwindaudit.blob.core.windows.net",
+                "isAzureMonitorTargetEnabled": true
+            }
+        })),
+    );
+    recorded.set(
+        collect::sql_databases_url(SQL_SERVER_ID),
+        Ok(json!({
+            "value": [
+                { "id": format!("{SQL_SERVER_ID}/databases/master"), "name": "master" },
+                { "id": SQL_DB_ID, "name": "northwind-orders-db" }
+            ]
+        })),
+    );
+    recorded.set(
+        collect::sql_tde_url(SQL_DB_ID),
+        Ok(json!({
+            "name": "current",
+            "properties": { "state": "Enabled" }
+        })),
     );
     recorded.list(
         VAULTS,
@@ -382,7 +479,41 @@ fn compliant() -> Recorded {
     recorded.list(
         "Microsoft.Authorization/roleDefinitions",
         collect::PERMISSIONS_API,
-        json!([]),
+        json!([{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+            "name": OWNER_ROLE_GUID,
+            "properties": { "roleName": "Owner", "type": "BuiltInRole" }
+        }]),
+    );
+    let default_role_assignments = json!({
+        "value": [{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
+            "name": "owner-1",
+            "properties": {
+                "principalId": OWNER_USER,
+                "principalType": "User",
+                "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                "scope": format!("/subscriptions/{SUBSCRIPTION}"),
+                "createdOn": recent
+            }
+        }]
+    });
+    recorded.set(
+        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        Ok(default_role_assignments.clone()),
+    );
+    recorded.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(default_role_assignments),
+    );
+    recorded.set_graph_user(
+        collect::graph_user_url(OWNER_USER),
+        Ok(json!({
+            "id": OWNER_USER,
+            "userPrincipalName": "priya@northwind.example",
+            "userType": "Member",
+            "accountEnabled": true
+        })),
     );
     recorded.list(
         "Microsoft.RecoveryServices/vaults",
@@ -596,6 +727,13 @@ async fn every_request_is_a_read_of_resource_manager_in_the_subscription() {
         graph
             .iter()
             .all(|body| body["subscriptions"] == json!([SUBSCRIPTION]))
+    );
+    let graph_users = recorded.graph_user_requested.lock().unwrap().clone();
+    assert!(!graph_users.is_empty());
+    assert!(
+        graph_users
+            .iter()
+            .all(|url| url.starts_with(&format!("{GRAPH}/users/")))
     );
 }
 
@@ -1137,6 +1275,7 @@ async fn a_subscription_of_another_tenant_is_refused_and_named() {
     }
     // Nothing of the other tenant's subscription is read past its identity.
     assert_eq!(recorded.requested.lock().unwrap().len(), 1);
+    assert!(recorded.graph_user_requested.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -1214,7 +1353,10 @@ fn reader_grants_every_permission_and_not_actions_take_one_away() {
         missing_permissions(&excluded, &required),
         [
             "Microsoft.Sql/servers/read",
-            "Microsoft.Sql/servers/firewallRules/read"
+            "Microsoft.Sql/servers/firewallRules/read",
+            "Microsoft.Sql/servers/auditingSettings/read",
+            "Microsoft.Sql/servers/databases/read",
+            "Microsoft.Sql/servers/databases/transparentDataEncryption/read",
         ]
     );
 }
@@ -1452,10 +1594,11 @@ mod token_origin {
         net::TcpListener,
     };
 
-    use super::SUBSCRIPTION;
+    use super::{OWNER_USER, SUBSCRIPTION};
     use crate::azure::{
+        auth::AuthError,
         collect, schedule,
-        source::{Arm, Fetch, RESOURCE_MANAGER, SourceError, list_all},
+        source::{Arm, Fetch, GRAPH, RESOURCE_MANAGER, SourceError, list_all},
     };
 
     /// A local listener that counts connections, keeps what each request sent and answers
@@ -1554,6 +1697,96 @@ mod token_origin {
             target_count.load(Ordering::SeqCst),
             0,
             "the redirect was not followed"
+        );
+    }
+
+    #[tokio::test]
+    async fn graph_token_never_reaches_arm_or_other_non_graph_hosts() {
+        let reply = concat!(
+            "HTTP/1.1 200 OK\r\n",
+            "Content-Type: application/json\r\n",
+            "Content-Length: 10\r\n",
+            "Connection: close\r\n\r\n",
+            "{\"id\":\"1\"}"
+        )
+        .to_owned();
+        let (port, count, seen) = listener(Some(reply)).await;
+        let arm = Arm::with_graph(
+            schedule::client().unwrap(),
+            "local-arm-token".into(),
+            Ok("local-graph-token".into()),
+        );
+        let refused_arm = Arm::with_graph(
+            schedule::client().unwrap(),
+            "local-arm-token".into(),
+            Err(AuthError::Refused),
+        );
+
+        let local_and_non_graph_urls = [
+            format!("http://127.0.0.1:{port}/v1.0/users/{OWNER_USER}"),
+            format!("https://graph.microsoft.com@127.0.0.1:{port}/v1.0/users/{OWNER_USER}"),
+            format!("https://127.0.0.1:{port}/{GRAPH}/users/{OWNER_USER}"),
+            format!(
+                "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}?api-version={}",
+                collect::SUBSCRIPTIONS_API
+            ),
+            format!("https://graph.microsoft.com.example.invalid/v1.0/users/{OWNER_USER}"),
+            format!("https://graph.microsoft.com/beta/users/{OWNER_USER}"),
+            GRAPH.to_owned(),
+        ];
+        for url in &local_and_non_graph_urls {
+            assert_eq!(
+                arm.get_graph(url.clone()).await,
+                Err(SourceError::Unavailable),
+                "Arm::get_graph must reject non-Graph URL {url}"
+            );
+            // Host isolation runs before inspecting the Graph token error, so even a refused
+            // Graph token still answers Unavailable (never PermissionDenied) for non-Graph URLs.
+            assert_eq!(
+                refused_arm.get_graph(url.clone()).await,
+                Err(SourceError::Unavailable),
+                "host isolation must run before token lookup for {url}"
+            );
+        }
+
+        // Conversely, the ARM bearer token never leaves for Microsoft Graph URLs.
+        assert_eq!(
+            arm.get(collect::graph_user_url(OWNER_USER)).await,
+            Err(SourceError::Unavailable)
+        );
+
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            0,
+            "no Graph request left the process for a non-Graph host"
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn arm_with_graph_maps_auth_errors_to_source_errors() {
+        let url = collect::graph_user_url(OWNER_USER);
+        for (auth_error, expected) in [
+            (AuthError::Unavailable, SourceError::Unavailable),
+            (AuthError::Unreadable, SourceError::CredentialExpired),
+            (AuthError::Refused, SourceError::PermissionDenied),
+        ] {
+            let arm = Arm::with_graph(
+                schedule::client().unwrap(),
+                "local-arm-token".into(),
+                Err(auth_error),
+            );
+            assert_eq!(
+                arm.get_graph(url.clone()).await,
+                Err(expected),
+                "unexpected mapping for {auth_error:?}"
+            );
+        }
+        let default_arm = Arm::new(schedule::client().unwrap(), "local-arm-token".into());
+        assert_eq!(
+            default_arm.get_graph(url).await,
+            Err(SourceError::PermissionDenied)
         );
     }
 }
@@ -1735,18 +1968,232 @@ async fn a_hung_cli_behind_a_launcher_is_stopped_with_every_process_it_started()
     assert!(!running, "the process the CLI started outlived the timeout");
 }
 
+#[tokio::test]
+async fn entra_groups_resolve_paginates_skips_nested_groups_deduplicates_lowercases_and_classifies_types()
+ {
+    let group_upper = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
+    let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
+    let page2 = format!("{page1}&$skiptoken=page2");
+
+    let mut fetch = RecordedEntraFetch::new();
+    fetch.set(
+        page1.clone(),
+        Ok(json!({
+            "value": [
+                {
+                    "@odata.type": "#microsoft.graph.group",
+                    "id": NESTED_BACKUP_GROUP_ID,
+                    "displayName": "Nested Backup Operators"
+                },
+                {
+                    "@odata.type": "#microsoft.graph.user",
+                    "id": "11111111-2222-3333-4444-5555555555AA",
+                    "displayName": "Priya Admin"
+                }
+            ],
+            "@odata.nextLink": page2
+        })),
+    );
+    fetch.set(
+        page2.clone(),
+        Ok(json!({
+            "value": [
+                {
+                    "@odata.type": "#microsoft.graph.user",
+                    "id": "11111111-2222-3333-4444-5555555555aa",
+                    "displayName": "Priya Admin Duplicate"
+                },
+                {
+                    "@odata.type": "#microsoft.graph.servicePrincipal",
+                    "id": "44444444-5555-6666-7777-8888888888BB",
+                    "displayName": "Backup Automation SP"
+                },
+                {
+                    "@odata.type": "#microsoft.graph.device",
+                    "id": "55555555-6666-7777-8888-9999999999CC",
+                    "displayName": "Managed Workstation"
+                }
+            ]
+        })),
+    );
+
+    let resolved = resolve_groups_with_fetch(&fetch, &[group_upper.to_owned()]).await;
+    assert_eq!(resolved.len(), 1);
+    let group = resolved.get(BACKUP_GROUP_ID).unwrap();
+    assert!(group.error.is_none());
+    assert_eq!(group.members.len(), 3);
+
+    assert_eq!(group.members[0].id, "11111111-2222-3333-4444-5555555555aa");
+    assert_eq!(group.members[0].kind, GroupMemberKind::User);
+    assert_eq!(
+        group.members[0].display_name.as_deref(),
+        Some("Priya Admin")
+    );
+
+    assert_eq!(group.members[1].id, "44444444-5555-6666-7777-8888888888bb");
+    assert_eq!(group.members[1].kind, GroupMemberKind::ServicePrincipal);
+    assert_eq!(
+        group.members[1].display_name.as_deref(),
+        Some("Backup Automation SP")
+    );
+
+    assert_eq!(group.members[2].id, "55555555-6666-7777-8888-9999999999cc");
+    assert_eq!(group.members[2].kind, GroupMemberKind::Other);
+    assert_eq!(
+        group.members[2].display_name.as_deref(),
+        Some("Managed Workstation")
+    );
+
+    assert_eq!(fetch.requests(), [page1, page2]);
+}
+
+#[tokio::test]
+async fn entra_groups_resolve_keeps_first_page_members_when_a_later_page_fails() {
+    let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
+    let page2 = format!("{page1}&$skiptoken=page2");
+
+    for (second_page, expected_error) in [
+        (
+            Err(EntraSourceError::Refused),
+            SourceError::PermissionDenied,
+        ),
+        (Err(EntraSourceError::RateLimited), SourceError::RateLimited),
+        (
+            Ok(json!({ "value": [], "@odata.nextLink": page2 })),
+            SourceError::PaginationGap,
+        ),
+    ] {
+        let mut fetch = RecordedEntraFetch::new();
+        fetch.set(
+            page1.clone(),
+            Ok(json!({
+                "value": [{
+                    "@odata.type": "#microsoft.graph.user",
+                    "id": BACKUP_ADMIN,
+                    "displayName": "Priya Admin"
+                }],
+                "@odata.nextLink": page2
+            })),
+        );
+        fetch.set(page2.clone(), second_page);
+
+        let resolved = resolve_groups_with_fetch(&fetch, &[BACKUP_GROUP_ID.to_owned()]).await;
+        let group = resolved.get(BACKUP_GROUP_ID).unwrap();
+        assert_eq!(group.members.len(), 1);
+        assert_eq!(group.members[0].id, BACKUP_ADMIN);
+        assert_eq!(group.members[0].kind, GroupMemberKind::User);
+        assert_eq!(
+            group.error,
+            Some(GroupResolutionError::ReadFailed(expected_error))
+        );
+    }
+}
+
+#[tokio::test]
+async fn entra_groups_resolve_maps_graph_errors_and_rejects_invalid_group_guids_without_requests() {
+    let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
+
+    for (entra_error, expected_error) in [
+        (EntraSourceError::Refused, SourceError::PermissionDenied),
+        (
+            EntraSourceError::Unauthorized,
+            SourceError::CredentialExpired,
+        ),
+        (EntraSourceError::NoToken, SourceError::CredentialExpired),
+        (EntraSourceError::NotFound, SourceError::NotFound),
+        (EntraSourceError::RateLimited, SourceError::RateLimited),
+    ] {
+        let mut fetch = RecordedEntraFetch::new();
+        fetch.set(page1.clone(), Err(entra_error));
+        let resolved = resolve_groups_with_fetch(&fetch, &[BACKUP_GROUP_ID.to_owned()]).await;
+        let group = resolved.get(BACKUP_GROUP_ID).unwrap();
+        assert!(group.members.is_empty());
+        assert_eq!(
+            group.error,
+            Some(GroupResolutionError::ReadFailed(expected_error))
+        );
+    }
+
+    let mut looping = RecordedEntraFetch::new();
+    looping.set(
+        page1.clone(),
+        Ok(json!({ "value": [], "@odata.nextLink": page1 })),
+    );
+    let resolved = resolve_groups_with_fetch(&looping, &[BACKUP_GROUP_ID.to_owned()]).await;
+    assert_eq!(
+        resolved.get(BACKUP_GROUP_ID).unwrap().error,
+        Some(GroupResolutionError::ReadFailed(SourceError::PaginationGap))
+    );
+
+    let invalid_fetch = RecordedEntraFetch::new();
+    let invalid_ids = ["not-a-guid".to_owned(), "../users".to_owned()];
+    let resolved = resolve_groups_with_fetch(&invalid_fetch, &invalid_ids).await;
+    for id in &invalid_ids {
+        let group = resolved.get(id).unwrap();
+        assert!(group.members.is_empty());
+        assert_eq!(
+            group.error,
+            Some(GroupResolutionError::ReadFailed(SourceError::Unavailable))
+        );
+    }
+    assert!(invalid_fetch.requests().is_empty());
+}
+
+#[tokio::test]
+async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_workspace() {
+    let entra_config = std::sync::Arc::new(EntraConfig {
+        workspace: "northwind".into(),
+        tenant_id: TENANT.into(),
+        accounts: vec![BACKUP_ADMIN.into()],
+        credentials: EntraCredentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
+            file: "/nonexistent/open-compliance-entra-secret".into(),
+        },
+    });
+    let directory = EntraGroupDirectory::new(entra_config);
+    assert_eq!(directory.tenant_for("northwind"), Some(TENANT));
+    assert_eq!(directory.tenant_for("other-workspace"), None);
+
+    let foreign = directory
+        .resolve_groups("other-workspace", &[BACKUP_GROUP_ID.to_owned()])
+        .await;
+    let group = foreign.get(BACKUP_GROUP_ID).unwrap();
+    assert!(group.members.is_empty());
+    assert_eq!(group.error, Some(GroupResolutionError::EntraNotConfigured));
+
+    // An unreadable Entra credential file classifies as CredentialExpired (never missing permission).
+    let unreadable = directory
+        .resolve_groups("northwind", &[BACKUP_GROUP_ID.to_owned()])
+        .await;
+    let group = unreadable.get(BACKUP_GROUP_ID).unwrap();
+    assert!(group.members.is_empty());
+    assert_eq!(
+        group.error,
+        Some(GroupResolutionError::ReadFailed(
+            SourceError::CredentialExpired
+        ))
+    );
+}
+
 mod routes {
-    use std::sync::Arc;
+    use std::{collections::BTreeMap, sync::Arc};
 
     use axum::{
         Extension, Json,
         extract::{State, rejection::JsonRejection},
         http::{HeaderMap, Method, StatusCode, header},
     };
+    use open_compliance_entra::entra::{
+        Config as EntraConfig, Credentials as EntraCredentials, collect as entra_collect,
+        source::SourceError as EntraSourceError,
+    };
     use sqlx::PgPool;
 
     use super::{
-        OTHER_SUBSCRIPTION, Recorded, STORAGE, SUBSCRIPTION, compliant, config, parameters,
+        BACKUP_ADMIN, BACKUP_GROUP_ID, NESTED_BACKUP_GROUP_ID, NSGS, OTHER_SUBSCRIPTION,
+        OTHER_TENANT, OWNER_ROLE_GUID, OWNER_USER, RSV_ID, Recorded, RecordedEntraFetch, SQL,
+        SQL_SERVER_ID, STORAGE, SUBSCRIPTION, TENANT, UNAPPROVED_MEMBER, compliant, config,
+        parameters,
     };
     use crate::{
         ApiFailure, AppState,
@@ -1755,16 +2202,23 @@ mod routes {
             Config, Credentials,
             auth::AuthError,
             collect,
+            groups::{BoxFuture, GroupDirectory, GroupMembers, GroupResolutionError},
             routes::{
                 Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
-                configure_schedule, read, run_now, verify, verify_reading, verify_with,
+                configure_schedule, read, run_now, run_now_with, verify, verify_reading,
+                verify_with,
             },
-            rules::{KEY_VAULT_RECOVERABLE, RULES, STORAGE_SECURE_TRANSFER},
+            rules::{
+                BACKUP_VAULT_RBAC_CONTROLS, KEY_VAULT_RECOVERABLE, NSG_NO_ALL_PORTS,
+                RBAC_NO_DISABLED_ACCOUNTS, RBAC_NO_GUEST_OWNERS, RBAC_OWNER_COUNT_MAX, RULES,
+                SQL_AUDITING_ENABLED, SQL_TDE_ENABLED, STORAGE_SECURE_TRANSFER, critical,
+            },
             run::{self, Lease, RunError},
             schedule::{self, Renewal},
-            source::{Fetch, SourceError},
+            source::{Fetch, RESOURCE_MANAGER, SourceError},
         },
-        connector_contract::{Provider, schedule::LEASE_SECONDS},
+        azure_entra_groups::resolve_groups_with_fetch,
+        connector_contract::{Outcome, Provider, RuleIdentity, portable, schedule::LEASE_SECONDS},
         route_guard_app::serving,
     };
 
@@ -1800,7 +2254,7 @@ mod routes {
         settings: Settings,
         headers: HeaderMap,
     ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
-        let call = run_now(State(state.clone()), settings, headers);
+        let call = run_now(State(state.clone()), settings, None, headers);
         serving(&state.access, Method::POST, "/connectors/azure/runs", call).await
     }
 
@@ -2578,6 +3032,10 @@ mod routes {
         ) -> Result<serde_json::Value, SourceError> {
             self.recorded.post_resource_graph(body).await
         }
+
+        async fn get_graph(&self, url: String) -> Result<serde_json::Value, SourceError> {
+            self.recorded.get_graph(url).await
+        }
     }
 
     #[tokio::test]
@@ -2922,5 +3380,939 @@ mod routes {
                 .all(|test| test["result"] == "insufficient_evidence"),
             "the newest results are the unread run's"
         );
+    }
+
+    struct RecordedEntraGroupDirectory {
+        config: Arc<EntraConfig>,
+        fetch: Arc<RecordedEntraFetch>,
+    }
+
+    impl RecordedEntraGroupDirectory {
+        fn new(workspace: &str, tenant_id: &str, fetch: Arc<RecordedEntraFetch>) -> Self {
+            let config = Arc::new(EntraConfig {
+                workspace: workspace.to_owned(),
+                tenant_id: tenant_id.to_owned(),
+                accounts: vec![BACKUP_ADMIN.into()],
+                credentials: EntraCredentials::ClientSecret {
+                    client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
+                    file: "/nonexistent/open-compliance-entra-secret".into(),
+                },
+            });
+            Self { config, fetch }
+        }
+    }
+
+    impl GroupDirectory for RecordedEntraGroupDirectory {
+        fn tenant_for(&self, workspace: &str) -> Option<&str> {
+            (self.config.workspace == workspace).then_some(self.config.tenant_id.as_str())
+        }
+
+        fn resolve_groups<'a>(
+            &'a self,
+            workspace: &'a str,
+            group_ids: &'a [String],
+        ) -> BoxFuture<'a, BTreeMap<String, GroupMembers>> {
+            Box::pin(async move {
+                if self.config.workspace != workspace {
+                    return group_ids
+                        .iter()
+                        .map(|id| {
+                            (
+                                id.trim().to_ascii_lowercase(),
+                                GroupMembers::failed(GroupResolutionError::EntraNotConfigured),
+                            )
+                        })
+                        .collect();
+                }
+                if group_ids.is_empty() {
+                    return BTreeMap::new();
+                }
+                resolve_groups_with_fetch(self.fetch.as_ref(), group_ids).await
+            })
+        }
+    }
+
+    async fn run_via_route(
+        state: &AppState,
+        settings: Arc<Config>,
+        entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
+        operator: &HeaderMap,
+        recorded: Recorded,
+    ) -> run::Summary {
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        let call = run_now_with(
+            state,
+            Some(Extension(settings)),
+            entra_groups,
+            operator,
+            move |pool, config, _client, claim, groups| {
+                tokio::spawn(async move {
+                    let summary = run::execute_with_fetch(
+                        &pool,
+                        &config,
+                        &claim,
+                        &recorded,
+                        groups.as_deref(),
+                    )
+                    .await;
+                    let _ = done_tx.send(summary);
+                });
+            },
+        );
+        let (status, _) = serving(&state.access, Method::POST, "/connectors/azure/runs", call)
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap();
+        assert_eq!(status, StatusCode::ACCEPTED);
+        done_rx.await.unwrap().unwrap()
+    }
+
+    fn test_result<'a>(connection: &'a serde_json::Value, rule_id: &str) -> &'a serde_json::Value {
+        connection["results"][0]["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|test| test["ruleId"] == rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from Azure connection results"))
+    }
+
+    async fn export_and_replay(
+        state: &AppState,
+        workspace: &str,
+        operator: &HeaderMap,
+        check_id: &str,
+    ) -> (portable::Verification, String) {
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.to_owned()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed =
+            portable::verify(&bytes[..], &digest, crate::test_catalog::replayable_rules()).unwrap();
+        assert_eq!(replayed.check_id, check_id);
+        let raw = String::from_utf8(bytes.to_vec()).unwrap();
+        (replayed, raw)
+    }
+
+    async fn set_entra_connected(pool: &PgPool, workspace: &str, connected: bool) {
+        sqlx::query(
+            "INSERT INTO connector_inventory
+                 (workspace_id, provider, resources, disconnected_at, disconnected_by_member_id,
+                  updated_by_member_id)
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN NULL ELSE statement_timestamp() END,
+                     CASE WHEN $4 THEN NULL ELSE 'priya' END, 'priya')
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET
+                 disconnected_at = EXCLUDED.disconnected_at,
+                 disconnected_by_member_id = EXCLUDED.disconnected_by_member_id,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(Provider::Entra.as_str())
+        .bind(vec![TENANT.to_owned()])
+        .bind(connected)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    fn compliant_with_backup_group() -> Recorded {
+        let mut recorded = compliant();
+        recorded.set(
+            collect::vault_role_assignments_url(RSV_ID),
+            Ok(serde_json::json!({
+                "value": [{
+                    "name": "backup-group-assignment",
+                    "properties": {
+                        "principalId": BACKUP_GROUP_ID,
+                        "principalType": "Group",
+                        "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/5e467623-bb1f-42f4-a55d-6e525e11384b"),
+                        "scope": RSV_ID
+                    }
+                }]
+            })),
+        );
+        recorded
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_219_critical_rules_pass_register_in_catalog_and_starter_controls_and_replay_without_secrets()
+     {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+
+        let secret_key = "SUPER_SECRET_SQL_ACCESS_KEY_999";
+        let secret_sas = "SUPER_SECRET_SAS_TOKEN_888";
+        let mut recorded = compliant();
+        recorded.set(
+            collect::sql_auditing_url(SQL_SERVER_ID),
+            Ok(serde_json::json!({
+                "name": "default",
+                "properties": {
+                    "state": "Enabled",
+                    "storageEndpoint": format!("https://northwindaudit.blob.core.windows.net?sv=2025-01-01&sig={secret_sas}"),
+                    "storageAccountAccessKey": secret_key,
+                    "isAzureMonitorTargetEnabled": true
+                }
+            })),
+        );
+
+        let summary = run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+        assert!(summary.complete());
+
+        let seen = view(&state, &settings, &operator).await;
+        let seen_raw = serde_json::to_string(&seen).unwrap();
+        for forbidden in [
+            "open-compliance-azure-secret",
+            secret_key,
+            secret_sas,
+            "storageAccountAccessKey",
+            "?sv=",
+        ] {
+            assert!(
+                !seen_raw.contains(forbidden),
+                "connection response leaked {forbidden}"
+            );
+        }
+
+        let direct = crate::test_catalog::direct::shipped()
+            .map_err(|(status, _)| status)
+            .unwrap();
+        let library = crate::control_register::starter_controls::library::require_valid().unwrap();
+
+        for rule in critical::RULES {
+            assert!(
+                crate::test_catalog::SHIPPED
+                    .iter()
+                    .any(|entry| entry.rule.id == rule.id && entry.rule.version == rule.version),
+                "{} missing from shipped test catalog",
+                rule.id
+            );
+            assert!(
+                !direct.of(rule.id).is_empty(),
+                "{} has no reviewed direct mappings",
+                rule.id
+            );
+
+            let test = test_result(&seen, rule.id);
+            assert_eq!(test["result"], "passed", "{}", rule.id);
+            assert_eq!(test["coverage"], "complete", "{}", rule.id);
+            assert_eq!(
+                test["coverageReasons"],
+                serde_json::json!([]),
+                "{}",
+                rule.id
+            );
+
+            let check_id = test["checkId"].as_str().unwrap();
+            let (replayed, receipt_raw) =
+                export_and_replay(&state, &workspace, &operator, check_id).await;
+            assert_eq!(replayed.outcome, Outcome::Passed, "{}", rule.id);
+            for forbidden in [
+                "open-compliance-azure-secret",
+                secret_key,
+                secret_sas,
+                "storageAccountAccessKey",
+                "?sv=",
+            ] {
+                assert!(
+                    !receipt_raw.contains(forbidden),
+                    "receipt for {} leaked {forbidden}",
+                    rule.id
+                );
+            }
+        }
+
+        let expected_controls: [(&str, &[RuleIdentity]); 6] = [
+            (
+                "privileged-access",
+                &[RBAC_OWNER_COUNT_MAX, RBAC_NO_GUEST_OWNERS],
+            ),
+            ("access-control-rules", &[RBAC_NO_GUEST_OWNERS]),
+            ("leavers-and-movers", &[RBAC_NO_DISABLED_ACCOUNTS]),
+            ("network-security", &[NSG_NO_ALL_PORTS]),
+            ("logging-and-monitoring", &[SQL_AUDITING_ENABLED]),
+            ("encryption", &[SQL_TDE_ENABLED]),
+        ];
+        for (control_id, expected_rules) in expected_controls {
+            let entry = library
+                .entry(control_id)
+                .unwrap_or_else(|| panic!("starter control {control_id} missing"));
+            for rule in expected_rules {
+                assert!(
+                    entry.named_rules().any(|named| named == rule.version),
+                    "starter control {control_id} does not name {}",
+                    rule.version
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_219_missing_graph_consent_deleted_user_rate_limit_missing_reader_and_permission_boundaries()
+     {
+        let (pool, state) = setup().await;
+
+        // Missing Graph consent (403): Graph rules report insufficient_evidence + missing_permission
+        // naming User.Read.All while the 4 ARM rules still pass.
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            let mut recorded = compliant();
+            recorded.set_graph_user(
+                collect::graph_user_url(OWNER_USER),
+                Err(SourceError::PermissionDenied),
+            );
+            run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+            let seen = view(&state, &settings, &operator).await;
+
+            for rule in [RBAC_NO_GUEST_OWNERS, RBAC_NO_DISABLED_ACCOUNTS] {
+                let test = test_result(&seen, rule.id);
+                assert_eq!(test["result"], "insufficient_evidence", "{}", rule.id);
+                assert_eq!(test["coverage"], "unknown", "{}", rule.id);
+                assert_eq!(
+                    test["coverageReasons"],
+                    serde_json::json!(["missing_permission"]),
+                    "{}",
+                    rule.id
+                );
+                let (replayed, receipt) = export_and_replay(
+                    &state,
+                    &workspace,
+                    &operator,
+                    test["checkId"].as_str().unwrap(),
+                )
+                .await;
+                assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+                assert!(
+                    receipt.contains(critical::GRAPH_USER_READ_ALL),
+                    "receipt for {} must name {}",
+                    rule.id,
+                    critical::GRAPH_USER_READ_ALL
+                );
+            }
+            for rule in [
+                RBAC_OWNER_COUNT_MAX,
+                NSG_NO_ALL_PORTS,
+                SQL_AUDITING_ENABLED,
+                SQL_TDE_ENABLED,
+            ] {
+                let test = test_result(&seen, rule.id);
+                assert_eq!(test["result"], "passed", "{}", rule.id);
+                assert_eq!(test["coverage"], "complete", "{}", rule.id);
+            }
+        }
+
+        // Deleted user (404) and Graph throttling (429): Graph rules report insufficient_evidence
+        // with source_unavailable / rate_limit and never pass.
+        for (graph_error, expected_reason) in [
+            (SourceError::NotFound, "source_unavailable"),
+            (SourceError::RateLimited, "rate_limit"),
+        ] {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            let mut recorded = compliant();
+            recorded.set_graph_user(collect::graph_user_url(OWNER_USER), Err(graph_error));
+            run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+            let seen = view(&state, &settings, &operator).await;
+
+            for rule in [RBAC_NO_GUEST_OWNERS, RBAC_NO_DISABLED_ACCOUNTS] {
+                let test = test_result(&seen, rule.id);
+                assert_eq!(test["result"], "insufficient_evidence", "{}", rule.id);
+                assert_eq!(
+                    test["coverageReasons"],
+                    serde_json::json!([expected_reason]),
+                    "{}",
+                    rule.id
+                );
+                let (replayed, _) = export_and_replay(
+                    &state,
+                    &workspace,
+                    &operator,
+                    test["checkId"].as_str().unwrap(),
+                )
+                .await;
+                assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            }
+        }
+
+        // Missing Reader (403 on role assignments, NSGs, and SQL servers): all 6 affected rules
+        // report insufficient_evidence + missing_permission while unaffected checks still pass.
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            let mut recorded = compliant();
+            recorded.set(
+                collect::subscription_role_assignments_url(SUBSCRIPTION),
+                Err(SourceError::PermissionDenied),
+            );
+            recorded.set(
+                collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+                Err(SourceError::PermissionDenied),
+            );
+            recorded.fail(NSGS, collect::NETWORK_API, SourceError::PermissionDenied);
+            recorded.fail(SQL, collect::SQL_API, SourceError::PermissionDenied);
+            run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+            let seen = view(&state, &settings, &operator).await;
+
+            for rule in critical::RULES {
+                let test = test_result(&seen, rule.id);
+                assert_eq!(test["result"], "insufficient_evidence", "{}", rule.id);
+                assert_eq!(
+                    test["coverageReasons"],
+                    serde_json::json!(["missing_permission"]),
+                    "{}",
+                    rule.id
+                );
+                let (replayed, _) = export_and_replay(
+                    &state,
+                    &workspace,
+                    &operator,
+                    test["checkId"].as_str().unwrap(),
+                )
+                .await;
+                assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            }
+            assert_eq!(
+                test_result(&seen, STORAGE_SECURE_TRANSFER.id)["result"],
+                "passed"
+            );
+            assert_eq!(
+                test_result(&seen, KEY_VAULT_RECOVERABLE.id)["result"],
+                "passed"
+            );
+        }
+
+        // Role and cross-workspace permission boundaries on POST /connectors/azure/runs and GET.
+        {
+            let workspace = access::random_token().unwrap();
+            let foreign_workspace = access::random_token().unwrap();
+            let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
+            let tester = session(&pool, &workspace, "lena", Role::Tester).await;
+            let participant = session(&pool, &workspace, "ines", Role::Participant).await;
+            let foreign_operator = session(&pool, &foreign_workspace, "sam", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            let with = || Some(Extension(settings.clone()));
+
+            for refused in [&reviewer, &tester, &participant] {
+                let code = status(run_as(&state, with(), refused.clone()).await);
+                assert_eq!(code, Some(crate::route_guard::WRONG_ROLE));
+                assert_eq!(code, Some(StatusCode::FORBIDDEN));
+            }
+            assert_eq!(
+                status(run_as(&state, with(), foreign_operator.clone()).await),
+                Some(StatusCode::NOT_FOUND)
+            );
+            let foreign_seen = serde_json::to_value(
+                read_as(&state, with(), foreign_operator)
+                    .await
+                    .map_err(|(status, _)| status)
+                    .unwrap()
+                    .0,
+            )
+            .unwrap();
+            assert_eq!(foreign_seen["configured"], false);
+            assert_eq!(foreign_seen["results"], serde_json::json!([]));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_445_backup_vault_group_passes_with_nested_paginated_entra_members_and_fails_on_unapproved_member()
+     {
+        let (pool, state) = setup().await;
+
+        // (a) Entra connected: nested group + approved user across 2 pages via @odata.nextLink.
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
+            let page2 = format!("{page1}&$skiptoken=page2");
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                page1.clone(),
+                Ok(serde_json::json!({
+                    "value": [{
+                        "@odata.type": "#microsoft.graph.group",
+                        "id": NESTED_BACKUP_GROUP_ID,
+                        "displayName": "Nested Backup Operators"
+                    }],
+                    "@odata.nextLink": page2
+                })),
+            );
+            entra_fetch.set(
+                page2.clone(),
+                Ok(serde_json::json!({
+                    "value": [{
+                        "@odata.type": "#microsoft.graph.user",
+                        "id": BACKUP_ADMIN,
+                        "displayName": "Priya Backup Admin"
+                    }]
+                })),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &workspace,
+                TENANT,
+                entra_fetch.clone(),
+            ));
+
+            let summary = run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert!(summary.complete());
+            assert_eq!(entra_fetch.requests(), [page1, page2]);
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "passed");
+            assert_eq!(test["coverage"], "complete");
+            assert_eq!(test["coverageReasons"], serde_json::json!([]));
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::Passed);
+            assert!(receipt.contains("approved-backup-admins-summary"));
+            assert!(receipt.to_ascii_lowercase().contains("group member"));
+        }
+
+        // (b) Entra connected: unapproved member inside backup group fails and replays as Failed.
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Ok(serde_json::json!({
+                    "value": [
+                        {
+                            "@odata.type": "#microsoft.graph.user",
+                            "id": BACKUP_ADMIN,
+                            "displayName": "Priya Backup Admin"
+                        },
+                        {
+                            "@odata.type": "#microsoft.graph.user",
+                            "id": UNAPPROVED_MEMBER,
+                            "displayName": "Alex Unapproved"
+                        }
+                    ]
+                })),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &workspace,
+                TENANT,
+                entra_fetch.clone(),
+            ));
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert_eq!(entra_fetch.requests().len(), 1);
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "failed");
+            assert_eq!(test["coverage"], "complete");
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::Failed);
+            assert!(receipt.contains(UNAPPROVED_MEMBER));
+            assert!(receipt.contains(BACKUP_GROUP_ID));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_445_backup_vault_group_is_insufficient_when_entra_is_missing_disconnected_foreign_or_unreadable()
+     {
+        let (pool, state) = setup().await;
+
+        // (c) Without Microsoft Entra ID connected (entra_ext = None).
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                None,
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "insufficient_evidence");
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            let lower = receipt.to_ascii_lowercase();
+            assert!(receipt.contains(BACKUP_GROUP_ID));
+            assert!(lower.contains("microsoft entra id") && lower.contains("not connected"));
+        }
+
+        // (d) With Microsoft Entra ID disconnected on Connectors (disconnected_at IS NOT NULL).
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+            set_entra_connected(&pool, &workspace, false).await;
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Ok(serde_json::json!({
+                    "value": [{
+                        "@odata.type": "#microsoft.graph.user",
+                        "id": BACKUP_ADMIN,
+                        "displayName": "Priya Backup Admin"
+                    }]
+                })),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &workspace,
+                TENANT,
+                entra_fetch.clone(),
+            ));
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert!(entra_fetch.requests().is_empty());
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "insufficient_evidence");
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            let lower = receipt.to_ascii_lowercase();
+            assert!(receipt.contains(BACKUP_GROUP_ID));
+            assert!(lower.contains("microsoft entra id") && lower.contains("disconnected"));
+        }
+
+        // (e1) Cross-workspace isolation: Entra configured for another workspace makes 0 Graph calls.
+        {
+            let workspace = access::random_token().unwrap();
+            let other_workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Ok(serde_json::json!({
+                    "value": [{
+                        "@odata.type": "#microsoft.graph.user",
+                        "id": BACKUP_ADMIN,
+                        "displayName": "Priya Backup Admin"
+                    }]
+                })),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &other_workspace,
+                TENANT,
+                entra_fetch.clone(),
+            ));
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert!(entra_fetch.requests().is_empty());
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "insufficient_evidence");
+
+            let (replayed, _) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+        }
+
+        // (e2) Different tenant: Entra configured for another tenant makes 0 Graph calls.
+        {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Ok(serde_json::json!({
+                    "value": [{
+                        "@odata.type": "#microsoft.graph.user",
+                        "id": BACKUP_ADMIN,
+                        "displayName": "Priya Backup Admin"
+                    }]
+                })),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &workspace,
+                OTHER_TENANT,
+                entra_fetch.clone(),
+            ));
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert!(entra_fetch.requests().is_empty());
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "insufficient_evidence");
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            assert!(receipt.contains(BACKUP_GROUP_ID));
+            assert!(receipt.to_ascii_lowercase().contains("different tenant"));
+        }
+
+        // (f) Entra connected, but group cannot be read: 403 missing GroupMember.ReadBasic.All
+        // and 404 group not found.
+        for (entra_error, expected_reason, must_contain) in [
+            (
+                EntraSourceError::Refused,
+                "missing_permission",
+                Some("GroupMember.ReadBasic.All"),
+            ),
+            (EntraSourceError::NotFound, "source_unavailable", None),
+        ] {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_for(&workspace);
+
+            let mut entra_fetch = RecordedEntraFetch::new();
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Err(entra_error),
+            );
+            let entra_fetch = Arc::new(entra_fetch);
+            let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
+                &workspace,
+                TENANT,
+                entra_fetch.clone(),
+            ));
+
+            run_via_route(
+                &state,
+                settings.clone(),
+                Some(Extension(entra_dir)),
+                &operator,
+                compliant_with_backup_group(),
+            )
+            .await;
+            assert_eq!(entra_fetch.requests().len(), 1);
+
+            let seen = view(&state, &settings, &operator).await;
+            let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
+            assert_eq!(test["result"], "insufficient_evidence");
+            assert_eq!(test["coverage"], "unknown");
+            assert_eq!(
+                test["coverageReasons"],
+                serde_json::json!([expected_reason])
+            );
+
+            let (replayed, receipt) = export_and_replay(
+                &state,
+                &workspace,
+                &operator,
+                test["checkId"].as_str().unwrap(),
+            )
+            .await;
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            assert!(receipt.contains(BACKUP_GROUP_ID));
+            if let Some(needle) = must_contain {
+                assert!(receipt.contains(needle), "receipt must name {needle}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_219_rbac_no_guest_owners_subscope_guest_fails_and_replays_with_scope() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+
+        let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+        let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-app");
+        let res_scope = format!(
+            "/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-app/providers/Microsoft.Storage/storageAccounts/nwappstorage"
+        );
+        let unfiltered_url = format!(
+            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?api-version={}",
+            collect::PERMISSIONS_API
+        );
+
+        let mut recorded = compliant();
+        recorded.set(
+            unfiltered_url,
+            Ok(serde_json::json!({
+                "value": [
+                    {
+                        "id": format!("{sub_scope}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
+                        "name": "owner-1",
+                        "properties": {
+                            "principalId": OWNER_USER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": sub_scope
+                        }
+                    },
+                    {
+                        "id": format!("{rg_scope}/providers/Microsoft.Authorization/roleAssignments/rg-guest-owner"),
+                        "name": "rg-guest-owner",
+                        "properties": {
+                            "principalId": UNAPPROVED_MEMBER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": rg_scope
+                        }
+                    },
+                    {
+                        "id": format!("{res_scope}/providers/Microsoft.Authorization/roleAssignments/res-guest-owner"),
+                        "name": "res-guest-owner",
+                        "properties": {
+                            "principalId": UNAPPROVED_MEMBER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("{rg_scope}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": res_scope
+                        }
+                    }
+                ]
+            })),
+        );
+        recorded.set_graph_user(
+            collect::graph_user_url(UNAPPROVED_MEMBER),
+            Ok(serde_json::json!({
+                "id": UNAPPROVED_MEMBER,
+                "userPrincipalName": "guest_owner#EXT#@partner.onmicrosoft.com",
+                "userType": "Guest",
+                "accountEnabled": true
+            })),
+        );
+
+        run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+        let seen = view(&state, &settings, &operator).await;
+
+        let guest = test_result(&seen, RBAC_NO_GUEST_OWNERS.id);
+        assert_eq!(guest["result"], "failed");
+        assert_eq!(guest["coverage"], "complete");
+        let (replayed, receipt) = export_and_replay(
+            &state,
+            &workspace,
+            &operator,
+            guest["checkId"].as_str().unwrap(),
+        )
+        .await;
+        assert_eq!(replayed.outcome, Outcome::Failed);
+        assert!(
+            receipt.contains(&rg_scope),
+            "receipt must include resource group scope: {rg_scope}"
+        );
+        assert!(
+            receipt.contains(&res_scope),
+            "receipt must include single resource scope: {res_scope}"
+        );
+
+        // `azure-rbac-owner-count-max` keeps `$filter=atScope()` and remains passed.
+        let count = test_result(&seen, RBAC_OWNER_COUNT_MAX.id);
+        assert_eq!(count["result"], "passed");
+        assert_eq!(count["coverage"], "complete");
     }
 }
