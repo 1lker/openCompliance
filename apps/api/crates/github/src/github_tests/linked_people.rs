@@ -960,10 +960,7 @@ fn decide_inputs(
 
     if let Some(omitted) = &inputs.omitted_dual_invitations {
         if omitted.service_account > 0
-            && !parsed
-                .service_accounts
-                .as_ref()
-                .is_some_and(|set| !set.is_empty())
+            && parsed.service_accounts.as_ref().is_none_or(BTreeSet::is_empty)
         {
             return None;
         }
