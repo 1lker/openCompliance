@@ -16,8 +16,8 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { evidenceTypeLabel } from "../controls/evidenceType";
+import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -103,16 +103,18 @@ function runVersion(run: TestRun) {
 }
 
 /** The run's receipt link: a GitHub run names its pull request, as GitHub does, then its title. */
-function RunLink({ run, narrow }: { run: TestRun; narrow: boolean }) {
+function RunLink({ run, href, narrow }: { run: TestRun; href?: string; narrow: boolean }) {
   if (run.pullRequest == null) {
-    return <Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>;
+    const time = <DateText value={run.checkedAt} withTime />;
+    return href ? <Link href={href} hasUnderline>{time}</Link> : <Text type="body">{time}</Text>;
   }
+  const pullRequest = `Pull request #${run.pullRequest}`;
   if (narrow) {
-    return <Link href={evidenceHref(run.checkId)} hasUnderline>Pull request #{run.pullRequest}</Link>;
+    return href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text type="body">{pullRequest}</Text>;
   }
   return (
     <VStack gap={1}>
-      <Link href={evidenceHref(run.checkId)} hasUnderline>Pull request #{run.pullRequest}</Link>
+      {href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text type="body">{pullRequest}</Text>}
       <Text type="supporting" color="secondary">{run.title} · <DateText value={run.checkedAt} withTime /></Text>
     </VStack>
   );
@@ -153,6 +155,7 @@ function NoRuns({ entry, connects }: { entry: TestCatalogEntry; connects: boolea
 function Runs({
   entry,
   runs,
+  runHref,
   narrow,
   connects,
   page,
@@ -162,6 +165,7 @@ function Runs({
 }: {
   entry: TestCatalogEntry;
   runs: TestRun[];
+  runHref: RunHrefResolver;
   narrow: boolean;
   connects: boolean;
   page: number;
@@ -171,7 +175,7 @@ function Runs({
 }) {
   const checked = (run: TestRun) => (
     <VStack gap={1}>
-      <RunLink run={run} narrow={narrow} />
+      <RunLink run={run} href={runHref(run.checkId)} narrow={narrow} />
       {narrow && (
         <Text type="supporting" color="secondary" className="oc-facts-line">
           <Fact><span className="test-catalog-mono">{run.targetName}</span></Fact>
@@ -399,6 +403,11 @@ export default function TestRecord({
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
   const loaded = detail.data?.value;
   const detailLoadedAt = detail.data?.loadedAt;
+  const runHref = useRunHref(
+    access,
+    onAccessChange,
+    Boolean(loaded && (loaded.runs.length > 0 || (runsPageState?.runs.length ?? 0) > 0)),
+  );
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -581,6 +590,7 @@ export default function TestRecord({
             <Runs
               entry={entry}
               runs={runs}
+              runHref={runHref}
               narrow={narrow}
               connects={opensSetup(access, entry)}
               page={runsPage}

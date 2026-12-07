@@ -85,17 +85,17 @@ test("tester attaches the report file and the record shows the server's fingerpr
     return route.fulfill({ json: details });
   });
 
-  await page.goto("/?view=findings");
+  await page.goto(`/?view=findings&finding=${finding.id}`);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
   await expect(drawer.getByRole("radio", { name: /Attach the report file/ })).toBeChecked();
-  await expect(drawer.getByLabel(/Document SHA-256 digest/i)).toHaveCount(0);
+  await expect(drawer.getByLabel(/Revision fingerprint/i)).toHaveCount(0);
   await expectNoViolations(page, "dialog");
 
   // Submitting without a file names the missing file next to the field.
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
-  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(drawer.getByText("Choose the report file.").first()).toBeVisible();
   expect(uploads).toHaveLength(0);
 
@@ -104,7 +104,7 @@ test("tester attaches the report file and the record shows the server's fingerpr
     mimeType: "application/pdf",
     buffer: Buffer.from(reportBytes),
   });
-  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect.poll(() => records.length).toBe(1);
   await expect(drawer).toBeHidden();
 
@@ -120,13 +120,21 @@ test("tester attaches the report file and the record shows the server's fingerpr
   expect(records[0]).not.toHaveProperty("documentDigest");
   expect(records[0]).not.toHaveProperty("documentReference");
 
+  // Report history keeps at most three layers and omits the fingerprint chip; technical receipts live in Details.
   const history = page.getByRole("region", { name: "Report history" });
   const link = history.getByRole("link", { name: storedFile.fileName });
   await expect(link).toHaveAttribute("href", `/api/external-findings/${finding.id}/reports/${recorded.id}/file`);
-  await expect(history.getByText("470.8 KiB · Uploaded 15 Oct 2026")).toBeVisible();
-  await expect(history.getByRole("button", { name: "Copy report fingerprint" })).toBeVisible();
+  await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
   await expect(history.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
+  await expectNoViolations(page);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const receipts = page.getByRole("region", { name: "Report receipts" });
+  await expect(receipts.getByText("470.8 KiB")).toBeVisible();
+  await expect(receipts.getByText("Uploaded 15 Oct 2026")).toBeVisible();
+  await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
+  await expect(receipts.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
   await expectNoViolations(page);
 });
 
@@ -157,7 +165,7 @@ test("without private storage the tester sees why up front and records the custo
     return route.fulfill({ json: details });
   });
 
-  await page.goto("/?view=findings");
+  await page.goto(`/?view=findings&finding=${finding.id}`);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
   await expect(drawer.getByRole("radio", { name: /Attach the report file/ })).toBeDisabled();
@@ -169,15 +177,21 @@ test("without private storage the tester sees why up front and records the custo
   const digest = `sha256:${"c".repeat(64)}`;
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
   await drawer.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-001.pdf");
-  await drawer.getByLabel(/Document SHA-256 digest/i).fill(digest);
+  await drawer.getByLabel(/Revision fingerprint/i).fill(digest);
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
-  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect.poll(() => records.length).toBe(1);
   expect(uploads).toBe(0);
   expect(records[0]).toMatchObject({ documentReference: "NORTHWIND-RPT-2026-001.pdf", documentDigest: digest });
   expect(records[0]).not.toHaveProperty("reportFileId");
   const history = page.getByRole("region", { name: "Report history" });
-  await expect(history.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
+  await expect(history.getByText("NORTHWIND-RPT-2026-001.pdf", { exact: true })).toBeVisible();
+  await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const receipts = page.getByRole("region", { name: "Report receipts" });
+  await expect(receipts.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
+  await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 });
 
 test("an operator reads the recorded report file from the finding", { tag: "@matrix" }, async ({ page }) => {
@@ -194,8 +208,10 @@ test("an operator reads the recorded report file from the finding", { tag: "@mat
   await page.goto(`/?view=findings&finding=${finding.id}`);
   const history = page.getByRole("region", { name: "Report history" });
   await expect(history.getByRole("link", { name: storedFile.fileName })).toBeVisible();
-  await expect(history.getByRole("button", { name: "Copy report fingerprint" })).toBeVisible();
+  await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Report receipts" }).getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
   await expectNoViolations(page);
 });
 
@@ -299,7 +315,7 @@ test("after a refused upload or an unavailable file, the next attempt uploads th
     mimeType: "application/pdf",
     buffer: Buffer.from(reportBytes),
   });
-  const record = drawer.getByRole("button", { name: "Record evidence", exact: true });
+  const record = drawer.getByRole("button", { name: "Record original report", exact: true });
 
   // The upload's request ID was taken: the retry sends the file under a new one.
   await record.click();

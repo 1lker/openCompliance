@@ -1,8 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -12,7 +12,11 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { useActionToast } from "../ui/feedback";
+import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
   formatSelectionLabel,
@@ -34,6 +38,7 @@ export function FollowUpThreadPanel({
   engagement,
   followUpId,
   refreshNonce,
+  headingLevel = 2,
   onClose,
   onInspectSelection,
   onFeedbackCommitted,
@@ -45,12 +50,15 @@ export function FollowUpThreadPanel({
   engagement: AuditEngagement;
   followUpId: string;
   refreshNonce: number;
+  headingLevel?: 2 | 3;
   onClose: () => void;
   onInspectSelection: (selection: FeedbackSelection) => void;
   onFeedbackCommitted: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const narrow = useIsNarrow();
+  const toast = useActionToast();
   const {
     signal,
     thread,
@@ -82,7 +90,6 @@ export function FollowUpThreadPanel({
   const [resolveBusy, setResolveBusy] = useState(false);
   const [resolveError, setResolveError] = useState("");
 
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const replyPending = useRef(false);
   const resolvePending = useRef(false);
 
@@ -147,6 +154,7 @@ export function FollowUpThreadPanel({
       replyToken.rotateRequestId();
       setReplyNote("");
       setReplyRetired(true);
+      toast.done("Response sent.");
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
@@ -211,6 +219,7 @@ export function FollowUpThreadPanel({
       resolveToken.rotateRequestId();
       setResolutionNote("");
       setResolveRetired(true);
+      toast.done("Follow-up resolved.");
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
@@ -242,158 +251,169 @@ export function FollowUpThreadPanel({
 
   const isActiveEngagement = !engagement.revokedAt;
   const resolutionNoteValid = resolutionNote.trim().length === 0 || isValidFeedbackText(resolutionNote);
+  const followUpItemLabel = thread ? formatSelectionLabel(thread.followUp.selection, titles) : undefined;
 
   return (
-    <VStack
-      as="section"
-      gap={4}
-      className="engagements-card-surface"
-      aria-labelledby="engagement-thread-heading"
+    <Region
+      title="Follow-up thread"
+      headingId="engagement-thread-heading"
+      level={headingLevel}
+      isFocusTarget
+      meta={thread && <LifecycleText kind="follow_up" state={thread.resolved ? "resolved" : "open"} />}
+      actions={<Button label="Close thread" variant="ghost" onClick={onClose} />}
     >
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <Heading level={4} id="engagement-thread-heading" tabIndex={-1} ref={headingRef}>
-            Follow-up thread
-          </Heading>
-          <Code color="secondary" className="engagements-code"><bdi>{followUpId}</bdi></Code>
-          {thread && <LifecycleText kind="follow_up" state={thread.resolved ? "resolved" : "open"} />}
-        </HStack>
-        <Button label="Close thread" variant="ghost" size="sm" onClick={onClose} />
-      </HStack>
+      <VStack gap={4}>
+        {loading && <Spinner label="Loading follow-up thread" />}
 
-      {loading && <Spinner label="Loading follow-up thread" />}
+        {notFound && (
+          <EmptyState
+            title="Follow-up thread unavailable"
+            description="This follow-up could not be found in the current engagement."
+            headingLevel={3}
+            isCompact
+            actions={<Button label="Back to feedback ledger" variant="secondary" onClick={onClose} />}
+          />
+        )}
 
-      {notFound && (
-        <EmptyState
-          title="Follow-up thread unavailable"
-          description="This follow-up could not be found in the current engagement."
-          headingLevel={5}
-          actions={<Button label="Back to feedback ledger" variant="secondary" onClick={onClose} />}
-        />
-      )}
+        {error && (
+          <Banner
+            status="error"
+            role="alert"
+            title={error}
+            endContent={<Button label="Retry" onClick={refreshThread} />}
+          />
+        )}
 
-      {error && (
-        <Banner
-          status="error"
-          role="alert"
-          title={error}
-          endContent={<Button label="Retry" onClick={refreshThread} />}
-        />
-      )}
-
-      {thread && (
-        <>
-          <VStack gap={2} className="engagements-subpanel">
-            <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-              <HStack gap={2} wrap="wrap" vAlign="center">
-                <FeedbackAuthor memberId={thread.followUp.authorMemberId} person={thread.followUp.author} displayName={thread.followUp.authorDisplayName} />
-                <Text type="body" color="secondary">{roleLabel(thread.followUp.authorRole)}</Text>
-                <Text type="supporting" color="secondary">
-                  <CheckTimestamp value={thread.followUp.recordedAt} />
-                </Text>
-              </HStack>
+        {thread && followUpItemLabel && (
+          <>
+            <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
+              <VStack gap={1.5}>
+                <Text type="body">{followUpItemLabel}</Text>
+                <FeedbackAuthor
+                  memberId={thread.followUp.authorMemberId}
+                  person={thread.followUp.author}
+                  displayName={thread.followUp.authorDisplayName}
+                  secondary={
+                    <>
+                      {roleLabel(thread.followUp.authorRole)}
+                      {" · "}
+                      <CheckTimestamp value={thread.followUp.recordedAt} />
+                    </>
+                  }
+                />
+                {thread.followUp.message && <WrittenText as="p">{thread.followUp.message}</WrittenText>}
+              </VStack>
               <Button
-                label={`Inspect ${formatSelectionLabel(thread.followUp.selection, titles)}`}
+                label={`Inspect ${followUpItemLabel}`}
                 variant="ghost"
-                size="sm"
                 onClick={() => onInspectSelection(thread.followUp.selection)}
-              />
+              >
+                Inspect
+              </Button>
             </HStack>
-            {thread.followUp.message && (
-              <Text as="p" className="engagements-pre">{thread.followUp.message}</Text>
+
+            <Divider />
+
+            {thread.entries.length > 0 ? (
+              <List hasDividers edge="flush" aria-label="Follow-up replies">
+                {thread.entries.map((entry) => (
+                  <ListItem
+                    key={entry.id}
+                    align="start"
+                    label={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
+                    description={
+                      <VStack gap={1.5}>
+                        <FeedbackAuthor
+                          memberId={entry.authorMemberId}
+                          person={entry.author}
+                          displayName={entry.authorDisplayName}
+                          secondary={
+                            <>
+                              {roleLabel(entry.authorRole)}
+                              {" · "}
+                              <CheckTimestamp value={entry.recordedAt} />
+                            </>
+                          }
+                        />
+                        {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                      </VStack>
+                    }
+                  />
+                ))}
+              </List>
+            ) : (
+              <Text as="p" color="secondary">No replies recorded yet.</Text>
             )}
-          </VStack>
 
-          {thread.entries.length > 0 ? (
-            <List density="compact" hasDividers edge="flush">
-              {thread.entries.map((entry) => (
-                <ListItem
-                  key={entry.id}
-                  label={
-                    <HStack gap={2} wrap="wrap" vAlign="center">
-                      <FeedbackKindText kind={entry.kind} />
-                      <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
-                      <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
-                    </HStack>
-                  }
-                  description={
-                    <VStack as="span" gap={1}>
-                      {entry.message && <Text className="engagements-pre">{entry.message}</Text>}
-                      <Text type="supporting" color="secondary">
-                        <CheckTimestamp value={entry.recordedAt} />
-                      </Text>
-                    </VStack>
-                  }
-                />
-              ))}
-            </List>
-          ) : (
-            <Text as="p" color="secondary">No replies recorded yet.</Text>
-          )}
-
-          {thread.nextBefore && (
-            <Button
-              label="Load older replies"
-              variant="secondary"
-              size="sm"
-              className="engagements-touch-action"
-              isLoading={loadingMore}
-              onClick={() => void loadOlderReplies()}
-            />
-          )}
-
-          {replyError && <Banner status="error" role="alert" title={replyError} />}
-          {resolveError && <Banner status="error" role="alert" title={resolveError} />}
-
-          {isActiveEngagement && !thread.resolved && access.role === "operator" && !replyRetired && (
-            <form onSubmit={(event) => void submitReply(event)}>
-              <VStack gap={3} className="engagements-form-section">
-                <TextArea
-                  label="Operator response"
-                  description="Up to 2,000 characters."
-                  value={replyNote}
-                  onChange={setReplyNote}
-                  isRequired
-                  isDisabled={replyBusy}
-                  rows={3}
-                />
+            {thread.nextBefore && (
+              <VStack hAlign={narrow ? "stretch" : "start"}>
                 <Button
-                  type="submit"
-                  label="Send response"
-                  variant="primary"
-                  className="engagements-touch-action"
-                  isLoading={replyBusy}
-                  isDisabled={!isValidFeedbackText(replyNote)}
+                  label="Load older replies"
+                  variant="secondary"
+                  width={narrow ? "100%" : undefined}
+                  isLoading={loadingMore}
+                  onClick={() => void loadOlderReplies()}
                 />
               </VStack>
-            </form>
-          )}
+            )}
 
-          {isActiveEngagement && !thread.resolved && access.role === "reviewer" && !resolveRetired && (
-            <form onSubmit={(event) => void submitResolution(event)}>
-              <VStack gap={3} className="engagements-form-section">
-                <TextArea
-                  label="Resolution note"
-                  description="Optional closing note (up to 2,000 characters)."
-                  value={resolutionNote}
-                  onChange={setResolutionNote}
-                  isOptional
-                  isDisabled={resolveBusy}
-                  rows={2}
-                />
-                <Button
-                  type="submit"
-                  label="Resolve follow-up"
-                  variant="primary"
-                  className="engagements-touch-action"
-                  isLoading={resolveBusy}
-                  isDisabled={!resolutionNoteValid}
-                />
-              </VStack>
-            </form>
-          )}
-        </>
-      )}
-    </VStack>
+            {replyError && <Banner status="error" role="alert" title={replyError} />}
+            {resolveError && <Banner status="error" role="alert" title={resolveError} />}
+
+            {isActiveEngagement && !thread.resolved && access.role === "operator" && !replyRetired && (
+              <form onSubmit={(event) => void submitReply(event)}>
+                <FormLayout defaultOptionality="required">
+                  <TextArea
+                    label="Operator response"
+                    description="Up to 2,000 characters."
+                    value={replyNote}
+                    onChange={setReplyNote}
+                    isRequired
+                    isDisabled={replyBusy}
+                    rows={3}
+                  />
+                  <VStack hAlign={narrow ? "stretch" : "start"}>
+                    <Button
+                      type="submit"
+                      label="Send response"
+                      variant="secondary"
+                      width={narrow ? "100%" : undefined}
+                      isLoading={replyBusy}
+                      isDisabled={!isValidFeedbackText(replyNote)}
+                    />
+                  </VStack>
+                </FormLayout>
+              </form>
+            )}
+
+            {isActiveEngagement && !thread.resolved && access.role === "reviewer" && !resolveRetired && (
+              <form onSubmit={(event) => void submitResolution(event)}>
+                <FormLayout defaultOptionality="required">
+                  <TextArea
+                    label="Resolution note"
+                    description="Up to 2,000 characters."
+                    value={resolutionNote}
+                    onChange={setResolutionNote}
+                    isOptional
+                    isDisabled={resolveBusy}
+                    rows={2}
+                  />
+                  <VStack hAlign={narrow ? "stretch" : "start"}>
+                    <Button
+                      type="submit"
+                      label="Resolve follow-up"
+                      variant="secondary"
+                      width={narrow ? "100%" : undefined}
+                      isLoading={resolveBusy}
+                      isDisabled={!resolutionNoteValid}
+                    />
+                  </VStack>
+                </FormLayout>
+              </form>
+            )}
+          </>
+        )}
+      </VStack>
+    </Region>
   );
 }

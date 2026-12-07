@@ -1,16 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { ReactNode } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { MemberPerson } from "../people/useMemberPeople";
-import { Person, type PersonRecord } from "../ui/Person";
-import { DispositionText } from "../ui/status/DispositionText";
-import { FeedbackKindText } from "./FeedbackKindText";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { Person, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { Region } from "../ui/Region";
+import { WrittenText } from "../ui/WrittenText";
+import { feedbackEntryLabel, FeedbackKindText } from "./FeedbackKindText";
 import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
@@ -21,6 +22,7 @@ export function EngagementFeedbackSection({
   loading,
   loadingMore,
   error,
+  headingLevel = 2,
   onRetry,
   onLoadOlder,
   onInspectSelection,
@@ -32,91 +34,114 @@ export function EngagementFeedbackSection({
   loading: boolean;
   loadingMore: boolean;
   error: string;
+  headingLevel?: 2 | 3;
   onRetry: () => void;
   onLoadOlder: () => void;
   onInspectSelection: (selection: FeedbackSelection) => void;
   onOpenFollowUp: (followUpId: string) => void;
 }) {
+  const narrow = useIsNarrow();
   return (
-    <VStack as="section" gap={3} aria-labelledby="feedback-ledger-heading">
-      <Heading level={3} id="feedback-ledger-heading">Feedback ledger</Heading>
-      {loading && entries.length === 0 && <Spinner label="Loading feedback ledger" />}
-      {error && (
-        <Banner
-          status="error"
-          role="alert"
-          title={error}
-          endContent={<Button label="Retry" onClick={onRetry} />}
-        />
-      )}
-      {!loading && !error && entries.length === 0 && (
-        <Text as="p" color="secondary">No feedback events have been recorded for this engagement.</Text>
-      )}
-      {entries.length > 0 && (
-        <List density="balanced" hasDividers edge="flush">
-          {entries.map((entry) => {
-            const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
-            return (
-              <ListItem
-                key={entry.id}
-                label={
-                  <HStack gap={2} wrap="wrap" vAlign="center">
-                    <FeedbackKindText kind={entry.kind} />
-                    {entry.disposition && <DispositionText disposition={entry.disposition} />}
-                    <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
-                    <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
-                  </HStack>
-                }
-                description={
-                  <VStack as="span" gap={1.5}>
-                    {entry.message && <Text className="engagements-pre">{entry.message}</Text>}
-                    <Text type="supporting" color="secondary">
-                      Item: {formatSelectionLabel(entry.selection, titles)} · <CheckTimestamp value={entry.recordedAt} />
-                    </Text>
-                    <HStack as="span" gap={2} wrap="wrap">
-                      <Button
-                        label={`Inspect ${formatSelectionLabel(entry.selection, titles)}`}
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onInspectSelection(entry.selection)}
+    <Region
+      title="Feedback ledger"
+      headingId="feedback-ledger-heading"
+      level={headingLevel}
+      meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
+    >
+      <VStack gap={3}>
+        {loading && entries.length === 0 && <Spinner label="Loading feedback ledger" />}
+        {error && (
+          <Banner
+            status="error"
+            role="alert"
+            title={error}
+            endContent={<Button label="Retry" onClick={onRetry} />}
+          />
+        )}
+        {!loading && !error && entries.length === 0 && (
+          <Text as="p" color="secondary">No feedback events have been recorded for this engagement.</Text>
+        )}
+        {entries.length > 0 && (
+          <List hasDividers edge="flush" aria-label="Feedback entries">
+            {entries.map((entry) => {
+              const selectionLabel = formatSelectionLabel(entry.selection, titles);
+              const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
+              const summary = feedbackEntryLabel(entry.kind, entry.disposition);
+              const menuItems = [
+                { label: `Inspect ${selectionLabel}`, onClick: () => onInspectSelection(entry.selection) },
+                ...(targetThreadId
+                  ? [{ label: `Open thread ${targetThreadId}`, onClick: () => onOpenFollowUp(targetThreadId) }]
+                  : []),
+              ];
+              return (
+                <ListItem
+                  key={entry.id}
+                  align="start"
+                  label={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
+                  endContent={
+                    <MoreMenu
+                      label={`Actions for ${summary} on ${selectionLabel}`}
+                      alignment="end"
+                      items={menuItems}
+                    />
+                  }
+                  description={
+                    <VStack gap={1.5}>
+                      <FeedbackAuthor
+                        memberId={entry.authorMemberId}
+                        person={entry.author}
+                        displayName={entry.authorDisplayName}
+                        secondary={
+                          <>
+                            {roleLabel(entry.authorRole)}
+                            {" · "}
+                            <CheckTimestamp value={entry.recordedAt} />
+                            {" · "}
+                            {selectionLabel}
+                          </>
+                        }
                       />
-                      {targetThreadId && (
-                        <Button
-                          label={`Open thread ${targetThreadId}`}
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => onOpenFollowUp(targetThreadId)}
-                        />
-                      )}
-                    </HStack>
-                  </VStack>
-                }
-              />
-            );
-          })}
-        </List>
-      )}
-      {nextBefore && (
-        <Button
-          label="Load older feedback"
-          variant="secondary"
-          size="sm"
-          className="engagements-touch-action"
-          isLoading={loadingMore}
-          onClick={onLoadOlder}
-        />
-      )}
-    </VStack>
+                      {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                    </VStack>
+                  }
+                />
+              );
+            })}
+          </List>
+        )}
+        {nextBefore && (
+          <VStack hAlign={narrow ? "stretch" : "start"}>
+            <Button
+              label="Load older feedback"
+              variant="secondary"
+              width={narrow ? "100%" : undefined}
+              isLoading={loadingMore}
+              onClick={onLoadOlder}
+            />
+          </VStack>
+        )}
+      </VStack>
+    </Region>
   );
 }
 
-/** Who recorded a feedback entry: their name, or "Unknown member" when the API has no name for them. */
-export function FeedbackAuthor({ memberId, person, displayName }: {
-  memberId: string; person?: PersonRecord | null; displayName?: string | null;
+/**
+ * Who recorded a feedback entry, with inline supporting facts (relationship, timestamp, item) on the
+ * same baseline so the relationship label never wraps onto its own line.
+ */
+export function FeedbackAuthor({ memberId, person, displayName, secondary }: {
+  memberId: string;
+  person?: PersonRecord | null;
+  displayName?: string | null;
+  secondary?: ReactNode;
 }) {
-  if (person) return <Person person={person} />;
+  if (person) return <Person person={person} secondary={secondary} inline />;
   const name = displayName?.trim();
-  return name
-    ? <Person person={{ id: memberId, displayName: name, active: true }} />
-    : <MemberPerson person={null} />;
+  if (name) return <Person person={{ id: memberId, displayName: name, active: true }} secondary={secondary} inline />;
+  return (
+    <Text type="body" className="oc-person-text">
+      {UNKNOWN_MEMBER_LABEL}
+      {secondary && <Text type="supporting" color="secondary">{" · "}{secondary}</Text>}
+    </Text>
+  );
 }

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useRef, useState } from "react";
@@ -8,7 +7,9 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import StatementControlList from "../applicability-statements/StatementControlList";
 import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { Region } from "../ui/Region";
 import { isAuthError, isNotFoundError } from "./helpers";
 import { readAuditStatement } from "./transport";
 
@@ -16,6 +17,7 @@ type Props = {
   access: WorkspaceAccess;
   engagementId: string;
   statement: Statement;
+  headingLevel?: 2 | 3;
   onAuthFailure: (failure?: ApiError) => void;
   onEngagementMissing: () => void;
 };
@@ -56,23 +58,37 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
 export default function PinnedStatement(props: Props) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const { statement } = props;
+  const narrow = useIsNarrow();
+  const { statement, headingLevel = 2 } = props;
+
+  const toggleButton = (
+    <Button
+      label={open ? "Hide pinned statement" : "View pinned statement"}
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      aria-expanded={open}
+      aria-controls={open ? "pinned-applicability-statement" : undefined}
+      onClick={() => setOpen((visible) => !visible)}
+    />
+  );
 
   return (
-    <VStack as="section" aria-labelledby="pinned-applicability-statement-heading" gap={2}>
-      <Heading id="pinned-applicability-statement-heading" level={3}>Pinned applicability statement</Heading>
-      <Text as="p" weight="semibold">{statement.title}</Text>
-      <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
-      <VStack hAlign="start">
-        <Button label={open ? "Hide pinned statement" : "View pinned statement"} variant="secondary"
-          aria-expanded={open} aria-controls={open ? "pinned-applicability-statement" : undefined}
-          className="engagements-touch-action" onClick={() => setOpen((visible) => !visible)} />
+    <Region
+      title="Pinned applicability statement"
+      headingId="pinned-applicability-statement-heading"
+      level={headingLevel}
+      actions={!narrow ? toggleButton : undefined}
+    >
+      <VStack gap={2}>
+        <Text as="p">{statement.title}</Text>
+        <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+        {narrow && toggleButton}
+        {open && (
+          <VStack id="pinned-applicability-statement">
+            <StatementReader {...props} key={attempt} retry={() => setAttempt((value) => value + 1)} />
+          </VStack>
+        )}
       </VStack>
-      {open && (
-        <VStack id="pinned-applicability-statement">
-          <StatementReader {...props} key={attempt} retry={() => setAttempt((value) => value + 1)} />
-        </VStack>
-      )}
-    </VStack>
+    </Region>
   );
 }

@@ -68,14 +68,21 @@ export function RecordReportDrawer({
 }: RecordReportDrawerProps) {
   const heading = isRetest ? "Record retest" : "Record original report";
   return (
-    <FormDrawer isOpen={isOpen} title={heading} size="wide"
+    <FormDrawer
+      isOpen={isOpen}
+      title={heading}
+      size="wide"
       subtitle={isRetest && latestReport
         ? `Appends revision ${latestReport.revisionNumber + 1}.`
         : "Records revision 1 with outcome Finding confirmed."}
-      onClose={() => onOpenChange(false)} onSubmit={() => void onSubmit()} submitLabel="Record evidence" isSubmitting={busy}
+      onClose={() => onOpenChange(false)}
+      onSubmit={() => void onSubmit()}
+      submitLabel={heading}
+      isSubmitting={busy}
       isDirty={(isRetest && retestOutcome !== DEFAULT_RETEST_OUTCOME) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
-      error={error || undefined}>
+      error={error || undefined}
+    >
       {isRetest && (
         <RadioList
           label="Retest outcome"
@@ -119,12 +126,12 @@ export function RecordReportDrawer({
           value="file"
           label="Attach the report file"
           isDisabled={fileLimits === null}
-          description={fileLimits === null ? undefined : "Stored privately. The server records the file's SHA-256 fingerprint."}
+          description={fileLimits === null ? undefined : "Stored privately. The server records the file's SHA-256 revision fingerprint."}
         />
         <RadioListItem
           value="custodian"
           label="The report stays with the custodian"
-          description="Record the custodian's reference and the file's SHA-256 digest instead."
+          description="Record the custodian's reference and the file's SHA-256 revision fingerprint instead."
         />
       </RadioList>
 
@@ -152,7 +159,7 @@ export function RecordReportDrawer({
             status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
           />
           <TextInput
-            label="Document SHA-256 digest"
+            label="Revision fingerprint"
             value={documentDigest}
             onChange={onDocumentDigestChange}
             isDisabled={busy}
@@ -160,7 +167,7 @@ export function RecordReportDrawer({
             hasAutoCorrect={false}
             hasSpellCheck={false}
             placeholder="sha256:..."
-            description="sha256: followed by 64 lowercase hex characters."
+            description="SHA-256 fingerprint: sha256: followed by 64 lowercase hex characters."
             status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
           />
         </>

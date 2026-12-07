@@ -54,7 +54,7 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"], described: true,
   },
-  { name: "Audit engagements", path: viewPaths.engagements, primary: "Create engagement", described: true },
+  { name: "Audit engagements", path: viewPaths.engagements, primary: "New engagement", described: true },
   { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
   { name: "Members", path: viewPaths.members, primary: "Add member", described: true },

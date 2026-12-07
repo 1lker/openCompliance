@@ -511,9 +511,11 @@ test("an engagement auditor reads the pinned check's exception with its mark, de
   await expect(exception.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
   await expect(exception.getByText(/^No independent approver: the proposer /)).toBeVisible();
   await expect(page.getByRole("button", { name: /exception/i })).toHaveCount(0);
-  await page.getByRole("radio", { name: "Exception noted", exact: true }).check();
-  await page.getByLabel("Disposition rationale").fill("The approved exception covers this failure.");
-  await page.getByRole("button", { name: "Record disposition" }).click();
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await dispDrawer.getByRole("radio", { name: "Exception noted", exact: true }).check();
+  await dispDrawer.getByLabel("Disposition rationale").fill("The approved exception covers this failure.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect.poll(() => posts).toEqual([expect.objectContaining({ action: "disposition", disposition: "exception_noted" })]);
   expect(exceptionReads).toBe(0);
 });

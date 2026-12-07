@@ -72,15 +72,17 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await mockSession(page);
   const writes: Create[] = [];
   const cursors: Array<string | null> = [];
+  let createdEntry: Entry | undefined;
   await page.route(scopePath, (route) => {
     if (route.request().method() === "POST") {
       const body: Create = route.request().postDataJSON();
       writes.push(body);
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
-      return route.fulfill({ status: 200, json: { access: operator, entry: {
-        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+      createdEntry = {
+        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom ?? environment.inScopeFrom,
         description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
-      } } });
+      };
+      return route.fulfill({ status: 200, json: { access: operator, entry: createdEntry } });
     }
     const before = new URL(route.request().url()).searchParams.get("before");
     cursors.push(before);
@@ -88,6 +90,22 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       access: operator, entries: before ? [system, entity] : [environment], nextBefore: before ? null : environment.id,
     } });
   });
+  await page.route("**/api/program/scope/24", (route) => route.fulfill({ json: {
+    access: operator, entry: createdEntry ?? environment,
+    periods: [{
+      id: "8", inScopeFrom: (createdEntry ?? environment).inScopeFrom, enteredAt: environment.createdAt,
+      enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+      entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+    }],
+  } }));
+  await page.route("**/api/program/scope/24/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: (createdEntry ?? environment).name, description: (createdEntry ?? environment).description,
+      revisedAt: environment.createdAt, revisedByMemberId: operator.memberId, revisedBy: person(operator.memberId, "Priya Shah"),
+    }],
+    nextBefore: null,
+  } }));
   await page.goto("/?view=program-scope");
   await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
   const compact = page.viewportSize()!.width < 1024;
@@ -113,7 +131,11 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
   await expect(form).toBeHidden();
   await expect(page).toHaveURL(/[?&]entry=24$/);
-  if (compact) await page.getByRole("button", { name: "Back to program scope" }).click();
+  const createdPeek = page.getByRole("dialog", { name: "Billing service", exact: true });
+  await expect(createdPeek).toBeVisible();
+  await createdPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(createdPeek).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
@@ -137,16 +159,44 @@ test("records a scope entry with an exact canonical retry and reads older entrie
 test("adding an entry states its first day in scope: today unless an earlier day is chosen", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const writes: Create[] = [];
+  const createdById = new Map<string, Entry>();
   await page.route(scopePath, (route) => {
     if (route.request().method() !== "POST") {
       return route.fulfill({ json: { access: operator, entries: [environment], nextBefore: null } });
     }
     const body: Create = route.request().postDataJSON();
     writes.push(body);
-    return route.fulfill({ status: 201, json: { access: operator, entry: {
-      ...environment, id: String(30 + writes.length), kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+    const id = String(30 + writes.length);
+    const entry: Entry = {
+      ...environment, id, kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom ?? environment.inScopeFrom,
       description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
-    } } });
+    };
+    createdById.set(id, entry);
+    return route.fulfill({ status: 201, json: { access: operator, entry } });
+  });
+  await page.route(/\/api\/program\/scope\/(31|32)$/, (route) => {
+    const id = route.request().url().split("/").pop()!;
+    const entry = createdById.get(id) ?? environment;
+    return route.fulfill({ json: {
+      access: operator, entry,
+      periods: [{
+        id: "8", inScopeFrom: entry.inScopeFrom, enteredAt: environment.createdAt,
+        enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+        entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+      }],
+    } });
+  });
+  await page.route(/\/api\/program\/scope\/(31|32)\/revisions$/, (route) => {
+    const id = route.request().url().split("/").slice(-2, -1)[0]!;
+    const entry = createdById.get(id) ?? environment;
+    return route.fulfill({ json: {
+      access: operator,
+      revisions: [{
+        revision: 1, name: entry.name, description: entry.description, revisedAt: environment.createdAt,
+        revisedByMemberId: operator.memberId, revisedBy: person(operator.memberId, "Priya Shah"),
+      }],
+      nextBefore: null,
+    } });
   });
   await page.goto("/?view=program-scope");
   const today = new Date().toISOString().slice(0, 10);
@@ -161,7 +211,11 @@ test("adding an entry states its first day in scope: today unless an earlier day
     if (inScopeFrom) await form.getByLabel("In scope from").fill(inScopeFrom);
     await form.getByRole("button", { name: "Save scope entry" }).click();
     await expect(form).toBeHidden();
-    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Back to program scope" }).click();
+    const peek = page.getByRole("dialog", { name, exact: true });
+    await expect(peek).toBeVisible();
+    await peek.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(peek).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 
   await add("Billing service");
@@ -389,20 +443,21 @@ test("retires an entry from its detail with a required reason and lists open req
   await page.goto("/?view=program-scope");
   const table = page.getByRole("table", { name: "Scope entries" });
   await expect(page.getByText("Showing 2 entries")).toBeVisible();
-  await table.getByRole("button", { name: environment.name }).click();
-  const heading = page.getByRole("heading", { name: environment.name, level: 2 });
-  await expect(heading).toBeVisible();
-  await expect(page.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
-  await expect(page.getByText("08:11:35.777237")).toHaveCount(0);
-  await expect(page.locator("#scope-entry-detail code")).toHaveCount(0);
-  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by Unknown member on 1 Jan 2026");
-  await expect(page.locator("#scope-entry-detail")).not.toContainText("prior-operator");
+  await table.getByRole("link", { name: environment.name }).click();
+  const peek = page.getByRole("dialog", { name: environment.name });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
+  await expect(peek.getByText("08:11:35.777237")).toHaveCount(0);
+  await expect(peek.locator("code")).toHaveCount(0);
+  await expect(peek).toContainText("Entered by Unknown member on 1 Jan 2026");
+  await expect(peek).not.toContainText("prior-operator");
   await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
-  await page.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
   await page.getByRole("menuitem", { name: /Retire entry/ }).click();
   const dialog = page.getByRole("dialog", { name: `Retire ${environment.name}?` });
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(dialog.getByRole("heading", { name: "Open evidence requests on assigned controls" })).toBeVisible();
   await expect(dialog.getByRole("list", { name: "Open evidence requests" })).toContainText(control.title);
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   expect(retirements).toHaveLength(0);
@@ -417,10 +472,10 @@ test("retires an entry from its detail with a required reason and lists open req
     periodId: "7", retiredOn, reason: "Region closed.",
   }]);
   await expect(notifications(page).getByText(`${environment.name} retires on 31 Dec 2026.`)).toBeVisible();
-  await expect(heading).toBeFocused();
-  await expect(page.locator("#scope-entry-detail")).toContainText("Retires on");
-  const back = page.getByRole("button", { name: "Back to program scope" });
-  if (await back.isVisible()) await back.click();
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Retires on");
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toBeHidden();
   await expect(table.getByRole("row").filter({ hasText: environment.name })).toContainText("Retires on");
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
@@ -452,31 +507,34 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await page.route(/\/api\/program\/scope\/99(?:\/|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto(`/?view=program-scope&show=retired&entry=${retired.id}`);
-  await expect(page.getByRole("heading", { name: retired.name, level: 2 })).toBeVisible();
+  const retiredPeek = page.getByRole("dialog", { name: retired.name });
+  await expect(retiredPeek).toBeVisible();
+  await retiredPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(retiredPeek).toBeHidden();
+  await expect(page).toHaveURL(/\/program-scope\?show=retired$/);
   await expect(page.getByRole("combobox", { name: /^Show/ })).toContainText("Retired");
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
   await expect(page).toHaveURL(/\/program-scope$/);
   const table = page.getByRole("table", { name: "Scope entries" });
-  const row = table.getByRole("button", { name: system.name });
-  await row.click();
+  const row = table.getByRole("link", { name: system.name });
+  await expect(row).toHaveAttribute("href", `/program-scope?entry=${system.id}`);
+  await row.focus();
+  await row.press("Enter");
   await expect(page).toHaveURL(new RegExp(`[?&]entry=${system.id}$`));
-  const heading = page.getByRole("heading", { name: system.name, level: 2 });
-  await expect(heading).toBeVisible();
+  const systemPeek = page.getByRole("dialog", { name: system.name });
+  await expect(systemPeek).toBeVisible();
+  await expect(page.locator(`a[href="/program-scope?entry=${system.id}"]`)).toHaveAttribute("aria-current", "true");
 
-  const back = page.getByRole("button", { name: "Back to program scope" });
-  if (await back.isVisible()) {
-    await expect(heading).toBeFocused();
-    await back.click();
-    await expect(page).toHaveURL(/\/program-scope$/);
-    await expect(row).toBeFocused();
-  } else {
-    await expect(row).toHaveAttribute("aria-current", "true");
-  }
+  await page.keyboard.press("Escape");
+  await expect(systemPeek).toBeHidden();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(row).toBeFocused();
 
   await page.goto("/?view=program-scope&entry=99");
-  await expect(page.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
+  const missingPeek = page.getByRole("dialog", { name: "Scope entry" });
+  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
 
@@ -531,10 +589,11 @@ test("shows a scope entry retired on its first day without an inverted date rang
 
   await page.goto("/?view=program-scope");
   const table = page.getByRole("table", { name: "Scope entries" });
-  await table.getByRole("button", { name: current.name }).click();
-  await expect(page.getByRole("heading", { name: current.name, level: 2 })).toBeVisible();
+  await table.getByRole("link", { name: current.name }).click();
+  const detail = page.getByRole("dialog", { name: current.name });
+  await expect(detail).toBeVisible();
 
-  await page.getByRole("button", { name: `More actions for ${current.name}` }).click();
+  await detail.getByRole("button", { name: `More actions for ${current.name}` }).click();
   await page.getByRole("menuitem", { name: /Retire entry/ }).click();
   const dialog = page.getByRole("dialog", { name: `Retire ${current.name}?` });
   await dialog.getByLabel(/First day out of scope/).fill(startDay);
@@ -543,7 +602,6 @@ test("shows a scope entry retired on its first day without an inverted date rang
   await expect(dialog).toBeHidden();
   await expect(notifications(page).getByText(`${current.name} is retired.`)).toBeVisible();
 
-  const detail = page.locator("#scope-entry-detail");
   await expect(detail).toContainText("Never in scope (retired 5 Dec 2026)");
   await expect(detail).not.toContainText("4 Dec 2026");
   await expect(detail.locator('time[datetime="2026-12-04"]')).toHaveCount(0);
@@ -552,6 +610,8 @@ test("shows a scope entry retired on its first day without an inverted date rang
   await expect(periodsList).toContainText("Out of scope from 5 Dec 2026");
   await expect(periodsList).not.toContainText("4 Dec 2026");
 
+  await detail.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(detail).toBeHidden();
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
   const sameDayRow = table.getByRole("row").filter({ hasText: current.name });
@@ -602,10 +662,10 @@ test("a re-entered entry whose latest period retired on its first day keeps its 
   const row = table.getByRole("row").filter({ hasText: reentered.name });
   await expect(row).toContainText("0 days in scope (retired 1 Jun 2026)");
   await expect(row).not.toContainText("Never in scope");
-  await row.getByRole("button", { name: reentered.name }).click();
+  await row.getByRole("link", { name: reentered.name }).click();
 
-  const detail = page.locator("#scope-entry-detail");
-  await expect(detail.getByRole("heading", { name: reentered.name, level: 2 })).toBeVisible();
+  const detail = page.getByRole("dialog", { name: reentered.name });
+  await expect(detail).toBeVisible();
   await expect(page).toHaveTitle(/^Billing service · /);
   const text = await detail.innerText();
   expect(text.slice(0, text.indexOf("In-scope periods"))).toContain("1 Jan 2025 – 31 Dec 2025");
@@ -614,4 +674,201 @@ test("a re-entered entry whose latest period retired on its first day keeps its 
   await expect(items.nth(0)).toContainText("0 days in scope (retired 1 Jun 2026)");
   await expect(items.nth(1)).toContainText("1 Jan 2025 – 31 Dec 2025");
   await expect(detail).not.toContainText("Never in scope");
+});
+
+test("opens a full-width register without a placeholder, links rows to their peek URL, and closes on Back and Escape", async ({ page }) => {
+  await mockSession(page);
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [environment, system], nextBefore: null,
+  } }));
+  const period = {
+    id: "7", inScopeFrom: environment.inScopeFrom, enteredAt: environment.createdAt,
+    enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: environment, periods: [period],
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: environment.name, description: environment.description,
+      revisedAt: environment.revisedAt, revisedByMemberId: environment.revisedByMemberId, revisedBy: environment.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+
+  await page.goto("/program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await expect(table).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Select a scope entry" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(table.getByRole("button")).toHaveCount(0);
+
+  const prodLink = table.getByRole("link", { name: environment.name, exact: true });
+  const apiLink = table.getByRole("link", { name: system.name, exact: true });
+  await expect(prodLink).toHaveAttribute("href", "/program-scope?entry=22");
+  await expect(apiLink).toHaveAttribute("href", "/program-scope?entry=20");
+
+  await prodLink.focus();
+  await prodLink.press("Enter");
+  await expect(page).toHaveURL(/\/program-scope\?entry=22$/);
+  const peek = page.getByRole("dialog", { name: environment.name });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await expect(peek.getByRole("button", { name: `More actions for ${environment.name}` })).toBeVisible();
+  await expect(page.locator('a[href="/program-scope?entry=22"]')).toHaveAttribute("aria-current", "true");
+
+  await page.goBack();
+  await expect(peek).toBeHidden();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(prodLink).toBeVisible();
+
+  await prodLink.focus();
+  await prodLink.press("Enter");
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await expect(page).toHaveURL(/\/program-scope$/);
+  await expect(prodLink).toBeFocused();
+});
+
+test("editing from the peek hides the peek, asks before discarding unsaved input, and refreshes the entry on save", async ({ page }) => {
+  await mockSession(page);
+  let current: Entry = { ...environment };
+  let revisions = [{
+    revision: 1, name: current.name, description: current.description,
+    revisedAt: current.revisedAt, revisedByMemberId: current.revisedByMemberId, revisedBy: current.revisedBy,
+  }];
+  const writes: Array<Record<string, unknown>> = [];
+
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [current], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: current,
+    periods: [{
+      id: "7", inScopeFrom: current.inScopeFrom, enteredAt: current.createdAt,
+      enteredByMemberId: current.createdByMemberId, enteredBy: current.createdBy,
+      entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+    }],
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { name: string; description: string; expectedRevision: number };
+      writes.push(body);
+      current = {
+        ...current,
+        name: body.name,
+        description: body.description,
+        revision: current.revision + 1,
+        revisedAt: "2026-12-04T15:30:00Z",
+        revisedByMemberId: operator.memberId,
+        revisedBy: person(operator.memberId, "Priya Shah"),
+      };
+      revisions = [
+        {
+          revision: current.revision, name: current.name, description: current.description,
+          revisedAt: current.revisedAt, revisedByMemberId: current.revisedByMemberId, revisedBy: current.revisedBy,
+        },
+        ...revisions,
+      ];
+      return route.fulfill({ status: 201, json: { access: operator, entry: current } });
+    }
+    return route.fulfill({ json: { access: operator, revisions, nextBefore: null } });
+  });
+
+  await page.goto("/program-scope?entry=22");
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: "Edit", exact: true }).click();
+  const editDrawer = page.getByRole("dialog", { name: `Edit ${environment.name}`, exact: true });
+  await expect(editDrawer).toBeVisible();
+  await expect(peek).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+
+  await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(editDrawer).toBeHidden();
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(editDrawer).toBeVisible();
+  await editDrawer.getByRole("textbox", { name: /^Name/ }).fill("Draft rename");
+  await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discardDialog).toBeHidden();
+  await expect(editDrawer.getByRole("textbox", { name: /^Name/ })).toHaveValue("Draft rename");
+
+  await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(editDrawer).toBeHidden();
+  await expect(peek).toBeVisible();
+  expect(writes).toHaveLength(0);
+
+  await peek.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(editDrawer).toBeVisible();
+  await editDrawer.getByRole("textbox", { name: /^Name/ }).fill("Production EU");
+  await editDrawer.getByRole("textbox", { name: /^Description/ }).fill("European customer deployments.");
+  await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+
+  await expect(editDrawer).toBeHidden();
+  expect(writes).toHaveLength(1);
+  const updatedPeek = page.getByRole("dialog", { name: "Production EU" });
+  await expect(updatedPeek).toBeVisible();
+  await expect(updatedPeek.getByRole("list", { name: "History" }).getByRole("listitem")).toHaveCount(2);
+});
+
+test("retire dialog exposes an open-requests heading and Cancel closes without retiring", async ({ page }) => {
+  await mockSession(page);
+  let retirePosts = 0;
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [environment], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: environment,
+    periods: [{
+      id: "7", inScopeFrom: environment.inScopeFrom, enteredAt: environment.createdAt,
+      enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+      entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+    }],
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: environment.name, description: environment.description,
+      revisedAt: environment.revisedAt, revisedByMemberId: environment.revisedByMemberId, revisedBy: environment.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: {
+    access: operator, evidenceRequests: [], openEvidenceRequests: 0,
+  } }));
+  await page.route("**/api/program/scope/22/retirement", (route) => {
+    retirePosts += 1;
+    return route.fulfill({ status: 201, json: { access: operator, entry: environment } });
+  });
+
+  await page.goto("/program-scope?entry=22");
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Retire ${environment.name}?` });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Open evidence requests on assigned controls" })).toBeVisible();
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(peek).toBeVisible();
+  expect(retirePosts).toBe(0);
 });

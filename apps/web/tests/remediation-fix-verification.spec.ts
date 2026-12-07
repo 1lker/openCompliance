@@ -290,16 +290,21 @@ test("a fixer verifies their own fix only when no other member manages the progr
   await expect(drawer.getByText("Self-verified", { exact: false })).toBeVisible();
 });
 
-test("only the member's own task on a check opens in place; a task needing an owner or an external finding's opens its view", async ({ page }) => {
+test("check and external-finding fix tasks open in place; a task needing an owner or a vendor finding's opens its view", async ({ page }) => {
   const external = { ...queueItem("verify_fix"), id: "62", checkId: null, title: "Rotate the leaked deploy key" };
   const unowned = { ...queueItem("open_check"), primaryAction: "assign_owner", id: "63", title: "Restore audit logging" };
   const own = { ...queueItem("open_check"), id: "64", title: "Enable branch protection" };
+  const vendor = { ...queueItem("open_check"), id: "65", checkId: null, parentId: "7", title: "Confirm subprocessor SOC 2 report" };
   await signedInAs(page, complianceManager);
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [own, unowned, external]) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [own, unowned, external, vendor]) }));
   await page.route(/\/api\/remediations\/64(?:\?|$)/, (route) => route.fulfill({ json: { ...task("open"), id: "64", owner: mia,
     title: own.title } }));
+  await page.route(/\/api\/remediations\/62(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...task("fixed"), id: "62", sourceKind: "external_finding", sourceId: "finding-deploy-key", checkId: null,
+    title: external.title, checkDetail: null,
+  } }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: complianceManager, checks: [check] } }));
-  await page.route(/\/api\/remediations\/6[23](?:\?|$)/, (route) => route.fulfill(refusal));
+  await page.route(/\/api\/remediations\/6[35](?:\?|$)/, (route) => route.fulfill(refusal));
 
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: own.title }).getByRole("button", { name: "Open task", exact: true }).click();
@@ -308,12 +313,18 @@ test("only the member's own task on a check opens in place; a task needing an ow
   await drawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(drawer).toHaveCount(0);
 
+  await page.getByRole("row").filter({ hasText: external.title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  const externalDrawer = page.getByRole("dialog", { name: external.title });
+  await expect(externalDrawer.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
+  await expect(externalDrawer.getByRole("link", { name: "Open finding", exact: true }))
+    .toHaveAttribute("href", "/external-findings?finding=finding-deploy-key&tab=remediation");
+  await externalDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(externalDrawer).toHaveCount(0);
+
+  await expect(page.getByRole("row").filter({ hasText: vendor.title }).getByRole("link", { name: "Open item", exact: true }))
+    .toHaveAttribute("href", "/vendors?vendor=7&item=65");
+
   await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-
-  await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: external.title }).getByRole("link", { name: "Verify fix", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
