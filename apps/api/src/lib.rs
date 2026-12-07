@@ -4367,6 +4367,9 @@ async fn shutdown() {
 }
 
 #[cfg(test)]
+mod error_contract_tests;
+
+#[cfg(test)]
 mod tests {
     use axum::{
         body::{Body, to_bytes},
