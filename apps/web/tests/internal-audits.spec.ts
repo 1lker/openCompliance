@@ -2273,7 +2273,7 @@ test("pinned record History tabs request and display only revisions up to the pi
   expect(iaRevisionQueries).toContain("?revision=1&engagementId=eng-a");
 
   await page.getByRole("link", { name: "View latest revision" }).click();
-  await page.getByRole("tab", { name: /History/ }).click();
+  await page.getByRole("button", { name: /^History/ }).click();
   await expect(iaList.getByText("Revision 3", { exact: true })).toBeVisible();
   await expect(iaList.getByText("Revision 2", { exact: true })).toBeVisible();
   await expect(iaList.getByText("Revision 1", { exact: true })).toBeVisible();
