@@ -4772,7 +4772,7 @@
         "file": "tests-bitbucket.json",
         "test": "bitbucket-merged-pr-approved"
       },
-      "review": "Evidences that every pull request merged into a production branch was approved by an independent reviewer after its last source commit change or followed the recorded emergency retrospective-approval path. Directly evidences SOC 2 CC8.1, ISO 27001 A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
+      "review": "Evidences that every pull request merged into a production branch was approved by an independent reviewer other than its author after its last source commit change or followed the recorded emergency retrospective-approval path. Directly evidences segregation of duties and change control under SOC 2 CC8.1, ISO 27001 A.5.3 and A.8.32, NIS2 CIR-1.2.5 and CIR-6.4.1, and DORA RTS-1774-ART-17 and ART-38.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4785,6 +4785,7 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
+            "A.5.3",
             "A.8.32"
           ]
         },

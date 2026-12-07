@@ -42,14 +42,14 @@ fn invalid(code: &'static str) -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, code)
 }
 
-fn map_source_error(error: SourceError) -> ApiFailure {
+pub(crate) fn map_source_error(error: SourceError) -> ApiFailure {
     match error {
-        SourceError::Authentication => api_error(StatusCode::UNAUTHORIZED, "gitlab_token_refused"),
-        SourceError::ScopeDenied => api_error(StatusCode::FORBIDDEN, "gitlab_scope_denied"),
+        SourceError::Authentication => api_error(StatusCode::CONFLICT, "gitlab_token_refused"),
+        SourceError::ScopeDenied => api_error(StatusCode::CONFLICT, "gitlab_scope_denied"),
         SourceError::ProjectUnreachable => {
-            api_error(StatusCode::FORBIDDEN, "gitlab_project_unreachable")
+            api_error(StatusCode::CONFLICT, "gitlab_project_unreachable")
         }
-        SourceError::PlanUnavailable => api_error(StatusCode::FORBIDDEN, "gitlab_plan_unavailable"),
+        SourceError::PlanUnavailable => api_error(StatusCode::CONFLICT, "gitlab_plan_unavailable"),
         SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "gitlab_rate_limited"),
         SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
             api_error(StatusCode::BAD_GATEWAY, "gitlab_unavailable")
@@ -296,9 +296,9 @@ pub async fn read(
     responses(
         (status = 200, description = "GitLab connection verified and saved", body = GitlabConnectionStatus),
         (status = 400, description = "Invalid GitLab URL, private CA PEM, token, or scope"),
-        (status = 401, description = "Sign-in required or GitLab refused token"),
-        (status = 403, description = "Operator access required or missing read_api scope"),
-        (status = 409, description = "Server encryption secret required"),
+        (status = 401, description = "Sign-in required"),
+        (status = 403, description = "Operator access required"),
+        (status = 409, description = "Server encryption secret required, or GitLab refused the token, scope, project, or plan"),
         (status = 429, description = "GitLab rate limited requests"),
         (status = 502, description = "GitLab unreachable or TLS verification failed")
     )

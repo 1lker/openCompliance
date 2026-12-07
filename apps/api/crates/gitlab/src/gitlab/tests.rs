@@ -15,7 +15,7 @@ use super::{
         GitLabProjectApprovals, GitLabProtectedBranchRef, Listing, SourceError,
     },
     fixture_seal,
-    routes::ConnectRequest,
+    routes::{self, ConnectRequest},
     rules::{
         self, APPROVAL_RULE_ON_PRODUCTION_BRANCH, APPROVAL_RULE_PARAMETERS,
         APPROVALS_RESET_ON_PUSH, AUTHOR_AND_COMMITTERS_CANNOT_APPROVE, ApprovalRuleReading,
@@ -848,6 +848,20 @@ fn branch_pattern_matches_exact_and_wildcards() {
     assert!(rules::branch_pattern_matches("release/*", "release/1.0"));
     assert!(rules::branch_pattern_matches("*", "anything"));
     assert!(!rules::branch_pattern_matches("release/*", "main"));
+}
+
+#[test]
+fn upstream_auth_and_scope_errors_map_to_conflict_not_oc_401_or_403() {
+    for (error, code) in [
+        (SourceError::Authentication, "gitlab_token_refused"),
+        (SourceError::ScopeDenied, "gitlab_scope_denied"),
+        (SourceError::ProjectUnreachable, "gitlab_project_unreachable"),
+        (SourceError::PlanUnavailable, "gitlab_plan_unavailable"),
+    ] {
+        let (status, body) = routes::map_source_error(error);
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body.0.error, code);
+    }
 }
 
 #[test]

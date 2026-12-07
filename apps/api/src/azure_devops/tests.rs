@@ -167,6 +167,26 @@ async fn azure_devops_router_isolates_workspaces_and_never_leaks_credentials() {
     let fake = FakeAdo::start().await;
     let secret = "ado-router-pat-secret-never-leak-7741";
     let repo_id = "11111111-2222-3333-4444-555555555555";
+    // Upstream Azure DevOps 403 maps to 409 Conflict (never OC 403 Forbidden).
+    fake.set_path(
+        "/northwind/_apis/projects",
+        ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({})),
+    );
+    let (status, forbidden_err) = post_json(
+        &app,
+        "/api/connectors/azure-devops/connect",
+        &op_a,
+        json!({
+            "organization": "northwind",
+            "authKind": "pat",
+            "secret": secret,
+            "apiBaseUrl": fake.origin.as_str(),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{forbidden_err}");
+    assert_eq!(forbidden_err["error"], "missing_permission");
+
     fake.set_path(
         "/northwind/_apis/projects",
         ScriptedResponse::ok_json(json!({

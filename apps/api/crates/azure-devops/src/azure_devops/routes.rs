@@ -333,9 +333,9 @@ pub async fn read(
         (status = 200, description = "Azure DevOps connected and verified", body = ConnectionView),
         (status = 400, description = "Invalid request or credential refused", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Operator access, origin, or Azure DevOps permission refused", body = ApiError),
+        (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
-        (status = 409, description = "Server encryption secret required", body = ApiError),
+        (status = 409, description = "Server encryption secret required or Azure DevOps permission missing", body = ApiError),
         (status = 429, description = "Azure DevOps rate limited the verification request", body = ApiError),
         (status = 502, description = "Azure DevOps could not be reached", body = ApiError)
     )
@@ -413,7 +413,7 @@ pub async fn connect(
     let projects = client.projects().await.map_err(|err| match err {
         SourceError::Authentication => invalid("credential_refused"),
         SourceError::MissingPermission { .. } => {
-            api_error(StatusCode::FORBIDDEN, "missing_permission")
+            api_error(StatusCode::CONFLICT, "missing_permission")
         }
         SourceError::RateLimited { .. } => {
             api_error(StatusCode::TOO_MANY_REQUESTS, "azure_devops_rate_limited")
