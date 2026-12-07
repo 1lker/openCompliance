@@ -234,6 +234,8 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
             "PERMISSION_DENIED",
         ])
         || has_legacy(&[
+            // BigQuery REST API v2 returns HTTP 403 with legacy reason `accessDenied`.
+            // Reference: https://docs.cloud.google.com/bigquery/docs/troubleshoot-access-control
             "accessdenied",
             "forbidden",
             "insufficientpermissions",

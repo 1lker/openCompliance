@@ -263,10 +263,12 @@ pub(crate) struct BackingCloudRunService {
     pub(crate) policy: Result<Value, SourceError>,
 }
 
-/// One BigQuery dataset's full resource metadata, or why it could not be read.
+/// One listed BigQuery dataset entry paired with its full resource metadata (or why it could not
+/// be read or validated).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BigQueryDataset {
-    pub(crate) dataset_id: String,
+    pub(crate) listing_index: usize,
+    pub(crate) project_id: Option<String>,
     pub(crate) dataset: Result<Value, SourceError>,
 }
 
@@ -940,9 +942,12 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
 }
 
 async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQueryDataset>) {
+    // Pass `all=true` so hidden `_`-prefixed datasets are enumerated and inspected.
+    // Reference: https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/list
+    // Hidden datasets: https://docs.cloud.google.com/bigquery/docs/datasets#hidden_datasets
     let mut datasets = list_all(
         fetch,
-        &format!("{BIGQUERY}/projects/{id}/datasets"),
+        &format!("{BIGQUERY}/projects/{id}/datasets?all=true"),
         "datasets",
         TokenScope::ReadOnly,
     )
@@ -950,6 +955,7 @@ async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQuer
     // BigQuery v2 datasets.list requires no IAM permission and silently omits every dataset on
     // which the caller lacks bigquery.datasets.get. Probe project-level bigquery.datasets.get so
     // a missing roles/bigquery.metadataViewer binding never produces a false pass on an empty list.
+    // Reference: https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/list
     if !datasets.gaps.iter().any(|gap| {
         matches!(
             gap,
@@ -981,32 +987,56 @@ async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQuer
             }
         }
     }
-    let mut details = Vec::new();
-    for item in &datasets.items {
+    let mut details = Vec::with_capacity(datasets.items.len());
+    for (listing_index, item) in datasets.items.iter().enumerate() {
         let raw_id = item["datasetReference"]["datasetId"]
             .as_str()
             .map(str::trim)
             .unwrap_or_default();
-        let project_ok = match &item["datasetReference"]["projectId"] {
+        let project_id = item["datasetReference"]["projectId"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        // BigQuery `DatasetReference.projectId` and `Dataset.id` (`projectId:datasetId`) use the
+        // alphanumeric project ID, not the numeric project number.
+        // Reference: https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets#DatasetReference
+        let ref_project_ok = match &item["datasetReference"]["projectId"] {
             Value::Null => true,
             Value::String(project) => project.trim() == id,
             _ => false,
         };
-        if !project_ok || !is_safe_path_segment(raw_id) {
+        let qualified_id_project_ok = match &item["id"] {
+            Value::Null => true,
+            Value::String(qualified) => qualified
+                .trim()
+                .split_once(':')
+                .is_none_or(|(project, _)| project.trim() == id),
+            _ => false,
+        };
+        if !ref_project_ok || !qualified_id_project_ok || !is_safe_path_segment(raw_id) {
             details.push(BigQueryDataset {
-                dataset_id: raw_id.to_owned(),
+                listing_index,
+                project_id,
                 dataset: Err(SourceError::Unavailable),
             });
             continue;
         }
+        // Request `accessPolicyVersion=3` (matching `POLICY_VERSION` on other IAM reads) so
+        // BigQuery returns full IAM `condition` objects instead of omitting conditions and
+        // appending `_with_conditionalbinding_<hash>` to `role`.
+        // Reference: https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/get
         let dataset = fetch
             .fetch(Request::Get {
-                url: format!("{BIGQUERY}/projects/{id}/datasets/{raw_id}"),
+                url: format!(
+                    "{BIGQUERY}/projects/{id}/datasets/{raw_id}?accessPolicyVersion={POLICY_VERSION}"
+                ),
                 scope: TokenScope::ReadOnly,
             })
             .await;
         details.push(BigQueryDataset {
-            dataset_id: raw_id.to_owned(),
+            listing_index,
+            project_id,
             dataset,
         });
     }

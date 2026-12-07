@@ -247,7 +247,7 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
     how_to_fix: "Remove allUsers and allAuthenticatedUsers entries (both specialGroup and iamMember) from BigQuery dataset access controls. When evidence is insufficient, enable the BigQuery API and grant the connector's service account roles/bigquery.metadataViewer on the project and run the tests again.",
     versions: &[RuleVersion {
         version: BQ_DATASET_NOT_PUBLIC.version,
-        checks: "Lists BigQuery datasets in the project, reads each dataset's full access array, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
+        checks: "Lists all BigQuery datasets in the project (including hidden datasets with all=true), reads each dataset's access controls at accessPolicyVersion=3, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
         passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
         insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, or a dataset listing or get request was incomplete.",
@@ -2515,11 +2515,13 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
             continue;
         };
 
-        let short_id = dataset_id.rsplit_once(':').map_or(dataset_id, |(_, id)| id);
-        let detail = snapshot.bq_dataset_details.iter().find(|entry| {
-            let candidate = entry.dataset_id.trim();
-            candidate == dataset_id || candidate == short_id
-        });
+        // Pair each listed entry with its own fetch/validation result by listing index so a
+        // rejected cross-project/malformed entry or a failed paginated duplicate can never be
+        // shadowed by an earlier readable dataset sharing the same `datasetId`.
+        let detail = snapshot
+            .bq_dataset_details
+            .iter()
+            .find(|entry| entry.listing_index == index);
 
         match detail.map(|entry| &entry.dataset) {
             None => {
@@ -2536,11 +2538,18 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
             }
             Some(Err(error)) => {
                 push_unique_gap(&mut gaps, *error);
+                let display_id = detail
+                    .and_then(|entry| entry.project_id.as_deref())
+                    .filter(|project| *project != snapshot.project.id && !dataset_id.contains(':'))
+                    .map_or_else(
+                        || dataset_id.to_owned(),
+                        |project| format!("{project}:{dataset_id}"),
+                    );
                 facts.push(Fact {
                     key: format!("bq-dataset-gap-{index}"),
                     label: "BigQuery dataset not read",
                     detail: format!(
-                        "BigQuery dataset {dataset_id} in project {} could not be read: {}.",
+                        "BigQuery dataset {display_id} in project {} could not be read: {}.",
                         snapshot.project.id,
                         error.describe()
                     ),

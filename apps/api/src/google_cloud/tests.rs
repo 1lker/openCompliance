@@ -572,7 +572,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         })),
     );
     source.set(
-        format!("{BIGQUERY}/projects/{PROJECT}/datasets"),
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets?all=true"),
         Ok(json!({ "datasets": [{
             "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" }
         }] })),
@@ -582,7 +582,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         Ok(json!({ "permissions": ["bigquery.datasets.get"] })),
     );
     source.set(
-        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics"),
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics?accessPolicyVersion=3"),
         Ok(json!({
             "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
             "access": [{ "role": "OWNER", "specialGroup": "projectOwners" }]
@@ -699,7 +699,7 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
         format!("{CLOUD_KMS}/projects/{id}/locations"),
-        format!("{BIGQUERY}/projects/{id}/datasets"),
+        format!("{BIGQUERY}/projects/{id}/datasets?all=true"),
         format!("{APP_ENGINE}/apps/{id}/services"),
         format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
     ] {
@@ -4036,8 +4036,9 @@ async fn critical_kms_key_not_public_pass_fail_keyring_and_gaps() {
 
 #[tokio::test]
 async fn critical_bq_dataset_not_public_pass_fail_special_group_iam_member_and_gaps() {
-    let datasets_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets");
-    let analytics_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics");
+    let datasets_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets?all=true");
+    let analytics_url =
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics?accessPolicyVersion=3");
 
     // Pass when access grants only projectOwners and userByEmail.
     let mut private_ds = compliant();
@@ -4142,6 +4143,225 @@ async fn critical_bq_dataset_not_public_pass_fail_special_group_iam_member_and_g
 }
 
 #[tokio::test]
+async fn critical_bq_dataset_not_public_lists_hidden_datasets_with_all_true() {
+    let list_without_all = format!("{BIGQUERY}/projects/{PROJECT}/datasets");
+    let list_with_all = format!("{BIGQUERY}/projects/{PROJECT}/datasets?all=true");
+    let hidden_url =
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/_public_staging?accessPolicyVersion=3");
+
+    let mut source = compliant();
+    // Simulate BigQuery's default `all=false` response omitting hidden `_`-prefixed datasets,
+    // while `all=true` includes `_public_staging`.
+    source.set(
+        list_without_all.as_str(),
+        Ok(json!({ "datasets": [{
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" }
+        }] })),
+    );
+    source.set(
+        list_with_all.as_str(),
+        Ok(json!({ "datasets": [
+            { "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" } },
+            { "datasetReference": { "projectId": PROJECT, "datasetId": "_public_staging" } }
+        ] })),
+    );
+    source.set(
+        hidden_url.as_str(),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "_public_staging" },
+            "access": [
+                { "role": "OWNER", "specialGroup": "projectOwners" },
+                { "role": "READER", "iamMember": "allUsers" }
+            ]
+        })),
+    );
+
+    let results = run(&source, &Parameters::default()).await;
+    assert!(failed(&results, rules::BQ_DATASET_NOT_PUBLIC));
+    assert!(
+        observed(&results, rules::BQ_DATASET_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains("_public_staging") && detail.contains("allUsers"))
+    );
+    assert!(
+        source.sent().iter().any(|req| req.url() == list_with_all),
+        "datasets.list must request all=true to inspect hidden datasets"
+    );
+}
+
+#[tokio::test]
+async fn critical_bq_dataset_not_public_reads_conditional_access_at_policy_version_3() {
+    let analytics_v1_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics");
+    let analytics_v3_url =
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics?accessPolicyVersion=3");
+
+    let mut source = compliant();
+    // Without `accessPolicyVersion=3`, BigQuery omits `condition` and appends
+    // `_with_conditionalbinding_<hash>` to `role`.
+    source.set(
+        analytics_v1_url.as_str(),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+            "access": [{
+                "role": "roles/bigquery.dataViewer_with_conditionalbinding_7a34awqsda",
+                "iamMember": "allAuthenticatedUsers"
+            }]
+        })),
+    );
+    source.set(
+        analytics_v3_url.as_str(),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+            "access": [{
+                "role": "roles/bigquery.dataViewer",
+                "iamMember": "allAuthenticatedUsers",
+                "condition": {
+                    "title": "Temporary public access",
+                    "expression": "request.time < timestamp(\"2027-01-01T00:00:00Z\")"
+                }
+            }]
+        })),
+    );
+
+    let results = run(&source, &Parameters::default()).await;
+    assert!(failed(&results, rules::BQ_DATASET_NOT_PUBLIC));
+    assert!(
+        source
+            .sent()
+            .iter()
+            .any(|req| req.url() == analytics_v3_url),
+        "datasets.get must request accessPolicyVersion=3"
+    );
+    let details = observed(&results, rules::BQ_DATASET_NOT_PUBLIC);
+    assert!(
+        details.iter().any(|(_, detail)| {
+            detail.contains("analytics")
+                && detail.contains("allAuthenticatedUsers")
+                && detail.contains("roles/bigquery.dataViewer")
+                && detail.contains("Temporary public access")
+                && detail.contains("request.time < timestamp")
+                && !detail.contains("_with_conditionalbinding_")
+        }),
+        "expected conditional grant evidence with v3 role and condition: {details:?}"
+    );
+}
+
+#[tokio::test]
+async fn critical_bq_dataset_not_public_does_not_shadow_cross_project_or_duplicate_errors() {
+    let datasets_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets?all=true");
+    let analytics_url =
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics?accessPolicyVersion=3");
+
+    // Case 1: a cross-project entry sharing `datasetId = "analytics"` with a valid private
+    // dataset in the target project must not be shadowed into a pass.
+    let mut same_name_cross_project = compliant();
+    same_name_cross_project.set(
+        datasets_url.as_str(),
+        Ok(json!({ "datasets": [
+            { "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" } },
+            { "datasetReference": { "projectId": "other-project", "datasetId": "analytics" } }
+        ] })),
+    );
+    let results = run(&same_name_cross_project, &Parameters::default()).await;
+    assert!(insufficient(
+        &results,
+        rules::BQ_DATASET_NOT_PUBLIC,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        observed(&results, rules::BQ_DATASET_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains("other-project:analytics"))
+    );
+    assert!(
+        !same_name_cross_project
+            .sent()
+            .iter()
+            .any(|req| req.url().contains("other-project")),
+        "outbound request must never interpolate cross-project dataset entry"
+    );
+
+    // Case 2: a malformed entry carrying only `id: "other-project:analytics"` (no
+    // `datasetReference`) alongside a valid private `analytics` dataset must not be shadowed.
+    let mut qualified_id_cross_project = compliant();
+    qualified_id_cross_project.set(
+        datasets_url.as_str(),
+        Ok(json!({ "datasets": [
+            { "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" } },
+            { "id": "other-project:analytics" }
+        ] })),
+    );
+    let qualified_results = run(&qualified_id_cross_project, &Parameters::default()).await;
+    assert!(insufficient(
+        &qualified_results,
+        rules::BQ_DATASET_NOT_PUBLIC,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // Case 3: a paginated listing that repeats `analytics` where the first `datasets.get`
+    // succeeds (private) and the second fails (`RateLimited`) must not shadow the failure.
+    struct DuplicatePageFetch {
+        base: Recorded,
+        analytics_url: String,
+        analytics_calls: Mutex<usize>,
+    }
+
+    impl Fetch for DuplicatePageFetch {
+        async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+            if let Request::Get { url, .. } = &request
+                && url == &self.analytics_url
+            {
+                let mut calls = self.analytics_calls.lock().unwrap();
+                *calls += 1;
+                if *calls == 2 {
+                    return Err(SourceError::RateLimited);
+                }
+            }
+            self.base.fetch(request).await
+        }
+    }
+
+    let mut base = compliant();
+    base.set(
+        datasets_url.as_str(),
+        Ok(json!({
+            "datasets": [{
+                "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" }
+            }],
+            "nextPageToken": "page-2"
+        })),
+    );
+    base.set(
+        format!("{datasets_url}&pageToken=page-2"),
+        Ok(json!({
+            "datasets": [{
+                "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" }
+            }]
+        })),
+    );
+    let duplicate_fetch = DuplicatePageFetch {
+        base,
+        analytics_url,
+        analytics_calls: Mutex::new(0),
+    };
+    let snapshot = collect::snapshot(
+        &duplicate_fetch,
+        project(),
+        &mut AncestorPolicies::default(),
+        &Parameters::default(),
+        now(),
+    )
+    .await;
+    let duplicate_results = rules::results(&snapshot, &Parameters::default(), now(), now());
+    assert_eq!(*duplicate_fetch.analytics_calls.lock().unwrap(), 2);
+    assert!(insufficient(
+        &duplicate_results,
+        rules::BQ_DATASET_NOT_PUBLIC,
+        CoverageReason::RateLimit
+    ));
+}
+
+#[tokio::test]
 async fn critical_collectors_reject_cross_project_and_traversal_resource_names() {
     let mut source = compliant();
     source.set(
@@ -4176,7 +4396,7 @@ async fn critical_collectors_reject_cross_project_and_traversal_resource_names()
         }] })),
     );
     source.set(
-        format!("{BIGQUERY}/projects/{PROJECT}/datasets"),
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets?all=true"),
         Ok(json!({ "datasets": [
             { "datasetReference": { "projectId": "other-project", "datasetId": "stolen" } },
             { "datasetReference": { "projectId": PROJECT, "datasetId": "../escape" } }
@@ -4582,7 +4802,7 @@ async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() 
         })),
     );
     failing.set(
-        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics"),
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics?accessPolicyVersion=3"),
         Ok(json!({
             "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
             "access": [{ "role": "READER", "specialGroup": "allAuthenticatedUsers" }]
