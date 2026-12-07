@@ -3416,8 +3416,8 @@
   {
    "id": "control-applicability-rationale/applicability-justifications",
    "entry": "control-applicability-rationale",
-   "name": "Documented reasoning for conditional requirements not applied",
-   "description": "Statement of Applicability or rationale register explaining in a comprehensible manner why any conditional requirement is not appropriate, not applicable or not feasible, with approval and review dates.",
+   "name": "Proportionality calibration and conditional-requirement rationale",
+   "description": "Statement of Applicability or proportionality register showing how Annex cybersecurity measures account for risk exposure, entity size, incident likelihood and incident severity including societal and economic impact, plus comprehensible written reasoning whenever any conditional measure is judged not appropriate, not applicable or not feasible, with approval and review dates.",
    "type": "record",
    "cadence": "kept_current",
    "providingRole": "Security",
@@ -3442,7 +3442,7 @@
    "cadence": "periodic",
    "providingRole": "Finance",
    "need": "required",
-   "requiredWhen": "the entity is not a microenterprise subject to DORA Article 11(10)"
+   "requiredWhen": "the entity is subject to the standard DORA ICT risk management framework and is neither a microenterprise nor an entity under the Article 16(1) simplified framework"
   },
   {
    "id": "major-incident-cost-and-loss-reporting/authority-cost-submissions",
@@ -3532,7 +3532,7 @@
    "id": "tlpt-tester-qualification-and-independence/provider-vetting-file",
    "entry": "tlpt-tester-qualification-and-independence",
    "name": "TLPT tester and threat-intelligence provider qualification dossier",
-   "description": "Verified CVs, certifications, references, indemnity insurance, independence confirmations, documented mitigation records for any exceptional gaps, and pre-contracting submissions to TLPT test managers.",
+   "description": "Verified CVs, certifications or ethical-framework adherence, references, independent assurance or audit reports on sound management of TLPT risks (including protection of confidential information and redress for business risks), professional indemnity insurance, independence confirmations, external-tester eligibility checks (external testers only for significant credit institutions under Regulation (EU) No 1024/2013 Article 6(4)), mitigation records for any exceptional gaps, and pre-contracting submissions to TLPT test managers.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Security",
@@ -3554,12 +3554,12 @@
    "id": "tlpt-tester-qualification-and-independence/internal-tester-governance",
    "entry": "tlpt-tester-qualification-and-independence",
    "name": "Internal TLPT tester management policy and authority approval",
-   "description": "Documented and reviewed policy covering internal tester suitability, conflicts, team composition, tenure, training and capacity protection, together with authority approval and required report disclosures.",
+   "description": "Documented and reviewed policy covering internal tester suitability, conflicts, team composition, tenure, training and capacity protection, together with authority approval, required report disclosures, confirmation that the entity is not a significant credit institution under Regulation (EU) No 1024/2013 Article 6(4) (external testers only), external threat-intelligence confirmation, and rotation records contracting external testers every three tests.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
    "need": "required",
-   "requiredWhen": "the entity uses internal testers to perform a TLPT"
+   "requiredWhen": "the entity is permitted to use internal testers for a TLPT (not a significant credit institution under Regulation (EU) No 1024/2013 Article 6(4)) and elects to use them"
   },
   {
    "id": "tlpt-execution-closure-and-remediation/targeted-threat-intel-and-test-plan",
@@ -3617,8 +3617,8 @@
   {
    "id": "ict-third-party-register-of-information/authority-filings-and-notices",
    "entry": "ict-third-party-register-of-information",
-   "name": "Yearly register submissions, on-request disclosures and critical-contract notices",
-   "description": "Records of yearly reporting on ICT service arrangements, full or partial register disclosures requested by authorities, and timely prior notifications of planned arrangements supporting critical or important functions.",
+   "name": "Yearly register reports, on-request disclosures and critical-function notices",
+   "description": "Records of at least yearly reporting on ICT service arrangements, full or partial register disclosures requested by authorities, and timely notifications both for planned arrangements supporting critical or important functions and whenever an existing supported function becomes critical or important.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
@@ -3721,8 +3721,8 @@
   {
    "id": "ai-law-enforcement-biometric-safeguards/authorisation-records",
    "entry": "ai-law-enforcement-biometric-safeguards",
-   "name": "Judicial or independent administrative authorisations and necessity assessments",
-   "description": "Reasoned requests, binding authorisations, proportionality assessments and immediate stop-and-delete logs for refused urgent or post-remote biometric identification requests.",
+   "name": "Judicial or independent administrative authorisations, pre-use gating and safeguard records",
+   "description": "Pre-use FRIA and EU database registration checks for real-time RBI (or without undue delay in urgency), reasoned requests, binding judicial or independent administrative authorisations (within 24 hours for urgent real-time or 48 hours for post-RBI), necessity and proportionality assessments, immediate stop-and-delete logs on refusal, and controls preventing any adverse legal decision based solely on real-time or post-RBI output.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
@@ -3730,14 +3730,26 @@
    "requiredWhen": "the organization is a law enforcement authority deploying real-time or post-remote biometric identification under national legal authorisation"
   },
   {
-   "id": "ai-law-enforcement-biometric-safeguards/authority-notifications",
+   "id": "ai-law-enforcement-biometric-safeguards/post-rbi-police-file-logs",
    "entry": "ai-law-enforcement-biometric-safeguards",
-   "name": "Notifications to market surveillance and data protection authorities",
-   "description": "Copies of notifications submitted to market surveillance and data protection authorities for each real-time remote biometric identification use and annual reporting records.",
+   "name": "Police-file logs for each post-remote biometric identification use",
+   "description": "Police-file entries documenting each post-remote biometric identification use (confirming targeted link and human decision-making without any adverse legal decision based solely on RBI output), available to the market surveillance authority and national data protection authority upon request while excluding sensitive operational data related to law enforcement.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
-   "need": "suggested"
+   "need": "required",
+   "requiredWhen": "the organization deploys a high-risk AI system for post-remote biometric identification for law enforcement purposes"
+  },
+  {
+   "id": "ai-law-enforcement-biometric-safeguards/authority-notifications",
+   "entry": "ai-law-enforcement-biometric-safeguards",
+   "name": "Authority notifications for real-time uses and annual post-RBI reports",
+   "description": "Notifications submitted to the relevant market surveillance authority and national data protection authority for each real-time remote biometric identification use (containing at minimum Article 5(6) information) and annual reports on post-remote biometric identification uses (which may be aggregated across deployments), excluding sensitive operational data related to law enforcement.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organization is a law enforcement authority deploying real-time or post-remote biometric identification under national legal authorisation"
   },
   {
    "id": "ai-risk-classification/ai-system-inventory",
@@ -3752,8 +3764,8 @@
   {
    "id": "ai-risk-classification/non-high-risk-derogation-records",
    "entry": "ai-risk-classification",
-   "name": "Documented non-high-risk derogation assessments",
-   "description": "Pre-market written assessments substantiating why a listed Annex III system poses no significant risk of harm and performs no profiling of natural persons.",
+   "name": "Documented non-high-risk derogation assessments and EU database registration",
+   "description": "Pre-market written assessments substantiating why a listed Annex III system meets an Article 6(3) derogation without profiling natural persons, proof of Article 49(2) EU database registration before market placement or service entry, and records of provision to national competent authorities upon request.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
@@ -3921,21 +3933,42 @@
    "need": "required"
   },
   {
-   "id": "ai-authorised-representative/written-mandate",
-   "entry": "ai-authorised-representative",
-   "name": "Signed written mandate for EU authorised representative",
-   "description": "Executed written mandate setting out verification, documentation-keeping, EU database registration and authority-cooperation tasks for a third-country provider's EU representative.",
+   "id": "high-risk-ai-authorised-representative/written-mandate",
+   "entry": "high-risk-ai-authorised-representative",
+   "name": "Signed written mandate for high-risk AI EU authorised representative",
+   "description": "Executed written mandate empowering the EU-established representative to verify the EU declaration of conformity, Annex IV technical documentation and conformity assessment, keep provider contact details, the declaration, technical file and any notified body certificate available for 10 years after market placement or service entry, handle Article 49(1) EU database registration (or verify Annex VIII Section A point 3), provide documentation and provider-controlled Article 12(1) logs, and act as point of contact for competent authorities.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organization is a third-country provider placing high-risk AI systems or GPAI models on the Union market, or acts as an EU authorised representative"
+   "requiredWhen": "the organization is a third-country provider making a high-risk AI system available on the Union market, or acts as an EU authorised representative for such a provider"
   },
   {
-   "id": "ai-authorised-representative/mandate-activity-and-termination-log",
-   "entry": "ai-authorised-representative",
-   "name": "Authorised representative verification and non-compliance termination records",
-   "description": "Records of mandated conformity-file checks, authority cooperation and any mandate termination notifications sent to market surveillance authorities or notified bodies.",
+   "id": "high-risk-ai-authorised-representative/mandate-activity-and-termination-log",
+   "entry": "high-risk-ai-authorised-representative",
+   "name": "High-risk AI authorised representative verification and termination records",
+   "description": "Records of mandated conformity-file checks, 10-year documentation custody, EU database registration verification, authority cooperation (including mandate copies provided on request) and immediate mandate termination notifications with reasons sent to the relevant market surveillance authority and, where applicable, the relevant notified body.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "gpai-authorised-representative/written-mandate",
+   "entry": "gpai-authorised-representative",
+   "name": "Signed written mandate for GPAI EU authorised representative",
+   "description": "Executed written mandate empowering the EU-established representative to verify Annex XI technical documentation and Article 53 (and where applicable Article 55) compliance, keep a copy of Annex XI technical documentation and provider contact details at the disposal of the AI Office and national competent authorities for 10 years after market placement, provide Chapter V compliance documentation on reasoned request, and be addressed by the AI Office and competent authorities.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organization is a third-country provider placing a general-purpose AI model on the Union market that presents systemic risk or is not released under a free and open-source licence allowing access, usage, modification and distribution with publicly available parameters (including weights), model architecture and model usage information, or acts as an EU authorised representative for such a provider"
+  },
+  {
+   "id": "gpai-authorised-representative/mandate-activity-and-termination-log",
+   "entry": "gpai-authorised-representative",
+   "name": "GPAI authorised representative verification and AI Office termination records",
+   "description": "Records of mandated Annex XI and Article 53/55 compliance checks, 10-year technical documentation custody, cooperation with the AI Office and national competent authorities (including mandate copies supplied to the AI Office on request), and immediate mandate termination notifications with reasons sent to the AI Office.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
@@ -4077,26 +4110,26 @@
    "need": "required"
   },
   {
-   "id": "gpai-model-documentation-and-transparency/gpai-technical-and-downstream-docs",
-   "entry": "gpai-model-documentation-and-transparency",
+   "id": "gpai-model-documentation/gpai-technical-and-downstream-docs",
+   "entry": "gpai-model-documentation",
    "name": "GPAI model Annex XI technical file and Annex XII downstream documentation",
-   "description": "Up-to-date model technical documentation for the AI Office and national authorities together with downstream provider integration documentation.",
+   "description": "Up-to-date Annex XI technical documentation (covering training, testing and evaluation results) ready for the AI Office and national competent authorities on request, together with Annex XII downstream integration documentation covering model capabilities and limitations for AI system providers.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
    "need": "required",
-   "requiredWhen": "the organization places a general-purpose AI model on the Union market"
+   "requiredWhen": "the organization places a general-purpose AI model on the Union market that presents systemic risk or is not released under a free and open-source licence allowing access, usage, modification and distribution with publicly available parameters (including weights), model architecture and model usage information"
   },
   {
-   "id": "gpai-model-documentation-and-transparency/public-training-content-summary",
-   "entry": "gpai-model-documentation-and-transparency",
+   "id": "gpai-training-content-summary/public-training-content-summary",
+   "entry": "gpai-training-content-summary",
    "name": "Published GPAI training content summary",
-   "description": "Publicly available summary of training content prepared using the AI Office template, with publication URL and revision date.",
+   "description": "Publicly available, sufficiently detailed summary of the content used to train the general-purpose AI model prepared using the AI Office template, with publication URL and revision date.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organization places a general-purpose AI model on the Union market"
+   "requiredWhen": "the organization places a general-purpose AI model on the Union market (including under a free and open-source licence)"
   },
   {
    "id": "gpai-copyright-compliance/copyright-policy",
@@ -4144,11 +4177,22 @@
   {
    "id": "ai-real-world-testing/testing-plan-and-registration",
    "entry": "ai-real-world-testing",
-   "name": "Approved real-world testing plan and Annex IX registration record",
-   "description": "Real-world testing plan approved by the competent or sectoral authority, Annex IX registration confirmation, safeguard verification and sectoral compliance records.",
+   "name": "Approved real-world testing plan, registration, EU representation and duration records",
+   "description": "Real-world testing plan approved by the market surveillance authority (or agreed with the sectoral competent authority under an Article 60a framework), Annex IX registration confirmation with unique ID (where applicable under Article 60), proof of EU establishment or appointment of an EU-established legal representative, six-month duration-cap tracking and any prior authority notification with explanation for a single six-month extension, and Annex I Section B sectoral governance compliance records.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Engineering",
+   "need": "required",
+   "requiredWhen": "the organization tests a high-risk AI system in real-world conditions outside an AI regulatory sandbox"
+  },
+  {
+   "id": "ai-real-world-testing/testing-safeguards-and-deployer-agreements",
+   "entry": "ai-real-world-testing",
+   "name": "Real-world testing safeguards, transfer controls and cooperating-deployer agreements",
+   "description": "Records of Union-law safeguards for any testing data transferred to third countries, cooperating-deployer briefings on all relevant testing aspects with Article 13 instructions for use and concluded roles-and-responsibilities agreements (where testing involves deployers), informed-consent or law-enforcement safeguard and post-test deletion records, vulnerable-group protections, qualified human-oversight assignments and output-reversibility checks.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
    "need": "required",
    "requiredWhen": "the organization tests a high-risk AI system in real-world conditions outside an AI regulatory sandbox"
   },
@@ -4266,7 +4310,7 @@
    "id": "product-support-and-updates/support-period-determination",
    "entry": "product-support-and-updates",
    "name": "Documented product support-period determination and update retention record",
-   "description": "Written rationale setting each product's support period (at least five years unless shorter expected use applies) and confirming issued security updates stay downloadable for at least ten years or the remaining support period.",
+   "description": "Written rationale setting each product's support period (at least five years unless shorter expected use applies) and confirming issued security updates stay downloadable for at least ten years after issue or for the remainder of the support period, whichever is longer.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Management",
@@ -4306,7 +4350,7 @@
    "id": "product-user-security-instructions/user-security-documentation",
    "entry": "product-user-security-instructions",
    "name": "Product markings, support end-date notices and user security instructions",
-   "description": "Published user documentation (accessible for at least ten years or the support period) and product or point-of-sale notices covering unique IDs, contacts, intended use, misuse risks, support end date, declaration and optional SBOM URLs, setup, updates, auto-update opt-out, decommissioning, and embedding guidance.",
+   "description": "Published user documentation (accessible for at least ten years after market placement or for the support period, whichever is longer) and product or point-of-sale notices covering unique IDs, contacts, intended use, misuse risks, support end date, declaration and optional SBOM URLs, setup, updates, auto-update opt-out, decommissioning, and embedding guidance.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
@@ -4376,7 +4420,7 @@
    "id": "product-authorised-representative/written-mandate",
    "entry": "product-authorised-representative",
    "name": "Written authorised representative mandate",
-   "description": "Signed written mandate specifying authorised tasks, excluding non-delegable manufacturer duties, confirming ten-year or support-period documentation custody and authority cooperation, and ready to provide to authorities on request.",
+   "description": "Signed written mandate specifying authorised tasks, excluding non-delegable manufacturer duties (including drawing up the technical documentation), confirming documentation custody for at least ten years after market placement or for the support period, whichever is longer, and authority cooperation, and ready to provide to authorities on request.",
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
@@ -4384,15 +4428,48 @@
    "requiredWhen": "a manufacturer appoints an authorised representative or the organisation acts as one for connected products"
   },
   {
-   "id": "product-importer-distributor-checks/pre-market-verification-records",
-   "entry": "product-importer-distributor-checks",
-   "name": "Importer and distributor pre-market verification, labelling and risk-escalation records",
-   "description": "Checklists and supporting documents confirming CE marking, declarations, user instructions, markings and support end dates before market availability, importer contact labelling, holds on non-conforming products, and risk notifications to manufacturers and market surveillance authorities.",
+   "id": "product-importer-checks/pre-market-verification-and-labelling",
+   "entry": "product-importer-checks",
+   "name": "Importer pre-market verification proof and contact-detail records",
+   "description": "Checklists and supporting proof held before market placement confirming the manufacturer's conformity assessment, technical documentation, CE marking, EU declaration of conformity, Annex II user instructions in a language easily understood by users and market surveillance authorities, product identification, manufacturer contact details and support-period end date, plus importer name, registered trade name or trademark, postal address, digital contact details and applicable website in an easily understood language.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Operations",
    "need": "required",
-   "requiredWhen": "the organisation imports or distributes third-party connected products on the Union market"
+   "requiredWhen": "the organisation imports third-party connected products onto the Union market"
+  },
+  {
+   "id": "product-importer-checks/non-conformity-holds-and-risk-escalations",
+   "entry": "product-importer-checks",
+   "name": "Importer non-conformity holds and risk-escalation records",
+   "description": "Records of pre-market holds until non-conforming products or manufacturer processes are brought into conformity, notifications to both the manufacturer and market surveillance authorities of significant cybersecurity risks, and escalations to market surveillance authorities alone (without notifying the manufacturer) where non-technical risk factors indicate a potential significant cybersecurity risk.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
+   "need": "required",
+   "requiredWhen": "the organisation has reason to believe an imported connected product or its manufacturer's processes are non-conforming or the product may present a significant cybersecurity risk, including from non-technical risk factors"
+  },
+  {
+   "id": "product-distributor-checks/pre-availability-verification-records",
+   "entry": "product-distributor-checks",
+   "name": "Distributor pre-availability verification and document-receipt records",
+   "description": "Due-care checklists and received document records confirming before making a product available that it bears CE marking, that the manufacturer met product identification, contact-detail, Annex II user-instruction, support-period end-date and EU declaration of conformity obligations, that importer contact details comply in an easily understood language where imported, and that the manufacturer and importer supplied all necessary documents.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
+   "need": "required",
+   "requiredWhen": "the organisation distributes third-party connected products on the Union market"
+  },
+  {
+   "id": "product-distributor-checks/non-conformity-holds-and-risk-notifications",
+   "entry": "product-distributor-checks",
+   "name": "Distributor non-conformity holds and risk-notification records",
+   "description": "Records of holds preventing non-conforming products from being made available until brought into conformity and notifications sent without undue delay to the manufacturer and market surveillance authorities where a product poses a significant cybersecurity risk.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
+   "need": "required",
+   "requiredWhen": "information in the distributor's possession indicates a connected product or its manufacturer's processes are non-conforming or pose a significant cybersecurity risk"
   },
   {
    "id": "product-traceability-and-modifications/economic-operator-traceability-ledger",
@@ -4439,7 +4516,7 @@
    "id": "research-archiving-and-statistics-safeguards/ras-necessity-and-safeguards-review",
    "entry": "research-archiving-and-statistics-safeguards",
    "name": "Assessment of necessity and safeguards for research, archiving or statistical processing",
-   "description": "Per activity, why identifiable data is needed or how it is converted to non-identifying form, confirmation against substantial harm or individual decisions, any medical research ethics approval, and the minimisation safeguards applied.",
+   "description": "Per activity, why identifiable data is needed or how it is converted into non-identifying form, confirmation that processing is not likely to cause substantial damage or substantial distress and is not used for measures or decisions with respect to a particular data subject (unless approved medical research with the required approval documented), and the technical and organisational data-minimisation safeguards applied.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",

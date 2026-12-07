@@ -5762,8 +5762,8 @@
     },
     {
       "id": "control-applicability-rationale",
-      "title": "Rationale for omitted conditional controls",
-      "objective": "Whenever a conditional security requirement is judged not appropriate, not applicable or not feasible for the organization, the team records comprehensible reasoning and reviews it when risks or operations change.",
+      "title": "Proportionality and conditional-control applicability rationale",
+      "objective": "When implementing Annex technical and methodological cybersecurity measures, the organization ensures security of network and information systems appropriate to the risks posed by taking due account of its risk exposure, size, incident likelihood and incident severity including societal and economic impact, and records comprehensible reasoning whenever a conditional measure ('where appropriate', 'where applicable' or 'to the extent feasible') is judged not appropriate, not applicable or not feasible.",
       "scope": "The whole compliance program and the systems in program scope.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -5797,7 +5797,7 @@
     {
       "id": "major-incident-cost-and-loss-reporting",
       "title": "Major ICT incident cost and loss estimation",
-      "objective": "The organization estimates and aggregates the annual financial costs and losses caused by major ICT incidents and submits those estimates to the competent authority when requested.",
+      "objective": "When subject to the standard DORA ICT risk management framework and not a microenterprise (excluding microenterprises and Article 16(1) simplified-framework entities), the organization estimates aggregated annual costs and losses caused by major ICT-related incidents and reports those estimates to the competent authority upon request.",
       "scope": "Major ICT incidents affecting systems and business functions in program scope.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -5872,7 +5872,7 @@
     {
       "id": "tlpt-tester-qualification-and-independence",
       "title": "TLPT tester and threat-intelligence provider qualification",
-      "objective": "Before engaging threat-intelligence providers or external or permitted internal testers for a TLPT, the control team verifies and records their expertise, certifications, references, indemnity insurance, independence and contractual restoration and data-protection terms, submits compliance evidence to the authority, and enforces an internal-tester policy when internal testers are approved.",
+      "objective": "Before engaging external threat-intelligence providers or external or permitted internal testers for a TLPT, the control team verifies their suitability, expertise, certifications or ethical-framework adherence, references, independent assurance or audit reports on sound TLPT risk management (including confidential-information protection and business-risk redress), indemnity insurance, independence and contractual data-protection and restoration terms, submits vetting evidence to the authority, uses only external testers for significant credit institutions under Regulation (EU) No 1024/2013 Article 6(4), and when internal testers are approved, enforces an internal-tester policy and contracts external testers every three tests.",
       "scope": "External and internal red-team testers and external threat-intelligence providers engaged for TLPT.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -5881,6 +5881,7 @@
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
+            "DORA-ART-26",
             "DORA-ART-27",
             "RTS-1190-ART-7",
             "RTS-1190-ART-15"
@@ -5912,7 +5913,7 @@
     {
       "id": "ict-third-party-register-of-information",
       "title": "ICT third-party register of information",
-      "objective": "The organization maintains and regularly validates a standardized register of all ICT third-party and intra-group service contracts at entity and group levels—recording entities, branches, contract details, signing and using parties, direct and ranked subcontractor identifiers, supported functions, criticality assessments and definitions—and submits the register and notices of planned critical arrangements to authorities.",
+      "objective": "The organization maintains and regularly validates a standardized register of all ICT third-party and intra-group service contracts at entity, sub-consolidated and consolidated levels—recording entities, branches, contract details, signing and using parties, direct and ranked subcontractor identifiers, supported functions, criticality assessments and definitions—submits yearly reports and on-request registers to authorities, and notifies them in a timely manner of planned arrangements supporting critical or important functions and whenever an existing supported function becomes critical or important.",
       "scope": "All contractual arrangements for ICT services, intra-group ICT providers and underpinning subcontractors at entity, sub-consolidated and consolidated levels.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "yearly",
@@ -6045,7 +6046,7 @@
     {
       "id": "ai-law-enforcement-biometric-safeguards",
       "title": "Law enforcement remote biometric identification safeguards",
-      "objective": "Where law enforcement deployment of real-time or post-remote biometric identification is authorised by law, deployers document strict necessity, proportionality and fundamental-rights safeguards, obtain binding judicial or independent administrative authorisation within statutory deadlines, halt use and delete data immediately if authorisation is refused, prohibit untargeted searches, and notify market surveillance and data protection authorities of each real-time deployment.",
+      "objective": "Where law enforcement deployment of real-time or post-remote biometric identification is authorised by law, deployers gate real-time use on a completed fundamental rights impact assessment and prior EU database registration (completed without undue delay in duly justified urgency), limit use to targeted strict necessity and proportionality with temporal, geographic and personal bounds, obtain binding judicial or independent administrative authorisation within statutory deadlines (prior, or within 24 hours in urgent real-time cases; ex ante or within 48 hours for covered post-remote searches), stop use and delete data immediately if authorisation is refused, prohibit untargeted searches and any decision producing an adverse legal effect based solely on real-time or post-remote biometric identification output, document each post-remote use in the relevant police file for inspection by market surveillance and national data protection authorities on request, and submit per-use real-time notifications and annual post-remote reports to those authorities while excluding sensitive operational data related to law enforcement.",
       "scope": "Law enforcement authorities deploying real-time or post-remote biometric identification AI systems under national legal authorisation.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
@@ -6065,7 +6066,7 @@
     {
       "id": "ai-risk-classification",
       "title": "AI system inventory and high-risk classification",
-      "objective": "Each AI system is inventoried and classified before market placement or use against regulated product safety-component criteria and listed high-risk use-case areas; any conclusion that a listed use-case system poses no significant risk of harm and performs no profiling of natural persons is documented before release and kept available for authorities.",
+      "objective": "Each AI system is inventoried and classified before market placement or use against regulated product safety-component criteria and listed high-risk use-case areas; any conclusion that a listed Annex III system meets an Article 6(3) non-high-risk derogation without profiling natural persons is documented before release, registered in the EU database under Article 49(2), and provided to national competent authorities upon request.",
       "scope": "Every AI system developed, placed on the market or put into service by the organization.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -6266,10 +6267,10 @@
       ]
     },
     {
-      "id": "ai-authorised-representative",
-      "title": "EU AI authorised representative mandate and duties",
-      "objective": "Third-country providers of high-risk AI systems or general-purpose AI models appoint an EU-established authorised representative under a written mandate and enable it to act; the authorised representative performs mandated verification, documentation-keeping, registration and authority-cooperation tasks and terminates the mandate while notifying authorities if the provider acts contrary to its obligations.",
-      "scope": "Third-country providers placing high-risk AI systems or general-purpose AI models on the Union market and EU-established authorised representatives acting under their mandates.",
+      "id": "high-risk-ai-authorised-representative",
+      "title": "EU authorised representative for high-risk AI systems",
+      "objective": "Before making a high-risk AI system available on the Union market, third-country providers appoint an EU-established authorised representative by written mandate and enable it to perform its tasks; the authorised representative provides a copy of the mandate to market surveillance authorities on request, verifies the EU declaration of conformity, technical documentation and conformity assessment, keeps provider contact details, the EU declaration, technical documentation and any notified body certificate at the disposal of competent and Article 74(10) authorities for 10 years after market placement or service entry, supplies conformity documentation and provider-controlled Article 12(1) logs and cooperates on reasoned authority requests, performs or verifies Article 49(1) EU database registration where applicable, and terminates the mandate while immediately informing the relevant market surveillance authority and any relevant notified body with reasons if the provider acts contrary to its obligations.",
+      "scope": "Third-country providers making high-risk AI systems available on the Union market and EU-established authorised representatives acting under Article 22 mandates.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "mappings": [
@@ -6279,7 +6280,23 @@
           "requirements": [
             "ART-22(1)-(2)",
             "ART-22(3)",
-            "ART-22(4)",
+            "ART-22(4)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gpai-authorised-representative",
+      "title": "EU authorised representative for general-purpose AI models",
+      "objective": "Before placing a general-purpose AI model on the Union market, third-country providers—other than providers of non-systemic-risk models released under a free and open-source licence allowing access, usage, modification and distribution with publicly available parameters (including weights), model architecture and model usage information—appoint an EU-established authorised representative by written mandate and enable it to perform its tasks; the authorised representative provides a copy of the mandate to the AI Office on request, verifies that Annex XI technical documentation has been drawn up and Article 53 (and where applicable Article 55) obligations are fulfilled, keeps a copy of Annex XI technical documentation and provider contact details at the disposal of the AI Office and national competent authorities for 10 years after market placement, supplies compliance documentation and cooperates with the AI Office and competent authorities on reasoned request, and terminates the mandate while immediately informing the AI Office with reasons if the provider acts contrary to its obligations.",
+      "scope": "Third-country providers placing non-exempt general-purpose AI models on the Union market (including systemic-risk open-source models) and EU-established authorised representatives acting under Article 54 mandates.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
             "ART-54(1)-(2)",
             "ART-54(3)-(5)"
           ]
@@ -6405,6 +6422,7 @@
           "framework": "eu-ai-act",
           "edition": "2024-1689-2026-07-27",
           "requirements": [
+            "ART-6(4)",
             "ART-26(8)",
             "ART-49(1)",
             "ART-49(2)",
@@ -6441,10 +6459,10 @@
       ]
     },
     {
-      "id": "gpai-model-documentation-and-transparency",
-      "title": "General-purpose AI model documentation and training summary",
-      "objective": "Providers of general-purpose AI models maintain up-to-date technical documentation for authorities detailing model properties and development processes, supply downstream integration documentation covering capabilities and limitations to AI system providers, and publish a sufficiently detailed public summary of training content using the AI Office template.",
-      "scope": "General-purpose AI models placed on the Union market by the organization as provider.",
+      "id": "gpai-model-documentation",
+      "title": "General-purpose AI model technical and downstream documentation",
+      "objective": "Providers of general-purpose AI models—other than non-systemic-risk models released under a free and open-source licence allowing access, usage, modification and distribution with publicly available parameters (including weights), model architecture and model usage information—draw up and keep up to date Annex XI technical documentation (covering training, testing and evaluation results) for the AI Office and national competent authorities upon request, and maintain and supply Annex XII integration documentation covering capabilities and limitations to downstream AI system providers while protecting intellectual property and trade secrets.",
+      "scope": "General-purpose AI models placed on the Union market that present systemic risk or do not qualify for the Article 53(2) free and open-source exemption.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
       "mappings": [
@@ -6454,11 +6472,27 @@
           "requirements": [
             "ART-53(1)(a)",
             "ART-53(1)(b)",
-            "ART-53(1)(d)",
             "ANNEX-XI.S1.1",
             "ANNEX-XI.S1.2",
             "ANNEX-XII.1",
             "ANNEX-XII.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gpai-training-content-summary",
+      "title": "General-purpose AI public training content summary",
+      "objective": "Providers of general-purpose AI models—including models released under a free and open-source licence—draw up and make publicly available a sufficiently detailed summary of the content used to train the model, following the template provided by the AI Office.",
+      "scope": "All general-purpose AI models placed on the Union market by the organization as provider, including free and open-source models.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-53(1)(d)"
           ]
         }
       ]
@@ -6505,7 +6539,7 @@
     {
       "id": "ai-real-world-testing",
       "title": "Real-world testing of high-risk AI outside sandboxes",
-      "objective": "Before testing a high-risk AI system in real-world conditions outside an AI regulatory sandbox, providers and cooperating deployers draw up and obtain authority approval for a real-world testing plan, submit required registration details, enforce informed consent, human oversight, reversibility and vulnerable-group safeguards, and comply with applicable sectoral product rules under national testing frameworks.",
+      "objective": "Before testing a high-risk AI system in real-world conditions outside an AI regulatory sandbox, providers or prospective providers are established in the Union or appoint an EU-established legal representative, draw up and obtain authority approval (or sectoral competent-authority agreement under national Annex I Section B frameworks) for a real-world testing plan, complete required Annex IX EU database, non-public or national registration, limit testing to what is necessary and at most six months (extensible once by six months only with prior authority notification and explanation of need), apply Union-law safeguards to any third-country testing-data transfers, inform cooperating deployers of all relevant testing aspects with Article 13 instructions for use and conclude an agreement specifying roles and responsibilities, enforce informed consent (or law-enforcement no-detriment and post-test deletion safeguards), qualified human oversight, output reversibility and vulnerable-group protections, and comply with applicable Annex I Section B sectoral rules and governance arrangements.",
       "scope": "High-risk AI systems tested in real-world conditions outside AI regulatory sandboxes.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
@@ -6663,7 +6697,7 @@
     {
       "id": "product-support-and-updates",
       "title": "Product support period and update distribution",
-      "objective": "Each product has a documented support period of at least five years unless shorter expected use justifies less, during which vulnerabilities are handled, security updates are distributed securely, promptly and free of charge (unless tailored by contract with a business buyer) with user advisories and kept downloadable for at least ten years or the remaining support period, users receive free access to latest substantially modified software without extra environment costs where earlier versions lose fixes, and public archives of unsupported releases carry clear risk warnings.",
+      "objective": "Each product has a documented support period of at least five years unless shorter expected use justifies less, during which vulnerabilities are handled, security updates are distributed securely, promptly and free of charge (unless tailored by contract with a business buyer) with user advisories and kept downloadable for at least ten years after issue or for the remainder of the support period, whichever is longer, users receive free access to latest substantially modified software without extra environment costs where earlier versions lose fixes, and public archives of unsupported releases carry clear risk warnings.",
       "scope": "Connected hardware and software products designed, developed or placed on the Union market.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -6703,7 +6737,7 @@
     {
       "id": "product-user-security-instructions",
       "title": "Product markings and user security instructions",
-      "objective": "Each product carries unique identification and manufacturer contact details, states its support-period end month and year at purchase and alerts users at end of support where feasible, and provides clear user security instructions in an easily understood language (kept accessible, including online where hosted, for at least ten years or the support period) covering intended use, security properties, foreseeable misuse risks, technical support, declaration and optional bill-of-materials links, secure setup, updates, disabling automatic updates, decommissioning and guidance for embedding the product into other products.",
+      "objective": "Each product carries unique identification and manufacturer contact details, states its support-period end month and year at purchase and alerts users at end of support where feasible, and provides clear user security instructions in an easily understood language (kept accessible, including online where hosted, for at least ten years after market placement or for the support period, whichever is longer) covering intended use, security properties, foreseeable misuse risks, technical support, declaration and optional bill-of-materials links, secure setup, updates, disabling automatic updates, decommissioning and guidance for embedding the product into other products.",
       "scope": "Connected hardware and software products placed or made available on the Union market.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -6811,7 +6845,7 @@
     {
       "id": "product-authorised-representative",
       "title": "Authorised representative mandate for products",
-      "objective": "Where an authorised representative is appointed for connected products, a written mandate sets out its tasks, excludes core manufacturer engineering, risk, vulnerability-handling and series-production duties, authorises keeping the EU declaration and technical file for at least ten years or the support period, covers supplying conformity records and cooperating with market surveillance authorities on risk actions, and is provided to authorities on request.",
+      "objective": "Where an authorised representative is appointed for connected products, a written mandate sets out its tasks, excludes non-delegable manufacturer duties (product design and production, cybersecurity risk assessment, component due diligence and systematic cybersecurity documentation, support-period, vulnerability-handling and software-update duties, drawing up the technical documentation, and series-production conformity procedures), authorises keeping the EU declaration of conformity and technical documentation at market surveillance authorities' disposal for at least ten years after market placement or for the support period, whichever is longer, covers providing conformity records on reasoned request and cooperating with market surveillance authorities on risk actions, and is provided to authorities on request.",
       "scope": "Manufacturers appointing an authorised representative and organisations acting as one in the Union.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
@@ -6826,10 +6860,10 @@
       ]
     },
     {
-      "id": "product-importer-distributor-checks",
-      "title": "Importer and distributor compliance verification",
-      "objective": "Before releasing third-party connected products onto the Union market, importers and distributors verify CE marking, conformity documentation, user instructions, product markings and support end dates, add importer contact details when importing, hold non-conforming products off the market, and notify the manufacturer and market surveillance authorities of significant technical or non-technical cybersecurity risks.",
-      "scope": "Connected hardware and software products imported or distributed on the Union market.",
+      "id": "product-importer-checks",
+      "title": "Importer compliance checks for connected products",
+      "objective": "Importers place on the Union market only connected products that meet essential product cybersecurity requirements and whose manufacturer processes meet vulnerability-handling requirements. Before market placement, importers verify and keep supporting proof that the manufacturer carried out the applicable conformity assessment, drew up the technical documentation, affixed CE marking, supplied the EU declaration of conformity and user security instructions in a language easily understood by users and market surveillance authorities, and provided product identification, manufacturer contact details and the support-period end date. Importers indicate their name, registered trade name or trademark, postal address, email or other digital contact and applicable website in a language easily understood by users and market surveillance authorities on the product, packaging or an accompanying document, hold products off the market where the product or manufacturer processes appear non-conforming until brought into conformity, inform the manufacturer and market surveillance authorities of significant cybersecurity risks, and inform only market surveillance authorities (without notifying the manufacturer) where there is reason to believe a product may present a significant cybersecurity risk in light of non-technical risk factors.",
+      "scope": "Connected hardware and software products placed on the Union market by an importer.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "mappings": [
@@ -6839,7 +6873,23 @@
           "requirements": [
             "ART-19(1)-(2)",
             "ART-19(3)",
-            "ART-19(4)",
+            "ART-19(4)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "product-distributor-checks",
+      "title": "Distributor compliance checks for connected products",
+      "objective": "Distributors act with due care when making connected products available on the Union market. Before making a product available, the distributor verifies that it bears the CE marking, that the manufacturer has met product identification, manufacturer contact-detail, user security-instruction, support-period end-date and EU declaration of conformity obligations, that any importer has provided its required contact details in a language easily understood by users and market surveillance authorities, and that the manufacturer and importer have supplied all necessary documents to the distributor. Where information in the distributor's possession indicates that a product or its manufacturer's processes do not meet essential cybersecurity requirements, the distributor does not make the product available until brought into conformity and informs the manufacturer and market surveillance authorities without undue delay if the product poses a significant cybersecurity risk.",
+      "scope": "Connected hardware and software products made available on the Union market by a distributor.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "eu-cra",
+          "edition": "2024-2847",
+          "requirements": [
             "ART-20(1)-(2)",
             "ART-20(3)"
           ]
@@ -6885,7 +6935,7 @@
     {
       "id": "research-archiving-and-statistics-safeguards",
       "title": "Research, archiving and statistics safeguards",
-      "objective": "Personal data used for scientific or historical research, public-interest archiving or statistics is limited to collection, anonymisation or work that cannot proceed without identifiable data, avoids substantial harm or distress, excludes decisions about individuals unless ethics-approved medical research, and applies data-minimisation safeguards such as pseudonymisation.",
+      "objective": "Personal data used for scientific or historical research, public-interest archiving or statistics is limited to collection, conversion into non-identifying form or processing without which those purposes cannot be fulfilled, is not likely to cause substantial damage or substantial distress to a data subject, is not carried out for measures or decisions with respect to a particular data subject unless approved medical research, and applies technical and organisational data-minimisation safeguards such as pseudonymisation.",
       "scope": "Every processing activity that involves personal data.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
