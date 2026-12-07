@@ -4,7 +4,6 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useState } from "react";
 import { fieldStatus } from "../ui/feedback";
-import { FormRow } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -142,94 +141,86 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "leaverGraceDays")}
       />
-      <FormRow>
-        <TextInput
-          label="Min team admins"
-          type="text"
-          inputMode="numeric"
-          value={draft.minTeamAdmins}
-          onChange={(value) => setField("minTeamAdmins", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "minTeamAdmins")}
-        />
-        <TextInput
-          label="Max team admins"
-          type="text"
-          inputMode="numeric"
-          value={draft.maxTeamAdmins}
-          onChange={(value) => setField("maxTeamAdmins", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "maxTeamAdmins")}
-        />
-      </FormRow>
-      <FormRow>
-        <TextInput
-          label="Min enterprise managers"
-          type="text"
-          inputMode="numeric"
-          value={draft.minEnterpriseManagers}
-          onChange={(value) => setField("minEnterpriseManagers", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "minEnterpriseManagers")}
-        />
-        <TextInput
-          label="Max enterprise managers"
-          type="text"
-          inputMode="numeric"
-          value={draft.maxEnterpriseManagers}
-          onChange={(value) => setField("maxEnterpriseManagers", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "maxEnterpriseManagers")}
-        />
-      </FormRow>
-      <FormRow>
-        <TextInput
-          label="Max invitation age (days)"
-          type="text"
-          inputMode="numeric"
-          value={draft.maxPendingInvitationDays}
-          onChange={(value) => setField("maxPendingInvitationDays", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "maxPendingInvitationDays")}
-        />
-        <TextInput
-          label="Max OAuth token age (days)"
-          type="text"
-          inputMode="numeric"
-          value={draft.maxTokenAgeDays}
-          onChange={(value) => setField("maxTokenAgeDays", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "maxTokenAgeDays")}
-        />
-      </FormRow>
-      <FormRow>
-        <TextInput
-          label="Min archive retention (months)"
-          type="text"
-          inputMode="numeric"
-          value={draft.minArchiveMonths}
-          onChange={(value) => setField("minArchiveMonths", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "minArchiveMonths")}
-        />
-        <TextInput
-          label="Min SNI cert days remaining"
-          type="text"
-          inputMode="numeric"
-          value={draft.minCertDaysRemaining}
-          onChange={(value) => setField("minCertDaysRemaining", value)}
-          isOptional
-          isDisabled={busy}
-          status={fieldStatus(problem, "minCertDaysRemaining")}
-        />
-      </FormRow>
+      <TextInput
+        label="Min team admins"
+        type="text"
+        inputMode="numeric"
+        value={draft.minTeamAdmins}
+        onChange={(value) => setField("minTeamAdmins", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "minTeamAdmins")}
+      />
+      <TextInput
+        label="Max team admins"
+        type="text"
+        inputMode="numeric"
+        value={draft.maxTeamAdmins}
+        onChange={(value) => setField("maxTeamAdmins", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "maxTeamAdmins")}
+      />
+      <TextInput
+        label="Min enterprise managers"
+        type="text"
+        inputMode="numeric"
+        value={draft.minEnterpriseManagers}
+        onChange={(value) => setField("minEnterpriseManagers", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "minEnterpriseManagers")}
+      />
+      <TextInput
+        label="Max enterprise managers"
+        type="text"
+        inputMode="numeric"
+        value={draft.maxEnterpriseManagers}
+        onChange={(value) => setField("maxEnterpriseManagers", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "maxEnterpriseManagers")}
+      />
+      <TextInput
+        label="Max invitation age (days)"
+        type="text"
+        inputMode="numeric"
+        value={draft.maxPendingInvitationDays}
+        onChange={(value) => setField("maxPendingInvitationDays", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "maxPendingInvitationDays")}
+      />
+      <TextInput
+        label="Max OAuth token age (days)"
+        type="text"
+        inputMode="numeric"
+        value={draft.maxTokenAgeDays}
+        onChange={(value) => setField("maxTokenAgeDays", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "maxTokenAgeDays")}
+      />
+      <TextInput
+        label="Min archive retention (months)"
+        type="text"
+        inputMode="numeric"
+        value={draft.minArchiveMonths}
+        onChange={(value) => setField("minArchiveMonths", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "minArchiveMonths")}
+      />
+      <TextInput
+        label="Min SNI cert days remaining"
+        type="text"
+        inputMode="numeric"
+        value={draft.minCertDaysRemaining}
+        onChange={(value) => setField("minCertDaysRemaining", value)}
+        isOptional
+        isDisabled={busy}
+        status={fieldStatus(problem, "minCertDaysRemaining")}
+      />
       <TextInput
         label="Min IPv4 CIDR prefix length"
         description="Prefix length from 0 to 32 for Private Space inbound rulesets."
