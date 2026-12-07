@@ -296,6 +296,12 @@ pub fn passing_graph(now: DateTime<Utc>) -> FakeGraph {
         .with_policy_summaries(POLICY_WIN_AV, vec![])
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         )
 }

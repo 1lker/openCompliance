@@ -36,8 +36,7 @@ pub const PERMISSIONS_ALL: [&str; 2] = [MANAGED_DEVICES_READ, CONFIGURATION_READ
 /// Licence prerequisite stated on every Microsoft Graph Intune reference page (read 2026-12-04).
 /// Standalone Intune only; Configuration Manager hybrid deployments are not supported for MDM
 /// scenarios (<https://learn.microsoft.com/en-us/graph/api/resources/intune-graph-overview?view=graph-rest-1.0>).
-pub const INTUNE_LICENCE: &str =
-    "Active Microsoft Intune licence (standalone Intune; hybrid Configuration Manager is not supported)";
+pub const INTUNE_LICENCE: &str = "Active Microsoft Intune licence (standalone Intune; hybrid Configuration Manager is not supported)";
 
 /// Microsoft Graph throttling window in seconds for Intune service limits.
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).

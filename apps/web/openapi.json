@@ -9953,6 +9953,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/intune": {
+      "get": {
+        "tags": [
+          "intune::routes"
+        ],
+        "operationId": "readIntuneConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Microsoft Intune connection, required read-only permissions, operator parameters, and latest check results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntuneConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/intune/runs": {
+      "post": {
+        "tags": [
+          "intune::routes"
+        ],
+        "operationId": "runIntuneChecks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntuneOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its results replace the latest run when it finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntuneConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Microsoft Intune tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/intune/schedule": {
+      "post": {
+        "tags": [
+          "intune::routes"
+        ],
+        "operationId": "scheduleIntuneChecks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntuneScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntuneConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Microsoft Intune tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/inventory": {
       "get": {
         "tags": [
@@ -10014,7 +10247,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro",
             "required": true,
             "schema": {
               "type": "string"
@@ -10076,7 +10309,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro",
             "required": true,
             "schema": {
               "type": "string"
@@ -10138,7 +10371,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro",
             "required": true,
             "schema": {
               "type": "string"
@@ -10230,7 +10463,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro",
             "required": true,
             "schema": {
               "type": "string"
@@ -10332,7 +10565,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro",
             "required": true,
             "schema": {
               "type": "string"
@@ -10392,6 +10625,239 @@
           },
           "422": {
             "description": "The current secret reference cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jamf-pro": {
+      "get": {
+        "tags": [
+          "jamf_pro::routes"
+        ],
+        "operationId": "readJamfProConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Jamf Pro connection, required privileges, current check parameters, and latest run assessments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JamfProConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jamf-pro/runs": {
+      "post": {
+        "tags": [
+          "jamf_pro::routes"
+        ],
+        "operationId": "runJamfProCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JamfProOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JamfProConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jamf Pro server is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jamf-pro/schedule": {
+      "post": {
+        "tags": [
+          "jamf_pro::routes"
+        ],
+        "operationId": "scheduleJamfProCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JamfProScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JamfProConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jamf Pro server is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -47873,7 +48339,9 @@
           "aws",
           "entra",
           "okta",
-          "rippling"
+          "rippling",
+          "intune",
+          "jamf_pro"
         ]
       },
       "ConnectorResourceCheck": {
@@ -62368,6 +62836,1018 @@
           }
         }
       },
+      "IntuneAllParameters": {
+        "type": "object",
+        "description": "The parsed operator parameters for all three Intune checks, recorded on each receipt and shown\non the Intune connection view.",
+        "required": [
+          "diskEncryption",
+          "antimalwarePolicy",
+          "defenderProtectionState"
+        ],
+        "properties": {
+          "antimalwarePolicy": {
+            "$ref": "#/components/schemas/IntuneAntimalwarePolicyParameters"
+          },
+          "defenderProtectionState": {
+            "$ref": "#/components/schemas/IntuneDefenderProtectionParameters"
+          },
+          "diskEncryption": {
+            "$ref": "#/components/schemas/IntuneDiskEncryptionParameters"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneAntimalwareDeviceResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "deviceName",
+          "serialNumber",
+          "operatingSystem",
+          "osVersion",
+          "userPrincipalName",
+          "lastSyncDateTime",
+          "lastReportedDateTime",
+          "policyStatus",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastReportedDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSyncDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "operatingSystem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneOutcome"
+              }
+            ]
+          },
+          "policyStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/IntuneAntimalwareStanding"
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneAntimalwarePolicyAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "missingPolicyIds",
+          "inScope",
+          "compliant",
+          "nonCompliant",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "compliant": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntuneAntimalwareDeviceResult"
+            }
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingPolicyIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nonCompliant": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntuneOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneAntimalwarePolicyParameters": {
+        "type": "object",
+        "description": "Operator parameters resolved for `microsoft-intune.antimalware-policy`.",
+        "required": [
+          "selectedCompliancePolicyIds",
+          "maxDaysSinceLastSync",
+          "includedOwnerTypes",
+          "excludedDeviceIds"
+        ],
+        "properties": {
+          "excludedDeviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includedOwnerTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntuneOwnerType"
+            }
+          },
+          "maxDaysSinceLastSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "selectedCompliancePolicyIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneAntimalwareStanding": {
+        "type": "string",
+        "description": "Classification of one managed device for Windows anti-malware compliance policy.",
+        "enum": [
+          "compliant",
+          "non_compliant",
+          "not_assigned",
+          "status_stale",
+          "status_undecided",
+          "owner_type_unknown",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "IntuneConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "tenantId",
+          "clientId",
+          "credentialSource",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "tests",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneCredentialSource"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/IntuneAllParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntunePermissionStatus"
+            }
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneSchedule"
+              }
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntuneTestView"
+            }
+          }
+        }
+      },
+      "IntuneCredentialSource": {
+        "type": "string",
+        "description": "Which credential type the Intune app registration uses.",
+        "enum": [
+          "client_secret",
+          "client_certificate"
+        ]
+      },
+      "IntuneDefenderDeviceResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "deviceName",
+          "serialNumber",
+          "operatingSystem",
+          "osVersion",
+          "userPrincipalName",
+          "malwareProtectionEnabled",
+          "realTimeProtectionEnabled",
+          "tamperProtectionEnabled",
+          "signatureUpdateOverdue",
+          "quickScanOverdue",
+          "productStatus",
+          "signatureVersion",
+          "lastReportedDateTime",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastReportedDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "malwareProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "operatingSystem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneOutcome"
+              }
+            ]
+          },
+          "productStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quickScanOverdue": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "realTimeProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signatureUpdateOverdue": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "signatureVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/IntuneDefenderStanding"
+          },
+          "tamperProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDefenderProtectionAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "protected",
+          "unprotected",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntuneDefenderDeviceResult"
+            }
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntuneOutcome"
+          },
+          "protected": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unprotected": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDefenderProtectionParameters": {
+        "type": "object",
+        "description": "Operator parameters resolved for `microsoft-intune.defender-protection-state`.",
+        "required": [
+          "maxDaysSinceLastSync",
+          "includedOwnerTypes",
+          "excludedDeviceIds"
+        ],
+        "properties": {
+          "excludedDeviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includedOwnerTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntuneOwnerType"
+            }
+          },
+          "maxDaysSinceLastSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDefenderStanding": {
+        "type": "string",
+        "description": "Classification of one managed device for Defender protection state.",
+        "enum": [
+          "protected",
+          "protection_off",
+          "protection_state_missing",
+          "protection_fields_unknown",
+          "report_stale",
+          "owner_type_unknown",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "IntuneDiskEncryptionAssessment": {
+        "type": "object",
+        "description": "Overall assessment of `microsoft-intune.disk-encryption`.",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntuneDiskEncryptionDeviceResult"
+            }
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntuneOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDiskEncryptionDeviceResult": {
+        "type": "object",
+        "description": "Per-device disk encryption receipt entry carrying all fields required by IAN-221 (no recovery\nkeys).",
+        "required": [
+          "id",
+          "deviceName",
+          "serialNumber",
+          "operatingSystem",
+          "osVersion",
+          "isEncrypted",
+          "userPrincipalName",
+          "lastSyncDateTime",
+          "managedDeviceOwnerType",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "isEncrypted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastSyncDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "managedDeviceOwnerType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operatingSystem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneOutcome"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/IntuneDiskEncryptionStanding"
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDiskEncryptionParameters": {
+        "type": "object",
+        "description": "Operator parameters resolved for `microsoft-intune.disk-encryption`.",
+        "required": [
+          "maxDaysSinceLastSync",
+          "includedOwnerTypes",
+          "includedPlatforms",
+          "excludedDeviceIds"
+        ],
+        "properties": {
+          "excludedDeviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includedOwnerTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntuneOwnerType"
+            }
+          },
+          "includedPlatforms": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntunePlatform"
+            }
+          },
+          "maxDaysSinceLastSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneDiskEncryptionStanding": {
+        "type": "string",
+        "description": "Classification of one managed device for disk encryption.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "encryption_unknown",
+          "sync_stale",
+          "owner_type_unknown",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "IntuneOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneOutcome": {
+        "type": "string",
+        "description": "Outcome of one device or one check.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "IntuneOwnerType": {
+        "type": "string",
+        "description": "Device ownership as Microsoft Graph `managedDevice.managedDeviceOwnerType` reports it.\nSource: <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>",
+        "enum": [
+          "company",
+          "personal",
+          "unknown"
+        ]
+      },
+      "IntunePermissionStatus": {
+        "type": "object",
+        "required": [
+          "permission",
+          "unlocks",
+          "licence",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether Microsoft Graph accepted this permission on the latest run; null before the first\nrun or when sign-in failed before Graph answered."
+          },
+          "licence": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "unlocks": {
+            "type": "string"
+          }
+        }
+      },
+      "IntunePlatform": {
+        "type": "string",
+        "description": "Canonical managed device platform keys normalized from Microsoft Graph\n`managedDevice.operatingSystem`.",
+        "enum": [
+          "windows",
+          "macos",
+          "ios",
+          "ipados",
+          "android",
+          "linux"
+        ]
+      },
+      "IntuneRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "checkId",
+          "diskEncryption",
+          "antimalwarePolicy",
+          "defenderProtectionState"
+        ],
+        "properties": {
+          "antimalwarePolicy": {
+            "$ref": "#/components/schemas/IntuneAntimalwarePolicyAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "defenderProtectionState": {
+            "$ref": "#/components/schemas/IntuneDefenderProtectionAssessment"
+          },
+          "diskEncryption": {
+            "$ref": "#/components/schemas/IntuneDiskEncryptionAssessment"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntuneRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/IntuneOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/IntuneRunTrigger"
+          }
+        }
+      },
+      "IntuneRunFailure": {
+        "type": "string",
+        "description": "Why a run could not obtain a Microsoft Graph access token.",
+        "enum": [
+          "unreadable",
+          "not_rsa_key",
+          "refused",
+          "unavailable"
+        ]
+      },
+      "IntuneRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "IntuneSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntuneScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IntuneTestView": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "permissions"
+        ],
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "InvalidControlList": {
         "type": "object",
         "required": [
@@ -62516,6 +63996,657 @@
             "$ref": "#/components/schemas/EngagementReviewer"
           }
         }
+      },
+      "JamfProAntimalwareAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "installed",
+          "missing",
+          "undecided",
+          "computers"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JamfProAntimalwareComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "installed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JamfProOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProAntimalwareComputerResult": {
+        "type": "object",
+        "description": "Per-computer anti-malware receipt record.",
+        "required": [
+          "computerId",
+          "serialNumber",
+          "name",
+          "userEmail",
+          "reportDate",
+          "matchedApplication",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "computerId": {
+            "type": "string"
+          },
+          "matchedApplication": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProApplication"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProOutcome"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reportDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/JamfProAntimalwareStanding"
+          },
+          "userEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProAntimalwareParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `jamf-pro.antimalware-installed`.",
+        "required": [
+          "excludedComputerGroupIds",
+          "maxDaysSinceInventoryReport",
+          "approvedApplications"
+        ],
+        "properties": {
+          "approvedApplications": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Lowercased, trimmed, sorted, and deduplicated approved application names or bundle IDs.\n`None` while unset; `Some([])` when explicitly set to none (also undecided)."
+          },
+          "excludedComputerGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxDaysSinceInventoryReport": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProAntimalwareStanding": {
+        "type": "string",
+        "description": "What `jamf-pro.antimalware-installed` established for one computer.",
+        "enum": [
+          "installed",
+          "missing",
+          "applications_unknown",
+          "inventory_stale",
+          "management_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "JamfProApplication": {
+        "type": "object",
+        "description": "One installed application read from a computer's `APPLICATIONS` section.",
+        "required": [
+          "name",
+          "bundleId",
+          "version"
+        ],
+        "properties": {
+          "bundleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "serverHost",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "privileges",
+          "filevaultParameters",
+          "antimalwareParameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "antimalwareParameters": {
+            "$ref": "#/components/schemas/JamfProAntimalwareParameters"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Jamf Pro server configured in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "filevaultParameters": {
+            "$ref": "#/components/schemas/JamfProFileVaultParameters"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "privileges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JamfProPrivilege"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              }
+            ]
+          },
+          "serverHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Jamf Pro server hostname, such as `northwind.jamfcloud.com`."
+          }
+        }
+      },
+      "JamfProFileVaultAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "undecided",
+          "computers"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JamfProFileVaultComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JamfProOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProFileVaultComputerResult": {
+        "type": "object",
+        "description": "Per-computer FileVault receipt record.",
+        "required": [
+          "computerId",
+          "serialNumber",
+          "name",
+          "userEmail",
+          "partitionName",
+          "filevaultState",
+          "filevaultPercent",
+          "encryptionConfigurationName",
+          "reportDate",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "computerId": {
+            "type": "string"
+          },
+          "encryptionConfigurationName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filevaultPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "filevaultState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProOutcome"
+              }
+            ]
+          },
+          "partitionName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reportDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/JamfProFileVaultStanding"
+          },
+          "userEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProFileVaultParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `jamf-pro.filevault-enabled`.",
+        "required": [
+          "excludedComputerGroupIds",
+          "maxDaysSinceInventoryReport"
+        ],
+        "properties": {
+          "excludedComputerGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxDaysSinceInventoryReport": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProFileVaultStanding": {
+        "type": "string",
+        "description": "What `jamf-pro.filevault-enabled` established for one computer.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "undecided_state",
+          "state_unknown",
+          "inventory_stale",
+          "management_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "JamfProOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JamfProOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "JamfProPrivilege": {
+        "type": "object",
+        "required": [
+          "privilege",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the privilege; null before the first run, or when\nthe run failed before Jamf Pro answered on the inventory endpoint."
+          },
+          "privilege": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "JamfProRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "filevault",
+          "antimalware"
+        ],
+        "properties": {
+          "antimalware": {
+            "$ref": "#/components/schemas/JamfProAntimalwareAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JamfProRunFailure",
+                "description": "Why the run read nothing; null when authentication succeeded."
+              }
+            ]
+          },
+          "filevault": {
+            "$ref": "#/components/schemas/JamfProFileVaultAssessment"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JamfProOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/JamfProRunTrigger"
+          }
+        }
+      },
+      "JamfProRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing before listing computers.",
+        "enum": [
+          "secret_unreadable",
+          "credentials_refused",
+          "unavailable"
+        ]
+      },
+      "JamfProRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "JamfProSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "JamfProScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "LibraryEntry": {
         "type": "object",

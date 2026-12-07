@@ -223,8 +223,16 @@ async fn seed_settings(pool: &PgPool, workspace: &str, member: &str) {
             sync.clone(),
         ),
         (ANTIMALWARE_POLICY.id, &INCLUDED_OWNER_TYPES, owners.clone()),
-        (ANTIMALWARE_POLICY.id, &EXCLUDED_DEVICE_IDS, excluded.clone()),
-        (DEFENDER_PROTECTION_STATE.id, &MAX_DAYS_SINCE_LAST_SYNC, sync),
+        (
+            ANTIMALWARE_POLICY.id,
+            &EXCLUDED_DEVICE_IDS,
+            excluded.clone(),
+        ),
+        (
+            DEFENDER_PROTECTION_STATE.id,
+            &MAX_DAYS_SINCE_LAST_SYNC,
+            sync,
+        ),
         (DEFENDER_PROTECTION_STATE.id, &INCLUDED_OWNER_TYPES, owners),
         (DEFENDER_PROTECTION_STATE.id, &EXCLUDED_DEVICE_IDS, excluded),
     ] {
@@ -297,10 +305,16 @@ async fn role_boundaries_and_cross_workspace_isolation_are_enforced() {
 
     // Writes without Origin are refused with 403; invalid schedule interval gets 400.
     assert_eq!(
-        started(&state, &intune, &without_origin(&operator), &workspace, "priya")
-            .await
-            .unwrap_err()
-            .0,
+        started(
+            &state,
+            &intune,
+            &without_origin(&operator),
+            &workspace,
+            "priya"
+        )
+        .await
+        .unwrap_err()
+        .0,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
@@ -340,12 +354,21 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
             ANTIMALWARE_POLICY.id,
             DEFENDER_PROTECTION_STATE.id,
         ] {
-            assert!(!rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id).await.unwrap());
+            assert!(
+                !rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id)
+                    .await
+                    .unwrap()
+            );
         }
     }
 
     seed_settings(&pool, &workspace, "priya").await;
-    let collected = observe_with_fetch(&passing_graph(Utc::now()), TENANT_ID, &configured_settings()).await;
+    let collected = observe_with_fetch(
+        &passing_graph(Utc::now()),
+        TENANT_ID,
+        &configured_settings(),
+    )
+    .await;
     {
         let mut tx = pool.begin().await.unwrap();
         store_run(&mut tx, &config, Trigger::Manual, Some("priya"), collected)
@@ -500,7 +523,11 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
             ANTIMALWARE_POLICY.id,
             DEFENDER_PROTECTION_STATE.id,
         ] {
-            assert!(rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id).await.unwrap());
+            assert!(
+                rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id)
+                    .await
+                    .unwrap()
+            );
         }
     }
 
@@ -557,10 +584,21 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["error"], "connector_disconnected");
 
-    let collected_after =
-        observe_with_fetch(&passing_graph(Utc::now()), TENANT_ID, &configured_settings()).await;
+    let collected_after = observe_with_fetch(
+        &passing_graph(Utc::now()),
+        TENANT_ID,
+        &configured_settings(),
+    )
+    .await;
     let mut tx = pool.begin().await.unwrap();
-    let stored = store_run(&mut tx, &config, Trigger::Manual, Some("priya"), collected_after).await;
+    let stored = store_run(
+        &mut tx,
+        &config,
+        Trigger::Manual,
+        Some("priya"),
+        collected_after,
+    )
+    .await;
     assert!(matches!(stored, Err(RunError::Disconnected)));
 }
 
@@ -697,7 +735,11 @@ mod microsoft {
                 .to_string(),
             );
         }
-        if path == format!("/v1.0/deviceManagement/deviceCompliancePolicies/{POLICY_WIN_AV}/deviceStatuses") {
+        if path
+            == format!(
+                "/v1.0/deviceManagement/deviceCompliancePolicies/{POLICY_WIN_AV}/deviceStatuses"
+            )
+        {
             return (
                 200,
                 json!({
@@ -712,10 +754,16 @@ mod microsoft {
                 .to_string(),
             );
         }
-        if path == format!("/v1.0/deviceManagement/deviceCompliancePolicies/{POLICY_WIN_AV}/deviceSettingStateSummaries") {
+        if path
+            == format!(
+                "/v1.0/deviceManagement/deviceCompliancePolicies/{POLICY_WIN_AV}/deviceSettingStateSummaries"
+            )
+        {
             return (200, json!({ "value": [] }).to_string());
         }
-        if path == format!("/v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState") {
+        if path
+            == format!("/v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState")
+        {
             return (
                 200,
                 json!({
@@ -920,10 +968,17 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             .with_writer(sink.clone())
             .with_max_level(tracing::Level::TRACE)
             .finish();
-        run_with_client(&pool, &config, &client, &claim, Trigger::Manual, Some("priya"))
-            .with_subscriber(subscriber)
-            .await
-            .unwrap();
+        run_with_client(
+            &pool,
+            &config,
+            &client,
+            &claim,
+            Trigger::Manual,
+            Some("priya"),
+        )
+        .with_subscriber(subscriber)
+        .await
+        .unwrap();
         let (_, view) = shown(&state, &Some(config), &operator).await.unwrap();
         assert_eq!(view["latestRun"]["outcome"], "passed");
         assert_eq!(view["health"], "verified");
@@ -955,9 +1010,16 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         let mut tx = pool.begin().await.unwrap();
         let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
         tx.commit().await.unwrap();
-        run_with_client(&pool, &config, &client, &claim, Trigger::Manual, Some("priya"))
-            .await
-            .unwrap();
+        run_with_client(
+            &pool,
+            &config,
+            &client,
+            &claim,
+            Trigger::Manual,
+            Some("priya"),
+        )
+        .await
+        .unwrap();
     }
     let (_, view_403) = shown(&state, &Some(config.clone()), &operator)
         .await
@@ -983,9 +1045,16 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         let mut tx = pool.begin().await.unwrap();
         let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
         tx.commit().await.unwrap();
-        run_with_client(&pool, &config, &client, &claim, Trigger::Manual, Some("priya"))
-            .await
-            .unwrap();
+        run_with_client(
+            &pool,
+            &config,
+            &client,
+            &claim,
+            Trigger::Manual,
+            Some("priya"),
+        )
+        .await
+        .unwrap();
     }
     let (_, view_401) = shown(&state, &Some(config.clone()), &operator)
         .await
@@ -999,9 +1068,16 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         let mut tx = pool.begin().await.unwrap();
         let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
         tx.commit().await.unwrap();
-        run_with_client(&pool, &config, &client, &claim, Trigger::Manual, Some("priya"))
-            .await
-            .unwrap();
+        run_with_client(
+            &pool,
+            &config,
+            &client,
+            &claim,
+            Trigger::Manual,
+            Some("priya"),
+        )
+        .await
+        .unwrap();
     }
     let (_, view_429) = shown(&state, &Some(config.clone()), &operator)
         .await
@@ -1044,6 +1120,9 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
     for leaked in leaks {
         assert!(!logs.contains(leaked), "log leaked {leaked}");
         assert!(!response_json.contains(leaked), "response leaked {leaked}");
-        assert!(!stored_json.contains(leaked), "stored record leaked {leaked}");
+        assert!(
+            !stored_json.contains(leaked),
+            "stored record leaked {leaked}"
+        );
     }
 }

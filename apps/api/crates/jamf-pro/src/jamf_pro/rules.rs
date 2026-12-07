@@ -651,9 +651,7 @@ fn filevault_standing(
     let Some(days) = parameters.max_days_since_inventory_report else {
         return (
             FileVaultStanding::NotDecided,
-            format!(
-                "Undecided: operator parameter {INVENTORY_WINDOW_PARAMETER} is not set."
-            ),
+            format!("Undecided: operator parameter {INVENTORY_WINDOW_PARAMETER} is not set."),
         );
     };
     if computer.managed.is_none() {
@@ -743,9 +741,7 @@ fn antimalware_standing(
         return (
             AntimalwareStanding::NotDecided,
             None,
-            format!(
-                "Undecided: operator parameter {INVENTORY_WINDOW_PARAMETER} is not set."
-            ),
+            format!("Undecided: operator parameter {INVENTORY_WINDOW_PARAMETER} is not set."),
         );
     };
     let Some(approved) = parameters
@@ -756,9 +752,7 @@ fn antimalware_standing(
         return (
             AntimalwareStanding::NotDecided,
             None,
-            format!(
-                "Undecided: operator parameter {APPROVED_APPS_PARAMETER} is not set."
-            ),
+            format!("Undecided: operator parameter {APPROVED_APPS_PARAMETER} is not set."),
         );
     };
     if computer.managed.is_none() {
@@ -814,7 +808,10 @@ fn antimalware_standing(
 fn coverage(inputs: &Inputs) -> Coverage {
     let mut coverage = Coverage::complete();
     if !inputs.missing_privileges.is_empty() {
-        coverage = coverage.and(!inputs.computers.is_empty(), CoverageReason::MissingPermission);
+        coverage = coverage.and(
+            !inputs.computers.is_empty(),
+            CoverageReason::MissingPermission,
+        );
     }
     if let Some(error) = inputs.computers_error {
         coverage = coverage.and(!inputs.computers.is_empty(), coverage_reason(error));
@@ -844,8 +841,7 @@ fn source_error_reason(error: SourceError) -> String {
             "Jamf Pro rate limited requests before the computer inventory completed.".to_owned()
         }
         SourceError::PaginationGap => {
-            "The Jamf Pro computer inventory listing stopped before reaching totalCount."
-                .to_owned()
+            "The Jamf Pro computer inventory listing stopped before reaching totalCount.".to_owned()
         }
         SourceError::Unavailable => {
             "Jamf Pro was unavailable while reading the computer inventory.".to_owned()
@@ -885,10 +881,13 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
 
     let counts = (|| {
         let encrypted = checked_count(&computers, |c| c.standing == FileVaultStanding::Encrypted)?;
-        let not_encrypted =
-            checked_count(&computers, |c| c.standing == FileVaultStanding::NotEncrypted)?;
+        let not_encrypted = checked_count(&computers, |c| {
+            c.standing == FileVaultStanding::NotEncrypted
+        })?;
         let undecided = checked_count(&computers, |c| c.standing.undecided())?;
-        let in_scope = encrypted.checked_add(not_encrypted)?.checked_add(undecided)?;
+        let in_scope = encrypted
+            .checked_add(not_encrypted)?
+            .checked_add(undecided)?;
         Some((in_scope, encrypted, not_encrypted, undecided))
     })();
     let (in_scope, encrypted, not_encrypted, undecided, overflow) = match counts {
@@ -1195,12 +1194,13 @@ impl FileVaultJudged {
                 continue;
             }
             let group_ids = canonical_computer_groups(&computer.group_ids);
-            let entry = by_groups
-                .entry(group_ids.clone())
-                .or_insert_with(|| FileVaultGroupBucket {
-                    group_ids,
-                    ..FileVaultGroupBucket::default()
-                });
+            let entry =
+                by_groups
+                    .entry(group_ids.clone())
+                    .or_insert_with(|| FileVaultGroupBucket {
+                        group_ids,
+                        ..FileVaultGroupBucket::default()
+                    });
             if computer.managed.is_none() {
                 entry.undecided = entry.undecided.checked_add(1)?;
                 continue;
@@ -1454,8 +1454,7 @@ impl AntimalwareJudged {
             {
                 return false;
             }
-            if let (Some(oldest), Some(newest)) =
-                (bucket.oldest_report_at, bucket.newest_report_at)
+            if let (Some(oldest), Some(newest)) = (bucket.oldest_report_at, bucket.newest_report_at)
                 && oldest > newest
             {
                 return false;

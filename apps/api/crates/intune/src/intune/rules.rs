@@ -399,11 +399,7 @@ impl Receipt {
     }
 }
 
-pub(crate) fn overall_outcome(
-    disk: Outcome,
-    antimalware: Outcome,
-    defender: Outcome,
-) -> Outcome {
+pub(crate) fn overall_outcome(disk: Outcome, antimalware: Outcome, defender: Outcome) -> Outcome {
     if matches!(disk, Outcome::Failed)
         || matches!(antimalware, Outcome::Failed)
         || matches!(defender, Outcome::Failed)
@@ -481,7 +477,10 @@ pub fn granted_permissions(inputs: &Snapshot) -> [(&'static str, Option<bool>); 
         None
     };
 
-    [(MANAGED_DEVICES_READ, managed), (CONFIGURATION_READ, config)]
+    [
+        (MANAGED_DEVICES_READ, managed),
+        (CONFIGURATION_READ, config),
+    ]
 }
 
 /// Normalizes a list of IDs into sorted, deduplicated lowercase form.

@@ -311,7 +311,10 @@ async fn stale_or_missing_inventory_report_is_insufficient_evidence_for_both_tes
             .receipt;
         assert_eq!(receipt.filevault.outcome, Outcome::InsufficientEvidence);
         assert_eq!(receipt.antimalware.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(fv_standings(&receipt)["1"], FileVaultStanding::InventoryStale);
+        assert_eq!(
+            fv_standings(&receipt)["1"],
+            FileVaultStanding::InventoryStale
+        );
         assert_eq!(
             am_standings(&receipt)["1"],
             AntimalwareStanding::InventoryStale
@@ -384,7 +387,10 @@ async fn denied_privilege_names_read_computers_and_differs_from_expired_token() 
         collected.receipt.inputs.missing_privileges,
         [READ_COMPUTERS_PRIVILEGE]
     );
-    assert_eq!(rules::privilege_granted(&collected.receipt.inputs), Some(false));
+    assert_eq!(
+        rules::privilege_granted(&collected.receipt.inputs),
+        Some(false)
+    );
     assert_eq!(
         collected.receipt.filevault.outcome,
         Outcome::InsufficientEvidence
@@ -485,8 +491,12 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     // Persistent 401 after refresh -> Authentication error, NEVER PrivilegeDenied.
     let fake_401 = FakeJamfPro::start().await;
     fake_401.reject_all_inventory_tokens();
-    let collected =
-        collect_with(&fake_401, &filevault_parameters(), &antimalware_parameters()).await;
+    let collected = collect_with(
+        &fake_401,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
     assert_eq!(collected.failure, Some(Failure::CredentialsRefused));
     assert_eq!(collected.health.state, HealthState::Revoked);
     assert_eq!(
@@ -499,8 +509,12 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     // Token endpoint refuses credentials (e.g. secret not rotated after role change).
     let fake_refused = FakeJamfPro::start().await;
     fake_refused.set_token_status(StatusCode::UNAUTHORIZED);
-    let collected =
-        collect_with(&fake_refused, &filevault_parameters(), &antimalware_parameters()).await;
+    let collected = collect_with(
+        &fake_refused,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
     assert_eq!(collected.failure, Some(Failure::CredentialsRefused));
     assert_eq!(collected.health.state, HealthState::Revoked);
     assert_eq!(fake_refused.inventory_hits(), 0);
@@ -508,8 +522,11 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     // Missing secret file reads nothing and makes zero HTTP requests.
     let fake_unused = FakeJamfPro::start().await;
     let dir = tempfile::tempdir().unwrap();
-    let missing_config =
-        Config::fixture(WORKSPACE, fake_unused.origin.clone(), dir.path().join("missing"));
+    let missing_config = Config::fixture(
+        WORKSPACE,
+        fake_unused.origin.clone(),
+        dir.path().join("missing"),
+    );
     let collected = observe(
         &missing_config,
         &filevault_test_settings(),
@@ -574,11 +591,11 @@ async fn failed_page_and_total_count_mismatch_are_pagination_gap_insufficient_ev
         collected.receipt.inputs.computers_error,
         Some(SourceError::PaginationGap)
     );
-    assert_eq!(collected.receipt.filevault.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
-        collected.receipt.filevault.coverage,
-        CoverageState::Partial
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
     );
+    assert_eq!(collected.receipt.filevault.coverage, CoverageState::Partial);
     assert_eq!(
         collected.receipt.filevault.coverage_reasons,
         [CoverageReason::PaginationGap]
@@ -604,13 +621,20 @@ async fn failed_page_and_total_count_mismatch_are_pagination_gap_insufficient_ev
             )],
         ))],
     );
-    let collected =
-        collect_with(&truncated, &filevault_parameters(), &antimalware_parameters()).await;
+    let collected = collect_with(
+        &truncated,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
     assert_eq!(
         collected.receipt.inputs.computers_error,
         Some(SourceError::PaginationGap)
     );
-    assert_eq!(collected.receipt.filevault.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         collected.receipt.antimalware.outcome,
         Outcome::InsufficientEvidence
@@ -638,15 +662,23 @@ async fn failed_page_and_total_count_mismatch_are_pagination_gap_insufficient_ev
             )),
         ],
     );
-    let collected =
-        collect_with(&rate_limit, &filevault_parameters(), &antimalware_parameters()).await;
+    let collected = collect_with(
+        &rate_limit,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
     assert_eq!(collected.receipt.filevault.outcome, Outcome::Passed);
     assert_eq!(rate_limit.inventory_hits(), 2);
 
     let always_429 = FakeJamfPro::start().await;
     always_429.set_page(0, vec![Page::status(StatusCode::TOO_MANY_REQUESTS)]);
-    let collected =
-        collect_with(&always_429, &filevault_parameters(), &antimalware_parameters()).await;
+    let collected = collect_with(
+        &always_429,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
     assert_eq!(
         collected.receipt.inputs.computers_error,
         Some(SourceError::RateLimited)
@@ -655,7 +687,10 @@ async fn failed_page_and_total_count_mismatch_are_pagination_gap_insufficient_ev
         collected.receipt.filevault.coverage_reasons,
         [CoverageReason::RateLimit]
     );
-    assert_eq!(collected.receipt.filevault.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
+    );
 }
 
 #[derive(Clone, Default)]
@@ -818,9 +853,10 @@ async fn stored_receipt_and_portable_exports_replay_offline_and_reject_tampering
     );
 
     // Unknown rule version fails offline receipt replay.
-    let mut bad_version = collect_with(&passing, &filevault_parameters(), &antimalware_parameters())
-        .await
-        .receipt;
+    let mut bad_version =
+        collect_with(&passing, &filevault_parameters(), &antimalware_parameters())
+            .await
+            .receipt;
     bad_version.filevault_rule_version = "jamf-pro.filevault-enabled@99".to_owned();
     assert_eq!(bad_version.replay(), None);
 
@@ -985,7 +1021,10 @@ fn deployment_settings_validate_https_host_and_reject_ssrf_targets() {
     let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
     let base = [
         ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
-        ("OPEN_COMPLIANCE_JAMF_PRO_URL", "https://northwind.jamfcloud.com"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+            "https://northwind.jamfcloud.com",
+        ),
         ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", CLIENT_ID),
         (
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",

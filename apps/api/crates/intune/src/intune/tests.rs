@@ -14,7 +14,7 @@ use super::{
         policy_setting_summaries_url, windows_protection_state_url,
     },
     constants::{CONFIGURATION_READ, MANAGED_DEVICES_READ, OwnerType, Platform},
-    observe_with_fetch, run_health,
+    observe_with_fetch,
     rules::{
         self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwareStanding,
         DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE, DISK_ENCRYPTION,
@@ -23,6 +23,7 @@ use super::{
         JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome, RULES, RuleSettings,
         SELECTED_COMPLIANCE_POLICY_IDS, granted_permissions,
     },
+    run_health,
     test_support::{
         CLIENT_ID, DEV_LAB_EXCLUDED, DEV_MAC_OK, DEV_WIN_NULL_ENC, DEV_WIN_OK, DEV_WIN_STALE,
         DEV_WIN_UNENCRYPTED, FAKE_FILEVAULT_KEY, FAKE_RECOVERY_KEY, FakeGraph, POLICY_WIN_AV,
@@ -89,7 +90,9 @@ fn config_from_settings_validates_tenant_client_credentials_and_boundaries() {
         "OPEN_COMPLIANCE_INTUNE_WORKSPACE" => Some("acme".to_owned()),
         "OPEN_COMPLIANCE_INTUNE_TENANT_ID" => Some(TENANT_ID.to_ascii_uppercase()),
         "OPEN_COMPLIANCE_INTUNE_CLIENT_ID" => Some(CLIENT_ID.to_ascii_uppercase()),
-        "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE" => Some("/run/secrets/intune_secret".to_owned()),
+        "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE" => {
+            Some("/run/secrets/intune_secret".to_owned())
+        }
         _ => None,
     };
     assert!(Config::from_settings(&demo_policy(), true, valid_secret).is_err());
@@ -261,11 +264,23 @@ async fn one_unencrypted_device_fails_disk_encryption_and_replays() {
         )
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         )
         .with_protection_state(
             DEV_WIN_UNENCRYPTED,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
 
     let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
@@ -317,7 +332,13 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         )
         .with_protection_state(
             DEV_WIN_NULL_ENC,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let collected_null = observe_with_fetch(&graph_null, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -436,7 +457,13 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
         )
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res = observe_with_fetch(&non_compliant, TENANT_ID, &configured_settings()).await;
     assert_eq!(res.receipt.antimalware_policy.outcome, Outcome::Failed);
@@ -463,7 +490,13 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
         .with_policy_statuses(POLICY_WIN_AV, vec![])
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res_unassigned = observe_with_fetch(&unassigned, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -492,7 +525,13 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
         .with_compliance_policies(vec![])
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res_missing = observe_with_fetch(&missing_policy, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -512,10 +551,34 @@ async fn defender_protection_state_fails_when_any_protection_is_off_and_undecide
     let recent = now - Duration::hours(1);
 
     for (case, malware, realtime, tamper, sig_overdue) in [
-        ("malware off", Some(false), Some(true), Some(true), Some(false)),
-        ("realtime off", Some(true), Some(false), Some(true), Some(false)),
-        ("tamper off", Some(true), Some(true), Some(false), Some(false)),
-        ("signatures overdue", Some(true), Some(true), Some(true), Some(true)),
+        (
+            "malware off",
+            Some(false),
+            Some(true),
+            Some(true),
+            Some(false),
+        ),
+        (
+            "realtime off",
+            Some(true),
+            Some(false),
+            Some(true),
+            Some(false),
+        ),
+        (
+            "tamper off",
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(false),
+        ),
+        (
+            "signatures overdue",
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+        ),
     ] {
         let graph = FakeGraph::new()
             .with_managed_devices(vec![managed_device_json(
@@ -615,7 +678,13 @@ async fn error_classification_distinguishes_missing_permission_401_and_429() {
         .err(compliance_policies_url(), GraphError::Refused)
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res_403 = observe_with_fetch(&missing_config_perm, TENANT_ID, &configured_settings()).await;
     assert_eq!(res_403.receipt.disk_encryption.outcome, Outcome::Passed);
@@ -642,7 +711,12 @@ async fn error_classification_distinguishes_missing_permission_401_and_429() {
             (CONFIGURATION_READ, Some(false)),
         ]
     );
-    let checks_403 = rules::results("acme", &res_403.receipt, &res_403.settings, res_403.started_at);
+    let checks_403 = rules::results(
+        "acme",
+        &res_403.receipt,
+        &res_403.settings,
+        res_403.started_at,
+    );
     assert!(
         checks_403
             .antimalware_policy
@@ -719,7 +793,12 @@ async fn error_classification_distinguishes_missing_permission_401_and_429() {
     );
     assert_eq!(res_429.health.state, HealthState::Degraded);
     assert_eq!(res_429.health.reason, Some(CoverageReason::RateLimit));
-    let checks_429 = rules::results("acme", &res_429.receipt, &res_429.settings, res_429.started_at);
+    let checks_429 = rules::results(
+        "acme",
+        &res_429.receipt,
+        &res_429.settings,
+        res_429.started_at,
+    );
     assert!(
         checks_429
             .disk_encryption
@@ -734,7 +813,8 @@ async fn error_classification_distinguishes_missing_permission_401_and_429() {
 async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insufficient_evidence() {
     let now = Utc::now();
     let recent = now - Duration::hours(1);
-    let page2_url = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$skiptoken=p2";
+    let page2_url =
+        "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$skiptoken=p2";
 
     // Two complete pages pass.
     let multi_ok = FakeGraph::new()
@@ -770,7 +850,13 @@ async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insuffici
         )
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res_ok = observe_with_fetch(&multi_ok, TENANT_ID, &configured_settings()).await;
     assert_eq!(res_ok.receipt.disk_encryption.outcome, Outcome::Passed);
@@ -803,7 +889,13 @@ async fn pagination_succeeds_across_pages_and_failed_or_looped_page_is_insuffici
         )
         .with_protection_state(
             DEV_WIN_OK,
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let res_gap = observe_with_fetch(&failed_page2, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -919,7 +1011,11 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
         }
     );
     let messy_platforms = INCLUDED_PLATFORMS.normalized(SettingValue::Names {
-        names: vec![" Windows ".to_owned(), "macOS".to_owned(), "WINDOWS".to_owned()],
+        names: vec![
+            " Windows ".to_owned(),
+            "macOS".to_owned(),
+            "WINDOWS".to_owned(),
+        ],
     });
     assert_eq!(
         messy_platforms,
@@ -953,7 +1049,10 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
     );
 
     let normalized_settings = Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
-        .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 30 })
+        .with(
+            MAX_DAYS_SINCE_LAST_SYNC.key,
+            SettingValue::Days { days: 30 },
+        )
         .with(INCLUDED_OWNER_TYPES.key, messy_owners)
         .with(INCLUDED_PLATFORMS.key, messy_platforms)
         .with(EXCLUDED_DEVICE_IDS.key, messy_excluded);
@@ -967,7 +1066,10 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
         parsed.included_platforms,
         Some(vec![Platform::Windows, Platform::Macos])
     );
-    assert_eq!(parsed.excluded_device_ids, vec![DEV_LAB_EXCLUDED.to_owned()]);
+    assert_eq!(
+        parsed.excluded_device_ids,
+        vec![DEV_LAB_EXCLUDED.to_owned()]
+    );
 }
 
 #[test]
@@ -1135,7 +1237,10 @@ fn replay_judges_reject_overflowing_counts_and_tampered_settings() {
         }),
         Some(ContractOutcome::Passed)
     );
-    assert_eq!(DEFENDER_PROTECTION_PARAMETERS.rule_id, DEFENDER_PROTECTION_STATE.id);
+    assert_eq!(
+        DEFENDER_PROTECTION_PARAMETERS.rule_id,
+        DEFENDER_PROTECTION_STATE.id
+    );
 }
 
 #[tokio::test]
@@ -1183,7 +1288,13 @@ async fn large_device_fleet_trims_observations_to_fit_portable_export_and_replay
         )
         .with_protection_state(
             "dev-unenc",
-            protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(recent)),
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
         );
     let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
     assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Failed);
@@ -1208,7 +1319,10 @@ fn windows_protection_state_url_uses_graph_v1_and_never_beta() {
         windows_protection_state_url(DEV_WIN_OK),
     ];
     for url in urls {
-        assert!(url.starts_with("https://graph.microsoft.com/v1.0/"), "{url}");
+        assert!(
+            url.starts_with("https://graph.microsoft.com/v1.0/"),
+            "{url}"
+        );
         assert!(!url.contains("/beta/"), "{url}");
     }
 }

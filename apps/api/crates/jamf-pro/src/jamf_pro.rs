@@ -332,8 +332,8 @@ pub async fn observe(
                         .missing_privileges
                         .push(READ_COMPUTERS_PRIVILEGE.to_owned());
                 }
-                let refused = listing.error == Some(SourceError::Authentication)
-                    && listing.items.is_empty();
+                let refused =
+                    listing.error == Some(SourceError::Authentication) && listing.items.is_empty();
                 inputs.expected_total_computers = listing.expected_total;
                 inputs.computers = listing.items;
                 inputs.computers_error = listing.error;

@@ -358,7 +358,8 @@ pub fn assess(
         .managed_devices
         .iter()
         .map(|device| {
-            let (standing, reason) = evaluate_device(device, parameters, &excluded, inputs.observed_at);
+            let (standing, reason) =
+                evaluate_device(device, parameters, &excluded, inputs.observed_at);
             DiskEncryptionDeviceResult {
                 id: device.id.clone(),
                 device_name: device.device_name.clone(),
@@ -503,13 +504,14 @@ impl DiskEncryptionJudged {
                 .operating_system
                 .as_deref()
                 .and_then(Platform::from_graph_os);
-            let bucket = by_key
-                .entry((owner_type, platform))
-                .or_insert_with(|| DiskEncryptionBucket {
-                    owner_type,
-                    platform,
-                    ..Default::default()
-                });
+            let bucket =
+                by_key
+                    .entry((owner_type, platform))
+                    .or_insert_with(|| DiskEncryptionBucket {
+                        owner_type,
+                        platform,
+                        ..Default::default()
+                    });
             if owner_type.is_none()
                 || platform.is_none()
                 || device.last_sync_unparseable
@@ -644,7 +646,10 @@ impl DiskEncryptionJudged {
 }
 
 fn judge_disk_encryption(judged: &Judged<'_>) -> Option<ContractOutcome> {
-    if !judged.settings.conforms(DISK_ENCRYPTION_PARAMETERS.parameters) {
+    if !judged
+        .settings
+        .conforms(DISK_ENCRYPTION_PARAMETERS.parameters)
+    {
         return None;
     }
     let parameters = DiskEncryptionParameters::from_settings(&judged.settings);
@@ -655,7 +660,10 @@ fn judge_disk_encryption(judged: &Judged<'_>) -> Option<ContractOutcome> {
     inputs.outcome(&parameters, judged.finished_at)
 }
 
-fn device_observation(device: &DiskEncryptionDeviceResult, observed_at: DateTime<Utc>) -> Observation {
+fn device_observation(
+    device: &DiskEncryptionDeviceResult,
+    observed_at: DateTime<Utc>,
+) -> Observation {
     let label = device
         .device_name
         .as_deref()
@@ -723,8 +731,8 @@ pub fn result(
         facts.push(missing_parameter_observation(name, finished_at));
     }
 
-    let judged =
-        serde_json::to_value(DiskEncryptionJudged::from_inputs(inputs, &parameters)).unwrap_or_default();
+    let judged = serde_json::to_value(DiskEncryptionJudged::from_inputs(inputs, &parameters))
+        .unwrap_or_default();
     let mut listed: Vec<&DiskEncryptionDeviceResult> = assessment
         .devices
         .iter()

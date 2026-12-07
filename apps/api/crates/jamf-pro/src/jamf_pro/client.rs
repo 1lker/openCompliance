@@ -72,7 +72,9 @@ pub struct AccessToken {
 
 impl fmt::Debug for AccessToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("AccessToken").finish_non_exhaustive()
+        formatter
+            .debug_struct("AccessToken")
+            .finish_non_exhaustive()
     }
 }
 

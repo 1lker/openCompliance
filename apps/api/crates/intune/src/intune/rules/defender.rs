@@ -380,8 +380,13 @@ pub fn assess(
                 .protection_states
                 .get(&device.id)
                 .and_then(|entry| entry.as_ref());
-            let (standing, reason) =
-                evaluate_device(device, protection, parameters, &excluded, inputs.observed_at);
+            let (standing, reason) = evaluate_device(
+                device,
+                protection,
+                parameters,
+                &excluded,
+                inputs.observed_at,
+            );
             DefenderDeviceResult {
                 id: device.id.clone(),
                 device_name: device.device_name.clone(),
@@ -722,7 +727,10 @@ fn device_observation(device: &DefenderDeviceResult, observed_at: DateTime<Utc>)
             when(device.last_reported_date_time),
             device.reason,
         ),
-        source: format!("{SOURCE}, managedDevices/{}/windowsProtectionState", device.id),
+        source: format!(
+            "{SOURCE}, managedDevices/{}/windowsProtectionState",
+            device.id
+        ),
         observed_at,
     }
 }
@@ -773,9 +781,8 @@ pub fn result(
         facts.push(missing_parameter_observation(name, finished_at));
     }
 
-    let judged =
-        serde_json::to_value(DefenderProtectionJudged::from_inputs(inputs, &parameters))
-            .unwrap_or_default();
+    let judged = serde_json::to_value(DefenderProtectionJudged::from_inputs(inputs, &parameters))
+        .unwrap_or_default();
     let mut listed: Vec<&DefenderDeviceResult> = assessment
         .devices
         .iter()

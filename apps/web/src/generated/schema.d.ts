@@ -1668,6 +1668,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/intune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readIntuneConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/intune/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runIntuneChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/intune/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleIntuneChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/inventory": {
         parameters: {
             query?: never;
@@ -1758,6 +1806,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["validateConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readJamfProConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runJamfProCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jamf-pro/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleJamfProCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7770,7 +7866,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "intune" | "jamf_pro";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -11888,6 +11984,252 @@ export interface components {
             testingGuardrails: string | null;
             title: string;
         };
+        /**
+         * @description The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+         *     on the Intune connection view.
+         */
+        IntuneAllParameters: {
+            antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyParameters"];
+            defenderProtectionState: components["schemas"]["IntuneDefenderProtectionParameters"];
+            diskEncryption: components["schemas"]["IntuneDiskEncryptionParameters"];
+        };
+        IntuneAntimalwareDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            policyStatus: string | null;
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneAntimalwareStanding"];
+            userPrincipalName: string | null;
+        };
+        IntuneAntimalwarePolicyAssessment: {
+            /** Format: int32 */
+            compliant: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneAntimalwareDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            missingPolicyIds: string[];
+            /** Format: int32 */
+            nonCompliant: number;
+            outcome: components["schemas"]["IntuneOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.antimalware-policy`. */
+        IntuneAntimalwarePolicyParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+            selectedCompliancePolicyIds: string[] | null;
+        };
+        /**
+         * @description Classification of one managed device for Windows anti-malware compliance policy.
+         * @enum {string}
+         */
+        IntuneAntimalwareStanding: "compliant" | "non_compliant" | "not_assigned" | "status_stale" | "status_undecided" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        IntuneConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            configured: boolean;
+            credentialSource: null | components["schemas"]["IntuneCredentialSource"];
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["IntuneRun"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["IntuneAllParameters"];
+            permissions: components["schemas"]["IntunePermissionStatus"][];
+            running: boolean;
+            schedule: null | components["schemas"]["IntuneSchedule"];
+            tenantId: string | null;
+            tests: components["schemas"]["IntuneTestView"][];
+        };
+        /**
+         * @description Which credential type the Intune app registration uses.
+         * @enum {string}
+         */
+        IntuneCredentialSource: "client_secret" | "client_certificate";
+        IntuneDefenderDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            malwareProtectionEnabled: boolean | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            productStatus: string | null;
+            quickScanOverdue: boolean | null;
+            realTimeProtectionEnabled: boolean | null;
+            reason: string;
+            serialNumber: string | null;
+            signatureUpdateOverdue: boolean | null;
+            signatureVersion: string | null;
+            standing: components["schemas"]["IntuneDefenderStanding"];
+            tamperProtectionEnabled: boolean | null;
+            userPrincipalName: string | null;
+        };
+        IntuneDefenderProtectionAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDefenderDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: int32 */
+            protected: number;
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unprotected: number;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.defender-protection-state`. */
+        IntuneDefenderProtectionParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
+        /**
+         * @description Classification of one managed device for Defender protection state.
+         * @enum {string}
+         */
+        IntuneDefenderStanding: "protected" | "protection_off" | "protection_state_missing" | "protection_fields_unknown" | "report_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        /** @description Overall assessment of `microsoft-intune.disk-encryption`. */
+        IntuneDiskEncryptionAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDiskEncryptionDeviceResult"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            notEncrypted: number;
+            outcome: components["schemas"]["IntuneOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /**
+         * @description Per-device disk encryption receipt entry carrying all fields required by IAN-221 (no recovery
+         *     keys).
+         */
+        IntuneDiskEncryptionDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            isEncrypted: boolean | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            managedDeviceOwnerType: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneDiskEncryptionStanding"];
+            userPrincipalName: string | null;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.disk-encryption`. */
+        IntuneDiskEncryptionParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            includedPlatforms: components["schemas"]["IntunePlatform"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
+        /**
+         * @description Classification of one managed device for disk encryption.
+         * @enum {string}
+         */
+        IntuneDiskEncryptionStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        IntuneOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of one device or one check.
+         * @enum {string}
+         */
+        IntuneOutcome: "passed" | "failed" | "insufficient_evidence";
+        /**
+         * @description Device ownership as Microsoft Graph `managedDevice.managedDeviceOwnerType` reports it.
+         *     Source: <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
+         * @enum {string}
+         */
+        IntuneOwnerType: "company" | "personal" | "unknown";
+        IntunePermissionStatus: {
+            /**
+             * @description Whether Microsoft Graph accepted this permission on the latest run; null before the first
+             *     run or when sign-in failed before Graph answered.
+             */
+            granted: boolean | null;
+            licence: string;
+            permission: string;
+            unlocks: string;
+        };
+        /**
+         * @description Canonical managed device platform keys normalized from Microsoft Graph
+         *     `managedDevice.operatingSystem`.
+         * @enum {string}
+         */
+        IntunePlatform: "windows" | "macos" | "ios" | "ipados" | "android" | "linux";
+        IntuneRun: {
+            antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyAssessment"];
+            checkId: string;
+            complete: boolean;
+            defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
+            diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
+            failure: null | components["schemas"]["IntuneRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["IntuneRunTrigger"];
+        };
+        /**
+         * @description Why a run could not obtain a Microsoft Graph access token.
+         * @enum {string}
+         */
+        IntuneRunFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        IntuneRunTrigger: "scheduled" | "manual";
+        IntuneSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        IntuneScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        IntuneTestView: {
+            permissions: string[];
+            ruleId: string;
+            title: string;
+        };
         InvalidControlList: {
             error: string;
             /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
@@ -11921,6 +12263,179 @@ export interface components {
             access: components["schemas"]["Member"];
             accessCode?: null | components["schemas"]["OneTimeCode"];
             reviewer: components["schemas"]["EngagementReviewer"];
+        };
+        JamfProAntimalwareAssessment: {
+            computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            inScope: number;
+            /** Format: int32 */
+            installed: number;
+            /** Format: int32 */
+            missing: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Per-computer anti-malware receipt record. */
+        JamfProAntimalwareComputerResult: {
+            computerId: string;
+            matchedApplication: null | components["schemas"]["JamfProApplication"];
+            name: string | null;
+            outcome: null | components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: date-time */
+            reportDate: string | null;
+            serialNumber: string | null;
+            standing: components["schemas"]["JamfProAntimalwareStanding"];
+            userEmail: string | null;
+        };
+        /** @description Normalized operator parameters for `jamf-pro.antimalware-installed`. */
+        JamfProAntimalwareParameters: {
+            /**
+             * @description Lowercased, trimmed, sorted, and deduplicated approved application names or bundle IDs.
+             *     `None` while unset; `Some([])` when explicitly set to none (also undecided).
+             */
+            approvedApplications: string[] | null;
+            excludedComputerGroupIds: string[];
+            /** Format: int32 */
+            maxDaysSinceInventoryReport: number | null;
+        };
+        /**
+         * @description What `jamf-pro.antimalware-installed` established for one computer.
+         * @enum {string}
+         */
+        JamfProAntimalwareStanding: "installed" | "missing" | "applications_unknown" | "inventory_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        /** @description One installed application read from a computer's `APPLICATIONS` section. */
+        JamfProApplication: {
+            bundleId: string | null;
+            name: string | null;
+            version: string | null;
+        };
+        JamfProConnection: {
+            access: components["schemas"]["Member"];
+            antimalwareParameters: components["schemas"]["JamfProAntimalwareParameters"];
+            /** @description Whether this workspace has a Jamf Pro server configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
+             *     is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            filevaultParameters: components["schemas"]["JamfProFileVaultParameters"];
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["JamfProRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            privileges: components["schemas"]["JamfProPrivilege"][];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["JamfProSchedule"];
+            /** @description The Jamf Pro server hostname, such as `northwind.jamfcloud.com`. */
+            serverHost: string | null;
+        };
+        JamfProFileVaultAssessment: {
+            computers: components["schemas"]["JamfProFileVaultComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            notEncrypted: number;
+            outcome: components["schemas"]["JamfProOutcome"];
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Per-computer FileVault receipt record. */
+        JamfProFileVaultComputerResult: {
+            computerId: string;
+            encryptionConfigurationName: string | null;
+            /** Format: int32 */
+            filevaultPercent: number | null;
+            filevaultState: string | null;
+            name: string | null;
+            outcome: null | components["schemas"]["JamfProOutcome"];
+            partitionName: string | null;
+            reason: string;
+            /** Format: date-time */
+            reportDate: string | null;
+            serialNumber: string | null;
+            standing: components["schemas"]["JamfProFileVaultStanding"];
+            userEmail: string | null;
+        };
+        /** @description Normalized operator parameters for `jamf-pro.filevault-enabled`. */
+        JamfProFileVaultParameters: {
+            excludedComputerGroupIds: string[];
+            /** Format: int32 */
+            maxDaysSinceInventoryReport: number | null;
+        };
+        /**
+         * @description What `jamf-pro.filevault-enabled` established for one computer.
+         * @enum {string}
+         */
+        JamfProFileVaultStanding: "encrypted" | "not_encrypted" | "undecided_state" | "state_unknown" | "inventory_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        JamfProOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        JamfProOutcome: "passed" | "failed" | "insufficient_evidence";
+        JamfProPrivilege: {
+            /**
+             * @description Whether the latest run was allowed under the privilege; null before the first run, or when
+             *     the run failed before Jamf Pro answered on the inventory endpoint.
+             */
+            granted: boolean | null;
+            privilege: string;
+            purpose: string;
+        };
+        JamfProRun: {
+            antimalware: components["schemas"]["JamfProAntimalwareAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["JamfProRunFailure"];
+            filevault: components["schemas"]["JamfProFileVaultAssessment"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["JamfProOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["JamfProRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing before listing computers.
+         * @enum {string}
+         */
+        JamfProRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        JamfProRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        JamfProSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        JamfProScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
         };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
@@ -25851,6 +26366,209 @@ export interface operations {
             };
         };
     };
+    readIntuneConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Microsoft Intune connection, required read-only permissions, operator parameters, and latest check results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runIntuneChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntuneOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its results replace the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Intune tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleIntuneChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntuneScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntuneConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Intune tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listConnectorInventory: {
         parameters: {
             query?: never;
@@ -25903,7 +26621,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -25953,7 +26671,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -26003,7 +26721,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -26075,7 +26793,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -26156,7 +26874,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro */
                 provider: string;
             };
             cookie?: never;
@@ -26210,6 +26928,209 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readJamfProConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Jamf Pro connection, required privileges, current check parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runJamfProCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JamfProOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jamf Pro server is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleJamfProCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JamfProScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JamfProConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jamf Pro server is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

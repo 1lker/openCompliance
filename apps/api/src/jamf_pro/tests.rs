@@ -736,7 +736,13 @@ async fn jamf_pro_disconnects_and_reconnects_through_connector_inventory() {
     assert_eq!(status, StatusCode::OK, "{changed}");
     assert_eq!(changed["connector"]["collection"], "connected");
 
-    let (status, _) = post(&deployment, "/api/connectors/jamf-pro/runs", &operator, member).await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jamf-pro/runs",
+        &operator,
+        member,
+    )
+    .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_run(&pool, &workspace, 1).await;
 }
@@ -784,8 +790,14 @@ async fn test_settings_control_jamf_pro_evaluation_and_replay_independently() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(after_unset["latestRun"]["filevault"]["outcome"], "insufficient_evidence");
-    assert_eq!(after_unset["latestRun"]["antimalware"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        after_unset["latestRun"]["filevault"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        after_unset["latestRun"]["antimalware"]["outcome"],
+        "insufficient_evidence"
+    );
 
     // Set inventory window and approved apps, leave excluded groups unset -> fails on Lab Mac 1 (group 99).
     for rule in [FILEVAULT_RULE.id, ANTIMALWARE_RULE.id] {

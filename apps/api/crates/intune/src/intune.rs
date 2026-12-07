@@ -281,10 +281,11 @@ fn first_source_error(inputs: &Snapshot) -> Option<SourceError> {
         .or(inputs.compliance_policies_error)
         .or(inputs.protection_states_error)
         .or_else(|| {
-            inputs
-                .selected_policies
-                .iter()
-                .find_map(|policy| policy.device_statuses_error.or(policy.setting_summaries_error))
+            inputs.selected_policies.iter().find_map(|policy| {
+                policy
+                    .device_statuses_error
+                    .or(policy.setting_summaries_error)
+            })
         })
 }
 

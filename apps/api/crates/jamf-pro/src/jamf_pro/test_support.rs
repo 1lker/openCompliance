@@ -474,7 +474,10 @@ async fn handle(
         let mut inner = inner.lock().unwrap();
         inner.token_hits += 1;
         if inner.token_status != StatusCode::OK {
-            return (inner.token_status, axum::Json(json!({"error": "invalid_client"})))
+            return (
+                inner.token_status,
+                axum::Json(json!({"error": "invalid_client"})),
+            )
                 .into_response();
         }
         let form: HashMap<String, String> = url::form_urlencoded::parse(body.as_bytes())

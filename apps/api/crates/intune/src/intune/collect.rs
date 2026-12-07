@@ -11,9 +11,7 @@ use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphErr
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::constants::{
-    CONFIGURATION_READ, MANAGED_DEVICES_READ, Platform, valid_intune_id,
-};
+use super::constants::{CONFIGURATION_READ, MANAGED_DEVICES_READ, Platform, valid_intune_id};
 use crate::connector_contract::CoverageReason;
 
 /// Why a Microsoft Graph v1.0 read for Intune did not finish.
@@ -486,8 +484,7 @@ pub async fn snapshot(
                 CONFIGURATION_READ,
             );
 
-            let summaries_listing =
-                list_all(fetch, policy_setting_summaries_url(policy_id)).await;
+            let summaries_listing = list_all(fetch, policy_setting_summaries_url(policy_id)).await;
             let partial_summaries = !summaries_listing.items.is_empty();
             let (setting_summaries, setting_summaries_error) = match (
                 summaries_listing.gap,
@@ -584,7 +581,11 @@ pub async fn snapshot(
 }
 
 /// A snapshot produced when authentication failed before any Microsoft Graph call could run.
-pub fn unread_snapshot(tenant_id: &str, error: SourceError, observed_at: DateTime<Utc>) -> Snapshot {
+pub fn unread_snapshot(
+    tenant_id: &str,
+    error: SourceError,
+    observed_at: DateTime<Utc>,
+) -> Snapshot {
     Snapshot {
         tenant_id: tenant_id.to_owned(),
         observed_at,
