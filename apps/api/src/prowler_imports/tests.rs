@@ -1627,6 +1627,30 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     assert_eq!(approved_view["effectiveVerdict"], "excepted");
     assert_eq!(approved_view["countsAsFailure"], false);
 
+    // Place the approval timeline before scan T2 (`T1 = now - 2h`, `approved = now - 1h`,
+    // `T2 = now - 15m`) so T2 is observed after `decision.decided_at` and before `expires_at`.
+    let exc_app_i64 = exc_app_id.parse::<i64>().unwrap();
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET proposed_at = statement_timestamp() - interval '90 minutes'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(exc_app_i64)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE check_exception_decisions
+         SET decided_at = statement_timestamp() - interval '60 minutes'
+         WHERE workspace_id = $1 AND exception_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(exc_app_i64)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
     // Newer scan T2 repeating BOTH muted failures:
     // - vol-approved is automatically covered via check_exception_coverage
     // - vol-rejected (whose exception was rejected) still counts as failure!
@@ -1679,11 +1703,11 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     // Once the approved exception expires, BOTH T1 and T2 vol-approved findings revert to counting as failure!
     sqlx::query(
         "UPDATE check_exception_proposals
-         SET expires_at = statement_timestamp() - interval '1 hour'
+         SET expires_at = statement_timestamp() - interval '10 minutes'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&f.workspace)
-    .bind(exc_app_id.parse::<i64>().unwrap())
+    .bind(exc_app_i64)
     .execute(&f.pool)
     .await
     .unwrap();
