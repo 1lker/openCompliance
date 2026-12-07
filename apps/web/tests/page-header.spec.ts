@@ -161,6 +161,7 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
+  { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
 ];

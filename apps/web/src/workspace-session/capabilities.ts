@@ -48,6 +48,10 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+  "data-subject-requests": {
+    route: "GET /api/data-subject-requests",
+    requires: "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer",
+  },
   "trust-center": { route: "GET /api/trust-center", requires: "program_management:workspace" },
 };
 

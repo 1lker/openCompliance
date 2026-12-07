@@ -42,6 +42,7 @@ const labels: Record<WorkspaceView, string> = {
   connectors: "Loading connectors",
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
+  "data-subject-requests": "Loading data subject requests",
   "trust-center": "Loading Trust Center",
 };
 
@@ -327,6 +328,7 @@ const layout = {
   connectors: () => <PendingRows count={Object.keys(providerDisplay).length} />,
   notifications: () => <PendingRows count={6} framed />,
   "connector-coverage": () => <PendingRows count={4} framed />,
+  "data-subject-requests": () => <PendingRows count={5} framed />,
   "trust-center": () => <PendingRows count={4} framed />,
 };
 
