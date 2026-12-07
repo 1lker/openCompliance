@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 24,
+  "version": 25,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -492,7 +492,10 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "github.required-approving-reviews@1",
-        "github.code-owner-review-required@1"
+        "github.code-owner-review-required@1",
+        "gitlab-merged-mr-approved@1",
+        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-author-and-committers-cannot-approve@1"
       ],
       "mappings": [
         {
@@ -1557,7 +1560,11 @@
         "github.stale-approvals-dismissed@1",
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
-        "github.code-owner-review-required@1"
+        "github.code-owner-review-required@1",
+        "gitlab-merged-mr-approved@1",
+        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-author-and-committers-cannot-approve@1",
+        "gitlab-approvals-reset-on-push@1"
       ],
       "mappings": [
         {

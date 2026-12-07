@@ -153,6 +153,10 @@ impl Configured {
                 Listed::Only(BTreeSet::from([config.customer().to_owned()])),
             ));
         }
+        listed.push((
+            Provider::Gitlab,
+            Listed::Only(gitlab_projects(connection, workspace).await?),
+        ));
         Ok(Self {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
@@ -277,6 +281,33 @@ async fn slack_team(
         .bind(workspace)
         .fetch_optional(connection)
         .await
+}
+
+/// Selected GitLab project IDs when GitLab is connected for `workspace`.
+async fn gitlab_projects(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    let connected = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM gitlab_connections
+             WHERE workspace_id = $1 AND disconnected_at IS NULL
+         )",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !connected {
+        return Ok(BTreeSet::new());
+    }
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT project_id::text FROM gitlab_projects
+         WHERE workspace_id = $1 AND decision = 'selected'",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// The projects the Google Cloud connection shows as in scope: the configured list, or, under an

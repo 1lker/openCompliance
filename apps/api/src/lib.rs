@@ -160,6 +160,10 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_gitlab::gitlab`, for GitLab connector routes.
+mod gitlab {
+    pub(crate) use open_compliance_gitlab::gitlab::*;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -801,6 +805,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        gitlab::routes::read,
+        gitlab::routes::connect,
+        gitlab::routes::disconnect,
+        gitlab::routes::run_now,
+        gitlab::routes::configure_schedule,
+        gitlab::routes::decide_project,
+        gitlab::routes::record_retrospective_approval,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1289,6 +1300,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let gitlab_seal = gitlab::TokenSeal::load()?;
+    let gitlab_schedule = gitlab_seal
+        .clone()
+        .map(|seal| tokio::spawn(gitlab::schedule(state.pool.clone(), seal)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1362,6 +1377,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(seal) = gitlab_seal {
+        router = router.layer(Extension(seal));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1412,6 +1430,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = gitlab_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1824,6 +1846,37 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/gitlab",
+            route_guard::get(Members(ADMINISTER), gitlab::routes::read),
+        )
+        .route(
+            "/connectors/gitlab/connect",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::connect),
+        )
+        .route(
+            "/connectors/gitlab/disconnect",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::disconnect),
+        )
+        .route(
+            "/connectors/gitlab/runs",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::run_now),
+        )
+        .route(
+            "/connectors/gitlab/schedule",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/gitlab/projects/{projectId}",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::decide_project),
+        )
+        .route(
+            "/connectors/gitlab/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                gitlab::routes::record_retrospective_approval,
+            ),
         )
         .route(
             "/connectors/inventory",

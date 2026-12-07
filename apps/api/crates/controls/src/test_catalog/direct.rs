@@ -923,6 +923,9 @@ mod tests {
                 "github.change-approval",
                 "github.code-owner-review-required",
                 "github.required-approving-reviews",
+                "gitlab-merged-mr-approved",
+                "gitlab-approval-rule-on-production-branch",
+                "gitlab-author-and-committers-cannot-approve",
             ])
         );
         assert_eq!(

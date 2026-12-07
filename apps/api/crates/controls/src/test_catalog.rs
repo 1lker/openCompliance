@@ -22,6 +22,7 @@ use crate::{
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
+    gitlab::rules as gitlab,
     google_cloud::rules as gcp,
     okta_connector, rippling,
     slack_connector::rules as slack,
@@ -350,6 +351,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    gitlab::CATALOG[0],
+    gitlab::CATALOG[1],
+    gitlab::CATALOG[2],
+    gitlab::CATALOG[3],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -381,6 +386,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
+    .chain(gitlab::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -394,6 +400,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(gitlab::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -412,6 +419,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(gitlab::JUDGES)
         .collect()
 }
 
