@@ -2359,6 +2359,7 @@ async fn azure_devops_concurrent_disconnect_and_lock_order_never_deadlocks() {
             store::claim_now(&mut conn, &ws).await.unwrap().unwrap()
         };
 
+        let repo_path = format!("/api/connectors/azure-devops/repositories/{repo1}");
         let (inv_disc, ado_disc, sched, decide, run_res) = tokio::join!(
             post_empty(
                 &app,
@@ -2374,7 +2375,7 @@ async fn azure_devops_concurrent_disconnect_and_lock_order_never_deadlocks() {
             ),
             post_json(
                 &app,
-                &format!("/api/connectors/azure-devops/repositories/{repo1}"),
+                &repo_path,
                 &op,
                 json!({"decision": "selected", "productionBranch": "main"})
             ),

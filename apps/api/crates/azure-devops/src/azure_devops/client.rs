@@ -253,18 +253,6 @@ impl AdoClient {
         })
     }
 
-    /// Creates a client directly from an already-resolved [`AuthHeader`].
-    pub fn from_auth(http: Client, hosts: Hosts, organization: String, auth: AuthHeader) -> Self {
-        Self {
-            http,
-            hosts,
-            organization: organization.trim().to_owned(),
-            auth,
-            retry_budget: RetryBudget::run(),
-            max_response_bytes: MAX_RESPONSE_BYTES,
-        }
-    }
-
     /// Overrides the HTTP 429 retry budget (e.g. [`RetryBudget::connect()`] on interactive
     /// connect).
     pub fn with_retry_budget(mut self, retry_budget: RetryBudget) -> Self {
@@ -277,10 +265,6 @@ impl AdoClient {
     pub(crate) fn with_max_response_bytes(mut self, max_response_bytes: usize) -> Self {
         self.max_response_bytes = max_response_bytes;
         self
-    }
-
-    pub fn organization(&self) -> &str {
-        &self.organization
     }
 
     /// Builds a URL under `host` with percent-encoded path segments and query pairs.
@@ -1731,12 +1715,6 @@ pub struct Repository {
     pub is_fork: Option<bool>,
     pub is_in_maintenance: Option<bool>,
     pub web_url: Option<String>,
-}
-
-impl Repository {
-    pub fn full_name(&self) -> String {
-        format!("{}/{}", self.project_name, self.name)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

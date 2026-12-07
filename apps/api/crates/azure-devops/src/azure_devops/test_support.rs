@@ -6,8 +6,9 @@
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
-    time::Duration,
 };
+#[cfg(test)]
+use std::time::Duration;
 
 use axum::{
     body::Bytes,
@@ -17,13 +18,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, sync::Notify, time::Instant};
+#[cfg(test)]
+use tokio::time::Instant;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
+use super::constants::{ADO_ENTRA_RESOURCE_ID, ADO_ENTRA_SCOPE, CONTINUATION_TOKEN_HEADER};
+#[cfg(test)]
 use super::{
     auth::{AuthKind, Credentials, SecretMaterial},
     client::{AdoClient, Hosts, RetryBudget},
-    constants::{ADO_ENTRA_RESOURCE_ID, ADO_ENTRA_SCOPE, CONTINUATION_TOKEN_HEADER},
 };
 
 pub const TEST_TENANT_ID: &str = "11111111-1111-1111-1111-111111111111";
@@ -142,6 +146,7 @@ impl FakeAdo {
         Self { inner, origin }
     }
 
+    #[cfg(test)]
     pub(crate) fn hosts(&self) -> Hosts {
         Hosts::from_single_base(self.origin.clone())
     }
@@ -232,6 +237,7 @@ impl FakeAdo {
     }
 
     /// Creates a connected [`AdoClient`] pointing at this mock server using `EntraClientSecret`.
+    #[cfg(test)]
     pub(crate) async fn client(&self, organization: &str) -> AdoClient {
         self.client_with_budget(
             organization,
@@ -244,6 +250,7 @@ impl FakeAdo {
         .await
     }
 
+    #[cfg(test)]
     pub(crate) async fn client_with_budget(
         &self,
         organization: &str,
