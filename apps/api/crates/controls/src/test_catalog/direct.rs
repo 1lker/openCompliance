@@ -1099,7 +1099,9 @@ mod tests {
         // verifies redundancy, soft delete and immutability without inspecting encryption so it
         // does not carry CIR-9.2.
         assert!(!codes_in("aws-backup-recovery-points-encrypted", "eu-nis2").contains("CIR-4.2.2"));
-        assert!(!codes_in("azure-backup-vault-security-and-resilience", "eu-nis2").contains("CIR-9.2"));
+        assert!(
+            !codes_in("azure-backup-vault-security-and-resilience", "eu-nis2").contains("CIR-9.2")
+        );
         for excluded in [
             "aws-documentdb-manual-snapshot-not-public",
             "aws-ec2-ebs-snapshots-not-public",
