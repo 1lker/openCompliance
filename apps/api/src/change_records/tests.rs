@@ -1692,7 +1692,7 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
     // Closing the engagement immediately removes the reviewer's access to sampled changes.
     sqlx::query(
         "UPDATE audit_engagements
-         SET completed_at = statement_timestamp()
+         SET completed_at = statement_timestamp(), completed_by_member_id = 'op1'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&ws1)
