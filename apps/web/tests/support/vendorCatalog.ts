@@ -28,13 +28,22 @@ export function catalogVendor(vendor: Partial<CatalogVendor> & Pick<CatalogVendo
 }
 
 /** A legal entity as the catalog lists it, read from a public page. */
-export function legalEntity(name: string, country: string | null): CatalogLegalEntity {
-  return { name, country, role: null, sourceUrl: `https://legal.example/${encodeURIComponent(name)}`, dateRead: "2026-12-04" };
+export function legalEntity(
+  name: string,
+  country: string | null,
+  overrides: Partial<Omit<CatalogLegalEntity, "name" | "country">> = {},
+): CatalogLegalEntity {
+  return { name, country, role: null, sourceUrl: `https://legal.example/${encodeURIComponent(name)}`, dateRead: "2026-12-04", ...overrides };
 }
 
 /** A certification the vendor states on a public page; the catalog never holds one that was checked independently. */
-export function statedCertification(type: string, sourceUrl: string, dateRead: string): CatalogCertification {
-  return { type, scope: null, periodOrExpiry: null, access: "public", basis: "stated_by_vendor", sourceUrl, dateRead };
+export function statedCertification(
+  type: string,
+  sourceUrl: string,
+  dateRead: string,
+  overrides: Partial<Omit<CatalogCertification, "type" | "sourceUrl" | "dateRead">> = {},
+): CatalogCertification {
+  return { type, scope: null, periodOrExpiry: null, access: "public", basis: "stated_by_vendor", sourceUrl, dateRead, ...overrides };
 }
 
 /** The body of `GET /api/vendors/catalog`. */
