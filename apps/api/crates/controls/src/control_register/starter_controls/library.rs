@@ -441,14 +441,71 @@ mod tests {
         assert_eq!(
             read,
             [
-                ("eu-nis2", 246, 258),
-                ("eu-dora", 117, 174),
-                ("eu-ai-act", 49, 178),
-                ("eu-cra", 37, 116),
-                ("uk-gdpr", 53, 60),
-                ("uk-cyber-essentials", 36, 40),
+                ("eu-nis2", 257, 258),
+                ("eu-dora", 161, 174),
+                ("eu-ai-act", 173, 178),
+                ("eu-cra", 115, 116),
+                ("uk-gdpr", 56, 60),
+                ("uk-cyber-essentials", 39, 40),
             ]
         );
+        // Only requirements that bind regulators, authorities, external assessors, or state
+        // statutory transitional rules / definitions remain without a starter control.
+        let expected_unmapped: [(&str, &[&str]); 6] = [
+            ("eu-nis2", &["ART-24"]),
+            (
+                "eu-dora",
+                &[
+                    "RTS-1190-ART-2",
+                    "RTS-1190-ART-14",
+                    "RTS-1190-ART-16",
+                    "DORA-ART-31(4)",
+                    "DORA-ART-31(11)",
+                    "DORA-ART-35",
+                    "DORA-ART-37-39",
+                    "DORA-ART-43",
+                    "RTS-295-ART-1",
+                    "RTS-295-ART-2",
+                    "RTS-295-ART-3",
+                    "RTS-295-ART-4",
+                    "RTS-295-ART-5",
+                ],
+            ),
+            (
+                "eu-ai-act",
+                &[
+                    "ART-78(1)",
+                    "ART-111(1)",
+                    "ART-111(2)",
+                    "ART-111(3)",
+                    "ART-111(4)",
+                ],
+            ),
+            ("eu-cra", &["ART-63(1)"]),
+            ("uk-gdpr", &["ART-23", "ART-45C", "ART-84A", "ART-84D"]),
+            ("uk-cyber-essentials", &["CEP-PRE"]),
+        ];
+        for (framework, expected_gaps) in expected_unmapped {
+            let pack = catalogue::all()
+                .iter()
+                .find(|pack| pack.file.framework == framework)
+                .unwrap();
+            let covered: HashSet<&str> = library
+                .entries
+                .iter()
+                .flat_map(|entry| entry.codes(&pack.file.framework, &pack.file.edition))
+                .map(String::as_str)
+                .collect();
+            let mut unmapped: Vec<&str> = pack
+                .mappable()
+                .into_iter()
+                .filter(|code| !covered.contains(code))
+                .collect();
+            unmapped.sort_unstable();
+            let mut want: Vec<&str> = expected_gaps.to_vec();
+            want.sort_unstable();
+            assert_eq!(unmapped, want, "{framework} unmapped requirements");
+        }
     }
 
     /// A control is mapped to a requirement only where its objective does what the requirement
