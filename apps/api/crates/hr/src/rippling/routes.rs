@@ -28,6 +28,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     hr_roster::{JoinersAndLeavers, Person, Roster},
+    test_settings,
 };
 
 /// What each scope lets the connector read, as the connection screen and the setup document
@@ -126,7 +127,7 @@ pub struct Connection {
     /// Whether a run is in progress; its result replaces the latest run when it ends.
     running: bool,
     scopes: Vec<Scope>,
-    /// The check's operator parameters from the deployment settings; null where unset.
+    /// The check's operator parameters from the test's settings; null where unset.
     parameters: Parameters,
     #[schema(required = true)]
     latest_run: Option<Run>,
@@ -224,7 +225,7 @@ async fn read_connection(
     config: Option<&Config>,
     member: Member,
 ) -> Result<Connection, sqlx::Error> {
-    let Some(config) = config else {
+    let Some(_config) = config else {
         return Ok(Connection {
             access: member,
             configured: false,
@@ -263,6 +264,8 @@ async fn read_connection(
     let disconnected =
         connector_inventory::collection_state(tx, &workspace, Provider::Rippling, true).await?
             == CollectionState::Disconnected;
+    let settings = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
+    let parameters = Parameters::from_settings(&settings);
     let latest = latest_receipt(tx, &workspace).await?;
     let mut roster = None;
     let mut scopes = unread_scopes();
@@ -305,7 +308,7 @@ async fn read_connection(
         next_run_at: next_due.filter(|_| !disconnected),
         running,
         scopes,
-        parameters: config.parameters().clone(),
+        parameters,
         latest_run,
         roster,
     })

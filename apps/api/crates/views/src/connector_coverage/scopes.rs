@@ -20,6 +20,7 @@ use crate::{
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
     },
+    test_settings,
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -127,9 +128,11 @@ impl Configured {
         // whenever Rippling reads this workspace's company.
         let mut rippling_scopes = BTreeSet::new();
         let mut rippling_workers = BTreeSet::new();
-        if let Some(config) = rippling::routes::configured_for(rippling, workspace) {
+        if let Some(_config) = rippling::routes::configured_for(rippling, workspace) {
             rippling_workers.insert(rippling::rules::TARGET.to_owned());
-            if config.parameters().missing().is_empty()
+            let settings =
+                test_settings::resolve(connection, workspace, &rippling::rules::PARAMETERS).await?;
+            if rippling::rules::Parameters::from_settings(&settings).decided()
                 && rippling::latest_run_decided(connection, workspace).await?
             {
                 rippling_scopes.insert(rippling::rules::TARGET.to_owned());
