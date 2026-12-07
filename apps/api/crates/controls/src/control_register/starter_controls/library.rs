@@ -569,12 +569,7 @@ mod tests {
                 "r5-5.2.0",
                 "CA-7",
             ),
-            (
-                "information-transfer",
-                "nist-sp-800-53",
-                "r5-5.2.0",
-                "MP-5",
-            ),
+            ("information-transfer", "nist-sp-800-53", "r5-5.2.0", "MP-5"),
             (
                 "admin-two-step-verification",
                 "nist-sp-800-171",
@@ -774,12 +769,7 @@ mod tests {
                 "cr26-v33",
                 "KSI-IAM-APM",
             ),
-            (
-                "access-control-rules",
-                "fedramp",
-                "cr26-v33",
-                "KSI-IAM-JIT",
-            ),
+            ("access-control-rules", "fedramp", "cr26-v33", "KSI-IAM-JIT"),
             (
                 "vulnerability-management",
                 "fedramp",
@@ -821,12 +811,7 @@ mod tests {
                 "23nycrr500-2023",
                 "500.16(d)(1)",
             ),
-            (
-                "risk-management-policy",
-                "nist-ai-rmf",
-                "1.0",
-                "MANAGE 1.3",
-            ),
+            ("risk-management-policy", "nist-ai-rmf", "1.0", "MANAGE 1.3"),
             (
                 "logging-and-monitoring-policy",
                 "hipaa-security-rule",
@@ -839,12 +824,7 @@ mod tests {
                 "23nycrr500-2023",
                 "500.6(b)",
             ),
-            (
-                "backup-policy",
-                "nydfs-500",
-                "23nycrr500-2023",
-                "500.16(e)",
-            ),
+            ("backup-policy", "nydfs-500", "23nycrr500-2023", "500.16(e)"),
             (
                 "change-management-policy",
                 "nist-ai-rmf",
