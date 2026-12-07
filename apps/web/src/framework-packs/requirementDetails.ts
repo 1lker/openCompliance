@@ -93,7 +93,7 @@ function cleanCsvTokens(value: unknown): string[] {
 function formatSnakeToken(token: string): string {
   const mapped = Object.hasOwn(TOKEN_LABELS, token) ? TOKEN_LABELS[token] : undefined;
   if (mapped) return mapped;
-  if (!/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(token)) return token;
+  if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(token)) return token;
   const words = token.split("_").join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
