@@ -3066,8 +3066,15 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         gd_current["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
         "{gd_current}"
     );
-    assert_eq!(gd_current["summary"]["hasPassingEvidence"], false, "{gd_current}");
-    assert_eq!(gd_current["findings"].as_array().unwrap().len(), 0, "{gd_current}");
+    assert_eq!(
+        gd_current["summary"]["hasPassingEvidence"], false,
+        "{gd_current}"
+    );
+    assert_eq!(
+        gd_current["findings"].as_array().unwrap().len(),
+        0,
+        "{gd_current}"
+    );
 
     let (status, gd_history) = send_json(
         &f.app,
@@ -3096,7 +3103,10 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         mfa_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
         "{mfa_view}"
     );
-    assert_eq!(mfa_view["summary"]["hasPassingEvidence"], false, "{mfa_view}");
+    assert_eq!(
+        mfa_view["summary"]["hasPassingEvidence"], false,
+        "{mfa_view}"
+    );
     assert!(
         mfa_view["scopeAssessments"]
             .as_array()
@@ -3124,7 +3134,10 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         lock_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
         "{lock_view}"
     );
-    assert_eq!(lock_view["summary"]["hasPassingEvidence"], false, "{lock_view}");
+    assert_eq!(
+        lock_view["summary"]["hasPassingEvidence"], false,
+        "{lock_view}"
+    );
 }
 
 #[tokio::test]
@@ -3390,7 +3403,10 @@ async fn allows_cross_workspace_identical_report_imports_and_hardens_boundaries(
 
     let (status, exact_imported) = upload_report(&f.app, &f.operator, None, exact_bytes).await;
     assert_eq!(status, StatusCode::CREATED, "{exact_imported}");
-    assert_eq!(exact_imported["import"]["sourceSizeBytes"], MAX_OBJECT_BYTES);
+    assert_eq!(
+        exact_imported["import"]["sourceSizeBytes"],
+        MAX_OBJECT_BYTES
+    );
     let exact_scan_id = exact_imported["import"]["id"].as_str().unwrap().to_owned();
 
     // 2. Spoofed small Content-Length with MAX_OBJECT_BYTES + 1 streamed body returns 413.
@@ -3413,9 +3429,12 @@ async fn allows_cross_workspace_identical_report_imports_and_hardens_boundaries(
         .unwrap();
     let spoofed_resp = f.app.clone().oneshot(spoofed).await.unwrap();
     assert_eq!(spoofed_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
-    let spoofed_body: Value =
-        serde_json::from_slice(&to_bytes(spoofed_resp.into_body(), usize::MAX).await.unwrap())
-            .unwrap();
+    let spoofed_body: Value = serde_json::from_slice(
+        &to_bytes(spoofed_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(spoofed_body["error"], "prowler_report_too_large");
     assert_eq!(spoofed_body["maxBytes"], MAX_OBJECT_BYTES);
 

@@ -1213,7 +1213,12 @@ fn handles_4byte_utf8_at_exact_8192_chunk_boundary_and_invalid_utf8_in_ignored_b
         .expect("placeholder in resources[0].data");
     data_bytes[pos] = 0xFF;
     assert_eq!(
-        parse_stream(Cursor::new(&data_bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        parse_stream(
+            Cursor::new(&data_bytes),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
         Err(ParseError::Malformed)
     );
 
@@ -1226,7 +1231,12 @@ fn handles_4byte_utf8_at_exact_8192_chunk_boundary_and_invalid_utf8_in_ignored_b
         .expect("placeholder in unmapped.extra");
     unmapped_bytes[pos] = 0xFF;
     assert_eq!(
-        parse_stream(Cursor::new(&unmapped_bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        parse_stream(
+            Cursor::new(&unmapped_bytes),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
         Err(ParseError::Malformed)
     );
 }
@@ -1285,7 +1295,12 @@ fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
         1,
     );
     assert_eq!(
-        parse_stream(Cursor::new(dup.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        parse_stream(
+            Cursor::new(dup.as_bytes()),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
         Err(ParseError::Malformed)
     );
 
@@ -1298,7 +1313,12 @@ fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
         1,
     );
     assert_eq!(
-        parse_stream(Cursor::new(dup_uid.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        parse_stream(
+            Cursor::new(dup_uid.as_bytes()),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
         Err(ParseError::Malformed)
     );
 }
@@ -1403,7 +1423,11 @@ fn rejects_float_or_i64_max_time_null_resource_and_accepts_12_digit_s3_bucket_ar
 
     // Documented AWS regions registry is strictly sorted and rejects synthetic regions.
     assert!(AWS_REGIONS_DOCS_URL.starts_with("https://"));
-    assert!(DOCUMENTED_AWS_REGIONS.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(
+        DOCUMENTED_AWS_REGIONS
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
+    );
     for region in DOCUMENTED_AWS_REGIONS {
         assert!(is_documented_aws_region(region), "missing {region}");
     }
