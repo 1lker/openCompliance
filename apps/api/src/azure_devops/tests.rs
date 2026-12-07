@@ -31,7 +31,7 @@ fn router(pool: &PgPool, demo: bool) -> Router {
         AppState {
             pool: pool.clone(),
             evidence_store: None,
-            access: AccessPolicy::new(ORIGIN, false, demo).unwrap(),
+            access: AccessPolicy::new(ORIGIN, demo, demo).unwrap(),
             oidc: None,
             github: None,
         },
@@ -144,10 +144,8 @@ async fn azure_devops_router_enforces_roles_demo_mode_and_auth() {
         }
     }
 
-    let operator = sign_in(&pool, &demo_app, &workspace, "op-ado-demo", Role::Operator).await;
     for (method, path, body) in &routes {
-        let (status, _) =
-            send_raw(&demo_app, method.clone(), path, Some(&operator), body.clone()).await;
+        let (status, _) = send_raw(&demo_app, method.clone(), path, None, body.clone()).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "demo {method} {path}");
     }
 }

@@ -2566,6 +2566,8 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "aws-ssm-os-version-and-eol",
         "aws-unsupported-online-service-runtimes",
         "microsoft-entra-id-device-os-version-inventory",
+        "ado-advsec-scanning-enabled",
+        "ado-advsec-secret-alerts-resolved",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
