@@ -1,0 +1,588 @@
+//! DigitalOcean read-only connector: custom-scoped Personal Access Token sealing, API v2
+//! collection, 32 automated posture checks, offline receipt replay, and scheduled runs.
+
+pub mod client;
+pub mod routes;
+pub mod rules;
+pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+#[cfg(test)]
+mod tests;
+
+use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+
+use chrono::{DateTime, Utc};
+use ring::aead::LessSafeKey;
+use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, PgPool};
+use tokio::time::Instant;
+use url::Url;
+use utoipa::ToSchema;
+
+use self::{
+    client::{AccessToken, DigitaloceanClient},
+    rules::{Inputs, Plan, Receipt, RuleOutcome, SourceError},
+    store::{Claim, NewRun, RunCheck, StoredConnection},
+};
+use crate::{
+    access,
+    config::{Lookup, setting},
+    connector_contract::{
+        CoverageReason, CoverageState, Provider,
+        health::{self, HealthChange, HealthState},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        store as contract_store,
+    },
+    connector_inventory::{self, CollectionState},
+    server_secret::{self, EncryptionSecret, Purpose},
+};
+
+pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE";
+pub const TOKEN_FILE_SETTING: &str = "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE";
+pub const SETTINGS: [&str; 2] = [WORKSPACE_SETTING, TOKEN_FILE_SETTING];
+
+pub const CONNECTED_EVENT: &str = "digitalocean_connected";
+pub const DISCONNECTED_EVENT: &str = "digitalocean_disconnected";
+pub const COLLECTED_EVENT: &str = "digitalocean_collected";
+pub const SCHEDULE_CONFIGURED_EVENT: &str = "digitalocean_schedule_configured";
+
+/// Seals DigitalOcean PATs at rest under `Purpose::DigitaloceanToken`. Key bytes never print.
+pub struct TokenSeal(LessSafeKey);
+
+impl fmt::Debug for TokenSeal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("TokenSeal(..)")
+    }
+}
+
+fn token_aad(workspace: &str, target_id: &str) -> Vec<u8> {
+    let mut aad = workspace.as_bytes().to_vec();
+    aad.push(0);
+    aad.extend_from_slice(target_id.as_bytes());
+    aad
+}
+
+impl TokenSeal {
+    pub fn new(secret: &EncryptionSecret) -> Self {
+        Self(secret.key(Purpose::DigitaloceanToken))
+    }
+
+    pub fn seal(&self, workspace: &str, target_id: &str, token: &AccessToken) -> Option<Vec<u8>> {
+        server_secret::seal(&self.0, &token_aad(workspace, target_id), token.sealable()).ok()
+    }
+
+    pub fn open(&self, workspace: &str, target_id: &str, sealed: &[u8]) -> Option<AccessToken> {
+        server_secret::open(
+            &self.0,
+            &token_aad(workspace, target_id),
+            sealed,
+            AccessToken::from_opened,
+        )
+    }
+}
+
+/// DigitalOcean connector configuration for one private workspace.
+pub struct Config {
+    workspace: String,
+    token_file: Option<PathBuf>,
+    seal: TokenSeal,
+    client: DigitaloceanClient,
+}
+
+impl fmt::Debug for Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Config")
+            .field("workspace", &self.workspace)
+            .field("has_token_file", &self.token_file.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Config {
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// Safe human-readable label naming where the token comes from; never contains a secret.
+    pub fn secret_reference_label(&self) -> String {
+        match &self.token_file {
+            Some(path) => path.display().to_string(),
+            None => "sealed_digitalocean_token".to_owned(),
+        }
+    }
+
+    pub fn has_token_file(&self) -> bool {
+        self.token_file.is_some()
+    }
+
+    pub(crate) fn seal(&self) -> &TokenSeal {
+        &self.seal
+    }
+
+    pub(crate) fn client(&self) -> &DigitaloceanClient {
+        &self.client
+    }
+
+    /// Reads the optional bootstrap PAT from `token_file` if configured.
+    pub(crate) async fn read_token_file(&self) -> Option<AccessToken> {
+        let path = self.token_file.as_ref()?;
+        let raw = tokio::fs::read_to_string(path).await.ok()?;
+        AccessToken::parse(&raw)
+    }
+
+    /// Loads DigitalOcean connector configuration from process environment variables.
+    /// Returns `Ok(None)` when no DigitalOcean setting is present.
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Self::load_with(policy, shared_oidc, &setting, server_secret::configure)
+    }
+
+    pub fn load_with(
+        policy: &access::AccessPolicy,
+        shared_oidc: bool,
+        lookup: Lookup<'_>,
+        secret: impl FnOnce() -> io::Result<Option<EncryptionSecret>>,
+    ) -> io::Result<Option<Arc<Self>>> {
+        if SETTINGS.iter().all(|key| lookup(key).is_none()) {
+            return Ok(None);
+        }
+        let invalid = |reason: &str| {
+            io::Error::other(format!(
+                "Invalid DigitalOcean connector configuration: {reason}"
+            ))
+        };
+        if policy.public_demo {
+            return Err(invalid(
+                "the DigitalOcean connector is unavailable in public demo mode",
+            ));
+        }
+        if !shared_oidc {
+            return Err(invalid(
+                "shared OIDC sign-in is required before enabling DigitalOcean",
+            ));
+        }
+        let workspace = lookup(WORKSPACE_SETTING)
+            .map(|w| w.trim().to_owned())
+            .filter(|w| crate::valid_id(w) && w != access::DEMO_WORKSPACE)
+            .ok_or_else(|| {
+                invalid("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE must name a private workspace")
+            })?;
+        let token_file = match lookup(TOKEN_FILE_SETTING) {
+            None => None,
+            Some(path) => {
+                let trimmed = path.trim();
+                if trimmed.is_empty() || trimmed.contains('\0') {
+                    return Err(invalid(
+                        "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE must be a valid file path",
+                    ));
+                }
+                Some(PathBuf::from(trimmed))
+            }
+        };
+        let Some(encryption_secret) = secret()? else {
+            return Err(invalid(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal the DigitalOcean token",
+            ));
+        };
+        let client = DigitaloceanClient::production()
+            .map_err(|_| invalid("could not build HTTPS client for DigitalOcean"))?;
+        Ok(Some(Arc::new(Self {
+            workspace,
+            token_file,
+            seal: TokenSeal::new(&encryption_secret),
+            client,
+        })))
+    }
+
+    /// Test helper: builds a [`Config`] pointing at a synthetic DigitalOcean origin.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(workspace: &str, origin: Url, token_file: Option<PathBuf>) -> Arc<Self> {
+        Arc::new(Self {
+            workspace: workspace.to_owned(),
+            token_file,
+            seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[19; 32])),
+            client: DigitaloceanClient::new(origin).expect("valid fixture DigitalOcean origin"),
+        })
+    }
+}
+
+/// Who started a DigitalOcean collection run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DigitaloceanRunTrigger)]
+pub enum Trigger {
+    Scheduled,
+    Manual,
+}
+
+impl Trigger {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Scheduled => "scheduled",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "scheduled" => Some(Self::Scheduled),
+            "manual" => Some(Self::Manual),
+            _ => None,
+        }
+    }
+}
+
+/// Top-level failure preventing DigitalOcean collection, matching `digitalocean_runs.failure`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DigitaloceanRunFailure)]
+pub enum Failure {
+    TokenUnreadable,
+    TokenRefused,
+    NoScope,
+    Unavailable,
+}
+
+impl Failure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TokenUnreadable => "token_unreadable",
+            Self::TokenRefused => "token_refused",
+            Self::NoScope => "no_scope",
+            Self::Unavailable => "unavailable",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "token_unreadable" => Some(Self::TokenUnreadable),
+            "token_refused" => Some(Self::TokenRefused),
+            "no_scope" => Some(Self::NoScope),
+            "unavailable" => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+}
+
+/// Output of one network collection run, before persistence.
+pub struct Collected {
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub receipt: Receipt,
+    pub failure: Option<Failure>,
+    pub health: HealthChange,
+    pub detected_plan: Option<Plan>,
+}
+
+/// Run budget bound to the schedule lease duration.
+pub fn budget() -> Duration {
+    Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+}
+
+pub fn deadline() -> Instant {
+    Instant::now() + budget()
+}
+
+/// Performs all read-only DigitalOcean HTTP reads with NO database transaction open.
+pub(crate) async fn collect_for_stored(
+    config: &Config,
+    stored: &StoredConnection,
+    deadline: Instant,
+) -> Collected {
+    let started_at = Utc::now();
+    let Some(token) = config
+        .seal
+        .open(&config.workspace, &stored.target_id, &stored.sealed_token)
+    else {
+        let mut inputs = Inputs::empty(&stored.target_id, &stored.target_name, Utc::now());
+        inputs.parameters = stored.config_json.0.clone().normalized();
+        inputs.set_all_errors(SourceError::Authentication);
+        let finished_at = inputs.observed_at.max(started_at);
+        return Collected {
+            started_at,
+            finished_at,
+            receipt: Receipt::new(inputs),
+            failure: Some(Failure::TokenUnreadable),
+            health: HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            },
+            detected_plan: None,
+        };
+    };
+
+    let run_timeout = deadline.saturating_duration_since(Instant::now());
+    let (inputs, timed_out) = match tokio::time::timeout(
+        run_timeout,
+        config.client.collect(
+            &token,
+            &stored.target_id,
+            &stored.target_name,
+            stored.config_json.0.clone(),
+            deadline,
+        ),
+    )
+    .await
+    {
+        Ok(inputs) => (inputs, false),
+        Err(_) => {
+            let mut inputs = Inputs::empty(&stored.target_id, &stored.target_name, Utc::now());
+            inputs.parameters = stored.config_json.0.clone().normalized();
+            inputs.set_all_errors(SourceError::Unavailable);
+            (inputs, true)
+        }
+    };
+
+    let failure = if timed_out {
+        Some(Failure::Unavailable)
+    } else if !inputs.observed_any() {
+        let primary = inputs.primary_errors();
+        if !primary.is_empty() && primary.iter().all(|&e| e == SourceError::Authentication) {
+            Some(Failure::TokenRefused)
+        } else if !primary.is_empty() && primary.iter().all(|&e| e == SourceError::PermissionDenied)
+        {
+            Some(Failure::NoScope)
+        } else if !primary.is_empty()
+            && primary
+                .iter()
+                .all(|&e| matches!(e, SourceError::Unavailable | SourceError::RateLimited))
+        {
+            Some(Failure::Unavailable)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let health = match failure {
+        Some(Failure::TokenUnreadable | Failure::TokenRefused) => HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+        Some(Failure::NoScope) => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+        Some(Failure::Unavailable) => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        },
+        None => inputs.health(),
+    };
+
+    let detected_plan = inputs
+        .cspm_settings
+        .as_ref()
+        .filter(|s| s.has_basic_tier_coverage)
+        .map(|_| Plan::CspmBasic);
+
+    let finished_at = inputs.observed_at.max(started_at);
+    let receipt = Receipt::new(inputs);
+
+    Collected {
+        started_at,
+        finished_at,
+        receipt,
+        failure,
+        health,
+        detected_plan,
+    }
+}
+
+#[derive(Debug)]
+pub enum RunError {
+    NotConnected,
+    Disconnected,
+    Superseded,
+    ConnectionChanged,
+    Store,
+}
+
+impl From<sqlx::Error> for RunError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Store
+    }
+}
+
+impl From<contract_store::StoreError> for RunError {
+    fn from(_: contract_store::StoreError) -> Self {
+        Self::Store
+    }
+}
+
+/// Metadata describing a collected run being persisted.
+pub(crate) struct RunWrite<'a> {
+    pub(crate) workspace: &'a str,
+    pub(crate) claim: &'a Claim,
+    pub(crate) connection_fence: i64,
+    pub(crate) trigger: Trigger,
+    pub(crate) requested_by: Option<&'a str>,
+}
+
+/// Persists one collected run inside the caller's transaction after confirming the connector
+/// remains connected, the schedule lease claim is still current, and the connection row fence
+/// matches.
+pub(crate) async fn store_collected_run(
+    conn: &mut PgConnection,
+    write: RunWrite<'_>,
+    collected: &Collected,
+) -> Result<i64, RunError> {
+    if connector_inventory::disconnected_held(conn, write.workspace, Provider::Digitalocean).await?
+    {
+        return Err(RunError::Disconnected);
+    }
+    if !store::lock_claim(conn, write.claim).await? {
+        return Err(RunError::Superseded);
+    }
+    if !store::connection_fence_matches(conn, write.workspace, write.connection_fence).await? {
+        return Err(RunError::ConnectionChanged);
+    }
+
+    let results = rules::evaluate_all(
+        &collected.receipt.inputs,
+        collected.started_at,
+        collected.finished_at,
+    );
+    let mut recorded_checks = Vec::with_capacity(results.len());
+    let mut all_complete = collected.failure.is_none();
+
+    for result in &results {
+        let check_id = contract_store::record(conn, write.workspace, result).await?;
+        if result.collection().coverage.state() != CoverageState::Complete {
+            all_complete = false;
+        }
+        recorded_checks.push(RunCheck {
+            rule_id: result.collection().rule.id.to_owned(),
+            check_id,
+            outcome: RuleOutcome::from_contract(result.outcome()),
+            description: result.description().to_owned(),
+        });
+    }
+
+    if collected.failure.is_none() {
+        store::refresh_target(
+            conn,
+            write.workspace,
+            &collected.receipt.inputs.target_id,
+            &collected.receipt.inputs.target_name,
+            collected.detected_plan,
+        )
+        .await?;
+    }
+
+    health::record_change(
+        conn,
+        write.workspace,
+        Provider::Digitalocean,
+        collected.health,
+    )
+    .await?;
+
+    let run_id = store::record_run(
+        conn,
+        write.workspace,
+        NewRun {
+            target_id: &collected.receipt.inputs.target_id,
+            trigger: write.trigger,
+            requested_by: write.requested_by,
+            started_at: collected.started_at,
+            finished_at: collected.finished_at,
+            complete: all_complete,
+            failure: collected.failure,
+            checks: &recorded_checks,
+            receipt: &collected.receipt,
+        },
+    )
+    .await?;
+
+    if let Some(member_id) = write.requested_by {
+        let first_check_id = recorded_checks.first().map(|c| c.check_id.as_str());
+        access::event(
+            conn,
+            write.workspace,
+            member_id,
+            COLLECTED_EVENT,
+            first_check_id,
+        )
+        .await?;
+    }
+
+    store::release(conn, write.claim).await?;
+    Ok(run_id)
+}
+
+/// Runs one scheduled collection if a due schedule is claimed, releasing the lease on every path.
+pub async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
+    let deadline = deadline();
+    let Some(claim) = store::claim_due(pool, config.workspace()).await? else {
+        return Ok(false);
+    };
+
+    let outcome = async {
+        let stored = {
+            let mut conn = pool.acquire().await?;
+            if connector_inventory::collection_state(
+                &mut conn,
+                config.workspace(),
+                Provider::Digitalocean,
+                true,
+            )
+            .await?
+                == CollectionState::Disconnected
+            {
+                return Err(RunError::Disconnected);
+            }
+            store::connection(&mut conn, config.workspace(), false)
+                .await?
+                .ok_or(RunError::NotConnected)?
+        };
+
+        let collected = collect_for_stored(config, &stored, deadline).await;
+
+        let mut tx = pool.begin().await?;
+        let _run_id = store_collected_run(
+            &mut tx,
+            RunWrite {
+                workspace: config.workspace(),
+                claim: &claim,
+                connection_fence: stored.claim_fence,
+                trigger: Trigger::Scheduled,
+                requested_by: None,
+            },
+            &collected,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+    .await;
+
+    if outcome.is_err()
+        && let Ok(mut conn) = pool.acquire().await
+    {
+        let _ = store::release(&mut conn, &claim).await;
+    }
+    outcome
+}
+
+/// Polls the DigitalOcean schedule every [`POLL_INTERVAL`] for as long as the server runs.
+pub async fn schedule(pool: PgPool, config: Arc<Config>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        match run_scheduled_once(&pool, &config).await {
+            Ok(_) | Err(RunError::NotConnected | RunError::Disconnected) => {}
+            Err(RunError::Superseded | RunError::ConnectionChanged) => {
+                tracing::warn!(
+                    "Scheduled DigitalOcean run was superseded or connection changed; recorded nothing"
+                );
+            }
+            Err(RunError::Store) => {
+                tracing::error!("Scheduled DigitalOcean run could not be recorded");
+            }
+        }
+    }
+}

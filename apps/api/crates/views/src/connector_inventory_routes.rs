@@ -22,10 +22,11 @@ use crate::{
         secret_reference::{self, ReferenceError},
         store,
     },
-    entra,
+    digitalocean_connector, entra,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, okta_connector, rippling,
+    google_routes, heroku_connector, mongodb_atlas_connector, okta_connector, render_connector,
+    rippling,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -85,6 +86,10 @@ type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 type EntraConfig = Option<Extension<Arc<entra::Config>>>;
 type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+type HerokuConfig = Option<Extension<Arc<heroku_connector::Config>>>;
+type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
+type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
+type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -130,6 +135,10 @@ fn bootstraps(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    heroku: &HerokuConfig,
+    render: &RenderConfig,
+    digitalocean: &DigitaloceanConfig,
+    mongodb_atlas: &MongodbAtlasConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -229,6 +238,55 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(config) = heroku_connector::routes::configured_for(heroku, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Heroku,
+            resources: vec![heroku_connector::rules::TARGET_DEFAULT.to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::setting(config.secret_reference_label()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = render_connector::routes::configured_for(render, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Render,
+            resources: vec![render_connector::rules::TARGET_DEFAULT.to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::setting(config.secret_reference_label()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = digitalocean_connector::routes::configured_for(digitalocean, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Digitalocean,
+            resources: vec![digitalocean_connector::rules::TARGET_DEFAULT.to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::setting(config.secret_reference_label()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = mongodb_atlas_connector::routes::configured_for(mongodb_atlas, workspace)
+    {
+        items.push(Bootstrap {
+            provider: Provider::MongodbAtlas,
+            resources: vec![mongodb_atlas_connector::rules::TARGET_DEFAULT.to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::setting(config.secret_reference_label()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -245,6 +303,10 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "entra" => Ok(Provider::Entra),
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
+        "heroku" => Ok(Provider::Heroku),
+        "render" => Ok(Provider::Render),
+        "digitalocean" => Ok(Provider::Digitalocean),
+        "mongodb_atlas" => Ok(Provider::MongodbAtlas),
         _ => Err(not_found()),
     }
 }
@@ -259,12 +321,28 @@ async fn bootstrap_for(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    heroku: &HerokuConfig,
+    render: &RenderConfig,
+    digitalocean: &DigitaloceanConfig,
+    mongodb_atlas: &MongodbAtlasConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
-        state, google, azure, aws, entra, okta, rippling, workspace, selected,
+        state,
+        google,
+        azure,
+        aws,
+        entra,
+        okta,
+        rippling,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
+        workspace,
+        selected,
     )
     .into_iter()
     .find(|item| item.provider == provider)
@@ -333,6 +411,10 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
@@ -346,6 +428,10 @@ pub async fn list(
         &entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &member.workspace_id,
         selected,
     ) {
@@ -384,7 +470,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -403,6 +489,10 @@ pub async fn validate(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -426,6 +516,10 @@ pub async fn validate(
         &entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &member.workspace_id,
         provider,
     )
@@ -489,7 +583,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -509,6 +603,10 @@ pub async fn change_scope(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -523,6 +621,10 @@ pub async fn change_scope(
         &entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -586,7 +688,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -607,6 +709,10 @@ pub async fn rotate_secret_reference(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -622,6 +728,10 @@ pub async fn rotate_secret_reference(
         &entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -720,6 +830,10 @@ async fn set_connected(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -738,6 +852,10 @@ async fn set_connected(
             &entra,
             &okta,
             &rippling,
+            &heroku,
+            &render,
+            &digitalocean,
+            &mongodb_atlas,
             &first.workspace_id,
             provider,
         )
@@ -772,6 +890,10 @@ async fn set_connected(
         &entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &member.workspace_id,
         provider,
     )
@@ -849,7 +971,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -866,6 +988,10 @@ pub async fn disconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -877,6 +1003,10 @@ pub async fn disconnect(
         entra,
         okta,
         rippling,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
         provider_name,
         headers,
         false,
@@ -889,7 +1019,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -906,6 +1036,10 @@ pub async fn reconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -917,6 +1051,10 @@ pub async fn reconnect(
         entra,
         okta,
         rippling,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
         provider_name,
         headers,
         true,

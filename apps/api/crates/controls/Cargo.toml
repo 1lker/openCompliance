@@ -36,3 +36,7 @@ open-compliance-hr.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
+open-compliance-heroku.workspace = true
+open-compliance-render.workspace = true
+open-compliance-digitalocean.workspace = true
+open-compliance-mongodb-atlas.workspace = true

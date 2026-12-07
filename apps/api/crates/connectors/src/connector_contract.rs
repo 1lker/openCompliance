@@ -34,6 +34,10 @@ pub enum Provider {
     Entra,
     Okta,
     Rippling,
+    Heroku,
+    Render,
+    Digitalocean,
+    MongodbAtlas,
 }
 
 impl Provider {
@@ -49,6 +53,10 @@ impl Provider {
             Self::Entra => "entra",
             Self::Okta => "okta",
             Self::Rippling => "rippling",
+            Self::Heroku => "heroku",
+            Self::Render => "render",
+            Self::Digitalocean => "digitalocean",
+            Self::MongodbAtlas => "mongodb_atlas",
         }
     }
 

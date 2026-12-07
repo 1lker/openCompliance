@@ -160,6 +160,30 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_heroku::heroku_connector`, with the Heroku router tests.
+mod heroku_connector {
+    pub(crate) use open_compliance_heroku::heroku_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_render::render_connector`, with the Render router tests.
+mod render_connector {
+    pub(crate) use open_compliance_render::render_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_digitalocean::digitalocean_connector`, with the DigitalOcean router tests.
+mod digitalocean_connector {
+    pub(crate) use open_compliance_digitalocean::digitalocean_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_mongodb_atlas::mongodb_atlas_connector`, with the MongoDB Atlas router tests.
+mod mongodb_atlas_connector {
+    pub(crate) use open_compliance_mongodb_atlas::mongodb_atlas_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -801,6 +825,30 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        heroku_connector::routes::read,
+        heroku_connector::routes::connect,
+        heroku_connector::routes::verify,
+        heroku_connector::routes::run_now,
+        heroku_connector::routes::configure_schedule,
+        heroku_connector::routes::disconnect,
+        render_connector::routes::read,
+        render_connector::routes::connect,
+        render_connector::routes::verify,
+        render_connector::routes::run_now,
+        render_connector::routes::configure_schedule,
+        render_connector::routes::disconnect,
+        digitalocean_connector::routes::read,
+        digitalocean_connector::routes::connect,
+        digitalocean_connector::routes::verify,
+        digitalocean_connector::routes::run_now,
+        digitalocean_connector::routes::configure_schedule,
+        digitalocean_connector::routes::disconnect,
+        mongodb_atlas_connector::routes::read,
+        mongodb_atlas_connector::routes::connect,
+        mongodb_atlas_connector::routes::verify,
+        mongodb_atlas_connector::routes::run_now,
+        mongodb_atlas_connector::routes::configure_schedule,
+        mongodb_atlas_connector::routes::disconnect,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1289,6 +1337,26 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let heroku = heroku_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let heroku_schedule = heroku
+        .clone()
+        .map(|config| tokio::spawn(heroku_connector::schedule(state.pool.clone(), config)));
+    let render = render_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let render_schedule = render
+        .clone()
+        .map(|config| tokio::spawn(render_connector::schedule(state.pool.clone(), config)));
+    let digitalocean = digitalocean_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let digitalocean_schedule = digitalocean
+        .clone()
+        .map(|config| tokio::spawn(digitalocean_connector::schedule(state.pool.clone(), config)));
+    let mongodb_atlas =
+        mongodb_atlas_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let mongodb_atlas_schedule = mongodb_atlas.clone().map(|config| {
+        tokio::spawn(mongodb_atlas_connector::schedule(
+            state.pool.clone(),
+            config,
+        ))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1362,6 +1430,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = heroku {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = render {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = digitalocean {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = mongodb_atlas {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1412,6 +1492,22 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = heroku_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = render_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = digitalocean_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = mongodb_atlas_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1824,6 +1920,126 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/heroku",
+            route_guard::get(Members(ADMINISTER), heroku_connector::routes::read),
+        )
+        .route(
+            "/connectors/heroku/connect",
+            route_guard::post(Members(ADMINISTER), heroku_connector::routes::connect),
+        )
+        .route(
+            "/connectors/heroku/verify",
+            route_guard::post(Members(ADMINISTER), heroku_connector::routes::verify),
+        )
+        .route(
+            "/connectors/heroku/runs",
+            route_guard::post(Members(ADMINISTER), heroku_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/heroku/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                heroku_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/heroku/disconnect",
+            route_guard::post(Members(ADMINISTER), heroku_connector::routes::disconnect),
+        )
+        .route(
+            "/connectors/render",
+            route_guard::get(Members(ADMINISTER), render_connector::routes::read),
+        )
+        .route(
+            "/connectors/render/connect",
+            route_guard::post(Members(ADMINISTER), render_connector::routes::connect),
+        )
+        .route(
+            "/connectors/render/verify",
+            route_guard::post(Members(ADMINISTER), render_connector::routes::verify),
+        )
+        .route(
+            "/connectors/render/runs",
+            route_guard::post(Members(ADMINISTER), render_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/render/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                render_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/render/disconnect",
+            route_guard::post(Members(ADMINISTER), render_connector::routes::disconnect),
+        )
+        .route(
+            "/connectors/digitalocean",
+            route_guard::get(Members(ADMINISTER), digitalocean_connector::routes::read),
+        )
+        .route(
+            "/connectors/digitalocean/connect",
+            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::connect),
+        )
+        .route(
+            "/connectors/digitalocean/verify",
+            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::verify),
+        )
+        .route(
+            "/connectors/digitalocean/runs",
+            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/digitalocean/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                digitalocean_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/digitalocean/disconnect",
+            route_guard::post(
+                Members(ADMINISTER),
+                digitalocean_connector::routes::disconnect,
+            ),
+        )
+        .route(
+            "/connectors/mongodb-atlas",
+            route_guard::get(Members(ADMINISTER), mongodb_atlas_connector::routes::read),
+        )
+        .route(
+            "/connectors/mongodb-atlas/connect",
+            route_guard::post(
+                Members(ADMINISTER),
+                mongodb_atlas_connector::routes::connect,
+            ),
+        )
+        .route(
+            "/connectors/mongodb-atlas/verify",
+            route_guard::post(Members(ADMINISTER), mongodb_atlas_connector::routes::verify),
+        )
+        .route(
+            "/connectors/mongodb-atlas/runs",
+            route_guard::post(
+                Members(ADMINISTER),
+                mongodb_atlas_connector::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/mongodb-atlas/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                mongodb_atlas_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/mongodb-atlas/disconnect",
+            route_guard::post(
+                Members(ADMINISTER),
+                mongodb_atlas_connector::routes::disconnect,
+            ),
         )
         .route(
             "/connectors/inventory",

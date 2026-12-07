@@ -308,6 +308,166 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // Heroku: workspace-connected with sealed token in heroku_connections.
+    let heroku_connected: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM heroku_connections WHERE workspace_id = $1)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let heroku = if heroku_connected {
+        match connector_inventory::collection_state(tx, workspace, Provider::Heroku, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Heroku)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let heroku_interval_hours = if heroku != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM heroku_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
+    // Render: workspace-connected with sealed token in render_connections.
+    let render_connected: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let render = if render_connected {
+        match connector_inventory::collection_state(tx, workspace, Provider::Render, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Render)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let render_interval_hours = if render != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM render_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
+    // DigitalOcean: workspace-connected with sealed token in digitalocean_connections.
+    let digitalocean_connected: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM digitalocean_connections WHERE workspace_id = $1)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let digitalocean = if digitalocean_connected {
+        match connector_inventory::collection_state(tx, workspace, Provider::Digitalocean, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::Digitalocean)
+                    .await
+                    .map_err(access::unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let digitalocean_interval_hours = if digitalocean != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM digitalocean_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
+    // MongoDB Atlas: workspace-connected with sealed client secret in mongodb_atlas_connections.
+    let mongodb_atlas_connected: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM mongodb_atlas_connections WHERE workspace_id = $1)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let mongodb_atlas = if mongodb_atlas_connected {
+        match connector_inventory::collection_state(tx, workspace, Provider::MongodbAtlas, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::MongodbAtlas)
+                    .await
+                    .map_err(access::unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let mongodb_atlas_interval_hours = if mongodb_atlas != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM mongodb_atlas_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +480,10 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Heroku, heroku),
+            (Provider::Render, render),
+            (Provider::Digitalocean, digitalocean),
+            (Provider::MongodbAtlas, mongodb_atlas),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +494,10 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        heroku_interval_hours,
+        render_interval_hours,
+        digitalocean_interval_hours,
+        mongodb_atlas_interval_hours,
     })
 }
 

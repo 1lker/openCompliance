@@ -1,0 +1,2298 @@
+//! Access, identity, credential hygiene, and control-plane event rules (rules 1–11).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+
+use super::{
+    AccessListEntry, ActivityEvent, CustomDbRole, EvalCtx, Facts, LeaverStanding, OrgUser,
+    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr,
+    parse_mongo_version, slug,
+};
+use crate::{
+    connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
+    hr_roster::{self, MatchKey},
+};
+
+const HIGH_PRIV_DB_ROLES: [&str; 3] = ["atlasAdmin", "readWriteAnyDatabase", "dbAdminAnyDatabase"];
+
+const TRACKED_WEAKENING_PAIRS: [(&str, &str); 5] = [
+    ("ORG_TWO_FACTOR_AUTH_OPTIONAL", "ORG_TWO_FACTOR_AUTH_REQUIRED"),
+    (
+        "ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED",
+        "ORG_PUBLIC_API_ACCESS_LIST_REQUIRED",
+    ),
+    (
+        "ORG_EMPLOYEE_ACCESS_UNRESTRICTED",
+        "ORG_EMPLOYEE_ACCESS_RESTRICTED",
+    ),
+    (
+        "ORG_UI_IP_ACCESS_LIST_DISABLED",
+        "ORG_UI_IP_ACCESS_LIST_ENABLED",
+    ),
+    (
+        "ORG_SERVICE_ACCOUNT_SECRETS_EXPIRED",
+        "ORG_SERVICE_ACCOUNT_SECRETS_NO_LONGER_EXPIRED",
+    ),
+];
+
+/// Rule 1: `mongodb-atlas-org-mfa-required`.
+pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+
+    if let Some(error) = ctx.inputs.org_settings_error {
+        coverage = coverage.and(false, coverage_reason(error));
+        facts.push(
+            "gap-org-settings",
+            "Organization settings unreadable",
+            error_detail(
+                error,
+                catalog::ORG_READ_ONLY,
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            ),
+            catalog::SOURCE,
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::ORG_MFA_REQUIRED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Organization MFA enforcement could not be judged because organization settings were unreadable.".to_owned(),
+        );
+    }
+
+    let mfa_required = ctx
+        .inputs
+        .org_settings
+        .as_ref()
+        .and_then(|settings| settings.multi_factor_auth_required);
+
+    let Some(mfa_required) = mfa_required else {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push(
+            "gap-mfa-flag",
+            "MFA setting omitted",
+            "GET /api/atlas/v2/orgs/{orgId}/settings did not return multiFactorAuthRequired.",
+            catalog::SOURCE,
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::ORG_MFA_REQUIRED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Organization MFA enforcement could not be judged because multiFactorAuthRequired was absent.".to_owned(),
+        );
+    };
+
+    facts.push(
+        "org-mfa-setting",
+        "Organization MFA requirement",
+        format!(
+            "Organization {} has multiFactorAuthRequired = {mfa_required}.",
+            ctx.inputs.org_id
+        ),
+        "GET /api/atlas/v2/orgs/{orgId}/settings",
+    );
+
+    let latest_without = latest_event(&ctx.inputs.mfa_events, "ORG_USERS_WITHOUT_MFA");
+    let latest_all = latest_event(&ctx.inputs.mfa_events, "ALL_ORG_USERS_HAVE_MFA");
+    if let Some(event) = latest_without {
+        facts.push_at(
+            "event-users-without-mfa",
+            "Latest ORG_USERS_WITHOUT_MFA event",
+            format!("Observed ORG_USERS_WITHOUT_MFA at {}.", event.created),
+            "GET /api/atlas/v2/orgs/{orgId}/events",
+            event.created,
+        );
+    }
+    if let Some(event) = latest_all {
+        facts.push_at(
+            "event-all-users-mfa",
+            "Latest ALL_ORG_USERS_HAVE_MFA event",
+            format!("Observed ALL_ORG_USERS_HAVE_MFA at {}.", event.created),
+            "GET /api/atlas/v2/orgs/{orgId}/events",
+            event.created,
+        );
+    }
+
+    if let Some(error) = ctx.inputs.mfa_events_error {
+        coverage = coverage.and(true, coverage_reason(error));
+        facts.push(
+            "gap-mfa-events",
+            "Organization MFA events unreadable",
+            error_detail(
+                error,
+                catalog::ORG_READ_ONLY,
+                "GET /api/atlas/v2/orgs/{orgId}/events",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    if !mfa_required {
+        return CheckResult::new(
+            ctx.collection(catalog::ORG_MFA_REQUIRED, scope, None, coverage),
+            Outcome::Failed,
+            facts.into_vec(),
+            "MongoDB Atlas organization does not require multi-factor authentication (multiFactorAuthRequired is false).".to_owned(),
+        );
+    }
+
+    let unresolved_without = latest_without
+        .is_some_and(|without| latest_all.is_none_or(|all| without.created >= all.created));
+    if unresolved_without {
+        facts.push(
+            "unresolved-mfa-gap",
+            "Unresolved ORG_USERS_WITHOUT_MFA event",
+            "multiFactorAuthRequired is true, but an ORG_USERS_WITHOUT_MFA event has no newer ALL_ORG_USERS_HAVE_MFA event and per-user MFA status is unavailable via Atlas Admin API v2.",
+            "GET /api/atlas/v2/orgs/{orgId}/events",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::ORG_MFA_REQUIRED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Organization requires MFA, but an unresolved ORG_USERS_WITHOUT_MFA event leaves per-user enrollment unconfirmed.".to_owned(),
+        );
+    }
+
+    let outcome = if ctx.inputs.mfa_events_error.is_some() {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = if outcome == Outcome::Passed {
+        "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events.".to_owned()
+    } else {
+        "Organization requires MFA, but MFA Activity Feed events could not be corroborated."
+            .to_owned()
+    };
+    CheckResult::new(
+        ctx.collection(catalog::ORG_MFA_REQUIRED, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+fn latest_event<'a>(events: &'a [ActivityEvent], kind: &str) -> Option<&'a ActivityEvent> {
+    events
+        .iter()
+        .filter(|event| event.event_type_name.eq_ignore_ascii_case(kind))
+        .max_by_key(|event| event.created)
+}
+
+/// Rule 2: `mongodb-atlas-org-owners-bounded`.
+pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+    let observed_any = !ctx.inputs.org_users.is_empty()
+        || !ctx.inputs.org_api_keys.is_empty()
+        || !ctx.inputs.org_service_accounts.is_empty();
+
+    for (key, error, role, endpoint) in [
+        (
+            "gap-org-users",
+            ctx.inputs.org_users_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/users",
+        ),
+        (
+            "gap-org-api-keys",
+            ctx.inputs.org_api_keys_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+        ),
+        (
+            "gap-org-service-accounts",
+            ctx.inputs.org_service_accounts_error,
+            catalog::ORG_READ_ONLY,
+            "GET /api/atlas/v2/orgs/{orgId}/serviceAccounts",
+        ),
+    ] {
+        if let Some(error) = error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                key,
+                "Incomplete principal inventory",
+                error_detail(error, role, endpoint),
+                catalog::SOURCE,
+            );
+        }
+    }
+
+    let approved_humans: Option<BTreeSet<&str>> = ctx
+        .params
+        .approved_org_owner_usernames
+        .as_ref()
+        .map(|list| list.iter().map(String::as_str).collect());
+    let approved_prog: BTreeSet<&str> = ctx
+        .params
+        .approved_owner_programmatic_ids
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+
+    let mut active_human_owners: Vec<&OrgUser> = ctx
+        .inputs
+        .org_users
+        .iter()
+        .filter(|user| {
+            user.org_membership_status.eq_ignore_ascii_case("ACTIVE")
+                && user
+                    .org_roles
+                    .iter()
+                    .any(|assigned| assigned.eq_ignore_ascii_case("ORG_OWNER"))
+        })
+        .collect();
+    active_human_owners.sort_by(|a, b| a.username.cmp(&b.username));
+
+    let mut violations = 0usize;
+    for user in &active_human_owners {
+        let lower = user.username.trim().to_ascii_lowercase();
+        let unapproved = approved_humans
+            .as_ref()
+            .is_some_and(|approved| !approved.contains(lower.as_str()));
+        if unapproved {
+            violations = violations.saturating_add(1);
+        }
+        facts.push(
+            format!("org-owner-user-{}", slug(&user.id)),
+            if unapproved {
+                "Unapproved ORG_OWNER user"
+            } else {
+                "Active ORG_OWNER user"
+            },
+            format!(
+                "User {} ({}) holds ORG_OWNER (status: {}).",
+                user.username, user.id, user.org_membership_status
+            ),
+            "GET /api/atlas/v2/orgs/{orgId}/users",
+        );
+    }
+
+    for key in &ctx.inputs.org_api_keys {
+        if key
+            .atlas_roles
+            .iter()
+            .any(|assignment| assignment.role_name.eq_ignore_ascii_case("ORG_OWNER"))
+        {
+            let approved = approved_prog.contains(key.id.as_str());
+            if !approved {
+                violations = violations.saturating_add(1);
+            }
+            facts.push(
+                format!("org-owner-apikey-{}", slug(&key.id)),
+                if approved {
+                    "Approved ORG_OWNER API key"
+                } else {
+                    "Unapproved ORG_OWNER API key"
+                },
+                format!(
+                    "Legacy API key {} ({}) holds ORG_OWNER.",
+                    key.id,
+                    key.desc.as_deref().unwrap_or("unnamed")
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+            );
+        }
+    }
+
+    for account in &ctx.inputs.org_service_accounts {
+        if account
+            .atlas_roles
+            .iter()
+            .any(|assigned| assigned.eq_ignore_ascii_case("ORG_OWNER"))
+        {
+            let approved = approved_prog.contains(account.client_id.as_str());
+            if !approved {
+                violations = violations.saturating_add(1);
+            }
+            facts.push(
+                format!("org-owner-sa-{}", slug(&account.client_id)),
+                if approved {
+                    "Approved ORG_OWNER Service Account"
+                } else {
+                    "Unapproved ORG_OWNER Service Account"
+                },
+                format!(
+                    "Service Account {} ({}) holds ORG_OWNER.",
+                    account.name, account.client_id
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/serviceAccounts",
+            );
+        }
+    }
+
+    for group in &ctx.inputs.groups {
+        let group_owners: Vec<&str> = group
+            .users
+            .iter()
+            .filter(|user| {
+                user.atlas_roles
+                    .iter()
+                    .any(|assigned| assigned.eq_ignore_ascii_case("GROUP_OWNER"))
+            })
+            .map(|user| user.username.as_str())
+            .collect();
+        if !group_owners.is_empty() {
+            facts.push(
+                format!("group-owners-{}", slug(&group.id)),
+                "Project GROUP_OWNER principals",
+                format!(
+                    "Project {} ({}) GROUP_OWNER users: {}.",
+                    group.name,
+                    group.id,
+                    group_owners.join(", ")
+                ),
+                "GET /api/atlas/v2/groups/{groupId}/users",
+            );
+        }
+    }
+
+    let owner_count = u32::try_from(active_human_owners.len()).unwrap_or(u32::MAX);
+    let bounds = match (ctx.params.min_org_owners, ctx.params.max_org_owners) {
+        (Some(min), Some(max)) if min <= max => {
+            if owner_count < min || owner_count > max {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    "org-owner-bounds",
+                    "ORG_OWNER count outside bounds",
+                    format!(
+                        "Active human ORG_OWNER count is {owner_count}, outside [{min}, {max}]."
+                    ),
+                    catalog::SOURCE,
+                );
+            } else {
+                facts.push(
+                    "org-owner-bounds",
+                    "ORG_OWNER count within bounds",
+                    format!(
+                        "Active human ORG_OWNER count is {owner_count}, within [{min}, {max}]."
+                    ),
+                    catalog::SOURCE,
+                );
+            }
+            Some((min, max))
+        }
+        _ => {
+            facts.push(
+                "missing-org-owner-bounds",
+                "Missing ORG_OWNER bounds",
+                "Set both minOrgOwners and maxOrgOwners (with min <= max) to judge ORG_OWNER count bounds.",
+                "Open Compliance parameters",
+            );
+            None
+        }
+    };
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if bounds.is_none() || coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "Active human ORG_OWNER count ({owner_count}) is within bounds and no unapproved principals hold ORG_OWNER."
+        ),
+        Outcome::Failed => format!(
+            "ORG_OWNER privilege check found {violations} violation(s) across {owner_count} active human owners and programmatic identities."
+        ),
+        _ => "ORG_OWNER bounds could not be decided due to unset bounds or incomplete principal listings.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::ORG_OWNERS_BOUNDED, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+/// Rule 3: `mongodb-atlas-leavers-removed`.
+pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+
+    let Some(roster) = ctx.inputs.hr_roster.as_ref() else {
+        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        facts.push(
+            "gap-hr-roster",
+            "No HR roster recorded",
+            "No HR connector has recorded a people roster in hr_rosters for this workspace.",
+            "Open Compliance HR roster",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::LEAVERS_REMOVED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Leaver removal could not be judged because no HR people roster is recorded."
+                .to_owned(),
+        );
+    };
+
+    if !roster.complete {
+        coverage = coverage.and(true, CoverageReason::PaginationGap);
+        facts.push(
+            "gap-hr-roster-incomplete",
+            "Incomplete HR roster",
+            "The latest HR people roster was not read in full, so leaver offboarding cannot be certified.",
+            "Open Compliance HR roster",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::LEAVERS_REMOVED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Leaver removal could not be judged because the HR roster is incomplete.".to_owned(),
+        );
+    }
+
+    if let Some(error) = ctx.inputs.org_users_error {
+        coverage = coverage.and(!ctx.inputs.org_users.is_empty(), coverage_reason(error));
+        facts.push(
+            "gap-org-users",
+            "Organization users unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/users",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let check_db_users = ctx.params.check_database_users == Some(true);
+    if check_db_users {
+        if let Some(error) = ctx.inputs.groups_error {
+            coverage = coverage.and(!ctx.inputs.groups.is_empty(), coverage_reason(error));
+            facts.push(
+                "gap-groups",
+                "Projects unreadable",
+                error_detail(
+                    error,
+                    catalog::ORG_MEMBER,
+                    "GET /api/atlas/v2/orgs/{orgId}/groups",
+                ),
+                catalog::SOURCE,
+            );
+        }
+        for group in &ctx.inputs.groups {
+            if let Some(error) = group.database_users_error {
+                coverage = coverage.and(!group.database_users.is_empty(), coverage_reason(error));
+                facts.push(
+                    format!("gap-db-users-{}", slug(&group.id)),
+                    "Project database users unreadable",
+                    error_detail(
+                        error,
+                        catalog::GROUP_READ_ONLY,
+                        &format!("GET /api/atlas/v2/groups/{}/databaseUsers", group.id),
+                    ),
+                    catalog::SOURCE,
+                );
+            }
+        }
+    }
+
+    let Some(grace_days) = ctx.params.leaver_grace_days else {
+        facts.push(
+            "missing-leaver-grace-days",
+            "Leaver grace days unset",
+            "Set leaverGraceDays to judge whether departed personnel have been removed from MongoDB Atlas.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::LEAVERS_REMOVED, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Leaver removal waits for leaverGraceDays to be configured.".to_owned(),
+        );
+    };
+
+    let roster_source = ctx
+        .inputs
+        .hr_roster_provider
+        .map_or("HR roster", |provider| provider.as_str());
+
+    let mut roster_email_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for person in &roster.people {
+        if let Some(email) = person.key(MatchKey::WorkEmail) {
+            let count = roster_email_counts.entry(email).or_default();
+            *count = count.saturating_add(1);
+        }
+    }
+
+    let mut atlas_by_email: BTreeMap<String, Vec<&OrgUser>> = BTreeMap::new();
+    for user in &ctx.inputs.org_users {
+        if user.org_membership_status.eq_ignore_ascii_case("ACTIVE")
+            || user.org_membership_status.eq_ignore_ascii_case("PENDING")
+        {
+            let email = user.username.trim().to_ascii_lowercase();
+            if !email.is_empty() {
+                atlas_by_email.entry(email).or_default().push(user);
+            }
+        }
+    }
+
+    let mut db_users_by_email: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
+    if check_db_users {
+        for group in &ctx.inputs.groups {
+            for db_user in &group.database_users {
+                let email = db_user.username.trim().to_ascii_lowercase();
+                if !email.is_empty() {
+                    db_users_by_email
+                        .entry(email)
+                        .or_default()
+                        .push((group.id.as_str(), db_user.username.as_str()));
+                }
+            }
+        }
+    }
+
+    let today = ctx.finished_at.date_naive();
+    let mut failed_count = 0usize;
+    let mut undecided_count = 0usize;
+    let mut passed_count = 0usize;
+    let mut not_due_count = 0usize;
+
+    for person in roster
+        .people
+        .iter()
+        .filter(|person| person.status == hr_roster::Status::Leaver)
+    {
+        let Some(email) = person.key(MatchKey::WorkEmail) else {
+            undecided_count = undecided_count.saturating_add(1);
+            facts.push(
+                format!("leaver-{}", slug(&person.id)),
+                "Leaver missing work email",
+                format!(
+                    "HR person {} ({roster_source}) has status leaver with no work email (standing: {:?}).",
+                    person.id,
+                    LeaverStanding::NoWorkEmail
+                ),
+                roster_source,
+            );
+            continue;
+        };
+
+        let roster_dups = roster_email_counts.get(&email).copied().unwrap_or(0) > 1;
+        let org_matches = atlas_by_email.get(&email).map(Vec::as_slice).unwrap_or(&[]);
+        let db_matches = db_users_by_email
+            .get(&email)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+
+        let standing = if roster_dups || org_matches.len() > 1 {
+            LeaverStanding::Ambiguous
+        } else if org_matches.is_empty() && db_matches.is_empty() {
+            LeaverStanding::NoAccount
+        } else {
+            match person.end_date {
+                None => LeaverStanding::NoEndDate,
+                Some(end_date) if is_past_grace(end_date, grace_days, today) => {
+                    LeaverStanding::ActiveAfterGrace
+                }
+                Some(_) => LeaverStanding::NotDue,
+            }
+        };
+
+        match standing {
+            LeaverStanding::ActiveAfterGrace => failed_count = failed_count.saturating_add(1),
+            LeaverStanding::NoAccount => passed_count = passed_count.saturating_add(1),
+            LeaverStanding::NotDue => not_due_count = not_due_count.saturating_add(1),
+            LeaverStanding::NoEndDate
+            | LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::GraceNotSet => undecided_count = undecided_count.saturating_add(1),
+        }
+
+        let match_note = if let Some(user) = org_matches.first() {
+            format!(
+                "Atlas org user {} (status {}, roles {:?})",
+                user.id, user.org_membership_status, user.org_roles
+            )
+        } else if let Some((group_id, username)) = db_matches.first() {
+            format!("Atlas database user {username} in project {group_id}")
+        } else {
+            "no matching Atlas account".to_owned()
+        };
+
+        facts.push(
+            format!("leaver-{}", slug(&person.id)),
+            format!("Leaver standing: {:?}", standing),
+            format!(
+                "HR leaver {} ({email}, end_date={:?}, source={roster_source}): {match_note}.",
+                person.id, person.end_date
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    facts.push(
+        "summary",
+        "Leaver offboarding summary",
+        format!(
+            "Checked leavers with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided."
+        ),
+        catalog::SOURCE,
+    );
+
+    let outcome = if failed_count > 0 {
+        Outcome::Failed
+    } else if undecided_count > 0 || coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else if passed_count > 0 {
+        Outcome::Passed
+    } else {
+        Outcome::NotApplicable
+    };
+
+    let description = match outcome {
+        Outcome::Failed => format!(
+            "{failed_count} departed person(s) still hold MongoDB Atlas access past the {grace_days}-day grace period."
+        ),
+        Outcome::Passed => format!(
+            "All {passed_count} due leaver(s) have been removed from MongoDB Atlas."
+        ),
+        Outcome::NotApplicable => {
+            "Complete HR roster lists no leavers past the offboarding grace period.".to_owned()
+        }
+        Outcome::InsufficientEvidence => {
+            "Leaver removal could not be fully verified due to undecided records or incomplete Atlas listings.".to_owned()
+        }
+    };
+
+    CheckResult::new(
+        ctx.collection(catalog::LEAVERS_REMOVED, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+fn is_past_grace(end_date: NaiveDate, grace_days: u32, today: NaiveDate) -> bool {
+    end_date
+        .checked_add_days(Days::new(u64::from(grace_days)))
+        .is_some_and(|deadline| deadline < today)
+}
+
+/// Rule 4: `mongodb-atlas-org-api-access-list-required`.
+pub(super) fn eval_org_api_access_list_required(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+    let observed_any = ctx.inputs.org_settings.is_some()
+        || !ctx.inputs.org_service_accounts.is_empty()
+        || !ctx.inputs.org_api_keys.is_empty();
+
+    let mut violations = 0usize;
+
+    if let Some(error) = ctx.inputs.org_settings_error {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+        facts.push(
+            "gap-org-settings",
+            "Organization settings unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            ),
+            catalog::SOURCE,
+        );
+    } else {
+        match ctx
+            .inputs
+            .org_settings
+            .as_ref()
+            .and_then(|settings| settings.api_access_list_required)
+        {
+            Some(true) => facts.push(
+                "api-access-list-required",
+                "API IP access list required",
+                "OrganizationSettings.apiAccessListRequired is true.",
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            ),
+            Some(false) => {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    "api-access-list-required",
+                    "API IP access list not required",
+                    "OrganizationSettings.apiAccessListRequired is false.",
+                    "GET /api/atlas/v2/orgs/{orgId}/settings",
+                );
+            }
+            None => {
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                facts.push(
+                    "gap-api-access-list-flag",
+                    "API IP access list flag omitted",
+                    "OrganizationSettings did not include apiAccessListRequired.",
+                    catalog::SOURCE,
+                );
+            }
+        }
+    }
+
+    for (key, error, role, endpoint) in [
+        (
+            "gap-org-sas",
+            ctx.inputs.org_service_accounts_error,
+            catalog::ORG_READ_ONLY,
+            "GET /api/atlas/v2/orgs/{orgId}/serviceAccounts",
+        ),
+        (
+            "gap-org-api-keys",
+            ctx.inputs.org_api_keys_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+        ),
+        (
+            "gap-groups",
+            ctx.inputs.groups_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/groups",
+        ),
+    ] {
+        if let Some(error) = error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                key,
+                "Credential inventory unreadable",
+                error_detail(error, role, endpoint),
+                catalog::SOURCE,
+            );
+        }
+    }
+
+    for account in &ctx.inputs.org_service_accounts {
+        check_credential_access_list(
+            &mut facts,
+            &mut coverage,
+            &mut violations,
+            observed_any,
+            "org-sa",
+            &account.client_id,
+            &account.access_list,
+            account.access_list_error,
+            catalog::ORG_READ_ONLY,
+        );
+    }
+    for key in &ctx.inputs.org_api_keys {
+        check_credential_access_list(
+            &mut facts,
+            &mut coverage,
+            &mut violations,
+            observed_any,
+            "org-apikey",
+            &key.id,
+            &key.access_list,
+            key.access_list_error,
+            catalog::ORG_MEMBER,
+        );
+    }
+    for group in &ctx.inputs.groups {
+        if let Some(error) = group.service_accounts_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                format!("gap-group-sas-{}", slug(&group.id)),
+                "Project Service Accounts unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/serviceAccounts", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+        for account in &group.service_accounts {
+            check_credential_access_list(
+                &mut facts,
+                &mut coverage,
+                &mut violations,
+                observed_any,
+                &format!("group-{}-sa", slug(&group.id)),
+                &account.client_id,
+                &account.access_list,
+                account.access_list_error,
+                catalog::GROUP_READ_ONLY,
+            );
+        }
+    }
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => "Organization requires API IP access lists and no Service Account or legacy API key allows /0 wildcard CIDRs.".to_owned(),
+        Outcome::Failed => format!(
+            "API IP access list check found {violations} violation(s) (disabled org requirement or /0 wildcard CIDR entries)."
+        ),
+        _ => "API IP access list enforcement could not be verified across all credentials.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::ORG_API_ACCESS_LIST_REQUIRED, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_credential_access_list(
+    facts: &mut Facts,
+    coverage: &mut Coverage,
+    violations: &mut usize,
+    observed_any: bool,
+    prefix: &str,
+    credential_id: &str,
+    entries: &[AccessListEntry],
+    error: Option<SourceError>,
+    role: &str,
+) {
+    if let Some(error) = error {
+        *coverage = coverage.clone().and(observed_any, coverage_reason(error));
+        facts.push(
+            format!("gap-{prefix}-{}", slug(credential_id)),
+            "Credential API access list unreadable",
+            error_detail(error, role, &format!("{prefix}/{credential_id}/accessList")),
+            catalog::SOURCE,
+        );
+        return;
+    }
+    for entry in entries {
+        if let Some(cidr) = entry.cidr_block.as_deref()
+            && is_wildcard_cidr(cidr)
+        {
+            *violations = violations.saturating_add(1);
+            facts.push(
+                format!("wildcard-{prefix}-{}-{}", slug(credential_id), slug(cidr)),
+                "Wildcard API CIDR entry",
+                format!(
+                    "Credential {credential_id} ({prefix}) permits unrestricted CIDR {cidr}."
+                ),
+                catalog::SOURCE,
+            );
+        }
+    }
+}
+
+/// Rule 5: `mongodb-atlas-database-users-least-privilege`.
+pub(super) fn eval_database_users_least_privilege(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = project_scope(ctx);
+
+    if let Some(error) = ctx.inputs.groups_error {
+        coverage = coverage.and(!ctx.inputs.groups.is_empty(), coverage_reason(error));
+        facts.push(
+            "gap-groups",
+            "Organization projects unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/groups",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let approved: BTreeSet<&str> = ctx
+        .params
+        .approved_privileged_db_users
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let require_scopes = ctx.params.require_explicit_scopes == Some(true);
+
+    let mut violations = 0usize;
+    let mut total_users = 0usize;
+
+    for group in &ctx.inputs.groups {
+        if let Some(error) = group.database_users_error {
+            coverage = coverage.and(!group.database_users.is_empty(), coverage_reason(error));
+            facts.push(
+                format!("gap-db-users-{}", slug(&group.id)),
+                "Database users unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/databaseUsers", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(error) = group.custom_db_roles_error {
+            coverage = coverage.and(!group.custom_db_roles.is_empty(), coverage_reason(error));
+            facts.push(
+                format!("gap-custom-roles-{}", slug(&group.id)),
+                "Custom database roles unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/customDBRoles/roles", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+
+        let privileged_custom = privileged_custom_roles(&group.custom_db_roles);
+
+        for user in &group.database_users {
+            total_users = total_users.saturating_add(1);
+            let pair_key = format!("{}:{}", group.id, user.username);
+            let is_approved =
+                approved.contains(pair_key.as_str()) || approved.contains(user.username.as_str());
+
+            let high_priv_held: Vec<&str> = user
+                .atlas_roles
+                .iter()
+                .filter(|assigned| {
+                    HIGH_PRIV_DB_ROLES
+                        .iter()
+                        .any(|high| assigned.role_name.eq_ignore_ascii_case(high))
+                        || privileged_custom.contains(&assigned.role_name)
+                })
+                .map(|assigned| assigned.role_name.as_str())
+                .collect();
+
+            if !high_priv_held.is_empty() && !is_approved {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    format!("priv-db-user-{}-{}", slug(&group.id), slug(&user.username)),
+                    "Unapproved high-privilege database user",
+                    format!(
+                        "Database user {} in project {} ({}) holds privileged role(s): {}.",
+                        user.username,
+                        group.name,
+                        group.id,
+                        high_priv_held.join(", ")
+                    ),
+                    "GET /api/atlas/v2/groups/{groupId}/databaseUsers",
+                );
+            }
+
+            if require_scopes && !is_approved && user.scopes.is_empty() {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    format!(
+                        "unscoped-db-user-{}-{}",
+                        slug(&group.id),
+                        slug(&user.username)
+                    ),
+                    "Database user missing explicit cluster scopes",
+                    format!(
+                        "Database user {} in project {} ({}) defines no explicit scopes (project-wide access).",
+                        user.username, group.name, group.id
+                    ),
+                    "GET /api/atlas/v2/groups/{groupId}/databaseUsers",
+                );
+            }
+        }
+    }
+
+    facts.push(
+        "summary",
+        "Database user least-privilege summary",
+        format!(
+            "Evaluated {total_users} database user(s) across {} project(s); {violations} violation(s) found.",
+            ctx.inputs.groups.len()
+        ),
+        catalog::SOURCE,
+    );
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "All {total_users} database user(s) follow least-privilege boundaries across {} project(s).",
+            ctx.inputs.groups.len()
+        ),
+        Outcome::Failed => format!(
+            "Database user least-privilege check found {violations} violation(s) across {total_users} user(s)."
+        ),
+        _ => "Database user least-privilege check could not read all projects, users, or custom roles.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::DATABASE_USERS_LEAST_PRIVILEGE, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+/// Computes the set of custom DB role names that transitively inherit a high-privilege built-in
+/// role (`atlasAdmin`, `readWriteAnyDatabase`, or `dbAdminAnyDatabase`).
+fn privileged_custom_roles(roles: &[CustomDbRole]) -> BTreeSet<String> {
+    let by_name: BTreeMap<&str, &CustomDbRole> = roles
+        .iter()
+        .map(|custom| (custom.role_name.as_str(), custom))
+        .collect();
+    let mut privileged = BTreeSet::new();
+    for custom in roles {
+        let mut visited = BTreeSet::new();
+        if inherits_high_priv(&custom.role_name, &by_name, &mut visited) {
+            privileged.insert(custom.role_name.clone());
+        }
+    }
+    privileged
+}
+
+fn inherits_high_priv<'a>(
+    name: &'a str,
+    by_name: &BTreeMap<&'a str, &'a CustomDbRole>,
+    visited: &mut BTreeSet<&'a str>,
+) -> bool {
+    if HIGH_PRIV_DB_ROLES
+        .iter()
+        .any(|high| name.eq_ignore_ascii_case(high))
+    {
+        return true;
+    }
+    if !visited.insert(name) {
+        return false;
+    }
+    let Some(custom) = by_name.get(name) else {
+        return false;
+    };
+    custom
+        .inherited_roles
+        .iter()
+        .any(|inherited| inherits_high_priv(&inherited.role_name, by_name, visited))
+}
+
+/// Rule 6: `mongodb-atlas-org-users-allowed-domains`.
+pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+
+    if let Some(error) = ctx.inputs.org_users_error {
+        coverage = coverage.and(!ctx.inputs.org_users.is_empty(), coverage_reason(error));
+        facts.push(
+            "gap-org-users",
+            "Organization users unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/users",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let allowed_domains: BTreeSet<&str> = ctx
+        .params
+        .allowed_email_domains
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+
+    if allowed_domains.is_empty() {
+        facts.push(
+            "missing-allowed-domains",
+            "Allowed email domains unset",
+            "Configure allowedEmailDomains to verify organization user email domains.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::ORG_USERS_ALLOWED_DOMAINS, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Organization user domain compliance waits for allowedEmailDomains to be configured."
+                .to_owned(),
+        );
+    }
+
+    let approved_external: BTreeSet<&str> = ctx
+        .params
+        .approved_external_usernames
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+
+    let mut checked = 0usize;
+    let mut violations = 0usize;
+    for user in &ctx.inputs.org_users {
+        if !(user.org_membership_status.eq_ignore_ascii_case("ACTIVE")
+            || user.org_membership_status.eq_ignore_ascii_case("PENDING"))
+        {
+            continue;
+        }
+        checked = checked.saturating_add(1);
+        let lower = user.username.trim().to_ascii_lowercase();
+        if approved_external.contains(lower.as_str()) {
+            continue;
+        }
+        let domain = lower.rsplit_once('@').map(|(_, domain)| domain);
+        if domain.is_none_or(|domain| !allowed_domains.contains(domain)) {
+            violations = violations.saturating_add(1);
+            facts.push(
+                format!("unapproved-domain-{}", slug(&user.id)),
+                "Out-of-domain organization user",
+                format!(
+                    "User {} ({}, status {}) uses email domain '{}' outside allowedEmailDomains.",
+                    user.username,
+                    user.id,
+                    user.org_membership_status,
+                    domain.unwrap_or("<none>")
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/users",
+            );
+        }
+    }
+
+    facts.push(
+        "summary",
+        "Organization email domain summary",
+        format!(
+            "Checked {checked} ACTIVE/PENDING organization user(s) against {} allowed domain(s); {violations} out-of-domain user(s).",
+            allowed_domains.len()
+        ),
+        "GET /api/atlas/v2/orgs/{orgId}/users",
+    );
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "All {checked} ACTIVE/PENDING organization user(s) belong to approved corporate domains."
+        ),
+        Outcome::Failed => format!(
+            "{violations} organization user(s) belong to unapproved email domains."
+        ),
+        _ => "Organization user email domains could not be verified because user listing was incomplete.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::ORG_USERS_ALLOWED_DOMAINS, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+/// Rule 7: `mongodb-atlas-inactive-users-and-stale-invites`.
+pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+
+    if let Some(error) = ctx.inputs.org_users_error {
+        coverage = coverage.and(!ctx.inputs.org_users.is_empty(), coverage_reason(error));
+        facts.push(
+            "gap-org-users",
+            "Organization users unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/users",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let (Some(max_inactive_days), Some(max_invite_days)) = (
+        ctx.params.max_user_inactivity_days,
+        ctx.params.max_pending_invite_days,
+    ) else {
+        facts.push(
+            "missing-inactivity-params",
+            "Inactivity thresholds unset",
+            "Set both maxUserInactivityDays and maxPendingInviteDays to evaluate dormant users and stale invitations.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::INACTIVE_USERS_AND_STALE_INVITES, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Dormant user and stale invite check waits for maxUserInactivityDays and maxPendingInviteDays.".to_owned(),
+        );
+    };
+
+    let exempt: BTreeSet<&str> = ctx
+        .params
+        .exempt_usernames
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let max_inactive = Duration::days(i64::from(max_inactive_days.min(365_000)));
+    let max_invite = Duration::days(i64::from(max_invite_days.min(365_000)));
+    let now = ctx.inputs.observed_at;
+
+    let mut violations = 0usize;
+    let mut undecided = 0usize;
+    let mut active_checked = 0usize;
+    let mut pending_checked = 0usize;
+
+    for user in &ctx.inputs.org_users {
+        let lower = user.username.trim().to_ascii_lowercase();
+        if exempt.contains(lower.as_str()) {
+            continue;
+        }
+        if user.org_membership_status.eq_ignore_ascii_case("ACTIVE") {
+            active_checked = active_checked.saturating_add(1);
+            match user.last_auth {
+                Some(last_auth) => {
+                    if now.signed_duration_since(last_auth) > max_inactive {
+                        violations = violations.saturating_add(1);
+                        facts.push(
+                            format!("dormant-user-{}", slug(&user.id)),
+                            "Dormant active user",
+                            format!(
+                                "Active user {} ({}) last authenticated at {}, exceeding {} day(s).",
+                                user.username, user.id, last_auth, max_inactive_days
+                            ),
+                            "GET /api/atlas/v2/orgs/{orgId}/users",
+                        );
+                    }
+                }
+                None => {
+                    let newly_added = user
+                        .created_at
+                        .is_some_and(|created| now.signed_duration_since(created) <= max_inactive);
+                    if !newly_added {
+                        undecided = undecided.saturating_add(1);
+                        facts.push(
+                            format!("unknown-auth-{}", slug(&user.id)),
+                            "Missing lastAuth telemetry",
+                            format!(
+                                "Active user {} ({}) has no lastAuth timestamp and is not newly created within {} day(s).",
+                                user.username, user.id, max_inactive_days
+                            ),
+                            "GET /api/atlas/v2/orgs/{orgId}/users",
+                        );
+                    }
+                }
+            }
+        } else if user.org_membership_status.eq_ignore_ascii_case("PENDING") {
+            pending_checked = pending_checked.saturating_add(1);
+            match user.invitation_created_at {
+                Some(created) => {
+                    if now.signed_duration_since(created) > max_invite {
+                        violations = violations.saturating_add(1);
+                        facts.push(
+                            format!("stale-invite-{}", slug(&user.id)),
+                            "Stale pending invitation",
+                            format!(
+                                "Pending invitation for {} ({}) created at {} exceeds {} day(s).",
+                                user.username, user.id, created, max_invite_days
+                            ),
+                            "GET /api/atlas/v2/orgs/{orgId}/users",
+                        );
+                    }
+                }
+                None => {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(
+                        format!("unknown-invite-{}", slug(&user.id)),
+                        "Missing invitation timestamp",
+                        format!(
+                            "Pending invitation for {} ({}) omitted invitationCreatedAt.",
+                            user.username, user.id
+                        ),
+                        "GET /api/atlas/v2/orgs/{orgId}/users",
+                    );
+                }
+            }
+        }
+    }
+
+    facts.push(
+        "summary",
+        "User activity and invitation summary",
+        format!(
+            "Checked {active_checked} active user(s) (limit {max_inactive_days}d) and {pending_checked} pending invitation(s) (limit {max_invite_days}d): {violations} violation(s), {undecided} undecided."
+        ),
+        "GET /api/atlas/v2/orgs/{orgId}/users",
+    );
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if undecided > 0 || coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "All {active_checked} active user(s) and {pending_checked} pending invitation(s) are within configured limits."
+        ),
+        Outcome::Failed => format!(
+            "Found {violations} dormant user(s) or stale pending invitation(s)."
+        ),
+        _ => "User inactivity and invitation age could not be fully verified.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::INACTIVE_USERS_AND_STALE_INVITES, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+/// Rule 8: `mongodb-atlas-service-account-secret-hygiene`.
+pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+    let observed_any = ctx.inputs.org_settings.is_some()
+        || !ctx.inputs.org_service_accounts.is_empty()
+        || !ctx.inputs.org_api_keys.is_empty();
+
+    for (key, error, role, endpoint) in [
+        (
+            "gap-org-settings",
+            ctx.inputs.org_settings_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        ),
+        (
+            "gap-org-sas",
+            ctx.inputs.org_service_accounts_error,
+            catalog::ORG_READ_ONLY,
+            "GET /api/atlas/v2/orgs/{orgId}/serviceAccounts",
+        ),
+        (
+            "gap-org-api-keys",
+            ctx.inputs.org_api_keys_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+        ),
+        (
+            "gap-groups",
+            ctx.inputs.groups_error,
+            catalog::ORG_MEMBER,
+            "GET /api/atlas/v2/orgs/{orgId}/groups",
+        ),
+    ] {
+        if let Some(error) = error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                key,
+                "Credential hygiene source unreadable",
+                error_detail(error, role, endpoint),
+                catalog::SOURCE,
+            );
+        }
+    }
+
+    let (Some(max_validity_hours), Some(max_age_days)) = (
+        ctx.params.max_secret_validity_hours,
+        ctx.params.max_secret_age_days,
+    ) else {
+        facts.push(
+            "missing-secret-hygiene-params",
+            "Secret hygiene limits unset",
+            "Set both maxSecretValidityHours and maxSecretAgeDays to evaluate Service Account secret hygiene.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(catalog::SERVICE_ACCOUNT_SECRET_HYGIENE, scope, None, coverage),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Service Account secret hygiene waits for maxSecretValidityHours and maxSecretAgeDays."
+                .to_owned(),
+        );
+    };
+
+    let mut violations = 0usize;
+    let mut undecided = 0usize;
+    let now = ctx.inputs.observed_at;
+    let max_age = Duration::days(i64::from(max_age_days.min(365_000)));
+    let max_unused = ctx
+        .params
+        .max_unused_secret_days
+        .map(|days| Duration::days(i64::from(days.min(365_000))));
+
+    if let Some(settings) = &ctx.inputs.org_settings {
+        match settings.max_service_account_secret_validity_in_hours {
+            Some(cap) if cap <= max_validity_hours => facts.push(
+                "org-secret-validity-cap",
+                "Service Account secret validity cap",
+                format!(
+                    "Organization maxServiceAccountSecretValidityInHours is {cap}h (limit {max_validity_hours}h)."
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            ),
+            Some(cap) => {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    "org-secret-validity-cap",
+                    "Service Account secret validity cap too high",
+                    format!(
+                        "Organization maxServiceAccountSecretValidityInHours is {cap}h, exceeding {max_validity_hours}h."
+                    ),
+                    "GET /api/atlas/v2/orgs/{orgId}/settings",
+                );
+            }
+            None => {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    "org-secret-validity-cap",
+                    "Service Account secret validity cap unset",
+                    "OrganizationSettings.maxServiceAccountSecretValidityInHours is not configured.",
+                    "GET /api/atlas/v2/orgs/{orgId}/settings",
+                );
+            }
+        }
+    }
+
+    for account in &ctx.inputs.org_service_accounts {
+        evaluate_sa_secrets(
+            &mut facts,
+            &mut violations,
+            "org",
+            account,
+            now,
+            max_age,
+            max_age_days,
+            max_unused,
+            ctx.params.max_unused_secret_days,
+        );
+    }
+
+    for group in &ctx.inputs.groups {
+        if let Some(error) = group.service_accounts_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                format!("gap-group-sas-{}", slug(&group.id)),
+                "Project Service Accounts unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/serviceAccounts", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+        for account in &group.service_accounts {
+            evaluate_sa_secrets(
+                &mut facts,
+                &mut violations,
+                &format!("group-{}", slug(&group.id)),
+                account,
+                now,
+                max_age,
+                max_age_days,
+                max_unused,
+                ctx.params.max_unused_secret_days,
+            );
+        }
+    }
+
+    let approved_legacy: BTreeSet<&str> = ctx
+        .params
+        .approved_legacy_api_key_ids
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+
+    for key in &ctx.inputs.org_api_keys {
+        if !approved_legacy.contains(key.id.as_str()) {
+            violations = violations.saturating_add(1);
+            facts.push(
+                format!("legacy-apikey-{}", slug(&key.id)),
+                "Unapproved legacy HTTP Digest API key",
+                format!(
+                    "Legacy Programmatic API key {} ({}) is not listed in approvedLegacyApiKeyIds.",
+                    key.id,
+                    key.desc.as_deref().unwrap_or("unnamed")
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/apiKeys",
+            );
+            continue;
+        }
+        if let Some(error) = key.access_list_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                format!("gap-apikey-al-{}", slug(&key.id)),
+                "Legacy API key access list unreadable",
+                error_detail(
+                    error,
+                    catalog::ORG_MEMBER,
+                    &format!("GET /api/atlas/v2/orgs/{{orgId}}/apiKeys/{}/accessList", key.id),
+                ),
+                catalog::SOURCE,
+            );
+        } else if key.access_list.is_empty() {
+            undecided = undecided.saturating_add(1);
+            facts.push(
+                format!("legacy-apikey-no-al-{}", slug(&key.id)),
+                "Approved legacy API key has no access list dates",
+                format!(
+                    "Approved legacy API key {} has an empty access list; Atlas Admin API v2 omits key-level creation and last-used timestamps.",
+                    key.id
+                ),
+                "GET /api/atlas/v2/orgs/{orgId}/apiKeys/{apiUserId}/accessList",
+            );
+        } else if let Some(limit) = max_unused {
+            for entry in &key.access_list {
+                let reference = entry.last_used.or(entry.created);
+                if let Some(ts) = reference
+                    && now.signed_duration_since(ts) > limit
+                {
+                    violations = violations.saturating_add(1);
+                    facts.push(
+                        format!("dormant-apikey-entry-{}", slug(&key.id)),
+                        "Dormant legacy API key access list entry",
+                        format!(
+                            "Approved legacy API key {} has access list entry last active at {}, exceeding {} day(s).",
+                            key.id,
+                            ts,
+                            ctx.params.max_unused_secret_days.unwrap_or_default()
+                        ),
+                        "GET /api/atlas/v2/orgs/{orgId}/apiKeys/{apiUserId}/accessList",
+                    );
+                }
+            }
+        }
+    }
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if undecided > 0 || coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => "Service Account secret validity cap, secret rotation, and legacy API key controls meet policy.".to_owned(),
+        Outcome::Failed => format!(
+            "Service Account secret hygiene check found {violations} violation(s)."
+        ),
+        _ => "Service Account secret hygiene could not be fully verified.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::SERVICE_ACCOUNT_SECRET_HYGIENE, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_sa_secrets(
+    facts: &mut Facts,
+    violations: &mut usize,
+    scope_prefix: &str,
+    account: &ServiceAccount,
+    now: DateTime<Utc>,
+    max_age: Duration,
+    max_age_days: u32,
+    max_unused: Option<Duration>,
+    max_unused_days: Option<u32>,
+) {
+    for secret in &account.secrets {
+        if let Some(expires_at) = secret.expires_at
+            && expires_at <= now
+        {
+            *violations = violations.saturating_add(1);
+            facts.push(
+                format!(
+                    "expired-secret-{scope_prefix}-{}-{}",
+                    slug(&account.client_id),
+                    slug(&secret.id)
+                ),
+                "Expired Service Account secret",
+                format!(
+                    "Service Account {} ({}) secret {} expired at {expires_at}.",
+                    account.name, account.client_id, secret.id
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(created_at) = secret.created_at
+            && now.signed_duration_since(created_at) > max_age
+        {
+            *violations = violations.saturating_add(1);
+            facts.push(
+                format!(
+                    "aged-secret-{scope_prefix}-{}-{}",
+                    slug(&account.client_id),
+                    slug(&secret.id)
+                ),
+                "Aged Service Account secret",
+                format!(
+                    "Service Account {} ({}) secret {} created at {created_at} exceeds maxSecretAgeDays ({max_age_days}d).",
+                    account.name, account.client_id, secret.id
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(limit) = max_unused
+            && let Some(reference) = secret.last_used_at.or(secret.created_at)
+            && now.signed_duration_since(reference) > limit
+        {
+            *violations = violations.saturating_add(1);
+            facts.push(
+                format!(
+                    "unused-secret-{scope_prefix}-{}-{}",
+                    slug(&account.client_id),
+                    slug(&secret.id)
+                ),
+                "Unused Service Account secret",
+                format!(
+                    "Service Account {} ({}) secret {} was last used/created at {reference}, exceeding {} day(s).",
+                    account.name,
+                    account.client_id,
+                    secret.id,
+                    max_unused_days.unwrap_or_default()
+                ),
+                catalog::SOURCE,
+            );
+        }
+    }
+}
+
+/// Rule 9: `mongodb-atlas-database-users-auth-method`.
+pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = project_scope(ctx);
+
+    if let Some(error) = ctx.inputs.groups_error {
+        coverage = coverage.and(!ctx.inputs.groups.is_empty(), coverage_reason(error));
+        facts.push(
+            "gap-groups",
+            "Organization projects unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/groups",
+            ),
+            catalog::SOURCE,
+        );
+    }
+
+    let approved_scram: BTreeSet<&str> = ctx
+        .params
+        .approved_scram_db_users
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let now = ctx.inputs.observed_at;
+
+    let mut violations = 0usize;
+    let mut undecided = 0usize;
+    let mut eligible_projects = 0usize;
+    let mut ineligible_projects = 0usize;
+
+    for group in &ctx.inputs.groups {
+        if let Some(error) = group.clusters_error {
+            coverage = coverage.and(!group.clusters.is_empty(), coverage_reason(error));
+            facts.push(
+                format!("gap-clusters-{}", slug(&group.id)),
+                "Project clusters unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/clusters", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(error) = group.flex_clusters_error {
+            coverage = coverage.and(!group.flex_clusters.is_empty(), coverage_reason(error));
+            facts.push(
+                format!("gap-flex-{}", slug(&group.id)),
+                "Project Flex clusters unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/flexClusters", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+        if let Some(error) = group.database_users_error {
+            coverage = coverage.and(!group.database_users.is_empty(), coverage_reason(error));
+            facts.push(
+                format!("gap-db-users-{}", slug(&group.id)),
+                "Project database users unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/databaseUsers", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+
+        // Check managed X.509 certificates regardless of cluster tier.
+        for user in &group.database_users {
+            if user.x509_type.eq_ignore_ascii_case("MANAGED") {
+                if let Some(&error) = group.user_certs_errors.get(&user.username) {
+                    coverage = coverage.and(true, coverage_reason(error));
+                    facts.push(
+                        format!("gap-certs-{}-{}", slug(&group.id), slug(&user.username)),
+                        "Managed X.509 certificates unreadable",
+                        error_detail(
+                            error,
+                            catalog::GROUP_READ_ONLY,
+                            &format!(
+                                "GET /api/atlas/v2/groups/{}/databaseUsers/{}/certs",
+                                group.id, user.username
+                            ),
+                        ),
+                        catalog::SOURCE,
+                    );
+                    continue;
+                }
+                let Some(min_days) = ctx.params.min_cert_days_remaining else {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(
+                        format!("missing-cert-days-{}", slug(&user.username)),
+                        "Certificate validity threshold unset",
+                        format!(
+                            "Set minCertDaysRemaining to judge Atlas-managed X.509 certificates for {}.",
+                            user.username
+                        ),
+                        "Open Compliance parameters",
+                    );
+                    continue;
+                };
+                let threshold = Duration::days(i64::from(min_days.min(365_000)));
+                let certs = group
+                    .user_certs
+                    .get(&user.username)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                for cert in certs {
+                    if let Some(not_after) = cert.not_after
+                        && not_after.signed_duration_since(now) < threshold
+                    {
+                        violations = violations.saturating_add(1);
+                        facts.push(
+                            format!(
+                                "expiring-cert-{}-{}-{}",
+                                slug(&group.id),
+                                slug(&user.username),
+                                slug(&cert.id)
+                            ),
+                            "Expiring Atlas-managed X.509 certificate",
+                            format!(
+                                "Certificate {} for database user {} in project {} expires at {} (< {min_days} day(s) remaining).",
+                                cert.id, user.username, group.name, not_after
+                            ),
+                            "GET /api/atlas/v2/groups/{groupId}/databaseUsers/{username}/certs",
+                        );
+                    }
+                }
+            }
+        }
+
+        // OIDC / LDAP passwordless database authentication requires M10+ clusters on MongoDB 7.0.11+.
+        let has_eligible_cluster = group.clusters.iter().any(|cluster| {
+            !cluster.paused
+                && cluster.is_dedicated()
+                && (cluster.is_infinite()
+                    || cluster
+                        .mongo_db_version
+                        .as_deref()
+                        .and_then(parse_mongo_version)
+                        .is_some_and(|version| version >= (7, 0, 11)))
+        });
+
+        if !has_eligible_cluster {
+            ineligible_projects = ineligible_projects.saturating_add(1);
+            coverage = coverage.and(true, CoverageReason::OutOfLicence);
+            facts.push(
+                format!("tier-ineligible-{}", slug(&group.id)),
+                "Cluster tier does not support OIDC/LDAP database auth",
+                format!(
+                    "Project {} ({}) has no non-paused M10+ dedicated cluster running MongoDB 7.0.11+; passwordless enforcement is out of licence on Free/Flex or older versions.",
+                    group.name, group.id
+                ),
+                "GET /api/atlas/v2/groups/{groupId}/clusters",
+            );
+            continue;
+        }
+
+        eligible_projects = eligible_projects.saturating_add(1);
+        for user in &group.database_users {
+            let pair_key = format!("{}:{}", group.id, user.username);
+            if approved_scram.contains(pair_key.as_str())
+                || approved_scram.contains(user.username.as_str())
+            {
+                continue;
+            }
+            if is_static_scram_user(user) {
+                violations = violations.saturating_add(1);
+                facts.push(
+                    format!("scram-user-{}-{}", slug(&group.id), slug(&user.username)),
+                    "Unapproved static SCRAM database user",
+                    format!(
+                        "Database user {} in eligible project {} ({}) uses static SCRAM password auth (databaseName=admin).",
+                        user.username, group.name, group.id
+                    ),
+                    "GET /api/atlas/v2/groups/{groupId}/databaseUsers",
+                );
+            }
+        }
+    }
+
+    facts.push(
+        "summary",
+        "Database user authentication method summary",
+        format!(
+            "Checked {eligible_projects} eligible M10+ (7.0.11+) project(s) and {ineligible_projects} ineligible Free/Flex/older project(s): {violations} violation(s), {undecided} undecided."
+        ),
+        catalog::SOURCE,
+    );
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if undecided > 0
+        || eligible_projects == 0
+        || coverage.state() != CoverageState::Complete
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "All database users across {eligible_projects} eligible project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid."
+        ),
+        Outcome::Failed => format!(
+            "Database user authentication check found {violations} violation(s) (static SCRAM or expiring X.509 certificates)."
+        ),
+        _ => "Database user authentication could not be fully judged (Free/Flex/pre-7.0.11 tier gate, unset cert threshold, or unreadable data).".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(catalog::DATABASE_USERS_AUTH_METHOD, scope, None, coverage),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+fn is_static_scram_user(user: &super::DatabaseUser) -> bool {
+    let is_none = |value: &str| {
+        let trimmed = value.trim();
+        trimmed.is_empty() || trimmed.eq_ignore_ascii_case("NONE")
+    };
+    user.database_name.eq_ignore_ascii_case("admin")
+        && is_none(&user.x509_type)
+        && is_none(&user.aws_iam_type)
+        && is_none(&user.ldap_auth_type)
+        && is_none(&user.oidc_auth_type)
+}
+
+/// Rule 10: `mongodb-atlas-org-session-timeouts-and-support-access`.
+pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = vec![ctx.inputs.target().id];
+
+    if let Some(error) = ctx.inputs.org_settings_error {
+        coverage = coverage.and(false, coverage_reason(error));
+        facts.push(
+            "gap-org-settings",
+            "Organization settings unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            ),
+            catalog::SOURCE,
+        );
+        return CheckResult::new(
+            ctx.collection(
+                catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+                scope,
+                None,
+                coverage,
+            ),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Session timeout and support access controls could not be read.".to_owned(),
+        );
+    }
+
+    let Some(settings) = &ctx.inputs.org_settings else {
+        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        facts.push(
+            "gap-org-settings",
+            "Organization settings missing",
+            "Organization settings were not collected.",
+            catalog::SOURCE,
+        );
+        return CheckResult::new(
+            ctx.collection(
+                catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+                scope,
+                None,
+                coverage,
+            ),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Organization settings were missing.".to_owned(),
+        );
+    };
+
+    if let Some(gen_ai) = settings.gen_ai_features_enabled {
+        facts.push(
+            "org-genai-features",
+            "Organization GenAI features flag",
+            format!("OrganizationSettings.genAIFeaturesEnabled = {gen_ai} (informational)."),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    }
+
+    let (Some(max_idle), Some(max_abs)) = (
+        ctx.params.max_idle_session_timeout_seconds,
+        ctx.params.max_absolute_session_timeout_seconds,
+    ) else {
+        facts.push(
+            "missing-session-timeout-params",
+            "Session timeout thresholds unset",
+            "Set both maxIdleSessionTimeoutSeconds and maxAbsoluteSessionTimeoutSeconds to evaluate session timeouts.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(
+                catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+                scope,
+                None,
+                coverage,
+            ),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Session timeout check waits for maxIdleSessionTimeoutSeconds and maxAbsoluteSessionTimeoutSeconds.".to_owned(),
+        );
+    };
+
+    let mut violations = 0usize;
+    let idle = settings
+        .custom_session_timeouts
+        .as_ref()
+        .and_then(|timeouts| timeouts.idle_session_timeout_in_seconds);
+    match idle {
+        Some(seconds) if seconds <= max_idle => facts.push(
+            "idle-timeout",
+            "Idle session timeout",
+            format!("idleSessionTimeoutInSeconds = {seconds}s (limit {max_idle}s)."),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        ),
+        Some(seconds) => {
+            violations = violations.saturating_add(1);
+            facts.push(
+                "idle-timeout",
+                "Idle session timeout exceeds limit",
+                format!("idleSessionTimeoutInSeconds = {seconds}s, exceeding {max_idle}s."),
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            );
+        }
+        None => {
+            violations = violations.saturating_add(1);
+            facts.push(
+                "idle-timeout",
+                "Idle session timeout unset",
+                "idleSessionTimeoutInSeconds is null (no idle timeout enforced on Atlas Commercial).",
+                "GET /api/atlas/v2/orgs/{orgId}/settings",
+            );
+        }
+    }
+
+    let abs = settings
+        .custom_session_timeouts
+        .as_ref()
+        .and_then(|timeouts| timeouts.absolute_session_timeout_in_seconds)
+        .unwrap_or(catalog::DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS);
+    if abs > max_abs {
+        violations = violations.saturating_add(1);
+        facts.push(
+            "absolute-timeout",
+            "Absolute session timeout exceeds limit",
+            format!("Effective absoluteSessionTimeoutInSeconds = {abs}s, exceeding {max_abs}s."),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    } else {
+        facts.push(
+            "absolute-timeout",
+            "Absolute session timeout",
+            format!("Effective absoluteSessionTimeoutInSeconds = {abs}s (limit {max_abs}s)."),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    }
+
+    if ctx.params.require_restrict_employee_access == Some(true)
+        && settings.restrict_employee_access != Some(true)
+    {
+        violations = violations.saturating_add(1);
+        facts.push(
+            "restrict-employee-access",
+            "MongoDB Support access not restricted",
+            format!(
+                "restrictEmployeeAccess is {:?}, but requireRestrictEmployeeAccess is true.",
+                settings.restrict_employee_access
+            ),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    } else {
+        facts.push(
+            "restrict-employee-access",
+            "MongoDB Support access restriction",
+            format!(
+                "restrictEmployeeAccess = {:?}.",
+                settings.restrict_employee_access
+            ),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    }
+
+    let has_contact = settings
+        .security_contact
+        .as_deref()
+        .is_some_and(|contact| !contact.trim().is_empty());
+    if !has_contact {
+        violations = violations.saturating_add(1);
+        facts.push(
+            "security-contact",
+            "Security contact missing",
+            "OrganizationSettings.securityContact is empty.",
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    } else {
+        facts.push(
+            "security-contact",
+            "Security contact configured",
+            format!(
+                "OrganizationSettings.securityContact is set to {}.",
+                settings.security_contact.as_deref().unwrap_or_default().trim()
+            ),
+            "GET /api/atlas/v2/orgs/{orgId}/settings",
+        );
+    }
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else {
+        Outcome::Passed
+    };
+    let description = if outcome == Outcome::Passed {
+        "Organization session timeouts, support access controls, and security contact meet policy."
+            .to_owned()
+    } else {
+        format!(
+            "Organization session timeout and support access check found {violations} violation(s)."
+        )
+    };
+    CheckResult::new(
+        ctx.collection(
+            catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+            scope,
+            None,
+            coverage,
+        ),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+/// Rule 11: `mongodb-atlas-control-plane-events-no-unremediated-weakening`.
+pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
+    let mut facts = ctx.facts();
+    let mut coverage = Coverage::complete();
+    let scope = project_scope(ctx);
+
+    let Some(lookback_days) = ctx.params.lookback_days else {
+        facts.push(
+            "missing-lookback-days",
+            "Lookback window unset",
+            "Set lookbackDays to scan Organization and Project Activity Feed events for unremediated security downgrades.",
+            "Open Compliance parameters",
+        );
+        return CheckResult::new(
+            ctx.collection(
+                catalog::CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
+                scope,
+                None,
+                coverage,
+            ),
+            Outcome::InsufficientEvidence,
+            facts.into_vec(),
+            "Control-plane Activity Feed check waits for lookbackDays to be configured.".to_owned(),
+        );
+    };
+
+    let window_from = ctx
+        .inputs
+        .observed_at
+        .checked_sub_days(Days::new(u64::from(lookback_days)))
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
+    let observed_any = !ctx.inputs.org_security_events.is_empty()
+        || ctx.inputs.groups.iter().any(|group| !group.events.is_empty());
+
+    if let Some(error) = ctx.inputs.org_security_events_error {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+        facts.push(
+            "gap-org-events",
+            "Organization events unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/events",
+            ),
+            catalog::SOURCE,
+        );
+    }
+    if let Some(error) = ctx.inputs.groups_error {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+        facts.push(
+            "gap-groups",
+            "Organization projects unreadable",
+            error_detail(
+                error,
+                catalog::ORG_MEMBER,
+                "GET /api/atlas/v2/orgs/{orgId}/groups",
+            ),
+            catalog::SOURCE,
+        );
+    }
+    for group in &ctx.inputs.groups {
+        if let Some(error) = group.events_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+            facts.push(
+                format!("gap-group-events-{}", slug(&group.id)),
+                "Project events unreadable",
+                error_detail(
+                    error,
+                    catalog::GROUP_READ_ONLY,
+                    &format!("GET /api/atlas/v2/groups/{}/events", group.id),
+                ),
+                catalog::SOURCE,
+            );
+        }
+    }
+
+    let all_events: Vec<&ActivityEvent> = ctx
+        .inputs
+        .org_security_events
+        .iter()
+        .chain(ctx.inputs.groups.iter().flat_map(|group| group.events.iter()))
+        .filter(|event| event.created >= window_from && event.created <= ctx.inputs.observed_at)
+        .collect();
+
+    let mut violations = 0usize;
+    for (weakening, restoration) in TRACKED_WEAKENING_PAIRS {
+        let latest_weak = all_events
+            .iter()
+            .copied()
+            .filter(|event| event.event_type_name.eq_ignore_ascii_case(weakening))
+            .max_by_key(|event| event.created);
+        let latest_restore = all_events
+            .iter()
+            .copied()
+            .filter(|event| event.event_type_name.eq_ignore_ascii_case(restoration))
+            .max_by_key(|event| event.created);
+
+        if let Some(weak) = latest_weak {
+            let remediated = latest_restore.is_some_and(|restore| restore.created > weak.created);
+            if !remediated {
+                violations = violations.saturating_add(1);
+                facts.push_at(
+                    format!("unremediated-{}", slug(weakening)),
+                    "Unremediated control-plane security downgrade",
+                    format!(
+                        "Event {weakening} (id {}, actor {}) at {} has no newer {restoration} event within the {lookback_days}-day window.",
+                        weak.id,
+                        weak.username.as_deref().unwrap_or("unknown"),
+                        weak.created
+                    ),
+                    "GET /api/atlas/v2/orgs/{orgId}/events",
+                    weak.created,
+                );
+            } else if let Some(restore) = latest_restore {
+                facts.push_at(
+                    format!("remediated-{}", slug(weakening)),
+                    "Remediated control-plane change",
+                    format!(
+                        "Event {weakening} at {} was superseded by {restoration} at {}.",
+                        weak.created, restore.created
+                    ),
+                    "GET /api/atlas/v2/orgs/{orgId}/events",
+                    restore.created,
+                );
+            }
+        }
+    }
+
+    facts.push(
+        "summary",
+        "Control-plane Activity Feed summary",
+        format!(
+            "Scanned {} event(s) over {lookback_days} day(s): {violations} unremediated security downgrade(s).",
+            all_events.len()
+        ),
+        catalog::SOURCE,
+    );
+
+    let outcome = if violations > 0 {
+        Outcome::Failed
+    } else if coverage.state() != CoverageState::Complete {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let description = match outcome {
+        Outcome::Passed => format!(
+            "No unremediated control-plane security downgrades found over the last {lookback_days} day(s)."
+        ),
+        Outcome::Failed => format!(
+            "Found {violations} unremediated control-plane security downgrade(s) in the last {lookback_days} day(s)."
+        ),
+        _ => "Control-plane Activity Feed events could not be read in full.".to_owned(),
+    };
+    CheckResult::new(
+        ctx.collection(
+            catalog::CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
+            scope,
+            Some(window_from),
+            coverage,
+        ),
+        outcome,
+        facts.into_vec(),
+        description,
+    )
+}
+
+pub(super) fn project_scope(ctx: &EvalCtx<'_>) -> Vec<String> {
+    let mut scope = vec![ctx.inputs.target().id];
+    for group in &ctx.inputs.groups {
+        if !group.id.trim().is_empty() {
+            scope.push(group.id.clone());
+        }
+    }
+    scope
+}

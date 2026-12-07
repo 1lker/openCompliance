@@ -36,3 +36,7 @@ open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true
 open-compliance-audit.workspace = true
+open-compliance-heroku.workspace = true
+open-compliance-render.workspace = true
+open-compliance-digitalocean.workspace = true
+open-compliance-mongodb-atlas.workspace = true

@@ -1,0 +1,1384 @@
+//! Unit tests for all 29 Render compliance rules, cursor pagination, HTTP error classification,
+//! plan gating, offline receipt and portable-bundle replay, config loading, token sealing, and
+//! secret redaction. No test calls Render over the network.
+
+use std::{
+    collections::BTreeSet,
+    io::{self, Write},
+    sync::{Arc, Mutex},
+    time::Duration as StdDuration,
+};
+
+use axum::http::StatusCode;
+use chrono::{Duration, NaiveDate, Utc};
+use serde_json::json;
+use tracing_subscriber::fmt::MakeWriter;
+
+use super::{
+    Config, Failure, TokenSeal,
+    client::{ApiKey, Render, retry_after},
+    deadline, observe_with_tokens,
+    routes::ConnectRequest,
+    rules::{
+        AuditLogEntry, AuditLogWindow, CATALOG, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
+        DiskSnapshot, DiskSnapshotsRead, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS, EnvGroup, Environment,
+        HeaderRule, HeadersRead, Inputs, KeyValueInstance, Owner, OwnerLogStream,
+        OwnerLogStreamConfig, Plan, PostgresCredential, PostgresCredentialsRead, PostgresInstance,
+        PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt, ResourceLogStream,
+        RuleOutcome, SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ, SCOPE_ORG_AUDIT_KEY,
+        SCOPE_POSTGRES_READ, SCOPE_WORKSPACES_READ, Service, SourceError, TeamMember, evaluate_all,
+    },
+    test_support::{
+        DISK_PROD_ID, ENV_PROD_ID, ENV_STAGING_ID, EVG_PROD_ID, FakeRender, KV_QUEUE_ID,
+        ORG_AUDIT_TOKEN, ORG_ID, OWNER_ID, OWNER_NAME, PG_PRIMARY_ID, PROJECT_ID, Page,
+        SVC_STATIC_ID, SVC_WEB_ID, SVC_WORKER_ID, WORKSPACE_TOKEN, compliant_parameters,
+    },
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, Provider, health::HealthState,
+        portable,
+    },
+    hr_roster::{Person, Recorded, Roster, Status as HrStatus},
+    server_secret::EncryptionSecret,
+};
+
+const WORKSPACE: &str = "northwind";
+
+fn sample_roster(complete: bool) -> Recorded {
+    let today = Utc::now().date_naive();
+    Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: Utc::now(),
+            complete,
+            people: vec![
+                Person {
+                    id: "wkr-ana".to_owned(),
+                    status: HrStatus::Active,
+                    source_status: "ACTIVE".to_owned(),
+                    start_date: Some(NaiveDate::from_ymd_opt(2024, 1, 10).unwrap()),
+                    end_date: None,
+                    work_email: Some("ana@northwind.example".to_owned()),
+                    manager_id: None,
+                    department: Some("Engineering".to_owned()),
+                    title: Some("CTO".to_owned()),
+                },
+                Person {
+                    id: "wkr-ben".to_owned(),
+                    status: HrStatus::Active,
+                    source_status: "ACTIVE".to_owned(),
+                    start_date: Some(NaiveDate::from_ymd_opt(2025, 3, 1).unwrap()),
+                    end_date: None,
+                    work_email: Some("ben@northwind.example".to_owned()),
+                    manager_id: Some("wkr-ana".to_owned()),
+                    department: Some("Engineering".to_owned()),
+                    title: Some("Engineer".to_owned()),
+                },
+                Person {
+                    id: "wkr-cleo".to_owned(),
+                    status: HrStatus::Leaver,
+                    source_status: "TERMINATED".to_owned(),
+                    start_date: Some(NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()),
+                    end_date: Some(today - Duration::days(10)),
+                    work_email: Some("cleo@northwind.example".to_owned()),
+                    manager_id: Some("wkr-ana".to_owned()),
+                    department: Some("Engineering".to_owned()),
+                    title: Some("Engineer".to_owned()),
+                },
+            ],
+        },
+    }
+}
+
+fn compliant_inputs() -> Inputs {
+    let now = Utc::now();
+    let roster = sample_roster(true);
+    let mut inputs = Inputs::empty(now, Plan::Scale, compliant_parameters());
+    inputs.hr_roster = Some(roster.roster);
+    inputs.hr_roster_provider = Some(roster.provider);
+    inputs.org_id = Some(ORG_ID.to_owned());
+    inputs.org_audit_token_configured = true;
+    inputs.owner = Some(Owner {
+        id: OWNER_ID.to_owned(),
+        name: OWNER_NAME.to_owned(),
+        email: Some("ops@northwind.example".to_owned()),
+        owner_type: "team".to_owned(),
+        two_factor_auth_enabled: None,
+        ip_allow_list: Some(vec![CidrEntry {
+            cidr_block: "203.0.113.10/32".to_owned(),
+            description: Some("VPN".to_owned()),
+        }]),
+    });
+    inputs.members = vec![
+        TeamMember {
+            user_id: "usr-ana".to_owned(),
+            name: "Ana Admin".to_owned(),
+            email: "ana@northwind.example".to_owned(),
+            workspace_role: "ADMIN".to_owned(),
+            status: Some("active".to_owned()),
+            mfa_enabled: Some(true),
+        },
+        TeamMember {
+            user_id: "usr-ben".to_owned(),
+            name: "Ben Dev".to_owned(),
+            email: "ben@northwind.example".to_owned(),
+            workspace_role: "DEVELOPER".to_owned(),
+            status: Some("active".to_owned()),
+            mfa_enabled: Some(true),
+        },
+    ];
+    inputs.workspace_audit_logs = Some(AuditLogWindow {
+        start_time: now - Duration::days(30),
+        end_time: now,
+        events: vec![AuditLogEntry {
+            id: "aud-ws-1".to_owned(),
+            timestamp: now - Duration::hours(1),
+            event: "ChangeTeam2FAEnforcementEvent".to_owned(),
+            status: Some("completed".to_owned()),
+        }],
+    });
+    inputs.org_audit_logs = Some(AuditLogWindow {
+        start_time: now - Duration::days(30),
+        end_time: now,
+        events: vec![AuditLogEntry {
+            id: "aud-org-1".to_owned(),
+            timestamp: now - Duration::hours(1),
+            event: "CreateSSOConnectionEvent".to_owned(),
+            status: Some("completed".to_owned()),
+        }],
+    });
+    inputs.projects = vec![Project {
+        id: PROJECT_ID.to_owned(),
+        name: "Core Platform".to_owned(),
+        environment_ids: vec![ENV_PROD_ID.to_owned(), ENV_STAGING_ID.to_owned()],
+    }];
+    inputs.environments = vec![
+        Environment {
+            id: ENV_PROD_ID.to_owned(),
+            name: "production".to_owned(),
+            project_id: Some(PROJECT_ID.to_owned()),
+            protected_status: Some("protected".to_owned()),
+            network_isolation_enabled: Some(true),
+            ip_allow_list: Some(vec![CidrEntry {
+                cidr_block: "203.0.113.10/32".to_owned(),
+                description: Some("VPN".to_owned()),
+            }]),
+            service_ids: vec![
+                SVC_WEB_ID.to_owned(),
+                SVC_STATIC_ID.to_owned(),
+                SVC_WORKER_ID.to_owned(),
+            ],
+            database_ids: vec![PG_PRIMARY_ID.to_owned()],
+            redis_ids: vec![KV_QUEUE_ID.to_owned()],
+            env_group_ids: vec![EVG_PROD_ID.to_owned()],
+        },
+        Environment {
+            id: ENV_STAGING_ID.to_owned(),
+            name: "staging".to_owned(),
+            project_id: Some(PROJECT_ID.to_owned()),
+            protected_status: Some("unprotected".to_owned()),
+            network_isolation_enabled: Some(true),
+            ip_allow_list: Some(vec![]),
+            service_ids: vec![],
+            database_ids: vec![],
+            redis_ids: vec![],
+            env_group_ids: vec![],
+        },
+    ];
+    inputs.services = vec![
+        Service {
+            id: SVC_WEB_ID.to_owned(),
+            name: "northwind-api".to_owned(),
+            slug: Some("northwind-api".to_owned()),
+            service_type: "web_service".to_owned(),
+            environment_id: Some(ENV_PROD_ID.to_owned()),
+            suspended: Some("not_suspended".to_owned()),
+            plan: Some("standard".to_owned()),
+            url: Some("https://northwind-api.onrender.com".to_owned()),
+            repo: Some("https://github.com/northwind/api".to_owned()),
+            branch: Some("main".to_owned()),
+            auto_deploy: None,
+            auto_deploy_trigger: Some("checksPass".to_owned()),
+            build_source_id: None,
+            render_subdomain_policy: Some("disabled".to_owned()),
+            ip_allow_list: Some(vec![CidrEntry {
+                cidr_block: "203.0.113.10/32".to_owned(),
+                description: Some("VPN".to_owned()),
+            }]),
+        },
+        Service {
+            id: SVC_STATIC_ID.to_owned(),
+            name: "northwind-docs".to_owned(),
+            slug: Some("northwind-docs".to_owned()),
+            service_type: "static_site".to_owned(),
+            environment_id: Some(ENV_PROD_ID.to_owned()),
+            suspended: Some("not_suspended".to_owned()),
+            plan: None,
+            url: Some("https://northwind-docs.onrender.com".to_owned()),
+            repo: Some("https://github.com/northwind/docs".to_owned()),
+            branch: Some("main".to_owned()),
+            auto_deploy: None,
+            auto_deploy_trigger: Some("off".to_owned()),
+            build_source_id: None,
+            render_subdomain_policy: Some("disabled".to_owned()),
+            ip_allow_list: None,
+        },
+        Service {
+            id: SVC_WORKER_ID.to_owned(),
+            name: "northwind-worker".to_owned(),
+            slug: Some("northwind-worker".to_owned()),
+            service_type: "background_worker".to_owned(),
+            environment_id: Some(ENV_PROD_ID.to_owned()),
+            suspended: Some("not_suspended".to_owned()),
+            plan: Some("standard".to_owned()),
+            url: None,
+            repo: Some("https://github.com/northwind/worker".to_owned()),
+            branch: Some("main".to_owned()),
+            auto_deploy: None,
+            auto_deploy_trigger: Some("checksPass".to_owned()),
+            build_source_id: None,
+            render_subdomain_policy: None,
+            ip_allow_list: None,
+        },
+    ];
+    inputs.service_custom_domains.insert(
+        SVC_WEB_ID.to_owned(),
+        CustomDomainsRead {
+            domains: vec![CustomDomain {
+                id: "cdm-api".to_owned(),
+                name: "api.northwind.example".to_owned(),
+                domain_type: Some("subdomain".to_owned()),
+                verification_status: Some("verified".to_owned()),
+                redirect_for_name: None,
+                created_at: Some(now - Duration::days(30)),
+            }],
+            error: None,
+        },
+    );
+    inputs.service_custom_domains.insert(
+        SVC_STATIC_ID.to_owned(),
+        CustomDomainsRead {
+            domains: vec![CustomDomain {
+                id: "cdm-docs".to_owned(),
+                name: "docs.northwind.example".to_owned(),
+                domain_type: Some("subdomain".to_owned()),
+                verification_status: Some("verified".to_owned()),
+                redirect_for_name: None,
+                created_at: Some(now - Duration::days(30)),
+            }],
+            error: None,
+        },
+    );
+    inputs.service_headers.insert(
+        SVC_STATIC_ID.to_owned(),
+        HeadersRead {
+            headers: vec![HeaderRule {
+                id: Some("hdr-hsts".to_owned()),
+                path: "/*".to_owned(),
+                name: "Strict-Transport-Security".to_owned(),
+                value: "max-age=63072000; includeSubDomains".to_owned(),
+            }],
+            error: None,
+        },
+    );
+    inputs.postgres = vec![PostgresInstance {
+        id: PG_PRIMARY_ID.to_owned(),
+        name: "northwind-db".to_owned(),
+        environment_id: Some(ENV_PROD_ID.to_owned()),
+        region: Some("oregon".to_owned()),
+        instance_role: Some("primary".to_owned()),
+        suspended: Some("not_suspended".to_owned()),
+        status: Some("available".to_owned()),
+        plan: Some("2c-8g".to_owned()),
+        version: Some("16".to_owned()),
+        created_at: Some(now - Duration::days(30)),
+        expires_at: None,
+        high_availability_enabled: Some(true),
+        disk_size_gb: Some(100),
+        disk_autoscaling_enabled: Some(true),
+        ip_allow_list: Some(vec![CidrEntry {
+            cidr_block: "203.0.113.10/32".to_owned(),
+            description: Some("VPN".to_owned()),
+        }]),
+    }];
+    inputs.postgres_recovery.insert(
+        PG_PRIMARY_ID.to_owned(),
+        PostgresRecoveryRead {
+            recovery: Some(PostgresRecovery {
+                recovery_status: "AVAILABLE".to_owned(),
+                starts_at: Some(now - Duration::days(10)),
+            }),
+            error: None,
+        },
+    );
+    inputs.postgres_credentials.insert(
+        PG_PRIMARY_ID.to_owned(),
+        PostgresCredentialsRead {
+            credentials: vec![PostgresCredential {
+                username: "northwind_app_2026".to_owned(),
+                is_default: true,
+                created_at: Some(now - Duration::days(30)),
+                open_connections: Some(8),
+            }],
+            error: None,
+        },
+    );
+    inputs.key_value = vec![KeyValueInstance {
+        id: KV_QUEUE_ID.to_owned(),
+        name: "northwind-queue".to_owned(),
+        environment_id: Some(ENV_PROD_ID.to_owned()),
+        region: Some("oregon".to_owned()),
+        status: Some("available".to_owned()),
+        plan: Some("standard".to_owned()),
+        version: Some("8.1.3".to_owned()),
+        ip_allow_list: Some(vec![]),
+        persistence_mode: Some("journal_snapshot".to_owned()),
+        maxmemory_policy: Some("noeviction".to_owned()),
+    }];
+    inputs.disks = vec![Disk {
+        id: DISK_PROD_ID.to_owned(),
+        name: "worker-cache".to_owned(),
+        service_id: Some(SVC_WORKER_ID.to_owned()),
+        mount_path: Some("/var/data".to_owned()),
+        size_gb: Some(20),
+        created_at: Some(now - Duration::days(30)),
+    }];
+    inputs.disk_snapshots.insert(
+        DISK_PROD_ID.to_owned(),
+        DiskSnapshotsRead {
+            snapshots: vec![DiskSnapshot {
+                snapshot_key: "snap-2026-12-07".to_owned(),
+                instance_id: Some("inst-1".to_owned()),
+                created_at: now - Duration::hours(2),
+            }],
+            error: None,
+        },
+    );
+    inputs.env_groups = vec![EnvGroup {
+        id: EVG_PROD_ID.to_owned(),
+        name: "prod-app-config".to_owned(),
+        environment_id: Some(ENV_PROD_ID.to_owned()),
+        service_links: vec![],
+        created_at: Some(now - Duration::days(30)),
+        updated_at: Some(now - Duration::days(10)),
+    }];
+    inputs.owner_log_stream = OwnerLogStream::Configured(OwnerLogStreamConfig {
+        endpoint: "logs.northwind.example:6514".to_owned(),
+        preview: Some("send".to_owned()),
+    });
+    inputs.resource_log_streams = vec![];
+    inputs
+}
+
+fn check_of(inputs: &Inputs, rule_id: &str) -> CheckResult {
+    evaluate_all(inputs, inputs.observed_at, inputs.observed_at)
+        .into_iter()
+        .find(|result| result.collection().rule.id == rule_id)
+        .unwrap_or_else(|| panic!("missing rule result for {rule_id}"))
+}
+
+fn assert_replays_all(inputs: &Inputs) {
+    let receipt = Receipt::new(inputs.clone());
+    assert_eq!(receipt.assessments.len(), 29);
+    let mut stored: Receipt =
+        serde_json::from_value(serde_json::to_value(&receipt).unwrap()).unwrap();
+    for assessment in &mut stored.assessments {
+        assessment.outcome = match assessment.outcome {
+            RuleOutcome::Passed => RuleOutcome::Failed,
+            RuleOutcome::Failed
+            | RuleOutcome::InsufficientEvidence
+            | RuleOutcome::NotApplicable => RuleOutcome::Passed,
+        };
+    }
+    assert_eq!(stored.replay(), receipt);
+    let results = evaluate_all(inputs, inputs.observed_at, inputs.observed_at);
+    assert_eq!(results.len(), 29);
+    for result in &results {
+        let bundle = portable::export(WORKSPACE, result).unwrap();
+        let verified = bundle.replay(RULES.iter().copied()).unwrap();
+        assert_eq!(verified.outcome, result.outcome());
+    }
+}
+
+#[test]
+fn catalog_and_rule_identities_ship_all_29_non_secret_rules() {
+    assert_eq!(RULES.len(), 29);
+    assert_eq!(CATALOG.len(), 29);
+    let mut ids = BTreeSet::new();
+    let mut prefixes = BTreeSet::new();
+    for (rule, catalog_entry) in RULES.iter().zip(CATALOG.iter()) {
+        assert_eq!(*rule, catalog_entry.rule);
+        assert_eq!(rule.provider, Provider::Render);
+        assert!(rule.record_addressed);
+        assert_eq!(rule.version, format!("{}@1", rule.id));
+        assert!(!rule.permissions.is_empty());
+        assert!(ids.insert(rule.id), "duplicate rule id {}", rule.id);
+        assert!(
+            prefixes.insert(rule.check_prefix),
+            "duplicate check prefix {}",
+            rule.check_prefix
+        );
+        assert!(!catalog_entry.resource_scope.is_empty());
+        assert!(!catalog_entry.how_to_fix.is_empty());
+        assert_eq!(catalog_entry.versions.len(), 1);
+        assert_eq!(catalog_entry.versions[0].version, rule.version);
+    }
+    assert!(!ids.contains("render-env-vars-secret-hygiene-opt-in"));
+}
+
+#[tokio::test]
+async fn end_to_end_compliant_collection_passes_all_29_rules_and_never_calls_secret_endpoints() {
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let org_token = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        Some(ORG_ID),
+        Some(&org_token),
+        deadline(),
+    )
+    .await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.assessments.len(), 29);
+    for assessment in &collected.receipt.assessments {
+        assert_eq!(
+            assessment.outcome,
+            RuleOutcome::Passed,
+            "rule {} failed unexpectedly: {}",
+            assessment.rule_id,
+            assessment.summary
+        );
+        assert_eq!(assessment.coverage, CoverageState::Complete);
+    }
+    assert_replays_all(&collected.receipt.inputs);
+
+    // Confirm secret-exposing Render endpoints are NEVER called.
+    for path in fake.called_paths() {
+        for forbidden in [
+            "/webhooks",
+            "/connection-info",
+            "/exports",
+            "/export",
+            "/env-vars",
+            "/secret-files",
+        ] {
+            assert!(
+                !path.contains(forbidden),
+                "forbidden secret-exposing endpoint called: {path}"
+            );
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
+
+struct BufferWriter(Arc<Mutex<Vec<u8>>>);
+
+impl Write for BufferWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for SharedBuffer {
+    type Writer = BufferWriter;
+    fn make_writer(&'a self) -> Self::Writer {
+        BufferWriter(self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn secrets_never_appear_in_debug_receipts_observations_bundles_or_tracing_logs() {
+    let buffer = SharedBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(buffer.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let org_token = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
+    let config = Config::fixture_with_org(
+        WORKSPACE,
+        fake.origin.clone(),
+        None,
+        Some(ORG_ID.to_owned()),
+        None,
+    );
+    let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[9; 32]));
+    let req = ConnectRequest {
+        token: Some(WORKSPACE_TOKEN.to_owned()),
+        owner_id: None,
+        org_id: Some(ORG_ID.to_owned()),
+        org_audit_token: Some(ORG_AUDIT_TOKEN.to_owned()),
+        plan: Some(Plan::Scale),
+        parameters: None,
+    };
+
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        Some(ORG_ID),
+        Some(&org_token),
+        deadline(),
+    )
+    .await;
+
+    let mut inspected = Vec::new();
+    inspected.push(format!("{ws_token:?}"));
+    inspected.push(format!("{org_token:?}"));
+    inspected.push(format!("{config:?}"));
+    inspected.push(format!("{seal:?}"));
+    inspected.push(format!("{req:?}"));
+    inspected.push(config.secret_reference_label());
+    inspected.push(serde_json::to_string(&collected.receipt).unwrap());
+    for result in evaluate_all(
+        &collected.receipt.inputs,
+        collected.started_at,
+        collected.finished_at,
+    ) {
+        let bundle = portable::export(WORKSPACE, &result).unwrap();
+        inspected.push(serde_json::to_string(&bundle).unwrap());
+    }
+    let logs = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
+    inspected.push(logs);
+
+    for haystack in inspected {
+        assert!(!haystack.contains(WORKSPACE_TOKEN));
+        assert!(!haystack.contains(ORG_AUDIT_TOKEN));
+    }
+    assert_eq!(format!("{ws_token:?}"), "ApiKey(..)");
+    assert_eq!(format!("{seal:?}"), "TokenSeal(..)");
+}
+
+#[tokio::test]
+async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_401_and_403() {
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone())
+        .unwrap()
+        .with_page_limit(2)
+        .with_backoff_unit(StdDuration::from_millis(5));
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // Two-page services listing (limit=2 -> page 1 has 2 items + cursor, page 2 has 1 item).
+    fake.set(
+        "/v1/services?includePreviews=false&limit=2",
+        vec![Page::ok(json!([
+            {"cursor": "c1", "service": {"id": "srv-1", "name": "a", "type": "web_service", "suspended": "not_suspended"}},
+            {"cursor": "c2", "service": {"id": "srv-2", "name": "b", "type": "web_service", "suspended": "not_suspended"}}
+        ]))],
+    );
+    fake.set(
+        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        vec![Page::ok(json!([
+            {"cursor": "c3", "service": {"id": "srv-3", "name": "c", "type": "private_service", "suspended": "not_suspended"}}
+        ]))],
+    );
+    let listing = render.services(&ws_token, false, deadline()).await;
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.items.len(), 3);
+
+    // Page 2 fails with 500 -> PaginationGap keeping page 1 items.
+    fake.set(
+        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR, json!({}))],
+    );
+    let partial = render.services(&ws_token, false, deadline()).await;
+    assert_eq!(partial.items.len(), 2);
+    assert_eq!(partial.error, Some(SourceError::PaginationGap));
+
+    // Repeated cursor loop -> InvalidResponse.
+    fake.set(
+        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        vec![Page::ok(json!([
+            {"cursor": "c1", "service": {"id": "srv-x", "name": "x", "type": "web_service"}},
+            {"cursor": "c2", "service": {"id": "srv-y", "name": "y", "type": "web_service"}}
+        ]))],
+    );
+    let looped = render.services(&ws_token, false, deadline()).await;
+    assert_eq!(looped.error, Some(SourceError::InvalidResponse));
+
+    // HTTP 429 with Retry-After: 0 retries and succeeds.
+    fake.set(
+        "/v1/projects?limit=2",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "rate limit"}))
+                .header("retry-after", "0"),
+            Page::ok(json!([{"cursor": "p1", "project": {"id": "prj-1", "name": "P"}}])),
+        ],
+    );
+    let retried = render.projects(&ws_token, deadline()).await;
+    assert_eq!(retried.error, None);
+    assert_eq!(retried.items.len(), 1);
+    assert_eq!(fake.hits("/v1/projects?limit=2"), 2);
+
+    // HTTP 429 without Retry-After stops with RateLimited.
+    fake.set(
+        "/v1/key-value?limit=2",
+        vec![Page::status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({"message": "rate limit"}),
+        )],
+    );
+    let limited = render.key_value(&ws_token, deadline()).await;
+    assert_eq!(limited.error, Some(SourceError::RateLimited));
+
+    // HTTP 403 insufficient_token_scope -> PermissionDenied.
+    fake.set(
+        &format!("/v1/postgres/{PG_PRIMARY_ID}/credentials"),
+        vec![Page::forbidden_scope("postgres:read")],
+    );
+    let denied = render
+        .postgres_credentials(&ws_token, PG_PRIMARY_ID, deadline())
+        .await;
+    assert_eq!(denied.error, Some(SourceError::PermissionDenied));
+
+    // HTTP 403 plan-gated & HTTP 402 -> PlanNotIncluded.
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}/audit-logs"),
+        vec![Page::plan_gated("Audit logs are not available on your hobby plan")],
+    );
+    let plan_err = render
+        .workspace_audit_logs(
+            &ws_token,
+            OWNER_ID,
+            Utc::now() - Duration::days(7),
+            Utc::now(),
+            deadline(),
+        )
+        .await;
+    assert_eq!(plan_err, Err(SourceError::PlanNotIncluded));
+
+    // Cursor-wrapped /env-groups also works alongside bare arrays.
+    fake.set(
+        "/v1/env-groups?limit=2",
+        vec![Page::ok(json!([
+            {"cursor": "e1", "envGroup": {"id": "evg-1", "name": "g1", "environmentId": ENV_PROD_ID}}
+        ]))],
+    );
+    let wrapped_evg = render.env_groups(&ws_token, deadline()).await;
+    assert_eq!(wrapped_evg.error, None);
+    assert_eq!(wrapped_evg.items.len(), 1);
+
+    // HTTP 401 -> Authentication (never PermissionDenied) and HealthState::Revoked.
+    fake.revoke_workspace();
+    let revoked = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert_eq!(revoked.failure, Some(Failure::TokenRefused));
+    assert_eq!(revoked.health.state, HealthState::Revoked);
+    assert_eq!(revoked.receipt.inputs.owner_error, Some(SourceError::Authentication));
+    assert_replays_all(&revoked.receipt.inputs);
+}
+
+#[test]
+fn retry_after_parses_seconds_and_http_dates() {
+    let now = Utc::now();
+    assert_eq!(retry_after("12", now), Some(StdDuration::from_secs(12)));
+    assert_eq!(retry_after("0", now), Some(StdDuration::ZERO));
+    assert_eq!(retry_after("invalid", now), None);
+    let future = now + Duration::seconds(30);
+    let formatted = future.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+    let parsed = retry_after(&formatted, now).unwrap();
+    assert!(parsed.as_secs() <= 31);
+}
+
+#[test]
+fn config_load_and_token_seal_enforce_security_invariants() {
+    let private_policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let secret = || Ok(Some(EncryptionSecret::from_bytes(&[42; 32])));
+    let no_secret = || Ok(None);
+
+    let map = |pairs: &[(&str, &str)]| {
+        let owned: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |key: &str| {
+            owned
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.clone())
+        }
+    };
+
+    assert!(
+        Config::load_with(&private_policy, true, &map(&[]), secret)
+            .unwrap()
+            .is_none()
+    );
+    let base = [("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE)];
+    assert!(Config::load_with(&demo_policy, true, &map(&base), secret).is_err());
+    assert!(Config::load_with(&private_policy, false, &map(&base), secret).is_err());
+    assert!(Config::load_with(&private_policy, true, &map(&base), no_secret).is_err());
+
+    // Unpaired org_id without org_audit_token_file is refused.
+    let unpaired = [
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", ORG_ID),
+    ];
+    assert!(Config::load_with(&private_policy, true, &map(&unpaired), secret).is_err());
+
+    // Workspace-only (runtime connect sealing) works cleanly.
+    let cfg = Config::load_with(&private_policy, true, &map(&base), secret)
+        .unwrap()
+        .unwrap();
+    assert_eq!(cfg.workspace(), WORKSPACE);
+    assert!(!cfg.has_token_file());
+
+    // Paired org audit config + token file.
+    let dir = tempfile::tempdir().unwrap();
+    let tok_path = dir.path().join("ws-token");
+    let org_path = dir.path().join("org-token");
+    std::fs::write(&tok_path, format!("{WORKSPACE_TOKEN}\n")).unwrap();
+    std::fs::write(&org_path, format!("{ORG_AUDIT_TOKEN}\n")).unwrap();
+    let full = [
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        ("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", tok_path.to_str().unwrap()),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", ORG_ID),
+        (
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            org_path.to_str().unwrap(),
+        ),
+    ];
+    let cfg_full = Config::load_with(&private_policy, true, &map(&full), secret)
+        .unwrap()
+        .unwrap();
+    assert!(cfg_full.has_token_file());
+    assert!(!cfg_full.secret_reference_label().contains(WORKSPACE_TOKEN));
+
+    // TokenSeal round-trip and AAD domain separation.
+    let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[77; 32]));
+    let ws = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let org = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
+    let sealed_ws = seal.seal_workspace_token(WORKSPACE, OWNER_ID, &ws).unwrap();
+    let sealed_org = seal.seal_org_audit_token(WORKSPACE, ORG_ID, &org).unwrap();
+    assert_eq!(
+        seal.open_workspace_token(WORKSPACE, OWNER_ID, &sealed_ws),
+        Some(ws.clone())
+    );
+    assert_eq!(
+        seal.open_org_audit_token(WORKSPACE, ORG_ID, &sealed_org),
+        Some(org)
+    );
+    // Cross-domain / cross-workspace decryption must fail.
+    assert!(seal.open_org_audit_token(WORKSPACE, OWNER_ID, &sealed_ws).is_none());
+    assert!(seal.open_workspace_token("other-ws", OWNER_ID, &sealed_ws).is_none());
+    assert!(seal.open_workspace_token(WORKSPACE, "other-owner", &sealed_ws).is_none());
+}
+
+// =============================================================================
+// Per-rule pass, fail, AND insufficient-evidence tests for ALL 29 rules
+// =============================================================================
+
+#[test]
+fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
+    // 1. render-admins-mfa
+    let base = compliant_inputs();
+    assert_eq!(check_of(&base, "render-admins-mfa").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.members[0].mfa_enabled = Some(false);
+    assert_eq!(check_of(&fail, "render-admins-mfa").outcome(), Outcome::Failed);
+    let mut denied = base.clone();
+    denied.members_error = Some(SourceError::PermissionDenied);
+    let res = check_of(&denied, "render-admins-mfa");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
+    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_WORKSPACES_READ)));
+
+    // Personal Hobby workspace owner MFA
+    let mut hobby = base.clone();
+    hobby.owner.as_mut().unwrap().owner_type = "user".to_owned();
+    hobby.owner.as_mut().unwrap().two_factor_auth_enabled = Some(true);
+    assert_eq!(check_of(&hobby, "render-admins-mfa").outcome(), Outcome::Passed);
+    hobby.owner.as_mut().unwrap().two_factor_auth_enabled = Some(false);
+    assert_eq!(check_of(&hobby, "render-admins-mfa").outcome(), Outcome::Failed);
+
+    // 2. render-all-members-mfa
+    assert_eq!(check_of(&base, "render-all-members-mfa").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.members[1].mfa_enabled = Some(false);
+    assert_eq!(check_of(&fail, "render-all-members-mfa").outcome(), Outcome::Failed);
+    let mut empty = base.clone();
+    empty.members.clear();
+    assert_eq!(
+        check_of(&empty, "render-all-members-mfa").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. render-leavers-removed
+    assert_eq!(check_of(&base, "render-leavers-removed").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.members.push(TeamMember {
+        user_id: "usr-cleo".to_owned(),
+        name: "Cleo Leaver".to_owned(),
+        email: "cleo@northwind.example".to_owned(),
+        workspace_role: "DEVELOPER".to_owned(),
+        status: Some("active".to_owned()),
+        mfa_enabled: Some(true),
+    });
+    assert_eq!(check_of(&fail, "render-leavers-removed").outcome(), Outcome::Failed);
+    let mut no_roster = base.clone();
+    no_roster.hr_roster = None;
+    assert_eq!(
+        check_of(&no_roster, "render-leavers-removed").outcome(),
+        Outcome::InsufficientEvidence
+    );
+    let mut unset_grace = base.clone();
+    unset_grace.parameters.leaver_grace_days = None;
+    assert_eq!(
+        check_of(&unset_grace, "render-leavers-removed").outcome(),
+        Outcome::InsufficientEvidence
+    );
+    let mut personal = base.clone();
+    personal.owner.as_mut().unwrap().owner_type = "user".to_owned();
+    let res = check_of(&personal, "render-leavers-removed");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 4. render-workspace-audit-logs-active
+    assert_eq!(
+        check_of(&base, "render-workspace-audit-logs-active").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.workspace_audit_logs.as_mut().unwrap().events.clear();
+    assert_eq!(
+        check_of(&fail, "render-workspace-audit-logs-active").outcome(),
+        Outcome::Failed
+    );
+    let mut hobby_plan = base.clone();
+    hobby_plan.plan = Plan::Hobby;
+    let res = check_of(&hobby_plan, "render-workspace-audit-logs-active");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    let mut denied_ws = base.clone();
+    denied_ws.workspace_audit_logs = None;
+    denied_ws.workspace_audit_logs_error = Some(SourceError::PermissionDenied);
+    let res = check_of(&denied_ws, "render-workspace-audit-logs-active");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
+    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_AUDIT_LOGS_READ)));
+
+    // 5. render-org-audit-logs-active
+    assert_eq!(check_of(&base, "render-org-audit-logs-active").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.org_audit_logs.as_mut().unwrap().events.clear();
+    assert_eq!(check_of(&fail, "render-org-audit-logs-active").outcome(), Outcome::Failed);
+    let mut pro_plan = base.clone();
+    pro_plan.plan = Plan::Pro;
+    let res = check_of(&pro_plan, "render-org-audit-logs-active");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    let mut unconfigured = base.clone();
+    unconfigured.org_id = None;
+    unconfigured.org_audit_token_configured = false;
+    let res = check_of(&unconfigured, "render-org-audit-logs-active");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_ORG_AUDIT_KEY)));
+}
+
+#[test]
+fn rules_06_to_11_member_hygiene_and_datastore_ip_allowlists() {
+    let base = compliant_inputs();
+
+    // 6. render-admin-count
+    assert_eq!(check_of(&base, "render-admin-count").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.parameters.min_admins = Some(2);
+    assert_eq!(check_of(&fail, "render-admin-count").outcome(), Outcome::Failed);
+    let mut unset = base.clone();
+    unset.parameters.min_admins = None;
+    unset.parameters.max_admins = None;
+    assert_eq!(
+        check_of(&unset, "render-admin-count").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 7. render-members-linked-to-people
+    assert_eq!(
+        check_of(&base, "render-members-linked-to-people").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.members.push(TeamMember {
+        user_id: "usr-rogue".to_owned(),
+        name: "Rogue".to_owned(),
+        email: "rogue@outside.example".to_owned(),
+        workspace_role: "DEVELOPER".to_owned(),
+        status: Some("active".to_owned()),
+        mfa_enabled: Some(true),
+    });
+    assert_eq!(
+        check_of(&fail, "render-members-linked-to-people").outcome(),
+        Outcome::Failed
+    );
+    let mut partial_hr = base.clone();
+    partial_hr.hr_roster.as_mut().unwrap().complete = false;
+    assert_eq!(
+        check_of(&partial_hr, "render-members-linked-to-people").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 8. render-members-allowed-domains
+    assert_eq!(
+        check_of(&base, "render-members-allowed-domains").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.members[1].email = "ben@gmail.com".to_owned();
+    assert_eq!(
+        check_of(&fail, "render-members-allowed-domains").outcome(),
+        Outcome::Failed
+    );
+    let mut unset = base.clone();
+    unset.parameters.allowed_member_domains = None;
+    assert_eq!(
+        check_of(&unset, "render-members-allowed-domains").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 9. render-no-inactive-members
+    assert_eq!(check_of(&base, "render-no-inactive-members").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.members[1].status = Some("inactive".to_owned());
+    assert_eq!(check_of(&fail, "render-no-inactive-members").outcome(), Outcome::Failed);
+    let mut absent = base.clone();
+    absent.members[1].status = None;
+    assert_eq!(
+        check_of(&absent, "render-no-inactive-members").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 10. render-postgres-ip-allowlist-restricted
+    assert_eq!(
+        check_of(&base, "render-postgres-ip-allowlist-restricted").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.postgres[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: Some("everywhere".to_owned()),
+    }]);
+    assert_eq!(
+        check_of(&fail, "render-postgres-ip-allowlist-restricted").outcome(),
+        Outcome::Failed
+    );
+    let mut gap = base.clone();
+    gap.postgres_error = Some(SourceError::PaginationGap);
+    let res = check_of(&gap, "render-postgres-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::PaginationGap]);
+
+    // 11. render-key-value-ip-allowlist-restricted
+    assert_eq!(
+        check_of(&base, "render-key-value-ip-allowlist-restricted").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.key_value[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    assert_eq!(
+        check_of(&fail, "render-key-value-ip-allowlist-restricted").outcome(),
+        Outcome::Failed
+    );
+    let mut limited = base.clone();
+    limited.key_value_error = Some(SourceError::RateLimited);
+    let res = check_of(&limited, "render-key-value-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::RateLimit]);
+}
+
+#[test]
+fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
+    let base = compliant_inputs();
+
+    // 12. render-postgres-pitr-available
+    assert_eq!(check_of(&base, "render-postgres-pitr-available").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .recovery_status = "NOT_AVAILABLE".to_owned();
+    assert_eq!(check_of(&fail, "render-postgres-pitr-available").outcome(), Outcome::Failed);
+    let mut free_pg = base.clone();
+    free_pg.postgres[0].plan = Some("free".to_owned());
+    let res = check_of(&free_pg, "render-postgres-pitr-available");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 13. render-postgres-supported-version
+    assert_eq!(
+        check_of(&base, "render-postgres-supported-version").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.postgres[0].version = Some("14".to_owned());
+    assert_eq!(
+        check_of(&fail, "render-postgres-supported-version").outcome(),
+        Outcome::Failed
+    );
+    let mut missing = base.clone();
+    missing.postgres[0].version = None;
+    assert_eq!(
+        check_of(&missing, "render-postgres-supported-version").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 14. render-production-environments-protected
+    assert_eq!(
+        check_of(&base, "render-production-environments-protected").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.environments[0].protected_status = Some("unprotected".to_owned());
+    assert_eq!(
+        check_of(&fail, "render-production-environments-protected").outcome(),
+        Outcome::Failed
+    );
+    let mut unset = base.clone();
+    unset.parameters.protected_environment_ids = None;
+    unset.parameters.protected_environment_name_patterns = None;
+    assert_eq!(
+        check_of(&unset, "render-production-environments-protected").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 15. render-log-stream-configured
+    assert_eq!(check_of(&base, "render-log-stream-configured").outcome(), Outcome::Passed);
+    let mut fail_404 = base.clone();
+    fail_404.owner_log_stream = OwnerLogStream::NotConfigured;
+    assert_eq!(
+        check_of(&fail_404, "render-log-stream-configured").outcome(),
+        Outcome::Failed
+    );
+    let mut fail_drop = base.clone();
+    fail_drop.resource_log_streams.push(ResourceLogStream {
+        resource_id: SVC_WEB_ID.to_owned(),
+        setting: "drop".to_owned(),
+        endpoint: None,
+    });
+    assert_eq!(
+        check_of(&fail_drop, "render-log-stream-configured").outcome(),
+        Outcome::Failed
+    );
+    let mut denied = base.clone();
+    denied.owner_log_stream = OwnerLogStream::Error(SourceError::PermissionDenied);
+    let res = check_of(&denied, "render-log-stream-configured");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
+    // Hobby with owner default stream and unavailable overrides passes per spec.
+    let mut hobby_stream = base.clone();
+    hobby_stream.plan = Plan::Hobby;
+    hobby_stream.resource_log_streams_error = Some(SourceError::PlanNotIncluded);
+    assert_eq!(
+        check_of(&hobby_stream, "render-log-stream-configured").outcome(),
+        Outcome::Passed
+    );
+
+    // 16. render-environment-network-isolation
+    assert_eq!(
+        check_of(&base, "render-environment-network-isolation").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.environments[1].network_isolation_enabled = Some(false);
+    assert_eq!(
+        check_of(&fail, "render-environment-network-isolation").outcome(),
+        Outcome::Failed
+    );
+    let mut hobby_iso = base.clone();
+    hobby_iso.plan = Plan::Hobby;
+    for env in &mut hobby_iso.environments {
+        env.network_isolation_enabled = Some(false);
+    }
+    let res = check_of(&hobby_iso, "render-environment-network-isolation");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 17. render-public-services-approved
+    assert_eq!(check_of(&base, "render-public-services-approved").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.parameters.approved_public_service_ids = Some(vec![SVC_WEB_ID.to_owned()]);
+    assert_eq!(check_of(&fail, "render-public-services-approved").outcome(), Outcome::Failed);
+    let mut unset = base.clone();
+    unset.parameters.approved_public_service_ids = None;
+    assert_eq!(
+        check_of(&unset, "render-public-services-approved").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 18. render-custom-domains-verified
+    assert_eq!(check_of(&base, "render-custom-domains-verified").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.service_custom_domains
+        .get_mut(SVC_WEB_ID)
+        .unwrap()
+        .domains[0]
+        .verification_status = Some("unverified".to_owned());
+    assert_eq!(check_of(&fail, "render-custom-domains-verified").outcome(), Outcome::Failed);
+    let mut denied = base.clone();
+    denied.service_custom_domains.get_mut(SVC_WEB_ID).unwrap().error =
+        Some(SourceError::PermissionDenied);
+    assert_eq!(
+        check_of(&denied, "render-custom-domains-verified").outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscaling_credentials() {
+    let base = compliant_inputs();
+
+    // 19. render-postgres-high-availability
+    assert_eq!(check_of(&base, "render-postgres-high-availability").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.postgres[0].high_availability_enabled = Some(false);
+    assert_eq!(check_of(&fail, "render-postgres-high-availability").outcome(), Outcome::Failed);
+    for ineligible_plan in ["free", "0.5c-1g", "custom"] {
+        let mut gated = base.clone();
+        gated.postgres[0].plan = Some(ineligible_plan.to_owned());
+        gated.postgres[0].high_availability_enabled = Some(false);
+        let res = check_of(&gated, "render-postgres-high-availability");
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{ineligible_plan}");
+        assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    }
+
+    // 20. render-disks-snapshots-recent
+    assert_eq!(check_of(&base, "render-disks-snapshots-recent").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.disk_snapshots.get_mut(DISK_PROD_ID).unwrap().snapshots[0].created_at =
+        base.observed_at - Duration::hours(48);
+    assert_eq!(check_of(&fail, "render-disks-snapshots-recent").outcome(), Outcome::Failed);
+    let mut free_svc = base.clone();
+    free_svc.disks.clear();
+    for svc in &mut free_svc.services {
+        svc.plan = Some("free".to_owned());
+    }
+    let res = check_of(&free_svc, "render-disks-snapshots-recent");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 21. render-env-groups-scoped-to-environments
+    assert_eq!(
+        check_of(&base, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.id).outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.env_groups[0].environment_id = None;
+    assert_eq!(
+        check_of(&fail, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.id).outcome(),
+        Outcome::Failed
+    );
+    let mut denied = base.clone();
+    denied.env_groups_error = Some(SourceError::PermissionDenied);
+    let res = check_of(&denied, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_ENV_GROUPS_READ)));
+
+    // 22. render-key-value-supported-engine
+    assert_eq!(check_of(&base, "render-key-value-supported-engine").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.key_value[0].version = Some("6.2.14".to_owned());
+    assert_eq!(check_of(&fail, "render-key-value-supported-engine").outcome(), Outcome::Failed);
+    let mut unparseable = base.clone();
+    unparseable.key_value[0].version = Some("unknown".to_owned());
+    assert_eq!(
+        check_of(&unparseable, "render-key-value-supported-engine").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 23. render-services-deploy-after-ci-or-manual
+    assert_eq!(
+        check_of(&base, "render-services-deploy-after-ci-or-manual").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.services[0].auto_deploy_trigger = Some("commit".to_owned());
+    assert_eq!(
+        check_of(&fail, "render-services-deploy-after-ci-or-manual").outcome(),
+        Outcome::Failed
+    );
+    let mut multi_env_unset = base.clone();
+    multi_env_unset.parameters.production_environment_ids = None;
+    multi_env_unset.parameters.production_service_ids = None;
+    assert_eq!(
+        check_of(&multi_env_unset, "render-services-deploy-after-ci-or-manual").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 24. render-web-services-ip-allowlist-restricted
+    assert_eq!(
+        check_of(&base, "render-web-services-ip-allowlist-restricted").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    fail.environments[0].ip_allow_list = None;
+    fail.services[0].ip_allow_list = None;
+    assert_eq!(
+        check_of(&fail, "render-web-services-ip-allowlist-restricted").outcome(),
+        Outcome::Failed
+    );
+    let mut pro_plan = fail.clone();
+    pro_plan.plan = Plan::Pro;
+    let res = check_of(&pro_plan, "render-web-services-ip-allowlist-restricted");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 25. render-custom-domain-onrender-subdomain-disabled
+    assert_eq!(
+        check_of(&base, "render-custom-domain-onrender-subdomain-disabled").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.services[0].render_subdomain_policy = Some("enabled".to_owned());
+    assert_eq!(
+        check_of(&fail, "render-custom-domain-onrender-subdomain-disabled").outcome(),
+        Outcome::Failed
+    );
+    let mut absent = base.clone();
+    absent.services[0].render_subdomain_policy = None;
+    assert_eq!(
+        check_of(&absent, "render-custom-domain-onrender-subdomain-disabled").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 26. render-static-sites-hsts-header
+    assert_eq!(check_of(&base, "render-static-sites-hsts-header").outcome(), Outcome::Passed);
+    let mut fail = base.clone();
+    fail.service_headers.get_mut(SVC_STATIC_ID).unwrap().headers[0].value =
+        "max-age=300".to_owned();
+    assert_eq!(check_of(&fail, "render-static-sites-hsts-header").outcome(), Outcome::Failed);
+    let mut unset = base.clone();
+    unset.parameters.min_hsts_max_age_seconds = None;
+    assert_eq!(
+        check_of(&unset, "render-static-sites-hsts-header").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 27. render-key-value-persistence-enabled
+    assert_eq!(
+        check_of(&base, "render-key-value-persistence-enabled").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.key_value[0].persistence_mode = Some("off".to_owned());
+    assert_eq!(
+        check_of(&fail, "render-key-value-persistence-enabled").outcome(),
+        Outcome::Failed
+    );
+    let mut free_kv = base.clone();
+    free_kv.key_value[0].plan = Some("free".to_owned());
+    free_kv.key_value[0].persistence_mode = Some("off".to_owned());
+    let res = check_of(&free_kv, "render-key-value-persistence-enabled");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+
+    // 28. render-postgres-storage-autoscaling
+    assert_eq!(
+        check_of(&base, "render-postgres-storage-autoscaling").outcome(),
+        Outcome::Passed
+    );
+    let mut fail = base.clone();
+    fail.postgres[0].disk_autoscaling_enabled = Some(false);
+    assert_eq!(
+        check_of(&fail, "render-postgres-storage-autoscaling").outcome(),
+        Outcome::Failed
+    );
+    for gated_plan in ["free", "standard", "custom"] {
+        let mut gated = base.clone();
+        gated.postgres[0].plan = Some(gated_plan.to_owned());
+        gated.postgres[0].disk_autoscaling_enabled = Some(false);
+        let res = check_of(&gated, "render-postgres-storage-autoscaling");
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{gated_plan}");
+        assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    }
+
+    // 29. render-postgres-credential-rotation
+    assert_eq!(
+        check_of(&base, "render-postgres-credential-rotation").outcome(),
+        Outcome::Passed
+    );
+    let mut fail_old = base.clone();
+    fail_old
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .credentials[0]
+        .created_at = Some(base.observed_at - Duration::days(400));
+    assert_eq!(
+        check_of(&fail_old, "render-postgres-credential-rotation").outcome(),
+        Outcome::Failed
+    );
+    let mut fail_stale = base.clone();
+    fail_stale
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .credentials
+        .push(PostgresCredential {
+            username: "northwind_old_2025".to_owned(),
+            is_default: false,
+            created_at: Some(base.observed_at - Duration::days(300)),
+            open_connections: Some(0),
+        });
+    assert_eq!(
+        check_of(&fail_stale, "render-postgres-credential-rotation").outcome(),
+        Outcome::Failed
+    );
+    let mut denied_creds = base.clone();
+    denied_creds
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .error = Some(SourceError::PermissionDenied);
+    let res = check_of(&denied_creds, "render-postgres-credential-rotation");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
+    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_POSTGRES_READ)));
+
+    // Verify offline replay works for mixed failing + insufficient states too.
+    assert_replays_all(&fail_old);
+    assert_replays_all(&denied_creds);
+}

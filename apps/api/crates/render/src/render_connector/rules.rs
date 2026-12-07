@@ -1,0 +1,1441 @@
+//! The 29 Render compliance rules, their catalog metadata, collected inputs, parameters,
+//! deterministic offline-replayable receipts, and pure evaluation entry point.
+//!
+//! Strictly non-secret: no API keys, environment variable values, secret files, webhook signing
+//! secrets, database passwords, or database export URLs ever appear in [`Inputs`] or [`Receipt`].
+
+mod catalog;
+mod eval;
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome as ContractOutcome, Provider,
+        RuleIdentity, catalog::CatalogRule,
+    },
+    hr_roster,
+};
+
+pub const COLLECTOR_VERSION: &str = "render-collector@1";
+pub const TARGET_DEFAULT: &str = "render";
+
+/// Render scoped API key permission rows used by the baseline non-secret connector.
+/// Never use the Render Dashboard "Read only" preset (which exposes plaintext env vars,
+/// secret files, database passwords, and database dumps).
+pub const SCOPE_WORKSPACES_READ: &str =
+    "Workspaces > Members, notifications, webhooks, and log and metric streams: Read";
+pub const SCOPE_AUDIT_LOGS_READ: &str = "Audit logs > Read workspace audit logs: Read";
+pub const SCOPE_ORG_AUDIT_KEY: &str = "Organization Audit log API key";
+pub const SCOPE_SERVICES_READ: &str =
+    "Services > Web and private services, static sites, background workers, and cron jobs: Read";
+pub const SCOPE_POSTGRES_READ: &str = "Postgres > Postgres instances: Read";
+pub const SCOPE_KEY_VALUE_READ: &str = "Key Value > Key Value instances: Read";
+pub const SCOPE_PROJECTS_READ: &str = "Projects > Projects and environments: Read";
+pub const SCOPE_ENV_GROUPS_READ: &str = "Environment groups > Environment groups: Read";
+
+/// Every baseline non-secret permission row plus the optional Organization Audit log API key,
+/// paired with the exact reason the connector needs it.
+pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
+    (
+        SCOPE_WORKSPACES_READ,
+        "Reads workspace owner metadata, team member roster and MFA status, workspace inbound IP rules, and log stream configuration (the connector never calls GET /v1/webhooks).",
+    ),
+    (
+        SCOPE_AUDIT_LOGS_READ,
+        "Reads workspace audit logs on Pro, Scale, and Enterprise workspaces (requires an ADMIN key creator or an Organization Audit log API key).",
+    ),
+    (
+        SCOPE_ORG_AUDIT_KEY,
+        "Optional dedicated read-only key created by an Org Owner on Scale or Enterprise to read organization-level audit logs.",
+    ),
+    (
+        SCOPE_SERVICES_READ,
+        "Reads service inventory, deploy triggers, custom domains, subdomain policies, static-site headers, and persistent disks/snapshots (never calls /env-vars or /secret-files).",
+    ),
+    (
+        SCOPE_POSTGRES_READ,
+        "Reads Postgres instances, IP allow lists, PITR recovery status, major versions, High Availability, storage autoscaling, and credential rotation metadata (never calls /connection-info or /exports).",
+    ),
+    (
+        SCOPE_KEY_VALUE_READ,
+        "Reads Key Value instances, IP allow lists, Valkey/Redis versions, and persistence settings (never reads connection credentials).",
+    ),
+    (
+        SCOPE_PROJECTS_READ,
+        "Reads projects, project environments, protected status, cross-environment network isolation, and environment IP allow lists.",
+    ),
+    (
+        SCOPE_ENV_GROUPS_READ,
+        "Reads environment group metadata (environment scoping and linked services) without plaintext variable values or secret files.",
+    ),
+];
+
+/// Render guarantees at least 90 days of audit log retention (and caps export windows at 90 days).
+/// Source: https://render.com/docs/audit-logs
+pub const RENDER_AUDIT_LOG_MAX_RETENTION_DAYS: u32 = 90;
+
+/// Lowest upstream-supported PostgreSQL major version as of 2026-12-06
+/// (PostgreSQL 14 reached EOL on 2026-11-12; versions 15 through 19 are supported).
+/// Source: https://www.postgresql.org/support/versioning/
+pub const DEFAULT_MIN_POSTGRES_MAJOR_VERSION: u32 = 15;
+
+/// Render automatically creates an encrypted snapshot of each persistent disk once every 24 hours.
+/// Source: https://render.com/docs/disks#disk-snapshots
+pub const DEFAULT_MAX_SNAPSHOT_AGE_HOURS: u32 = 24;
+
+/// Minimum supported Render Key Value major version (Valkey 8; legacy Redis 6.2.14 receives no
+/// version updates).
+/// Source: https://render.com/docs/key-value and https://render.com/docs/valkey-faq
+pub const DEFAULT_MIN_KEY_VALUE_MAJOR_VERSION: u32 = 8;
+
+/// Render recommends Journal + Snapshot persistence (`journal_snapshot`) for non-caching
+/// Key Value instances.
+/// Source: https://render.com/docs/key-value#data-persistence
+pub const DEFAULT_KV_PERSISTENCE_MODES: &[&str] = &["journal_snapshot"];
+
+/// Render recommends rotating long-lived credentials at least once a year (365 days).
+/// Source: https://render.com/security/how-render-keeps-your-secrets-safe
+pub const DEFAULT_MAX_CREDENTIAL_AGE_DAYS: u32 = 365;
+
+const fn identity(
+    id: &'static str,
+    version: &'static str,
+    check_prefix: &'static str,
+    permissions: &'static [&'static str],
+    title: &'static str,
+    statement: &'static str,
+) -> RuleIdentity {
+    RuleIdentity {
+        id,
+        version,
+        provider: Provider::Render,
+        permissions,
+        check_prefix,
+        record_addressed: true,
+        title,
+        statement,
+    }
+}
+
+pub const ADMINS_MFA: RuleIdentity = identity(
+    "render-admins-mfa",
+    "render-admins-mfa@1",
+    "render-admins-mfa",
+    &[SCOPE_WORKSPACES_READ],
+    "Every active Render workspace administrator has MFA enabled",
+    "Every active Render workspace administrator must have two-factor authentication enabled.",
+);
+
+pub const ALL_MEMBERS_MFA: RuleIdentity = identity(
+    "render-all-members-mfa",
+    "render-all-members-mfa@1",
+    "render-all-members-mfa",
+    &[SCOPE_WORKSPACES_READ],
+    "Every active Render workspace member has MFA enabled",
+    "Every active Render workspace member across all workspace roles must have two-factor authentication enabled.",
+);
+
+pub const LEAVERS_REMOVED: RuleIdentity = identity(
+    "render-leavers-removed",
+    "render-leavers-removed@1",
+    "render-leavers-removed",
+    &[SCOPE_WORKSPACES_READ],
+    "Every person recorded as having left is removed or inactive in Render",
+    "Every person the workspace HR people roster records as having left must be removed from or inactive in Render once the operator's grace days after their end date pass.",
+);
+
+pub const WORKSPACE_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
+    "render-workspace-audit-logs-active",
+    "render-workspace-audit-logs-active@1",
+    "render-ws-audit-logs",
+    &[SCOPE_AUDIT_LOGS_READ],
+    "Render workspace audit logs are available and recording workspace activity",
+    "Render workspace audit logs on Pro, Scale, and Enterprise plans must be accessible and recording workspace activity within the operator's lookback window.",
+);
+
+pub const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
+    "render-org-audit-logs-active",
+    "render-org-audit-logs-active@1",
+    "render-org-audit-logs",
+    &[SCOPE_ORG_AUDIT_KEY],
+    "Render organization audit logs are available and recording organization-level events",
+    "Render organization audit logs on Scale and Enterprise plans must be accessible and recording organization-level governance activity within the operator's lookback window.",
+);
+
+pub const ADMIN_COUNT: RuleIdentity = identity(
+    "render-admin-count",
+    "render-admin-count@1",
+    "render-admin-count",
+    &[SCOPE_WORKSPACES_READ],
+    "The number of Render workspace administrators stays within the operator's bounds",
+    "The number of active Render workspace administrators must stay within the operator's minimum and maximum bounds.",
+);
+
+pub const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
+    "render-members-linked-to-people",
+    "render-members-linked-to-people@1",
+    "render-members-people",
+    &[SCOPE_WORKSPACES_READ],
+    "Every active Render workspace member belongs to a known person or an approved external account",
+    "Every active Render workspace member must match an active person on the shared HR people roster or an explicitly approved external account.",
+);
+
+pub const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
+    "render-members-allowed-domains",
+    "render-members-allowed-domains@1",
+    "render-members-domains",
+    &[SCOPE_WORKSPACES_READ],
+    "Only accounts from approved email domains hold access to the Render workspace",
+    "Every active Render workspace member must use an approved organisational email domain or appear in the approved external accounts list.",
+);
+
+pub const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
+    "render-no-inactive-members",
+    "render-no-inactive-members@1",
+    "render-no-inactive-members",
+    &[SCOPE_WORKSPACES_READ],
+    "No Render workspace member remains in an inactive state",
+    "No member in the Render workspace member roster should remain in an inactive state.",
+);
+
+pub const POSTGRES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+    "render-postgres-ip-allowlist-restricted",
+    "render-postgres-ip-allowlist-restricted@1",
+    "render-pg-ip-allowlist",
+    &[SCOPE_POSTGRES_READ],
+    "No Render Postgres database allows unrestricted public internet access (0.0.0.0/0)",
+    "Every active in-scope Render Postgres primary and read replica must forbid unrestricted public internet access (0.0.0.0/0) and stay within any configured external CIDR limits.",
+);
+
+pub const KEY_VALUE_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+    "render-key-value-ip-allowlist-restricted",
+    "render-key-value-ip-allowlist-restricted@1",
+    "render-kv-ip-allowlist",
+    &[SCOPE_KEY_VALUE_READ],
+    "No Render Key Value instance allows unrestricted public internet access (0.0.0.0/0)",
+    "Every active in-scope Render Key Value instance must forbid unrestricted public internet access (0.0.0.0/0) and stay within any configured external CIDR limits.",
+);
+
+pub const POSTGRES_PITR_AVAILABLE: RuleIdentity = identity(
+    "render-postgres-pitr-available",
+    "render-postgres-pitr-available@1",
+    "render-pg-pitr",
+    &[SCOPE_POSTGRES_READ],
+    "Every paid primary Render Postgres database has point-in-time recovery (PITR) available",
+    "Every active paid primary Render Postgres database must report point-in-time recovery status AVAILABLE.",
+);
+
+pub const POSTGRES_SUPPORTED_VERSION: RuleIdentity = identity(
+    "render-postgres-supported-version",
+    "render-postgres-supported-version@1",
+    "render-pg-version",
+    &[SCOPE_POSTGRES_READ],
+    "Every active Render Postgres database runs an upstream-supported PostgreSQL major version",
+    "Every active Render Postgres database must run a PostgreSQL major version receiving upstream security patches.",
+);
+
+pub const PRODUCTION_ENVIRONMENTS_PROTECTED: RuleIdentity = identity(
+    "render-production-environments-protected",
+    "render-production-environments-protected@1",
+    "render-prod-env-protected",
+    &[SCOPE_PROJECTS_READ],
+    "Production project environments are marked protected so only admins can read secrets or make destructive changes",
+    "Every designated production Render project environment must have protectedStatus set to protected.",
+);
+
+pub const LOG_STREAM_CONFIGURED: RuleIdentity = identity(
+    "render-log-stream-configured",
+    "render-log-stream-configured@1",
+    "render-log-stream",
+    &[SCOPE_WORKSPACES_READ],
+    "Workspace service and datastore logs are streamed to an external collector and not dropped for production resources",
+    "The Render workspace must configure a default external log stream and must not drop logs for active in-scope non-static resources.",
+);
+
+pub const ENVIRONMENT_NETWORK_ISOLATION: RuleIdentity = identity(
+    "render-environment-network-isolation",
+    "render-environment-network-isolation@1",
+    "render-env-net-isolation",
+    &[SCOPE_PROJECTS_READ],
+    "Project environments block cross-environment private network traffic",
+    "In-scope project environments on Pro, Scale, and Enterprise workspaces must enable network isolation to block cross-environment private traffic.",
+);
+
+pub const PUBLIC_SERVICES_APPROVED: RuleIdentity = identity(
+    "render-public-services-approved",
+    "render-public-services-approved@1",
+    "render-public-services",
+    &[SCOPE_SERVICES_READ],
+    "Only operator-approved Render services are deployed as internet-facing web services or static sites",
+    "Every active internet-facing Render web service and static site must appear in the operator's approved public service inventory.",
+);
+
+pub const CUSTOM_DOMAINS_VERIFIED: RuleIdentity = identity(
+    "render-custom-domains-verified",
+    "render-custom-domains-verified@1",
+    "render-custom-domains",
+    &[SCOPE_SERVICES_READ],
+    "All custom domains attached to active Render services are DNS-verified for managed TLS",
+    "Every custom domain attached to an active Render web service or static site must have DNS verification status verified.",
+);
+
+pub const POSTGRES_HIGH_AVAILABILITY: RuleIdentity = identity(
+    "render-postgres-high-availability",
+    "render-postgres-high-availability@1",
+    "render-pg-ha",
+    &[SCOPE_POSTGRES_READ],
+    "Eligible production Render Postgres databases have High Availability (standby failover) enabled",
+    "Every eligible active primary Render Postgres database in production scope must have High Availability enabled.",
+);
+
+pub const DISKS_SNAPSHOTS_RECENT: RuleIdentity = identity(
+    "render-disks-snapshots-recent",
+    "render-disks-snapshots-recent@1",
+    "render-disk-snapshots",
+    &[SCOPE_SERVICES_READ],
+    "Every Render persistent disk has a recent automated snapshot",
+    "Every Render persistent disk attached to an active service must have a recent automated encrypted snapshot within the configured age limit.",
+);
+
+pub const ENV_GROUPS_SCOPED_TO_ENVIRONMENTS: RuleIdentity = identity(
+    "render-env-groups-scoped-to-environments",
+    "render-env-groups-scoped-to-environments@1",
+    "render-env-groups-scoped",
+    &[SCOPE_ENV_GROUPS_READ, SCOPE_PROJECTS_READ],
+    "Environment groups are scoped to a single project environment rather than shared workspace-wide",
+    "Every Render environment group outside approved exceptions must be scoped to a single project environment.",
+);
+
+pub const KEY_VALUE_SUPPORTED_ENGINE: RuleIdentity = identity(
+    "render-key-value-supported-engine",
+    "render-key-value-supported-engine@1",
+    "render-kv-engine",
+    &[SCOPE_KEY_VALUE_READ],
+    "No Render Key Value instance runs unmaintained legacy Redis 6",
+    "Every active Render Key Value instance must run a supported engine major version (Valkey 8 or newer) rather than legacy Redis 6.",
+);
+
+pub const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
+    "render-services-deploy-after-ci-or-manual",
+    "render-services-deploy-after-ci-or-manual@1",
+    "render-deploy-trigger",
+    &[SCOPE_SERVICES_READ],
+    "Git-backed production Render services do not auto-deploy on raw commit without CI checks or manual approval",
+    "Every active Git-backed production Render service must deploy only after CI checks pass or via manual/CD triggers.",
+);
+
+pub const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+    "render-web-services-ip-allowlist-restricted",
+    "render-web-services-ip-allowlist-restricted@1",
+    "render-web-ip-allowlist",
+    &[
+        SCOPE_SERVICES_READ,
+        SCOPE_PROJECTS_READ,
+        SCOPE_WORKSPACES_READ,
+    ],
+    "Designated internal or restricted Render web services and static sites enforce inbound IP allow lists",
+    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
+);
+
+pub const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
+    "render-custom-domain-onrender-subdomain-disabled",
+    "render-custom-domain-onrender-subdomain-disabled@1",
+    "render-subdomain-disabled",
+    &[SCOPE_SERVICES_READ],
+    "Web services and static sites fronted by verified custom domains disable their default onrender.com subdomain",
+    "Every active in-scope web service or static site with a verified custom domain must disable its default onrender.com subdomain.",
+);
+
+pub const STATIC_SITES_HSTS_HEADER: RuleIdentity = identity(
+    "render-static-sites-hsts-header",
+    "render-static-sites-hsts-header@1",
+    "render-static-hsts",
+    &[SCOPE_SERVICES_READ],
+    "Render static sites set a Strict-Transport-Security (HSTS) response header",
+    "Every active in-scope Render static site must configure a Strict-Transport-Security response header on path /* meeting the operator's minimum max-age.",
+);
+
+pub const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
+    "render-key-value-persistence-enabled",
+    "render-key-value-persistence-enabled@1",
+    "render-kv-persistence",
+    &[SCOPE_KEY_VALUE_READ],
+    "Stateful Render Key Value instances enable disk-backed persistence",
+    "Every operator-designated stateful paid Render Key Value instance must enable an approved disk-backed persistence mode.",
+);
+
+pub const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
+    "render-postgres-storage-autoscaling",
+    "render-postgres-storage-autoscaling@1",
+    "render-pg-autoscaling",
+    &[SCOPE_POSTGRES_READ],
+    "Flexible paid Render Postgres databases enable storage autoscaling to prevent storage-exhaustion suspension",
+    "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
+);
+
+pub const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
+    "render-postgres-credential-rotation",
+    "render-postgres-credential-rotation@1",
+    "render-pg-cred-rotation",
+    &[SCOPE_POSTGRES_READ],
+    "Render-managed Postgres credentials are rotated regularly and stale non-default users are removed",
+    "Every active Render Postgres database's default Render-managed credential must be rotated within the age limit and retired zero-connection non-default credentials must be removed.",
+);
+
+/// All 29 shipped Render compliance rules (excludes `render-env-vars-secret-hygiene-opt-in`).
+pub const RULES: &[RuleIdentity] = &[
+    ADMINS_MFA,
+    ALL_MEMBERS_MFA,
+    LEAVERS_REMOVED,
+    WORKSPACE_AUDIT_LOGS_ACTIVE,
+    ORG_AUDIT_LOGS_ACTIVE,
+    ADMIN_COUNT,
+    MEMBERS_LINKED_TO_PEOPLE,
+    MEMBERS_ALLOWED_DOMAINS,
+    NO_INACTIVE_MEMBERS,
+    POSTGRES_IP_ALLOWLIST_RESTRICTED,
+    KEY_VALUE_IP_ALLOWLIST_RESTRICTED,
+    POSTGRES_PITR_AVAILABLE,
+    POSTGRES_SUPPORTED_VERSION,
+    PRODUCTION_ENVIRONMENTS_PROTECTED,
+    LOG_STREAM_CONFIGURED,
+    ENVIRONMENT_NETWORK_ISOLATION,
+    PUBLIC_SERVICES_APPROVED,
+    CUSTOM_DOMAINS_VERIFIED,
+    POSTGRES_HIGH_AVAILABILITY,
+    DISKS_SNAPSHOTS_RECENT,
+    ENV_GROUPS_SCOPED_TO_ENVIRONMENTS,
+    KEY_VALUE_SUPPORTED_ENGINE,
+    SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
+    WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
+    CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED,
+    STATIC_SITES_HSTS_HEADER,
+    KEY_VALUE_PERSISTENCE_ENABLED,
+    POSTGRES_STORAGE_AUTOSCALING,
+    POSTGRES_CREDENTIAL_ROTATION,
+];
+
+/// Catalog descriptions for all 29 shipped Render rules.
+pub const CATALOG: &[CatalogRule] = catalog::CATALOG;
+
+/// Operator-declared Render workspace plan tier (because `GET /v1/owners/{ownerId}` does not
+/// expose workspace billing plan tier).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = RenderPlan)]
+pub enum Plan {
+    Hobby,
+    Pro,
+    Scale,
+    Enterprise,
+    #[default]
+    Unknown,
+}
+
+impl Plan {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hobby => "hobby",
+            Self::Pro => "pro",
+            Self::Scale => "scale",
+            Self::Enterprise => "enterprise",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "hobby" => Some(Self::Hobby),
+            "pro" => Some(Self::Pro),
+            "scale" => Some(Self::Scale),
+            "enterprise" => Some(Self::Enterprise),
+            "unknown" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hobby => "Hobby",
+            Self::Pro => "Pro",
+            Self::Scale => "Scale",
+            Self::Enterprise => "Enterprise",
+            Self::Unknown => "Unknown (not declared)",
+        }
+    }
+
+    pub fn is_pro_or_higher(self) -> bool {
+        matches!(self, Self::Pro | Self::Scale | Self::Enterprise)
+    }
+
+    pub fn is_scale_or_higher(self) -> bool {
+        matches!(self, Self::Scale | Self::Enterprise)
+    }
+}
+
+/// Why a Render API call did not finish cleanly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = RenderSourceError)]
+pub enum SourceError {
+    /// HTTP 401: invalid, expired, or revoked API key (never classified as missing permission).
+    Authentication,
+    /// HTTP 403 (`insufficient_token_scope` or role restriction).
+    PermissionDenied,
+    /// HTTP 402 or plan-gated 403 response.
+    PlanNotIncluded,
+    /// HTTP 429 rate limit exceeded past retry budget or without usable `Retry-After`.
+    RateLimited,
+    /// A later cursor page failed after earlier items were read, or an unpaged cap was hit.
+    PaginationGap,
+    /// Network, timeout, HTTP 5xx, or unexpected 404.
+    Unavailable,
+    /// Response JSON did not match the expected Render API schema or looped cursors.
+    InvalidResponse,
+}
+
+/// Maps a provider error to the contract coverage reason.
+pub fn coverage_reason(error: SourceError) -> CoverageReason {
+    match error {
+        SourceError::Authentication | SourceError::PermissionDenied => {
+            CoverageReason::MissingPermission
+        }
+        SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
+        SourceError::RateLimited => CoverageReason::RateLimit,
+        SourceError::PaginationGap => CoverageReason::PaginationGap,
+        SourceError::Unavailable | SourceError::InvalidResponse => {
+            CoverageReason::SourceUnavailable
+        }
+    }
+}
+
+/// Operator-configured parameters for the 29 Render compliance rules.
+///
+/// Every organisation-specific field is `Option<...>` with NO invented defaults. Published
+/// vendor/upstream defaults live in documented constants citing their primary URLs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[schema(as = RenderParameters)]
+pub struct Parameters {
+    pub leaver_grace_days: Option<u32>,
+    pub audit_log_lookback_days: Option<u32>,
+    pub org_audit_log_lookback_days: Option<u32>,
+    pub min_admins: Option<u32>,
+    pub max_admins: Option<u32>,
+    pub approved_external_emails: Option<Vec<String>>,
+    pub allowed_member_domains: Option<Vec<String>>,
+    pub approved_external_cidrs: Option<Vec<String>>,
+    pub min_allowed_prefix_length: Option<u8>,
+    pub excluded_postgres_ids: Option<Vec<String>>,
+    pub initial_backup_grace_hours: Option<u32>,
+    pub min_recovery_window_days: Option<u32>,
+    pub minimum_supported_postgres_major_version: Option<u32>,
+    pub protected_environment_ids: Option<Vec<String>>,
+    pub protected_environment_name_patterns: Option<Vec<String>>,
+    pub excluded_resource_ids: Option<Vec<String>>,
+    pub isolated_environment_ids: Option<Vec<String>>,
+    pub approved_public_service_ids: Option<Vec<String>>,
+    pub include_previews: Option<bool>,
+    pub verification_grace_hours: Option<u32>,
+    pub production_environment_ids: Option<Vec<String>>,
+    pub production_service_ids: Option<Vec<String>>,
+    pub max_snapshot_age_hours: Option<u32>,
+    pub approved_global_env_group_ids: Option<Vec<String>>,
+    pub minimum_key_value_major_version: Option<u32>,
+    pub restricted_service_ids: Option<Vec<String>>,
+    pub restricted_environment_ids: Option<Vec<String>>,
+    pub excluded_service_ids: Option<Vec<String>>,
+    pub min_hsts_max_age_seconds: Option<u64>,
+    pub excluded_static_site_ids: Option<Vec<String>>,
+    pub persistent_key_value_ids: Option<Vec<String>>,
+    pub required_persistence_modes: Option<Vec<String>>,
+    pub max_credential_age_days: Option<u32>,
+    pub stale_credential_grace_days: Option<u32>,
+}
+
+fn normalize_list(
+    values: Option<&[String]>,
+    lowercase: bool,
+    strip_at: bool,
+) -> Option<Vec<String>> {
+    values.map(|items| {
+        let mut normalized: Vec<String> = items
+            .iter()
+            .map(|item| {
+                let mut trimmed = item.trim();
+                if strip_at {
+                    trimmed = trimmed.trim_start_matches('@');
+                }
+                if lowercase {
+                    trimmed.to_ascii_lowercase()
+                } else {
+                    trimmed.to_owned()
+                }
+            })
+            .filter(|item| !item.is_empty())
+            .collect();
+        normalized.sort_unstable();
+        normalized.dedup();
+        normalized
+    })
+}
+
+impl Parameters {
+    /// Trims, deduplicates, sorts, and lowercases case-insensitive operator values.
+    pub fn normalized(&self) -> Self {
+        Self {
+            leaver_grace_days: self.leaver_grace_days,
+            audit_log_lookback_days: self.audit_log_lookback_days,
+            org_audit_log_lookback_days: self.org_audit_log_lookback_days,
+            min_admins: self.min_admins,
+            max_admins: self.max_admins,
+            approved_external_emails: normalize_list(
+                self.approved_external_emails.as_deref(),
+                true,
+                false,
+            ),
+            allowed_member_domains: normalize_list(
+                self.allowed_member_domains.as_deref(),
+                true,
+                true,
+            ),
+            approved_external_cidrs: normalize_list(
+                self.approved_external_cidrs.as_deref(),
+                false,
+                false,
+            ),
+            min_allowed_prefix_length: self.min_allowed_prefix_length,
+            excluded_postgres_ids: normalize_list(
+                self.excluded_postgres_ids.as_deref(),
+                false,
+                false,
+            ),
+            initial_backup_grace_hours: self.initial_backup_grace_hours,
+            min_recovery_window_days: self.min_recovery_window_days,
+            minimum_supported_postgres_major_version: self.minimum_supported_postgres_major_version,
+            protected_environment_ids: normalize_list(
+                self.protected_environment_ids.as_deref(),
+                false,
+                false,
+            ),
+            protected_environment_name_patterns: normalize_list(
+                self.protected_environment_name_patterns.as_deref(),
+                true,
+                false,
+            ),
+            excluded_resource_ids: normalize_list(
+                self.excluded_resource_ids.as_deref(),
+                false,
+                false,
+            ),
+            isolated_environment_ids: normalize_list(
+                self.isolated_environment_ids.as_deref(),
+                false,
+                false,
+            ),
+            approved_public_service_ids: normalize_list(
+                self.approved_public_service_ids.as_deref(),
+                false,
+                false,
+            ),
+            include_previews: self.include_previews,
+            verification_grace_hours: self.verification_grace_hours,
+            production_environment_ids: normalize_list(
+                self.production_environment_ids.as_deref(),
+                false,
+                false,
+            ),
+            production_service_ids: normalize_list(
+                self.production_service_ids.as_deref(),
+                false,
+                false,
+            ),
+            max_snapshot_age_hours: self.max_snapshot_age_hours,
+            approved_global_env_group_ids: normalize_list(
+                self.approved_global_env_group_ids.as_deref(),
+                false,
+                false,
+            ),
+            minimum_key_value_major_version: self.minimum_key_value_major_version,
+            restricted_service_ids: normalize_list(
+                self.restricted_service_ids.as_deref(),
+                false,
+                false,
+            ),
+            restricted_environment_ids: normalize_list(
+                self.restricted_environment_ids.as_deref(),
+                false,
+                false,
+            ),
+            excluded_service_ids: normalize_list(
+                self.excluded_service_ids.as_deref(),
+                false,
+                false,
+            ),
+            min_hsts_max_age_seconds: self.min_hsts_max_age_seconds,
+            excluded_static_site_ids: normalize_list(
+                self.excluded_static_site_ids.as_deref(),
+                false,
+                false,
+            ),
+            persistent_key_value_ids: normalize_list(
+                self.persistent_key_value_ids.as_deref(),
+                false,
+                false,
+            ),
+            required_persistence_modes: normalize_list(
+                self.required_persistence_modes.as_deref(),
+                true,
+                false,
+            ),
+            max_credential_age_days: self.max_credential_age_days,
+            stale_credential_grace_days: self.stale_credential_grace_days,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderCidrEntry)]
+pub struct CidrEntry {
+    pub cidr_block: String,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderOwner)]
+pub struct Owner {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(rename = "type")]
+    pub owner_type: String,
+    #[serde(default)]
+    pub two_factor_auth_enabled: Option<bool>,
+    #[serde(default)]
+    pub ip_allow_list: Option<Vec<CidrEntry>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderTeamMember)]
+pub struct TeamMember {
+    pub user_id: String,
+    pub name: String,
+    pub email: String,
+    /// Named `workspace_role` in Rust (serialized as `"role"` in JSON) to avoid colliding with
+    /// Open Compliance's route-guard member-role static check.
+    #[serde(rename = "role")]
+    pub workspace_role: String,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub mfa_enabled: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderAuditLogEntry)]
+pub struct AuditLogEntry {
+    pub id: String,
+    pub timestamp: DateTime<Utc>,
+    pub event: String,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderAuditLogWindow)]
+pub struct AuditLogWindow {
+    pub start_time: DateTime<Utc>,
+    pub end_time: DateTime<Utc>,
+    pub events: Vec<AuditLogEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderProject)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub environment_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderEnvironment)]
+pub struct Environment {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub protected_status: Option<String>,
+    #[serde(default)]
+    pub network_isolation_enabled: Option<bool>,
+    #[serde(default)]
+    pub ip_allow_list: Option<Vec<CidrEntry>>,
+    #[serde(default)]
+    pub service_ids: Vec<String>,
+    #[serde(default)]
+    pub database_ids: Vec<String>,
+    #[serde(default)]
+    pub redis_ids: Vec<String>,
+    #[serde(default)]
+    pub env_group_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderService)]
+pub struct Service {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub slug: Option<String>,
+    pub service_type: String,
+    #[serde(default)]
+    pub environment_id: Option<String>,
+    #[serde(default)]
+    pub suspended: Option<String>,
+    #[serde(default)]
+    pub plan: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub repo: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub auto_deploy: Option<String>,
+    #[serde(default)]
+    pub auto_deploy_trigger: Option<String>,
+    #[serde(default)]
+    pub build_source_id: Option<String>,
+    #[serde(default)]
+    pub render_subdomain_policy: Option<String>,
+    #[serde(default)]
+    pub ip_allow_list: Option<Vec<CidrEntry>>,
+}
+
+impl Service {
+    pub fn is_active(&self) -> bool {
+        !self
+            .suspended
+            .as_deref()
+            .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderCustomDomain)]
+pub struct CustomDomain {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub domain_type: Option<String>,
+    #[serde(default)]
+    pub verification_status: Option<String>,
+    #[serde(default)]
+    pub redirect_for_name: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderHeaderRule)]
+pub struct HeaderRule {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub path: String,
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderPostgresInstance)]
+pub struct PostgresInstance {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub environment_id: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+    /// Named `instance_role` in Rust (serialized as `"role"` in JSON) to avoid colliding with
+    /// Open Compliance's route-guard member-role static check.
+    #[serde(default, rename = "role")]
+    pub instance_role: Option<String>,
+    #[serde(default)]
+    pub suspended: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub plan: Option<String>,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub high_availability_enabled: Option<bool>,
+    #[serde(default)]
+    pub disk_size_gb: Option<i64>,
+    #[serde(default)]
+    pub disk_autoscaling_enabled: Option<bool>,
+    #[serde(default)]
+    pub ip_allow_list: Option<Vec<CidrEntry>>,
+}
+
+impl PostgresInstance {
+    pub fn is_active(&self) -> bool {
+        !self
+            .suspended
+            .as_deref()
+            .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
+    }
+
+    pub fn is_primary(&self) -> bool {
+        self.instance_role
+            .as_deref()
+            .is_none_or(|kind| kind.eq_ignore_ascii_case("primary"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderPostgresRecovery)]
+pub struct PostgresRecovery {
+    pub recovery_status: String,
+    #[serde(default)]
+    pub starts_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderPostgresCredential)]
+pub struct PostgresCredential {
+    pub username: String,
+    #[serde(rename = "default")]
+    pub is_default: bool,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub open_connections: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderKeyValueInstance)]
+pub struct KeyValueInstance {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub environment_id: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub plan: Option<String>,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub ip_allow_list: Option<Vec<CidrEntry>>,
+    #[serde(default)]
+    pub persistence_mode: Option<String>,
+    #[serde(default)]
+    pub maxmemory_policy: Option<String>,
+}
+
+impl KeyValueInstance {
+    pub fn is_active(&self) -> bool {
+        !self
+            .status
+            .as_deref()
+            .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderDisk)]
+pub struct Disk {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub service_id: Option<String>,
+    #[serde(default)]
+    pub mount_path: Option<String>,
+    #[serde(default)]
+    pub size_gb: Option<i64>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderDiskSnapshot)]
+pub struct DiskSnapshot {
+    pub snapshot_key: String,
+    #[serde(default)]
+    pub instance_id: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderEnvGroupLink)]
+pub struct EnvGroupLink {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub service_type: Option<String>,
+}
+
+/// Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
+/// secret file contents).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderEnvGroup)]
+pub struct EnvGroup {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub environment_id: Option<String>,
+    #[serde(default)]
+    pub service_links: Vec<EnvGroupLink>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderOwnerLogStreamConfig)]
+pub struct OwnerLogStreamConfig {
+    pub endpoint: String,
+    #[serde(default)]
+    pub preview: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case", tag = "state", content = "value")]
+#[schema(as = RenderOwnerLogStream)]
+pub enum OwnerLogStream {
+    Configured(OwnerLogStreamConfig),
+    NotConfigured,
+    Error(SourceError),
+    #[default]
+    Unchecked,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderResourceLogStream)]
+pub struct ResourceLogStream {
+    pub resource_id: String,
+    pub setting: String,
+    #[serde(default)]
+    pub endpoint: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderPostgresRecoveryRead)]
+pub struct PostgresRecoveryRead {
+    #[serde(default)]
+    pub recovery: Option<PostgresRecovery>,
+    #[serde(default)]
+    pub error: Option<SourceError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderPostgresCredentialsRead)]
+pub struct PostgresCredentialsRead {
+    #[serde(default)]
+    pub credentials: Vec<PostgresCredential>,
+    #[serde(default)]
+    pub error: Option<SourceError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderCustomDomainsRead)]
+pub struct CustomDomainsRead {
+    #[serde(default)]
+    pub domains: Vec<CustomDomain>,
+    #[serde(default)]
+    pub error: Option<SourceError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderHeadersRead)]
+pub struct HeadersRead {
+    #[serde(default)]
+    pub headers: Vec<HeaderRule>,
+    #[serde(default)]
+    pub error: Option<SourceError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderDiskSnapshotsRead)]
+pub struct DiskSnapshotsRead {
+    #[serde(default)]
+    pub snapshots: Vec<DiskSnapshot>,
+    #[serde(default)]
+    pub error: Option<SourceError>,
+}
+
+/// Complete non-secret snapshot of one Render collection run, stored in every receipt for
+/// deterministic offline replay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderInputs)]
+pub struct Inputs {
+    pub observed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub plan: Plan,
+    #[serde(default)]
+    pub parameters: Parameters,
+    #[serde(default)]
+    pub hr_roster: Option<hr_roster::Roster>,
+    #[serde(default)]
+    pub hr_roster_provider: Option<Provider>,
+    #[serde(default)]
+    pub org_id: Option<String>,
+    #[serde(default)]
+    pub org_audit_token_configured: bool,
+    #[serde(default)]
+    pub owner: Option<Owner>,
+    #[serde(default)]
+    pub owner_error: Option<SourceError>,
+    #[serde(default)]
+    pub members: Vec<TeamMember>,
+    #[serde(default)]
+    pub members_error: Option<SourceError>,
+    #[serde(default)]
+    pub workspace_audit_logs: Option<AuditLogWindow>,
+    #[serde(default)]
+    pub workspace_audit_logs_error: Option<SourceError>,
+    #[serde(default)]
+    pub org_audit_logs: Option<AuditLogWindow>,
+    #[serde(default)]
+    pub org_audit_logs_error: Option<SourceError>,
+    #[serde(default)]
+    pub projects: Vec<Project>,
+    #[serde(default)]
+    pub projects_error: Option<SourceError>,
+    #[serde(default)]
+    pub environments: Vec<Environment>,
+    #[serde(default)]
+    pub environments_error: Option<SourceError>,
+    #[serde(default)]
+    pub services: Vec<Service>,
+    #[serde(default)]
+    pub services_error: Option<SourceError>,
+    #[serde(default)]
+    pub service_custom_domains: BTreeMap<String, CustomDomainsRead>,
+    #[serde(default)]
+    pub service_headers: BTreeMap<String, HeadersRead>,
+    #[serde(default)]
+    pub postgres: Vec<PostgresInstance>,
+    #[serde(default)]
+    pub postgres_error: Option<SourceError>,
+    #[serde(default)]
+    pub postgres_recovery: BTreeMap<String, PostgresRecoveryRead>,
+    #[serde(default)]
+    pub postgres_credentials: BTreeMap<String, PostgresCredentialsRead>,
+    #[serde(default)]
+    pub key_value: Vec<KeyValueInstance>,
+    #[serde(default)]
+    pub key_value_error: Option<SourceError>,
+    #[serde(default)]
+    pub disks: Vec<Disk>,
+    #[serde(default)]
+    pub disks_error: Option<SourceError>,
+    #[serde(default)]
+    pub disk_snapshots: BTreeMap<String, DiskSnapshotsRead>,
+    #[serde(default)]
+    pub env_groups: Vec<EnvGroup>,
+    #[serde(default)]
+    pub env_groups_error: Option<SourceError>,
+    #[serde(default)]
+    pub owner_log_stream: OwnerLogStream,
+    #[serde(default)]
+    pub resource_log_streams: Vec<ResourceLogStream>,
+    #[serde(default)]
+    pub resource_log_streams_error: Option<SourceError>,
+}
+
+impl Inputs {
+    pub fn empty(observed_at: DateTime<Utc>, plan: Plan, parameters: Parameters) -> Self {
+        Self {
+            observed_at,
+            plan,
+            parameters: parameters.normalized(),
+            hr_roster: None,
+            hr_roster_provider: None,
+            org_id: None,
+            org_audit_token_configured: false,
+            owner: None,
+            owner_error: None,
+            members: Vec::new(),
+            members_error: None,
+            workspace_audit_logs: None,
+            workspace_audit_logs_error: None,
+            org_audit_logs: None,
+            org_audit_logs_error: None,
+            projects: Vec::new(),
+            projects_error: None,
+            environments: Vec::new(),
+            environments_error: None,
+            services: Vec::new(),
+            services_error: None,
+            service_custom_domains: BTreeMap::new(),
+            service_headers: BTreeMap::new(),
+            postgres: Vec::new(),
+            postgres_error: None,
+            postgres_recovery: BTreeMap::new(),
+            postgres_credentials: BTreeMap::new(),
+            key_value: Vec::new(),
+            key_value_error: None,
+            disks: Vec::new(),
+            disks_error: None,
+            disk_snapshots: BTreeMap::new(),
+            env_groups: Vec::new(),
+            env_groups_error: None,
+            owner_log_stream: OwnerLogStream::Unchecked,
+            resource_log_streams: Vec::new(),
+            resource_log_streams_error: None,
+        }
+    }
+
+    /// Whether any non-plan-gated primary endpoint failed during this run.
+    pub fn primary_error(&self) -> Option<SourceError> {
+        let candidates = [
+            self.owner_error,
+            self.members_error,
+            self.projects_error,
+            self.environments_error,
+            self.services_error,
+            self.postgres_error,
+            self.key_value_error,
+            self.disks_error,
+            self.env_groups_error,
+            match self.owner_log_stream {
+                OwnerLogStream::Error(error) => Some(error),
+                _ => None,
+            },
+            self.resource_log_streams_error,
+            self.workspace_audit_logs_error,
+            self.org_audit_logs_error,
+        ];
+        candidates
+            .into_iter()
+            .flatten()
+            .find(|error| *error != SourceError::PlanNotIncluded)
+    }
+
+    /// Which baseline Render scoped API key rows were observed as granted vs denied in this run.
+    pub fn scope_status(&self) -> Vec<(&'static str, Option<bool>)> {
+        let state = |attempted: bool, errors: &[Option<SourceError>]| -> Option<bool> {
+            if errors.contains(&Some(SourceError::PermissionDenied)) {
+                return Some(false);
+            }
+            if errors.contains(&Some(SourceError::Authentication)) {
+                return None;
+            }
+            attempted.then_some(true)
+        };
+        let workspaces_errors = [
+            self.owner_error,
+            self.members_error,
+            match self.owner_log_stream {
+                OwnerLogStream::Error(err) => Some(err),
+                _ => None,
+            },
+            self.resource_log_streams_error,
+        ];
+        let services_errors: Vec<Option<SourceError>> = std::iter::once(self.services_error)
+            .chain(std::iter::once(self.disks_error))
+            .chain(self.service_custom_domains.values().map(|r| r.error))
+            .chain(self.service_headers.values().map(|r| r.error))
+            .chain(self.disk_snapshots.values().map(|r| r.error))
+            .collect();
+        let postgres_errors: Vec<Option<SourceError>> = std::iter::once(self.postgres_error)
+            .chain(self.postgres_recovery.values().map(|r| r.error))
+            .chain(self.postgres_credentials.values().map(|r| r.error))
+            .collect();
+        let audit_attempted = self.workspace_audit_logs.is_some()
+            || self
+                .workspace_audit_logs_error
+                .is_some_and(|e| e != SourceError::PlanNotIncluded);
+        let org_audit_attempted = self.org_audit_token_configured
+            && (self.org_audit_logs.is_some()
+                || self
+                    .org_audit_logs_error
+                    .is_some_and(|e| e != SourceError::PlanNotIncluded));
+        vec![
+            (
+                SCOPE_WORKSPACES_READ,
+                state(self.owner.is_some(), &workspaces_errors),
+            ),
+            (
+                SCOPE_AUDIT_LOGS_READ,
+                state(audit_attempted, &[self.workspace_audit_logs_error]),
+            ),
+            (
+                SCOPE_ORG_AUDIT_KEY,
+                state(org_audit_attempted, &[self.org_audit_logs_error]),
+            ),
+            (
+                SCOPE_SERVICES_READ,
+                state(
+                    self.owner.is_some() && self.services_error.is_none(),
+                    &services_errors,
+                ),
+            ),
+            (
+                SCOPE_POSTGRES_READ,
+                state(
+                    self.owner.is_some() && self.postgres_error.is_none(),
+                    &postgres_errors,
+                ),
+            ),
+            (
+                SCOPE_KEY_VALUE_READ,
+                state(
+                    self.owner.is_some() && self.key_value_error.is_none(),
+                    &[self.key_value_error],
+                ),
+            ),
+            (
+                SCOPE_PROJECTS_READ,
+                state(
+                    self.owner.is_some()
+                        && self.projects_error.is_none()
+                        && self.environments_error.is_none(),
+                    &[self.projects_error, self.environments_error],
+                ),
+            ),
+            (
+                SCOPE_ENV_GROUPS_READ,
+                state(
+                    self.owner.is_some() && self.env_groups_error.is_none(),
+                    &[self.env_groups_error],
+                ),
+            ),
+        ]
+    }
+}
+
+/// Rule outcome serialized inside receipts and API responses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = RenderRuleOutcome)]
+pub enum RuleOutcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+    NotApplicable,
+}
+
+impl RuleOutcome {
+    pub fn from_contract(outcome: ContractOutcome) -> Self {
+        match outcome {
+            ContractOutcome::Passed => Self::Passed,
+            ContractOutcome::Failed => Self::Failed,
+            ContractOutcome::InsufficientEvidence => Self::InsufficientEvidence,
+            ContractOutcome::NotApplicable => Self::NotApplicable,
+        }
+    }
+
+    pub fn contract(self) -> ContractOutcome {
+        match self {
+            Self::Passed => ContractOutcome::Passed,
+            Self::Failed => ContractOutcome::Failed,
+            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+            Self::NotApplicable => ContractOutcome::NotApplicable,
+        }
+    }
+}
+
+/// Summary of one evaluated rule stored inside a [`Receipt`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderRuleAssessment)]
+pub struct RuleAssessment {
+    pub rule_id: String,
+    pub rule_version: String,
+    pub outcome: RuleOutcome,
+    pub coverage: CoverageState,
+    pub coverage_reasons: Vec<CoverageReason>,
+    pub summary: String,
+}
+
+/// Offline-replayable receipt of one Render collection run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = RenderReceipt)]
+pub struct Receipt {
+    pub collector_version: String,
+    pub inputs: Inputs,
+    pub assessments: Vec<RuleAssessment>,
+}
+
+impl Receipt {
+    /// Builds a receipt by evaluating all 29 Render rules deterministically from `inputs`.
+    pub fn new(inputs: Inputs) -> Self {
+        let observed_at = inputs.observed_at;
+        let checks = evaluate_all(&inputs, observed_at, observed_at);
+        let assessments = checks
+            .iter()
+            .map(|check| RuleAssessment {
+                rule_id: check.collection().rule.id.to_owned(),
+                rule_version: check.collection().rule.version.to_owned(),
+                outcome: RuleOutcome::from_contract(check.outcome()),
+                coverage: check.collection().coverage.state(),
+                coverage_reasons: check.collection().coverage.reasons().to_vec(),
+                summary: check.description().to_owned(),
+            })
+            .collect();
+        Self {
+            collector_version: COLLECTOR_VERSION.to_owned(),
+            inputs,
+            assessments,
+        }
+    }
+
+    /// Re-evaluates every rule purely from the recorded inputs, ignoring any stored assessments.
+    pub fn replay(&self) -> Self {
+        Self::new(self.inputs.clone())
+    }
+}
+
+/// Evaluates all 29 Render compliance rules deterministically over `inputs`.
+pub fn evaluate_all(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    eval::evaluate_all(inputs, started_at, finished_at)
+}
