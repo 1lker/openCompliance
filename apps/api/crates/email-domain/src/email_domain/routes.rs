@@ -405,7 +405,7 @@ pub async fn clear_schedule(
     let resolver = installed(resolver)?;
     if store::clear_schedule(&mut tx, &member.workspace_id)
         .await
-        .map_err(errors::database_input)?
+        .map_err(errors::database_unavailable)?
     {
         record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
     }
@@ -443,7 +443,7 @@ pub async fn run_now(
     let deadline = deadline();
     let Some(claim) = store::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(errors::database_input)?
+        .map_err(errors::database_unavailable)?
     else {
         return Err(errors::conflict(ErrorCode::RunInProgress));
     };

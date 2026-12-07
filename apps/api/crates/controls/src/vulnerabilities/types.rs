@@ -14,7 +14,7 @@ use crate::{
     errors::{invalid, invalid_code},
     people::{NamesPeople, PersonRef},
     valid_id,
-    validation::{positive_id, text},
+    validation::{optional_text, positive_id, text},
 };
 
 /// Where a vulnerability finding originated.
@@ -941,11 +941,7 @@ pub fn normalize_description(raw: &str) -> Result<String, AppError> {
 }
 
 pub fn normalize_optional_text(raw: Option<&str>, max: usize) -> Result<Option<String>, AppError> {
-    match raw.map(str::trim).filter(|value| !value.is_empty()) {
-        None => Ok(None),
-        Some(value) if value.contains('\0') || value.chars().count() > max => Err(invalid()),
-        Some(value) => Ok(Some(value.to_owned())),
-    }
+    optional_text(raw, max)
 }
 
 pub fn normalize_reason(raw: &str) -> Result<String, AppError> {

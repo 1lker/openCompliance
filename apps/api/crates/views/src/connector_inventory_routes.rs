@@ -541,7 +541,7 @@ pub async fn change_scope(
         &member.member_id,
     )
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     if row.disconnected_at.is_some() {
         return Err(disconnected());
     }
@@ -648,7 +648,7 @@ pub async fn rotate_secret_reference(
         &member.member_id,
     )
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     if row.disconnected_at.is_some() {
         return Err(disconnected());
     }
@@ -730,7 +730,7 @@ async fn set_connected(
             &first.member_id,
         )
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         let config = google.as_ref().map(|Extension(config)| config.as_ref());
         let ending = google_routes::screen::revoke(config, &first.workspace_id, started).await;
@@ -765,11 +765,11 @@ async fn set_connected(
         &member.member_id,
     )
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((_, ending)) = &ending {
         google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
             .await
-            .map_err(errors::database_input)?;
+            .map_err(errors::database_unavailable)?;
     } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
@@ -779,7 +779,7 @@ async fn set_connected(
             &member.member_id,
         )
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
         event(
             &mut tx,
             &member,

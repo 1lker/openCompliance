@@ -16,6 +16,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    limits,
     people::{NamesPeople, PersonRef, person_sql},
     valid_id,
     validation::{positive_id, text},
@@ -313,7 +314,7 @@ pub async fn create(
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
-    let title = text(&input.title, 160)?;
+    let title = text(&input.title, limits::TITLE_MAX)?;
     if input.entries.is_empty() {
         return Err(invalid_code(ErrorCode::StatementEntriesRequired));
     }

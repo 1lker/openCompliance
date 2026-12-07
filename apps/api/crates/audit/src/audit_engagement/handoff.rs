@@ -31,7 +31,7 @@ use crate::{
     handoff_package::{
         manifest::{EngagementHeader, Exporter},
         package::{self, Header, PackageDocument, PackageError, Selected, Signer},
-        routes::{not_configured, rotate_failure},
+        routes::{active_failure, not_configured},
         signing::{self, SigningError, SigningSecret},
     },
 };
@@ -432,7 +432,7 @@ pub async fn export(
     .map_err(errors::database_unavailable)?;
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
-        .map_err(rotate_failure)?;
+        .map_err(active_failure)?;
     let signed = package::sign(
         Header {
             exported_at,

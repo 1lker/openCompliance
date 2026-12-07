@@ -10,7 +10,7 @@ use crate::{
     limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     valid_id,
-    validation::{positive_id, text},
+    validation::{optional_text, positive_id, text},
 };
 
 /// Minimum workspace emergency post-implementation approval window (positive whole number of hours;
@@ -599,17 +599,7 @@ pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
 }
 
 pub fn optional_bounded_text(value: Option<&str>, max: usize) -> Result<Option<String>, AppError> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.contains('\0') || trimmed.chars().count() > max {
-        return Err(invalid());
-    }
-    Ok(Some(trimmed.to_owned()))
+    optional_text(value, max)
 }
 
 pub fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, AppError> {

@@ -462,7 +462,7 @@ pub async fn disconnect(
     let resources = [config.customer().to_owned()];
     let started = begin_ending(&mut tx, &member.workspace_id, &resources, &member.member_id)
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
     if started.stored.is_none() {
         return Err(errors::conflict(ErrorCode::GoogleNotConnected));
     }
@@ -477,7 +477,7 @@ pub async fn disconnect(
     }
     forget(&mut tx, &member.workspace_id, &member.member_id, &ending)
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;

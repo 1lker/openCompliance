@@ -25,6 +25,7 @@ use crate::{
     access::{self, Member},
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
+    limits,
     people::{NamesPeople, PersonRef},
     valid_id,
     validation::{positive_id, text},
@@ -433,7 +434,8 @@ pub async fn propose(
         &input.member_id,
         &input.request_id,
     )?;
-    let reason = text(&input.reason, 2000).map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
+    let reason = text(&input.reason, limits::TEXT_MAX)
+        .map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
     if input.expected_revision < 1 {
         return Err(invalid());
     }
@@ -579,7 +581,8 @@ pub async fn decide(
     if input.single_operator && input.decision != RiskAcceptanceDecisionKind::Approved {
         return Err(invalid());
     }
-    let reason = text(&input.reason, 2000).map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
+    let reason = text(&input.reason, limits::TEXT_MAX)
+        .map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
     require_risk(&mut tx, &member, id, true).await?;
     let target = proposal(&mut tx, &member, id, acceptance_id)
         .await?

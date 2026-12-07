@@ -482,7 +482,7 @@ pub async fn complete(
             &scopes,
         )
         .await
-        .map_err(errors::database_input)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(|| AppError::internal(ErrorCode::GoogleGrantUnavailable))?;
         access::event(
             &mut tx,

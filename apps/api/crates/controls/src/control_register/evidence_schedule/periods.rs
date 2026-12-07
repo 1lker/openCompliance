@@ -379,7 +379,7 @@ pub async fn request(
             }),
         ));
     }
-    let requested = request_period(
+    let requested = request_period_inner(
         &mut tx,
         PeriodRequestInput {
             workspace: &member.workspace_id,
@@ -392,7 +392,10 @@ pub async fn request(
         },
     )
     .await
-    .map_err(errors::database_input)?;
+    .map_err(|error| match error {
+        PeriodRequestError::Read(error) => errors::database_unavailable(error),
+        PeriodRequestError::Write(error) => errors::database_input(error),
+    })?;
     let saved = match requested {
         PeriodRequestOutcome::Created { revision } => {
             record_activity(
@@ -515,6 +518,19 @@ struct PeriodPlan {
     revised_by_member_id: String,
 }
 
+enum PeriodRequestError {
+    Read(sqlx::Error),
+    Write(sqlx::Error),
+}
+
+impl PeriodRequestError {
+    fn into_sqlx(self) -> sqlx::Error {
+        match self {
+            Self::Read(error) | Self::Write(error) => error,
+        }
+    }
+}
+
 /// Requests evidence for one period of the control's schedule that requires evidence under the
 /// revision it is judged by ([`period_answer`]). The caller holds the control row lock, so the
 /// overlap check and the insert see one committed state; the period keys in the database back
@@ -527,6 +543,15 @@ pub(super) async fn request_period(
     connection: &mut PgConnection,
     input: PeriodRequestInput<'_>,
 ) -> Result<PeriodRequestOutcome, sqlx::Error> {
+    request_period_inner(connection, input)
+        .await
+        .map_err(PeriodRequestError::into_sqlx)
+}
+
+async fn request_period_inner(
+    connection: &mut PgConnection,
+    input: PeriodRequestInput<'_>,
+) -> Result<PeriodRequestOutcome, PeriodRequestError> {
     let current = current_definition();
     let plan = sqlx::query_as::<_, PeriodPlan>(&format!(
         "WITH control AS ({current}),
@@ -564,7 +589,8 @@ pub(super) async fn request_period(
     .bind(input.control)
     .bind(input.day)
     .fetch_optional(&mut *connection)
-    .await?;
+    .await
+    .map_err(PeriodRequestError::Read)?;
     let Some(plan) = plan else {
         return Ok(PeriodRequestOutcome::NoSchedule);
     };
@@ -626,7 +652,7 @@ pub(super) async fn request_period(
         },
         Ok(None) => PeriodRequestOutcome::Overlaps,
         Err(error) if overlap_violation(&error) => PeriodRequestOutcome::Overlaps,
-        Err(error) => return Err(error),
+        Err(error) => return Err(PeriodRequestError::Write(error)),
     })
 }
 

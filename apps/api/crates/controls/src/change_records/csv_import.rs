@@ -1115,7 +1115,7 @@ pub async fn commit(
     .bind(&created_ids)
     .execute(&mut *tx)
     .await
-    .map_err(database_input)?;
+    .map_err(database_unavailable)?;
 
     if created_count > 0 {
         record_activity(

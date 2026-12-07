@@ -16,7 +16,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
     control_register::{invalid, policy_templates, positive_id, text},
-    errors,
+    errors, limits,
 };
 
 /// The text still carries a placeholder of a starter policy template.
@@ -217,7 +217,7 @@ pub async fn review(
         &input.member_id,
         &input.request_id,
     )?;
-    let reason = text(&input.reason, 2000)?;
+    let reason = text(&input.reason, limits::TEXT_MAX)?;
     let schedule = Schedule {
         effective_from: input.effective_from,
         next_review_on: input.next_review_on,

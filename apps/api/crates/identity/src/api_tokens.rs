@@ -598,7 +598,7 @@ pub async fn create(
             .bind(&minted.secret_digest)
             .execute(&mut *tx)
             .await
-            .map_err(errors::database_input)?;
+            .map_err(errors::database_unavailable)?;
             (id, Some(minted.value))
         }
         Some((id, true, false)) => (id, None),
@@ -721,7 +721,7 @@ pub async fn revoke(
     .bind(&actor.member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     if revoked.is_some() {
         record(&mut tx, &actor, id, "api_token_revoked")
             .await

@@ -741,7 +741,7 @@ pub async fn record_history(
     .bind(request_digest.map(|d| d.as_slice()))
     .fetch_optional(connection)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     if inserted.is_none() {
         return Err(conflict(ErrorCode::RequestIdReused));
     }

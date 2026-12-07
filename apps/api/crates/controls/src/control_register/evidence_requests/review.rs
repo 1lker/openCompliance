@@ -21,7 +21,7 @@ use crate::{
         revisions::require_control,
     },
     errors::{self, conflict, forbidden, invalid},
-    valid_id,
+    limits, valid_id,
     validation::{positive_id, text},
 };
 
@@ -54,11 +54,11 @@ impl ReviewInput {
     fn normalize(&mut self) -> Result<(), AppError> {
         match self {
             Self::Accepted { reason } | Self::Returned { reason } | Self::Rejected { reason } => {
-                *reason = text(reason, 2000)?
+                *reason = text(reason, limits::TEXT_MAX)?
             }
             Self::FollowUpRequested { reason, follow_up } => {
-                *reason = text(reason, 2000)?;
-                follow_up.prompt = text(&follow_up.prompt, 2000)?;
+                *reason = text(reason, limits::TEXT_MAX)?;
+                follow_up.prompt = text(&follow_up.prompt, limits::TEXT_MAX)?;
                 if !valid_id(&follow_up.assignee_member_id)
                     || !(1..=9999).contains(&follow_up.due_on.year())
                 {
@@ -307,7 +307,7 @@ async fn accept(
     .bind(nonce)
     .fetch_one(&mut *connection)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     sqlx::query(
         "UPDATE control_evidence_request_submissions SET manual_evidence_id=$5
          WHERE (workspace_id,control_id,evidence_request_id,attempt)=($1,$2,$3,$4)",
@@ -319,7 +319,7 @@ async fn accept(
     .bind(evidence_id)
     .execute(&mut *connection)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
     record_activity(
         connection,
         member,

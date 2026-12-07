@@ -137,14 +137,20 @@ impl AppError {
 
     /// Maps a database error produced while writing client-supplied input.
     ///
-    /// PostgreSQL integrity constraint violations (Class 23) and input data exceptions (Class 22)
-    /// return 4xx instead of 500:
-    /// - `23505` (unique_violation), `23P01` (exclusion_violation), `23503` (foreign_key_violation)
-    ///   return `409 Conflict` with [`ErrorCode::Conflict`];
-    /// - `23514` (check_violation), `23502` (not_null_violation), `22001`, `22003`, `22007`,
-    ///   `22008`, `22P02` return `400 Bad Request` with [`ErrorCode::InvalidRequest`].
+    /// Per PostgreSQL "Appendix A. PostgreSQL Error Codes"
+    /// (<https://www.postgresql.org/docs/current/errcodes-appendix.html>), input-caused integrity
+    /// constraint violations (Class 23) and data exceptions (Class 22) return 4xx instead of 500:
+    /// - `23505` (`unique_violation`), `23P01` (`exclusion_violation`), `23503`
+    ///   (`foreign_key_violation`) return `409 Conflict` with [`ErrorCode::Conflict`];
+    /// - `23514` (`check_violation`), `22001` (`string_data_right_truncation`), `22003`
+    ///   (`numeric_value_out_of_range`), `22007` (`invalid_datetime_format`), `22008`
+    ///   (`datetime_field_overflow`), `22P02` (`invalid_text_representation`) return `400 Bad
+    ///   Request` with [`ErrorCode::InvalidRequest`].
     ///
-    /// Any other database error logs and returns `500` with `fallback`.
+    /// `23502` (`not_null_violation`) is excluded: required request fields are rejected while JSON
+    /// is decoded, so a `23502` indicates a server query, binding, or migration defect rather than
+    /// client input. It falls through to `500` with `fallback` and logs via `tracing::error!`, as
+    /// does any other database error.
     pub fn database_write(error: sqlx::Error, fallback: ErrorCode) -> Self {
         if let Some(mapped) = map_input_constraint_error(&error) {
             return mapped;
@@ -153,7 +159,8 @@ impl AppError {
         Self::internal(fallback)
     }
 
-    /// Maps an internal or read-side database error to `500` with `fallback`.
+    /// Maps an internal server-write or read-side database error to `500` with `fallback` and logs
+    /// via `tracing::error!`.
     pub fn database_unavailable(_: sqlx::Error, fallback: ErrorCode) -> Self {
         tracing::error!(code = fallback.as_str(), "Database operation failed");
         Self::internal(fallback)
@@ -178,13 +185,13 @@ impl AppError {
 }
 
 /// Maps a PostgreSQL SQLSTATE from a client-input write to a 4xx [`AppError`], or returns `None`
-/// for non-input/server database failures.
+/// for non-input/server database failures (including `23502` `not_null_violation`; see PostgreSQL
+/// "Appendix A. PostgreSQL Error Codes",
+/// <https://www.postgresql.org/docs/current/errcodes-appendix.html>).
 pub fn map_input_sqlstate(sqlstate: &str) -> Option<AppError> {
     match sqlstate {
         "23505" | "23P01" | "23503" => Some(AppError::conflict(ErrorCode::Conflict)),
-        "23514" | "23502" | "22001" | "22003" | "22007" | "22008" | "22P02" => {
-            Some(AppError::invalid())
-        }
+        "23514" | "22001" | "22003" | "22007" | "22008" | "22P02" => Some(AppError::invalid()),
         _ => None,
     }
 }
@@ -277,10 +284,107 @@ pub fn database_unavailable(error: sqlx::Error) -> AppError {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        borrow::Cow,
+        error::Error as StdError,
+        fmt,
+        sync::{Arc, Mutex},
+    };
+
     use axum::{body::to_bytes, http::header};
     use serde_json::json;
+    use sqlx::error::{DatabaseError, ErrorKind};
+    use tracing::{
+        Event, Level, Metadata, Subscriber,
+        field::{Field, Visit},
+        span,
+    };
 
     use super::*;
+
+    #[derive(Debug)]
+    struct StubDatabaseError(&'static str);
+
+    impl fmt::Display for StubDatabaseError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+
+    impl StdError for StubDatabaseError {}
+
+    impl DatabaseError for StubDatabaseError {
+        fn message(&self) -> &str {
+            self.0
+        }
+
+        fn code(&self) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(self.0))
+        }
+
+        fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
+            self
+        }
+
+        fn as_error_mut(&mut self) -> &mut (dyn StdError + Send + Sync + 'static) {
+            self
+        }
+
+        fn into_error(self: Box<Self>) -> Box<dyn StdError + Send + Sync + 'static> {
+            self
+        }
+
+        fn kind(&self) -> ErrorKind {
+            ErrorKind::Other
+        }
+    }
+
+    #[derive(Default)]
+    struct CodeVisitor {
+        code: Option<String>,
+    }
+
+    impl Visit for CodeVisitor {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            if field.name() == "code" {
+                self.code = Some(value.to_owned());
+            }
+        }
+
+        fn record_debug(&mut self, _field: &Field, _value: &dyn fmt::Debug) {}
+    }
+
+    struct ErrorLogCapture {
+        codes: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Subscriber for ErrorLogCapture {
+        fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, _span: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+
+        fn record(&self, _span: &span::Id, _values: &span::Record<'_>) {}
+
+        fn record_follows_from(&self, _span: &span::Id, _follows: &span::Id) {}
+
+        fn event(&self, event: &Event<'_>) {
+            if *event.metadata().level() != Level::ERROR {
+                return;
+            }
+            let mut visitor = CodeVisitor::default();
+            event.record(&mut visitor);
+            let mut codes = self.codes.lock().expect("capture lock");
+            codes.push(visitor.code.unwrap_or_default());
+        }
+
+        fn enter(&self, _span: &span::Id) {}
+
+        fn exit(&self, _span: &span::Id) {}
+    }
 
     #[tokio::test]
     async fn app_error_maps_status_body_and_headers_through_one_response_path() {
@@ -321,19 +425,42 @@ mod tests {
             assert_eq!(err.status(), StatusCode::CONFLICT, "{code}");
             assert_eq!(err.code(), ErrorCode::Conflict, "{code}");
         }
-        for code in [
-            "23514", "23502", "22001", "22003", "22007", "22008", "22P02",
-        ] {
+        for code in ["23514", "22001", "22003", "22007", "22008", "22P02"] {
             let err = map_input_sqlstate(code).expect(code);
             assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{code}");
             assert_eq!(err.code(), ErrorCode::InvalidRequest, "{code}");
         }
-        for code in ["P0001", "08006", "40001", "42P01", "57014"] {
+        for code in ["23502", "P0001", "08006", "40001", "42P01", "57014"] {
             assert!(map_input_sqlstate(code).is_none(), "{code}");
         }
         let internal = database_write(sqlx::Error::RowNotFound, ErrorCode::ReviewUnavailable);
         assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(internal.code(), ErrorCode::ReviewUnavailable);
+    }
+
+    #[test]
+    fn not_null_violation_returns_500_with_fallback_code_and_logs_error() {
+        let codes = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = ErrorLogCapture {
+            codes: Arc::clone(&codes),
+        };
+        let (not_null, conflict) = tracing::subscriber::with_default(subscriber, || {
+            let not_null = database_write(
+                sqlx::Error::Database(Box::new(StubDatabaseError("23502"))),
+                ErrorCode::ReviewUnavailable,
+            );
+            let conflict = database_write(
+                sqlx::Error::Database(Box::new(StubDatabaseError("23505"))),
+                ErrorCode::ReviewUnavailable,
+            );
+            (not_null, conflict)
+        });
+        assert_eq!(not_null.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(not_null.code(), ErrorCode::ReviewUnavailable);
+        assert_eq!(conflict.status(), StatusCode::CONFLICT);
+        assert_eq!(conflict.code(), ErrorCode::Conflict);
+        let recorded = codes.lock().expect("capture lock");
+        assert_eq!(*recorded, vec!["review_unavailable".to_owned()]);
     }
 
     #[test]

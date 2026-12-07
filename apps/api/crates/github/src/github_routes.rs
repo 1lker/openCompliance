@@ -32,6 +32,7 @@ use crate::{
         SourceError, WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
+    validation,
 };
 
 pub mod coverage;
@@ -1336,16 +1337,17 @@ struct BackfillScope {
     due_at: DateTime<Utc>,
 }
 
+fn parse_backfill_run_id(run_id: &str) -> Result<i64, AppError> {
+    validation::parse_positive_id(run_id)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidBackfillRun))
+}
+
 async fn backfill_scope(
     pool: &PgPool,
     workspace: &str,
     run_id: &str,
 ) -> Result<BackfillScope, AppError> {
-    let run_id = run_id
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && run_id.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidBackfillRun))?;
+    let run_id = parse_backfill_run_id(run_id)?;
     let (installation, repository, window_from, due_at): (String, String, _, _) = sqlx::query_as(
         "SELECT installation_id::text, repository_id::text, window_from, due_at
          FROM github_scheduled_check_runs
@@ -1417,4 +1419,20 @@ async fn finish_window(
             reason,
         })),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backfill_run_id_uses_canonical_positive_id_and_preserves_error_code() {
+        assert_eq!(parse_backfill_run_id("1").unwrap(), 1);
+        assert_eq!(parse_backfill_run_id("42").unwrap(), 42);
+        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
+            let err = parse_backfill_run_id(bad).unwrap_err();
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
+            assert_eq!(err.code(), ErrorCode::InvalidBackfillRun, "{bad}");
+        }
+    }
 }

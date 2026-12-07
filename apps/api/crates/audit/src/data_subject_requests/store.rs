@@ -2180,7 +2180,7 @@ pub async fn anonymise_one(
     .bind(dsr_id)
     .execute(&mut *connection)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -2195,7 +2195,7 @@ pub async fn anonymise_one(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
 
     record_dsr_event(
         connection,
@@ -2253,7 +2253,7 @@ pub async fn run_retention(
         .bind(&ids)
         .execute(&mut *connection)
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
 
         sqlx::query(
             "UPDATE data_subject_requests
@@ -2268,7 +2268,7 @@ pub async fn run_retention(
         .bind(&member.member_id)
         .execute(&mut *connection)
         .await
-        .map_err(errors::database_input)?;
+        .map_err(errors::database_unavailable)?;
 
         for id in &ids {
             record_dsr_event(

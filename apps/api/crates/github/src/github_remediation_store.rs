@@ -24,6 +24,7 @@ pub enum Error {
     InvalidProof,
     InvalidOwner,
     Conflict,
+    InputStorage(sqlx::Error),
     Storage(sqlx::Error),
 }
 
@@ -266,7 +267,8 @@ pub(crate) async fn assign(
     .bind(&input.owner_member_id)
     .bind(actor)
     .fetch_optional(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     let id = match id {
         Some(id) => {
             sqlx::query(
@@ -279,7 +281,8 @@ pub(crate) async fn assign(
             .bind(actor)
             .bind(&input.owner_member_id)
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(Error::InputStorage)?;
             access::event(
                 tx,
                 workspace,
@@ -314,7 +317,8 @@ pub(crate) async fn assign(
     .bind(&input.owner_member_id)
     .bind(&input.request_id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     task(tx, workspace, id).await
 }
 
@@ -512,7 +516,8 @@ pub(crate) async fn verify(
     .bind(&input.check_id)
     .bind(actor)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     sqlx::query(
         "INSERT INTO github_remediation_history
              (workspace_id, task_id, kind, actor_member_id, owner_member_id, proof_run_id, proof_check_id)
@@ -525,7 +530,8 @@ pub(crate) async fn verify(
     .bind(input.run_id)
     .bind(&input.check_id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     access::event(
         tx,
         workspace,

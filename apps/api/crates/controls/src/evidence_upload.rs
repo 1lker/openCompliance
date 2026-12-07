@@ -671,13 +671,7 @@ async fn upload(
         &mut wrote_object,
     )
     .await
-    .map_err(|failure| {
-        if failure.status() == StatusCode::CONFLICT {
-            key_reused()
-        } else {
-            failure
-        }
-    });
+    .map_err(map_stage_error);
     let staged = match staged {
         Ok(staged) => staged,
         Err(failure) => {
@@ -850,10 +844,40 @@ async fn pinned_by_key(
     .map_err(database_unavailable)
 }
 
+/// Maps `stage_document` request-ID reuse conflicts to `idempotency_key_reused`, leaving any other
+/// 409 conflict (such as a database constraint conflict) with its real error code.
+fn map_stage_error(failure: AppError) -> AppError {
+    if failure.status() == StatusCode::CONFLICT && failure.code() == ErrorCode::RequestIdReused {
+        key_reused()
+    } else {
+        failure
+    }
+}
+
 /// Removes the stored object of an upload whose transaction did not commit, unless another
 /// record names it.
 async fn discard(state: &AppState, digest: &str) {
     if let Ok(store) = evidence_documents::storage(state) {
         evidence_documents::discard_unreferenced(&state.pool, store, digest).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage_conflict_rewrites_only_request_id_reused() {
+        let reused = map_stage_error(conflict(ErrorCode::RequestIdReused));
+        assert_eq!(reused.status(), StatusCode::CONFLICT);
+        assert_eq!(reused.code(), ErrorCode::IdempotencyKeyReused);
+
+        let db_conflict = map_stage_error(conflict(ErrorCode::Conflict));
+        assert_eq!(db_conflict.status(), StatusCode::CONFLICT);
+        assert_eq!(db_conflict.code(), ErrorCode::Conflict);
+
+        let invalid_req = map_stage_error(invalid());
+        assert_eq!(invalid_req.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(invalid_req.code(), ErrorCode::InvalidRequest);
     }
 }

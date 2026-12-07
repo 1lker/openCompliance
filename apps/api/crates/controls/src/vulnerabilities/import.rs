@@ -1235,7 +1235,7 @@ pub async fn apply(
     .bind(closed_i32)
     .execute(&mut *tx)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_unavailable)?;
 
     record_event(&mut tx, &member, "vulnerability_imported", None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

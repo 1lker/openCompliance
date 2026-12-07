@@ -15,7 +15,7 @@ use crate::{
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks, errors,
     github_store::{self, ReviewCapture},
-    limits::FOLLOW_UP_TEXT_LIMIT,
+    limits::{FOLLOW_UP_TEXT_LIMIT, TEXT_MAX},
     validation,
 };
 
@@ -243,7 +243,7 @@ pub async fn disposition(
 ) -> MutationResult {
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let rationale =
-        validation::multiline_text(&payload.rationale, 2000, ErrorCode::RationaleRequired)?;
+        validation::multiline_text(&payload.rationale, TEXT_MAX, ErrorCode::RationaleRequired)?;
     mutate(
         &state,
         &headers,
@@ -338,7 +338,7 @@ pub async fn respond(
     {
         return Err(errors::invalid_code(ErrorCode::InvalidSourceReference));
     }
-    let note = validation::multiline_text(&payload.note, 2000, ErrorCode::NoteRequired)?;
+    let note = validation::multiline_text(&payload.note, TEXT_MAX, ErrorCode::NoteRequired)?;
     mutate(
         &state,
         &headers,
@@ -702,7 +702,7 @@ fn store_error(error: store::Error) -> AppError {
         store::Error::NotFound => errors::not_found(),
         store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
         store::Error::Conflict(code) => errors::conflict(code),
-        store::Error::Storage(error) | store::Error::Internal(error) => database_error(error),
+        store::Error::Storage(error) | store::Error::InputWrite(error) => database_error(error),
     }
 }
 
@@ -711,7 +711,7 @@ fn store_write_error(error: store::Error) -> AppError {
         store::Error::NotFound => errors::not_found(),
         store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
         store::Error::Conflict(code) => errors::conflict(code),
-        store::Error::Storage(error) => database_write_error(error),
-        store::Error::Internal(error) => database_error(error),
+        store::Error::InputWrite(error) => database_write_error(error),
+        store::Error::Storage(error) => database_error(error),
     }
 }

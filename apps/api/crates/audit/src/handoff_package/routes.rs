@@ -58,9 +58,19 @@ pub(crate) fn not_configured() -> AppError {
     conflict(ErrorCode::HandoffSigningNotConfigured)
 }
 
-pub(crate) fn rotate_failure(error: RotateError) -> AppError {
+fn rotate_failure(error: RotateError) -> AppError {
     match error {
-        RotateError::Database(error) => errors::database_input(error),
+        RotateError::InputDatabase(error) => errors::database_input(error),
+        RotateError::Database(error) => errors::database_unavailable(error),
+        RotateError::Unavailable => AppError::internal(ErrorCode::HandoffSigningUnavailable),
+    }
+}
+
+pub(crate) fn active_failure(error: RotateError) -> AppError {
+    match error {
+        RotateError::InputDatabase(error) | RotateError::Database(error) => {
+            errors::database_unavailable(error)
+        }
         RotateError::Unavailable => AppError::internal(ErrorCode::HandoffSigningUnavailable),
     }
 }

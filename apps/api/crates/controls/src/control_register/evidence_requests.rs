@@ -27,6 +27,7 @@ use crate::{
     access::{self, Member, Role},
     capabilities::Preset,
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    limits,
     people::{self, NamesPeople},
     valid_id,
     validation::{positive_id, text},
@@ -634,7 +635,7 @@ pub async fn create(
     {
         return Err(invalid());
     }
-    input.prompt = text(&input.prompt, 2000)?;
+    input.prompt = text(&input.prompt, limits::TEXT_MAX)?;
     require_control(&mut tx, &member, id, false).await?;
     let (existing, eligible) = match issued_request(&mut tx, &member, id, &input.request_id).await?
     {

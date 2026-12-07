@@ -44,6 +44,7 @@ pub(crate) enum Error {
     /// Verification asked of the member who recorded the fix while another member holds program
     /// management and verifies it.
     SelfVerification,
+    InputStorage(sqlx::Error),
     Storage(sqlx::Error),
 }
 
@@ -991,7 +992,7 @@ pub(crate) async fn open(
                 {
                     Error::NotEligible
                 }
-                _ => Error::Storage(error),
+                _ => Error::InputStorage(error),
             })?
             .ok_or(Error::InvalidDueDate)?;
             if input.source_kind == SourceKind::VendorFinding {
@@ -1051,7 +1052,8 @@ pub(crate) async fn open(
                 .bind(&input.owner_member_id)
                 .bind(actor)
                 .execute(&mut **tx)
-                .await?;
+                .await
+                .map_err(Error::InputStorage)?;
                 assigned(tx, workspace, id, actor, &input.owner_member_id, None).await?;
             }
             id
@@ -1067,7 +1069,8 @@ pub(crate) async fn open(
     .bind(&input.owner_member_id)
     .bind(&input.request_id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     task(tx, workspace, id).await
 }
 
@@ -1094,7 +1097,8 @@ async fn assigned(
     .bind(opening.as_ref().map(|terms| terms.due_on))
     .bind(opening.as_ref().and_then(|terms| terms.due_reason))
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     Ok(())
 }
 
@@ -1228,7 +1232,8 @@ pub(crate) async fn fix(
     .bind(document_version)
     .bind(&member.member_id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     sqlx::query(
         "INSERT INTO remediation_task_history
              (workspace_id, task_id, kind, actor_member_id, fix_document_id, fix_document_version)
@@ -1240,7 +1245,8 @@ pub(crate) async fn fix(
     .bind(document_id)
     .bind(document_version)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     task(tx, workspace, id).await
 }
 
@@ -1295,7 +1301,8 @@ pub(crate) async fn send_back(
     .bind(version)
     .bind(reason)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     task(tx, workspace, id).await
 }
 
@@ -1406,7 +1413,8 @@ pub(crate) async fn close(
     .bind(note)
     .bind(&member.member_id)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     sqlx::query(
         "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
          VALUES ($1, $2, 'verified', $3, $4)",
@@ -1416,7 +1424,8 @@ pub(crate) async fn close(
     .bind(&member.member_id)
     .bind(note)
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(Error::InputStorage)?;
     task(tx, workspace, id).await
 }
 

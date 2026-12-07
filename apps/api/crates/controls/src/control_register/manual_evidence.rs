@@ -20,6 +20,7 @@ use crate::{
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     evidence_store::validate_digest,
+    limits,
     people::{NamesPeople, PersonRef, person_json},
     valid_id,
     validation::{positive_id, text},
@@ -191,7 +192,7 @@ pub(super) fn validate_metadata(
     document_digest: &str,
     evidence_on: NaiveDate,
 ) -> Result<(), AppError> {
-    *title = text(title, 160)?;
+    *title = text(title, limits::TITLE_MAX)?;
     if document_reference.is_empty()
         || document_reference.len() > DOCUMENT_REFERENCE_MAX
         || !document_reference

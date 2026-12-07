@@ -23,7 +23,7 @@ use crate::{
         ExceptionState,
         undecidable::{Listed, settle},
     },
-    errors,
+    errors, limits,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -160,10 +160,10 @@ impl CreateProgramRisk {
         {
             return Err(invalid());
         }
-        self.title = text(&self.title, 160)?;
-        self.risk_statement = text(&self.risk_statement, 2000)?;
+        self.title = text(&self.title, limits::TITLE_MAX)?;
+        self.risk_statement = text(&self.risk_statement, limits::TEXT_MAX)?;
         if let Some(treatment) = &mut self.treatment {
-            treatment.rationale = text(&treatment.rationale, 2000)?;
+            treatment.rationale = text(&treatment.rationale, limits::TEXT_MAX)?;
         }
         let mut ids = self
             .scope_entry_ids

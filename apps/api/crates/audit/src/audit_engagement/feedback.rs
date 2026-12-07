@@ -21,9 +21,10 @@ use crate::{
     access::{self, Member, Role},
     check_review_store::Disposition,
     errors::{self, conflict, invalid, not_found},
+    limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
-    validation::positive_id,
+    validation::{multiline_text, positive_id},
 };
 
 /// The columns of a feedback event, without its author by name.
@@ -610,15 +611,6 @@ fn parse_cursor(
 }
 
 fn normalize_message(message: &mut String) -> Result<(), AppError> {
-    let value = message.trim();
-    if value.is_empty()
-        || value.chars().count() > 2000
-        || value
-            .chars()
-            .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
-    {
-        return Err(invalid());
-    }
-    *message = value.to_owned();
+    *message = multiline_text(message, limits::TEXT_MAX, ErrorCode::InvalidRequest)?;
     Ok(())
 }

@@ -34,7 +34,7 @@ use crate::{
         RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
     },
     github_window_store::{self as windows, WindowStoreError},
-    oidc_store,
+    oidc_store, validation,
 };
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -95,17 +95,11 @@ pub async fn history(
     query: Result<Query<HistoryQuery>, QueryRejection>,
 ) -> Result<Json<ScheduleResponse>, AppError> {
     let member = access::current_member(&state, &headers).await?;
-    let invalid = || errors::invalid_code(ErrorCode::InvalidScheduleCursor);
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid_code(ErrorCode::InvalidScheduleCursor))?;
     let before = query
         .before
-        .map(|value| {
-            value
-                .parse::<i64>()
-                .ok()
-                .filter(|id| *id > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
-                .ok_or_else(invalid)
-        })
+        .as_deref()
+        .map(parse_history_cursor)
         .transpose()?;
 
     let mut tx = state
@@ -788,9 +782,27 @@ fn aggregate(complete: bool, outcomes: &[Outcome]) -> Outcome {
     }
 }
 
+fn parse_history_cursor(value: &str) -> Result<i64, AppError> {
+    validation::parse_positive_id(value)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidScheduleCursor))
+}
+
 #[cfg(test)]
 mod tests {
+    use axum::http::StatusCode;
+
     use super::*;
+
+    #[test]
+    fn history_cursor_uses_canonical_positive_id_and_preserves_error_code() {
+        assert_eq!(parse_history_cursor("1").unwrap(), 1);
+        assert_eq!(parse_history_cursor("42").unwrap(), 42);
+        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
+            let err = parse_history_cursor(bad).unwrap_err();
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
+            assert_eq!(err.code(), ErrorCode::InvalidScheduleCursor, "{bad}");
+        }
+    }
 
     #[test]
     fn scheduled_pass_requires_complete_coverage_and_evidence() {

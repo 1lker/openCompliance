@@ -25,12 +25,13 @@ use crate::{
         Origin,
         format::{EDITION_MAX, IDENTIFIER_MAX},
     },
+    limits,
     people::{PersonRef, person_sql},
     validation::positive_id,
 };
 
 /// Longest auditor firm name, the same bound as an engagement title.
-const MAX_FIRM_CHARS: usize = 160;
+const MAX_FIRM_CHARS: usize = limits::TITLE_MAX;
 
 /// The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)
 /// are judged at an as-of date; the others, a GDPR review included, over an operating period.

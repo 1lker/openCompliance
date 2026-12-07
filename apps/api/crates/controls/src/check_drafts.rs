@@ -287,7 +287,7 @@ pub async fn decide(
     if action != DraftAction::Edited {
         store::close(&mut tx, &member, &id, draft_id)
             .await
-            .map_err(database_write_error)?;
+            .map_err(database_error)?;
     }
     let kind = match action {
         DraftAction::Edited => "check_draft_edited",

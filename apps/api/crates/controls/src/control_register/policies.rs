@@ -15,7 +15,7 @@ use super::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    errors,
+    errors, limits,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -613,7 +613,9 @@ fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
 }
 
 fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, AppError> {
-    let reason = reason.map(|reason| text(reason, 2000)).transpose()?;
+    let reason = reason
+        .map(|reason| text(reason, limits::TEXT_MAX))
+        .transpose()?;
     if class == PolicyChangeClass::Minor && reason.is_none() {
         return Err(invalid());
     }

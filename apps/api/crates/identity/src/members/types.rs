@@ -25,6 +25,7 @@ pub enum MemberError {
     RequestReused,
     ExampleRosterMember,
     Entropy,
+    InputDatabase(sqlx::Error),
     Database(sqlx::Error),
 }
 
@@ -46,7 +47,7 @@ impl fmt::Display for MemberError {
             Self::RequestReused => "request ID was used for a different request",
             Self::ExampleRosterMember => "example roster members cannot be changed",
             Self::Entropy => "could not generate an access code",
-            Self::Database(_) => "database operation failed",
+            Self::InputDatabase(_) | Self::Database(_) => "database operation failed",
         })
     }
 }
@@ -67,7 +68,8 @@ impl From<MemberError> for AppError {
             MemberError::RequestReused => errors::conflict(ErrorCode::RequestIdReused),
             MemberError::ExampleRosterMember => errors::conflict(ErrorCode::ExampleRosterMember),
             MemberError::Entropy => AppError::internal(ErrorCode::AccessUnavailable),
-            MemberError::Database(error) => errors::database_input(error),
+            MemberError::InputDatabase(error) => errors::database_input(error),
+            MemberError::Database(error) => errors::database_unavailable(error),
         }
     }
 }

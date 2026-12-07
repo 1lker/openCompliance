@@ -30,6 +30,7 @@ use crate::{
     errors::{self, conflict, invalid, not_found},
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
+    limits,
     page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
@@ -1484,7 +1485,7 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         + input.management_review_ids.len()
         + input.nonconformity_ids.len();
     if input.title.is_empty()
-        || input.title.chars().count() > 160
+        || input.title.chars().count() > limits::TITLE_MAX
         || input.title.chars().any(char::is_control)
         || !valid_id(&input.request_id)
         || input

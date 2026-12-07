@@ -30,6 +30,7 @@ use crate::{
     connector_contract::exception_coverage,
     control_register::{PAGE_SIZE, program_risks::acceptances::RiskAcceptanceReason},
     errors::{conflict, forbidden, invalid, invalid_code, not_found},
+    limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
     validation::{multiline_text, positive_id},
@@ -560,7 +561,7 @@ pub async fn propose(
         return Err(invalid());
     }
     let digest = input.evidence_revision_digest;
-    let reason = multiline_text(&input.reason, 2000, ErrorCode::InvalidReason)?;
+    let reason = multiline_text(&input.reason, limits::TEXT_MAX, ErrorCode::InvalidReason)?;
     let expires_at = DateTime::<Utc>::from_timestamp_micros(input.expires_at.timestamp_micros())
         .ok_or_else(|| invalid_code(ErrorCode::InvalidExpiry))?;
     let risk = input.risk_id.as_deref().map(positive_id).transpose()?;
@@ -743,7 +744,7 @@ pub async fn decide(
         return Err(invalid());
     }
     let digest = input.evidence_revision_digest;
-    let reason = multiline_text(&input.reason, 2000, ErrorCode::InvalidReason)?;
+    let reason = multiline_text(&input.reason, limits::TEXT_MAX, ErrorCode::InvalidReason)?;
     let previous = sqlx::query_as::<_, CheckException>(&format!(
         "{EXCEPTION_SELECT} AND d.decided_by_member_id=$3 AND d.request_id=$4"
     ))

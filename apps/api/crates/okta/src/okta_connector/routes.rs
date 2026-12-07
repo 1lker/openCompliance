@@ -361,7 +361,7 @@ pub async fn run_now(
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta).await?;
     let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(errors::database_input)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::OktaRunInProgress))?;
     let requested_by = member.member_id.clone();
     let connection = read_connection(&mut tx, Some(&config), member)

@@ -1349,10 +1349,6 @@ pub async fn read(
     }))
 }
 
-/// The refusal for a `period` that is not a closed audit period of the framework: another
-/// workspace's, another framework's, revoked, still running, or no engagement at all.
-pub const AUDIT_PERIOD_UNAVAILABLE: &str = "audit_period_unavailable";
-
 #[cfg(test)]
 mod tests {
     use super::*;

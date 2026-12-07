@@ -17,7 +17,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     control_register::{ControlQuery, invalid, not_found, positive_id, text},
-    errors, valid_id,
+    errors, limits, valid_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -214,7 +214,7 @@ pub async fn record_review(
         &input.member_id,
         &input.request_id,
     )?;
-    let note = text(&input.note, 2000)?;
+    let note = text(&input.note, limits::TEXT_MAX)?;
     require_policy(&mut tx, &member, id, true).await?;
     let saved: Option<(i32, NaiveDate, String)> = sqlx::query_as(
         "SELECT revision,next_review_on,note FROM program_policy_periodic_reviews

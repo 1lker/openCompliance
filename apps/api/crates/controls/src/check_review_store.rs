@@ -19,7 +19,7 @@ const HISTORY_LIMIT: i64 = 200;
 #[derive(Debug)]
 pub enum Error {
     Storage(sqlx::Error),
-    Internal(sqlx::Error),
+    InputWrite(sqlx::Error),
     NotFound,
     Conflict(ErrorCode),
     InvalidObservation,
@@ -415,7 +415,8 @@ pub(crate) async fn apply(
             .bind(actor)
             .bind(digest)
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(Error::InputWrite)?;
             "review_disposition_recorded"
         }
         Action::Request {
@@ -450,7 +451,8 @@ pub(crate) async fn apply(
             .bind(actor)
             .bind(digest)
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(Error::InputWrite)?;
             "review_follow_up_opened"
         }
         Action::Respond {
@@ -471,7 +473,8 @@ pub(crate) async fn apply(
             .bind(note)
             .bind(source_reference)
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(Error::InputWrite)?;
             "review_follow_up_responded"
         }
         Action::Resolve {
@@ -491,7 +494,8 @@ pub(crate) async fn apply(
             .bind(actor)
             .bind(resolution_note)
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(Error::InputWrite)?;
             "review_follow_up_resolved"
         }
     };
@@ -508,10 +512,9 @@ pub(crate) async fn apply(
     .bind(action_digest.as_slice())
     .bind(adds_history)
     .execute(&mut **tx)
-    .await?;
-    access::event(tx, workspace, actor, kind, Some(check_id))
-        .await
-        .map_err(Error::Internal)?;
+    .await
+    .map_err(Error::InputWrite)?;
+    access::event(tx, workspace, actor, kind, Some(check_id)).await?;
     Ok(())
 }
 

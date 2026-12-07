@@ -23,7 +23,7 @@ use crate::{
     framework_packs::{catalogue, format::ValidPack},
     limits::TEXT_MAX,
     valid_id,
-    validation::text,
+    validation::single_line_text,
 };
 
 /// The policy template catalog file shipped with this build.
@@ -378,11 +378,7 @@ pub fn validate(
 }
 
 fn valid_plain_text(value: &str, maximum: usize) -> Result<String, AppError> {
-    let normalized = text(value, maximum)?;
-    if normalized.chars().any(char::is_control) {
-        return Err(invalid());
-    }
-    Ok(normalized)
+    single_line_text(value, maximum).ok_or_else(invalid)
 }
 
 fn template_id_shape(value: &str) -> bool {
