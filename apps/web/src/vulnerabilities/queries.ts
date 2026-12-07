@@ -5,6 +5,7 @@ import {
   getVulnerability,
   getVulnerabilityPolicy,
   listVulnerabilities,
+  listVulnerabilityHistory,
 } from "./transport";
 import type { VulnerabilityListFilters } from "./types";
 
@@ -16,6 +17,9 @@ export const vulnerabilityKeys = {
     [...vulnerabilityKeys.lists(access), buildVulnerabilityListQuery(filters, before).toString()] as const,
   details: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, id: string) => [...vulnerabilityKeys.details(access), id] as const,
+  histories: (access: WorkspaceAccess, id: string) => [...vulnerabilityKeys.all(access), "history", id] as const,
+  history: (access: WorkspaceAccess, id: string, before: string | null) =>
+    [...vulnerabilityKeys.histories(access, id), before ?? "first"] as const,
   policy: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "policy"] as const,
 };
 
@@ -34,6 +38,17 @@ export function vulnerabilityDetailQuery(access: WorkspaceAccess, id: string) {
   return {
     queryKey: vulnerabilityKeys.detail(access, id),
     queryFn: ({ signal }: { signal: AbortSignal }) => getVulnerability(access, id, signal),
+  };
+}
+
+export function vulnerabilityHistoryQuery(access: WorkspaceAccess, id: string, before: string | null) {
+  return {
+    queryKey: vulnerabilityKeys.history(access, id, before),
+    queryFn: ({ signal }: { signal: AbortSignal }) => (
+      before !== null
+        ? listVulnerabilityHistory(access, id, before, signal)
+        : Promise.reject(new Error("History page cursor missing"))
+    ),
   };
 }
 

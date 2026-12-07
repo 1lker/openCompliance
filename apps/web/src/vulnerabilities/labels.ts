@@ -181,6 +181,7 @@ export const vulnerabilityErrorMessages: Record<string, string> = {
   invalid_source: "Choose a valid vulnerability source.",
   invalid_cvss_score: "Enter a CVSS score between 0.0 and 10.0.",
   invalid_found_date: "Enter a valid found date (YYYY-MM-DD).",
+  invalid_due_date: "The computed due date would fall after the year 9999. Shorten the workspace policy deadline or choose an earlier found date.",
   invalid_deadline_days: "Enter a positive whole number of days for each severity.",
   owner_not_found: "Choose an active member of this workspace as owner.",
   scope_not_found: "Choose an existing Program scope entry from this workspace.",
