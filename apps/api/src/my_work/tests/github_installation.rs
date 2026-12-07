@@ -187,7 +187,7 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     let today_later = format!("{today}T01:00:00Z");
     let yesterday_at = format!("{yesterday}T09:00:00Z");
 
-    let [org_2fa, members_2fa, collaborators_2fa] = ORGANIZATION_RULES;
+    let [org_2fa, members_2fa, collaborators_2fa, ..] = ORGANIZATION_RULES;
 
     // Installation A (101) results: failed org check, insufficient-evidence org check, failed org
     // check with an open remediation task, failed org check with an expired exception, and failed

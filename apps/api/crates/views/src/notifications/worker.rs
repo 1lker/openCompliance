@@ -29,6 +29,9 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
 }
 
 pub async fn run_once(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(pool).await? {
+        return Ok(());
+    }
     prepare_digests(pool, config).await?;
     prepare_collection_alerts(pool, config).await?;
     while deliver_due(pool, config, None).await? > 0 {}
@@ -264,6 +267,9 @@ pub async fn deliver_due(
     config: &Config,
     workspace: Option<&str>,
 ) -> Result<usize, sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(pool).await? {
+        return Ok(0);
+    }
     let mut attempted = 0;
     while attempted < PAGE_SIZE {
         let mut connection = pool.acquire().await?;

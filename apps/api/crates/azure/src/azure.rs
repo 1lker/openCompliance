@@ -5,6 +5,7 @@
 pub mod auth;
 pub mod collect;
 pub mod constants;
+pub mod groups;
 pub mod routes;
 pub mod rules;
 pub mod run;
@@ -58,6 +59,10 @@ pub(crate) const DEFAULT_SSH_PORTS: &[u16] = &[22];
 /// following categories: Administrative, Alert, Policy, and Security."
 pub(crate) const DEFAULT_ACTIVITY_LOG_CATEGORIES: &[&str] =
     &["Administrative", "Alert", "Policy", "Security"];
+/// `maxSubscriptionOwners`: Defender for Cloud recommendation "A maximum of 3 owners should be
+/// designated for subscriptions".
+/// https://learn.microsoft.com/en-us/azure/defender-for-cloud/recommendations-reference-identity-access
+pub const DEFAULT_MAX_SUBSCRIPTION_OWNERS: u32 = 3;
 
 /// Where the server gets an Azure Resource Manager token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +92,7 @@ pub struct Parameters {
     pub activity_log_categories: Vec<String>,
     /// Empty: any destination kind counts.
     pub activity_log_destinations: Vec<String>,
+    pub max_subscription_owners: u32,
     /// Approved backup administrator principal object IDs (lowercased, deduplicated, sorted).
     /// Unset by default: ISM-1705/1706/1707/1812/1813/1814 do not name organisation principals.
     pub approved_backup_admin_principals: Option<Vec<String>>,
@@ -140,6 +146,7 @@ impl Default for Parameters {
             azure_services_exceptions: Vec::new(),
             activity_log_categories: owned(DEFAULT_ACTIVITY_LOG_CATEGORIES),
             activity_log_destinations: Vec::new(),
+            max_subscription_owners: DEFAULT_MAX_SUBSCRIPTION_OWNERS,
             approved_backup_admin_principals: None,
             required_machine_config_packages: None,
             supported_vm_os_releases: None,
@@ -246,6 +253,7 @@ impl Config {
             "SQL_AZURE_SERVICES_EXCEPTIONS",
             "ACTIVITY_LOG_CATEGORIES",
             "ACTIVITY_LOG_DESTINATIONS",
+            "MAX_SUBSCRIPTION_OWNERS",
         ]
         .map(&read);
         let e8_params = [
@@ -410,7 +418,7 @@ fn bool_setting(key: &str, value: &str) -> io::Result<bool> {
 /// The test parameters. A list whose test records insufficient evidence without values
 /// (internet sources, RDP and SSH ports, Activity Log categories) may be emptied with only
 /// separators, such as a single comma; every other list needs at least one value.
-fn parameters(values: [Option<String>; 10]) -> io::Result<Parameters> {
+fn parameters(values: [Option<String>; 11]) -> io::Result<Parameters> {
     let [
         plans,
         severities,
@@ -422,6 +430,7 @@ fn parameters(values: [Option<String>; 10]) -> io::Result<Parameters> {
         exceptions,
         categories,
         destinations,
+        max_owners,
     ] = values;
     let mut parameters = Parameters::default();
     let non_empty = |key: &str, value: String| {
@@ -486,6 +495,9 @@ fn parameters(values: [Option<String>; 10]) -> io::Result<Parameters> {
             non_empty("ACTIVITY_LOG_DESTINATIONS", destinations)?,
             DESTINATION_KINDS,
         )?;
+    }
+    if let Some(value) = max_owners {
+        parameters.max_subscription_owners = positive_u32("MAX_SUBSCRIPTION_OWNERS", &value)?;
     }
     Ok(parameters)
 }

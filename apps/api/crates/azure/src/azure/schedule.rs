@@ -12,6 +12,7 @@ use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
 use super::{
     Config,
+    groups::GroupDirectory,
     run::{self, RunError},
 };
 use crate::connector_contract::{
@@ -52,6 +53,9 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// expired is closed first, so it no longer counts as in progress. Returns the new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
     close_expired(&mut tx, config).await?;
@@ -254,8 +258,9 @@ pub(crate) async fn execute_logged(
     config: &Config,
     client: &reqwest::Client,
     claim: &Claim,
+    entra_groups: Option<&dyn GroupDirectory>,
 ) {
-    match run::execute(pool, config, client, claim).await {
+    match run::execute_with_groups(pool, config, client, claim, entra_groups).await {
         Ok(summary) if summary.disconnected => {
             tracing::info!("Azure run stored nothing: the connector was disconnected during it");
         }
@@ -278,7 +283,7 @@ pub(crate) async fn execute_logged(
     }
 }
 
-pub async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>, entra_groups: Option<Arc<dyn GroupDirectory>>) {
     let client = match client() {
         Ok(client) => client,
         Err(_) => {
@@ -290,7 +295,9 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
     loop {
         ticker.tick().await;
         match claim_due(&pool, &config).await {
-            Ok(Some(claim)) => execute_logged(&pool, &config, &client, &claim).await,
+            Ok(Some(claim)) => {
+                execute_logged(&pool, &config, &client, &claim, entra_groups.as_deref()).await
+            }
             Ok(None) => {}
             Err(_) => tracing::warn!("Azure schedule could not read its last run"),
         }

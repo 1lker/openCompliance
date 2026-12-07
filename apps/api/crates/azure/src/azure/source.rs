@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use crate::connector_contract::CoverageReason;
 
 pub const RESOURCE_MANAGER: &str = "https://management.azure.com";
+/// Microsoft Graph v1.0 in the public cloud.
+pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// Azure Resource Graph REST API version (audited IAN-387 research, 6 December 2026).
 pub const RESOURCE_GRAPH_API: &str = "2024-04-01";
 
@@ -79,6 +81,12 @@ pub trait Fetch: Sync {
         body: Value,
     ) -> impl Future<Output = Result<Value, SourceError>> + Send {
         let _ = body;
+        async { Err(SourceError::Unavailable) }
+    }
+
+    /// One read against Microsoft Graph v1.0 (`GET https://graph.microsoft.com/v1.0/...`).
+    fn get_graph(&self, url: String) -> impl Future<Output = Result<Value, SourceError>> + Send {
+        let _ = url;
         async { Err(SourceError::Unavailable) }
     }
 }
@@ -167,15 +175,88 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
-/// Azure Resource Manager with a short-lived bearer token.
+/// Documented Microsoft Graph token error codes (credential problem, never missing permission).
+const GRAPH_CREDENTIAL_ERROR_CODES: &[&str] = &[
+    "InvalidAuthenticationToken",
+    "ExpiredAuthenticationToken",
+    "TokenExpired",
+    "Authentication_ExpiredToken",
+    "Unauthenticated",
+    "InvalidToken",
+    "LifetimeValidationFailed",
+];
+
+/// Documented Microsoft Graph throttling codes.
+const GRAPH_RATE_LIMIT_CODES: &[&str] = &["TooManyRequests", "ActivityLimitReached"];
+
+/// Documented Microsoft Graph not-found codes.
+const GRAPH_NOT_FOUND_CODES: &[&str] = &[
+    "Request_ResourceNotFound",
+    "ResourceNotFound",
+    "ItemNotFound",
+    "NotFound",
+];
+
+/// Documented Microsoft Graph authorization refusal codes.
+const GRAPH_PERMISSION_DENIED_CODES: &[&str] = &[
+    "Authorization_RequestDenied",
+    "AccessDenied",
+    "ErrorAccessDenied",
+    "Forbidden",
+    "InsufficientPermissions",
+    "AuthorizationFailed",
+    "Request_ResourceAccessDenied",
+];
+
+/// Classifies a Microsoft Graph v1.0 error response by HTTP status and documented error code.
+/// Expired or invalid tokens are never classified as missing permissions, and unknown 404 codes
+/// stay `Unavailable` rather than masquerading as `NotFound`.
+pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
+    let code = error_code(body);
+    if code.is_some_and(|code| matches_any(code, GRAPH_CREDENTIAL_ERROR_CODES)) {
+        return SourceError::CredentialExpired;
+    }
+    if code.is_some_and(|code| matches_any(code, GRAPH_RATE_LIMIT_CODES)) {
+        return SourceError::RateLimited;
+    }
+    match status {
+        StatusCode::UNAUTHORIZED => SourceError::CredentialExpired,
+        StatusCode::FORBIDDEN => SourceError::PermissionDenied,
+        StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
+        StatusCode::NOT_FOUND => match code {
+            None => SourceError::NotFound,
+            Some(code) if matches_any(code, GRAPH_NOT_FOUND_CODES) => SourceError::NotFound,
+            Some(code) if matches_any(code, GRAPH_PERMISSION_DENIED_CODES) => {
+                SourceError::PermissionDenied
+            }
+            Some(_) => SourceError::Unavailable,
+        },
+        _ => SourceError::Unavailable,
+    }
+}
+
+/// Azure Resource Manager with a short-lived bearer token, plus an optional Microsoft Graph token.
 pub struct Arm {
     client: reqwest::Client,
     token: String,
+    graph_token: Result<String, super::auth::AuthError>,
 }
 
 impl Arm {
     pub fn new(client: reqwest::Client, token: String) -> Self {
-        Self { client, token }
+        Self::with_graph(client, token, Err(super::auth::AuthError::Refused))
+    }
+
+    pub fn with_graph(
+        client: reqwest::Client,
+        token: String,
+        graph_token: Result<String, super::auth::AuthError>,
+    ) -> Self {
+        Self {
+            client,
+            token,
+            graph_token,
+        }
     }
 }
 
@@ -229,6 +310,36 @@ impl Fetch for Arm {
         }
         if reply.is_object() {
             Ok(reply)
+        } else {
+            Err(SourceError::Unavailable)
+        }
+    }
+
+    async fn get_graph(&self, url: String) -> Result<Value, SourceError> {
+        // Only Microsoft Graph receives the Graph token.
+        if !url.starts_with(&format!("{GRAPH}/")) {
+            return Err(SourceError::Unavailable);
+        }
+        let token = match &self.graph_token {
+            Ok(token) => token,
+            Err(super::auth::AuthError::Unavailable) => return Err(SourceError::Unavailable),
+            Err(super::auth::AuthError::Unreadable) => return Err(SourceError::CredentialExpired),
+            Err(super::auth::AuthError::Refused) => return Err(SourceError::PermissionDenied),
+        };
+        let response = self
+            .client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|_| SourceError::Unavailable)?;
+        let status = response.status();
+        let body = response.json::<Value>().await.unwrap_or(Value::Null);
+        if !status.is_success() {
+            return Err(classify_graph(status, &body));
+        }
+        if body.is_object() {
+            Ok(body)
         } else {
             Err(SourceError::Unavailable)
         }

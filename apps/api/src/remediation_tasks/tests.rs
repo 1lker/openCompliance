@@ -1353,9 +1353,11 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
 }
 
 mod assignee_check;
+mod disconnected_connector;
 mod exception_coverage;
 mod exception_coverage_races;
 mod exception_lapsed;
 mod exception_length;
 mod exception_undecidable;
+mod not_applicable;
 mod severity;

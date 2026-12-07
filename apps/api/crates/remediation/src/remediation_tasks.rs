@@ -33,7 +33,10 @@ pub mod constants;
 pub mod control_reviews;
 pub mod store;
 
-pub use store::{DueDateDefaults, REMEDIATION_OWNERS, RemediationTask, Severity, SourceKind};
+pub use store::{
+    DueDateDefaults, REMEDIATION_OWNERS, RemediationClosureWithoutProof, RemediationTask, Severity,
+    SourceKind,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -501,12 +504,12 @@ async fn upload_scope(
     params(("id" = String, Path, description = "Remediation task ID")),
     request_body = CloseRemediationTask,
     responses(
-        (status = 200, description = "Task closed by decision with the note, or replayed with the same note", body = RemediationTask),
+        (status = 200, description = "Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note", body = RemediationTask),
         (status = 400, description = "Invalid request or a missing note", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace", body = ApiError),
-        (status = 409, description = "The source closes by a passing run or by fix evidence, or the task closed with another note", body = ApiError),
+        (status = 409, description = "The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note", body = ApiError),
         (status = 500, description = "Closure could not be recorded", body = ApiError)
     )
 )]
@@ -520,12 +523,43 @@ pub async fn close(
     let id = positive_id(&id)?;
     let note = text(&input.note, TEXT_MAX)?;
     let (mut tx, member) =
-        mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+        close_mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
     let task = store::close(&mut tx, &member, id, &note)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(task))
+}
+
+/// Like [`mutation`], but acquires `FOR SHARE` on the `workspaces` row before
+/// `require_same_member` locks `workspace_members`. Preserving the global
+/// `workspaces -> workspace_members` lock order (matching `access::guard_locking_workspace`)
+/// prevents deadlocks with membership/connector workspace locks while serializing Slack
+/// close-without-proof against Slack connect/disconnect (`FOR NO KEY UPDATE` on `workspaces`;
+/// PostgreSQL Explicit Locking:
+/// <https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS>).
+async fn close_mutation(
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_origin(headers)?;
+    let member = access::current_member(state, headers).await?;
+    if member.workspace_id != workspace {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    if member.member_id != member_id {
+        return Err(github_routes::denied());
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
+    Ok((tx, member))
 }
 
 async fn mutation(
@@ -577,6 +611,7 @@ fn store_error(error: store::Error) -> ApiFailure {
         store::Error::SelfVerification => {
             api_error(StatusCode::CONFLICT, "remediation_self_verification")
         }
+        store::Error::ConnectorConnected => api_error(StatusCode::CONFLICT, "connector_connected"),
         store::Error::Storage(error) => access::unavailable(error),
     }
 }
