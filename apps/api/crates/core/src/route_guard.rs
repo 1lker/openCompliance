@@ -1049,8 +1049,8 @@ mod tests {
     #[test]
     fn document_adds_collection_paused_refusal_to_collecting_routes() {
         use utoipa::openapi::{
-            OpenApiBuilder, PathItemBuilder, PathsBuilder, ResponseBuilder,
-            path::{HttpMethod, OperationBuilder},
+            OpenApiBuilder, PathsBuilder, ResponseBuilder,
+            path::{HttpMethod, OperationBuilder, PathItemBuilder},
         };
 
         let mut contract = OpenApiBuilder::new()
