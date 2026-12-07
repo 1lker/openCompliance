@@ -445,6 +445,11 @@ mod tests {
             );
         }
         assert!(mappings().of("google-cloud.no-default-network").is_empty());
+        assert!(
+            !direct_codes("netlify-database-backups-current")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.5".to_owned())),
+            "netlify-database-backups-current must not map CC7.5"
+        );
     }
 
     #[test]
@@ -542,24 +547,27 @@ mod tests {
 
     #[test]
     fn gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests() {
-        const SECURITY_HUB: &str = "aws-securityhub-enabled";
+        const ARTICLE_32_1_D_ONLY: [&str; 2] = [
+            "aws-securityhub-enabled",
+            "supabase-security-advisor-no-critical-findings",
+        ];
         let art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
         let madde_12_1 = ("tr-kvkk".to_owned(), "MADDE-12-1".to_owned());
         let madde_12_3 = ("tr-kvkk".to_owned(), "MADDE-12-3".to_owned());
 
-        let mut saw_security_hub = false;
+        let mut saw_exceptions = BTreeSet::new();
         for rule in SHIPPED {
             let id = rule.rule.id;
             let supported = direct_codes(id);
             let has_art_32 = supported.contains(&art_32);
             let has_madde_12_1 = supported.contains(&madde_12_1);
 
-            if id == SECURITY_HUB {
-                saw_security_hub = true;
+            if ARTICLE_32_1_D_ONLY.contains(&id) {
+                saw_exceptions.insert(id);
                 assert!(has_art_32, "{id} must carry eu-gdpr ART-32");
                 assert!(
                     !has_madde_12_1,
-                    "{id} is the named exception to tr-kvkk MADDE-12-1"
+                    "{id} is a named exception to tr-kvkk MADDE-12-1"
                 );
                 assert!(
                     !supported.contains(&madde_12_3),
@@ -580,9 +588,10 @@ mod tests {
                 }
             }
         }
-        assert!(
-            saw_security_hub,
-            "{SECURITY_HUB} must be present in the shipped catalog"
+        assert_eq!(
+            saw_exceptions,
+            rule_set(&ARTICLE_32_1_D_ONLY),
+            "every GDPR Article 32(1)(d) exception must be present in the shipped catalog"
         );
 
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
@@ -729,11 +738,15 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 105);
+        assert_eq!(count, 104);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
-        // backup checks meet the ART-32 backup, protection and recovery rule.
+        // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
+        // twelve AWS and Google Cloud backup checks meet the ART-32 backup, protection and
+        // recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        assert!(
+            direct_codes("supabase-security-advisor-no-critical-findings").contains(&uk_art_32)
+        );
         for backup_rule in [
             "aws-backup-plan-coverage-and-jobs",
             "aws-backup-restore-testing",
@@ -759,6 +772,7 @@ mod tests {
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
             "google-cloud.no-default-network",
+            "supabase-auth-mfa-enabled",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
         }
@@ -845,7 +859,6 @@ mod tests {
                 "slack.all-users-2fa-or-sso",
                 "supabase-org-admins-mfa",
                 "supabase-org-members-mfa",
-                "supabase-auth-mfa-enabled",
                 "cloudflare-account-2fa-enforced",
                 "cloudflare-admins-2fa",
                 "cloudflare-all-members-2fa",
@@ -882,6 +895,7 @@ mod tests {
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
             "rippling.leavers-have-end-date",
+            "supabase-auth-mfa-enabled",
         ] {
             assert!(
                 codes_in(excluded, "uk-cyber-essentials").is_empty(),
@@ -1088,6 +1102,7 @@ mod tests {
             "email-domain-dmarc-report-destination-authorised",
             "google-cloud.no-default-network",
             "rippling.leavers-have-end-date",
+            "supabase-auth-mfa-enabled",
         ] {
             assert!(codes_in(excluded, "eu-nis2").is_empty(), "{excluded}");
         }
@@ -1243,6 +1258,7 @@ mod tests {
                 "google-cloud.osconfig-windows-inventory",
                 "supabase-security-advisor-no-critical-findings",
                 "netlify-env-production-secrets-isolated",
+                "vercel-production-secrets-separated",
             ]))
             .copied()
             .collect();
