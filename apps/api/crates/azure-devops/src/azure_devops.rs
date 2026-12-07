@@ -1133,7 +1133,10 @@ pub async fn run(
     requested_by: Option<&str>,
 ) -> Result<(), RunError> {
     let started_at = Utc::now();
-    let deadline = Instant::now() + std::time::Duration::from_secs(u64::from(LEASE_SECONDS));
+    let deadline = Instant::now()
+        + std::time::Duration::from_secs(
+            u64::try_from(LEASE_SECONDS).expect("LEASE_SECONDS is non-negative"),
+        );
 
     // 1. Read workspace configuration and settings without holding a transaction across HTTP.
     let (stored, stored_repos, retro_map, checkpoints, open_emergency, settings, hr) = {
@@ -1904,16 +1907,23 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
     loop {
         ticker.tick().await;
-        let claim = match pool.acquire().await {
-            Ok(mut conn) => match store::claim_due(&mut conn, config.workspace()).await {
-                Ok(claim) => claim,
+        let claim = match pool.begin().await {
+            Ok(mut tx) => match store::claim_due(&mut tx, config.workspace()).await {
+                Ok(Some(claim)) => match tx.commit().await {
+                    Ok(()) => Some(claim),
+                    Err(err) => {
+                        error!(error = %err, "azure devops scheduler failed to commit claim");
+                        continue;
+                    }
+                },
+                Ok(None) => None,
                 Err(err) => {
                     error!(error = %err, "azure devops scheduler failed to claim due run");
                     continue;
                 }
             },
             Err(err) => {
-                error!(error = %err, "azure devops scheduler could not acquire DB connection");
+                error!(error = %err, "azure devops scheduler could not begin DB transaction");
                 continue;
             }
         };

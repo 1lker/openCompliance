@@ -309,10 +309,15 @@ pub async fn claim_now(
 
 /// Claims a due scheduled run for `workspace` when connected (including inventory state) and
 /// scheduled, bumping `claim_fence` so expired runs cannot commit over newer claims.
+/// Callers must pass a transaction so the `FOR SHARE` lock from `is_paused_held` serializes
+/// cleanly with installation-identity pause transitions.
 pub async fn claim_due(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused_held(&mut *conn).await? {
+        return Ok(None);
+    }
     let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
         "UPDATE azure_devops_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),

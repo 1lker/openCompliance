@@ -2201,9 +2201,13 @@ fn project_error_outcome(
 }
 
 /// Claims and runs the due scheduled GitLab connection for `config.workspace()` (at most one pass
-/// per scheduler tick), respecting `disconnected_at IS NULL`, central `connector_inventory`
-/// disconnect state, `lease_until`, and exact `claim_fence` bumping.
+/// per scheduler tick), respecting installation-level collection pause, `disconnected_at IS NULL`,
+/// central `connector_inventory` disconnect state, `lease_until`, and exact `claim_fence` bumping.
 pub(crate) async fn run_due_schedules(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(0);
+    }
     let claimed: Option<(String, i64, DateTime<Utc>)> = sqlx::query_as(
         "UPDATE gitlab_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $1),
@@ -2231,8 +2235,9 @@ pub(crate) async fn run_due_schedules(pool: &PgPool, config: &Config) -> Result<
     )
     .bind(f64::from(LEASE_SECONDS))
     .bind(config.workspace())
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
+    tx.commit().await?;
     let Some((workspace_id, claim_fence, lease_until)) = claimed else {
         return Ok(0);
     };

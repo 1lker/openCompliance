@@ -35,8 +35,8 @@ pub fn wipe_bytes(bytes: &mut [u8]) {
 }
 
 /// Overwrites every initialized byte in `value` with NUL using volatile writes and a compiler
-/// fence, preserving valid UTF-8 so `String` can be dropped safely afterwards.
-pub fn wipe_string(value: &mut String) {
+/// fence, preserving valid UTF-8 so the string can be dropped safely afterwards.
+pub fn wipe_string(value: &mut str) {
     // SAFETY: overwriting valid UTF-8 bytes with 0x00 (ASCII NUL) keeps `value` valid UTF-8.
     unsafe {
         wipe_bytes(value.as_bytes_mut());

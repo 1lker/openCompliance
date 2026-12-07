@@ -597,8 +597,9 @@ async fn collect_with_token(
     let hr_emails: Vec<String> = context
         .hr_roster
         .as_ref()
-        .map(|roster| {
-            roster
+        .map(|recorded| {
+            recorded
+                .roster
                 .people
                 .iter()
                 .filter_map(|person| person.work_email.as_deref())

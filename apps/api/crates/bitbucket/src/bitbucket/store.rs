@@ -270,6 +270,9 @@ pub async fn claim_due(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<LeaseClaim>, sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused_held(&mut *conn).await? {
+        return Ok(None);
+    }
     let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
         "UPDATE bitbucket_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $1),

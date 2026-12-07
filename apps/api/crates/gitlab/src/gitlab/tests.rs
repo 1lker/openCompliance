@@ -192,7 +192,8 @@ fn config_load_validates_regular_token_file_and_refuses_unsafe_modes() {
     let dir_path = token_file.path().parent().unwrap().to_path_buf();
     let empty_file = write_token_file("   \n");
     let invalid_token_file = write_token_file("glpat with spaces\n");
-    let oversized_file = write_token_file(&"a".repeat(secret_file::MAX_CREDENTIAL_FILE_BYTES + 16));
+    let oversized_len = usize::try_from(secret_file::MAX_CREDENTIAL_FILE_BYTES).unwrap() + 16;
+    let oversized_file = write_token_file(&"a".repeat(oversized_len));
 
     let mut bad_paths: Vec<PathBuf> = vec![
         missing_path,
@@ -1736,7 +1737,8 @@ async fn token_never_appears_in_debug_receipts_observations_or_logs() {
     // Verify wipe_string zeroes heap bytes used by AccessToken::drop.
     let mut raw = secret.to_owned();
     secret_file::wipe_string(&mut raw);
-    assert!(raw.is_empty());
+    assert!(raw.bytes().all(|b| b == 0));
+    assert!(!raw.contains(secret));
 
     let result = rules::evaluate_merged_mr_approved(
         &base_window(vec![base_mr()]),

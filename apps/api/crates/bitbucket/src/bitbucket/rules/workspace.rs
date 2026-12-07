@@ -1289,6 +1289,7 @@ pub(crate) fn evaluate_accounts_linked(
                 // member returned without an email does not match any email in the HR roster.
                 (_, None) if email_lookup_complete => (MemberHrMatch::Unmatched, None),
                 (_, None) => (MemberHrMatch::NoEmail, None),
+                (None, Some(_)) => (MemberHrMatch::Unmatched, None),
             };
 
             // HR Leaver / NotStarted checks run BEFORE approved_service_accounts so a terminated

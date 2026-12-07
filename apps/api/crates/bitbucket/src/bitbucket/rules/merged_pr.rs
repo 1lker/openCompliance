@@ -356,8 +356,7 @@ fn unset_setting_labels(settings: &Settings) -> Vec<&'static str> {
     let mut unset = Vec::new();
     let marker = settings
         .label(EMERGENCY_TITLE_MARKER.key)
-        .map(str::trim)
-        .filter(|label| !label.is_empty());
+        .filter(|label| !label.trim().is_empty());
     if marker.is_none() {
         unset.push(EMERGENCY_TITLE_MARKER.label);
     }

@@ -443,7 +443,7 @@ pub(crate) fn evaluate_compact_unapproved(
 ) -> PrVerdict {
     let emergency_label = settings
         .label(PARAM_EMERGENCY_LABEL.key)
-        .map(str::trim)
+        .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     let retro_days = settings.days(PARAM_RETRO_DAYS.key);
     evaluate_unapproved_path(
@@ -454,7 +454,7 @@ pub(crate) fn evaluate_compact_unapproved(
         pr.has_creator_approval,
         pr.has_container_approval,
         pr.retrospective_approval.as_ref(),
-        emergency_label,
+        emergency_label.as_deref(),
         retro_days,
         observed_at,
     )
