@@ -1699,6 +1699,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             "heroku_check_schedules",
             heroku_file.display().to_string(),
             "acc-inv-heroku",
+            "heroku_disconnected",
         ),
         (
             "render",
@@ -1707,6 +1708,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             "render_check_schedules",
             render_file.display().to_string(),
             "tea-inv-render",
+            "render_disconnected",
         ),
         (
             "digitalocean",
@@ -1715,6 +1717,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             "digitalocean_check_schedules",
             do_file.display().to_string(),
             "team-inv-do",
+            "digitalocean_disconnected",
         ),
         (
             "mongodb_atlas",
@@ -1723,6 +1726,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             "mongodb_atlas_check_schedules",
             atlas_file.display().to_string(),
             "507f1f77bcf86cd799439011",
+            "mongodb_atlas_disconnected",
         ),
     ];
 
@@ -1737,7 +1741,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    for (provider, _, _, _, path, _) in &cases {
+    for (provider, _, _, _, path, _, _) in &cases {
         let item = find_item(&before, provider);
         assert_eq!(item["collection"], "not_configured", "{provider}: {item}");
         assert_eq!(item["resources"], json!([]), "{provider}: {item}");
@@ -1749,8 +1753,17 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     }
 
     // Connect + schedule, verify inventory shows real stored target_id and connected state,
-    // then test BOTH inventory disconnect and connector disconnect (319-18).
-    for (provider, base_path, conn_table, sched_table, path, expected_target) in cases {
+    // then test BOTH inventory disconnect and connector disconnect (319-18, 319-54).
+    for (
+        provider,
+        base_path,
+        conn_table,
+        sched_table,
+        path,
+        expected_target,
+        disconnect_event,
+    ) in cases
+    {
         let (status, _) = json_call(
             &router,
             &operator,
@@ -1842,6 +1855,18 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             latest_health, "not_configured",
             "{provider}: inventory disconnect must record not_configured health"
         );
+        let inv_disc_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&workspace)
+        .bind(disconnect_event)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            inv_disc_events, 1,
+            "{provider}: inventory disconnect must record {disconnect_event} in access_events"
+        );
 
         let (_, after_inv_disc) = json_call(
             &router,
@@ -1916,6 +1941,18 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         assert_eq!(
             find_item(&after_own_disc, provider)["collection"],
             "disconnected"
+        );
+        let own_disc_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&workspace)
+        .bind(disconnect_event)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            own_disc_events, 2,
+            "{provider}: own disconnect must record exactly one additional {disconnect_event} in access_events"
         );
     }
 

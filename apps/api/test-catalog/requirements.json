@@ -11596,7 +11596,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-control-plane-events-no-unremediated-weakening"
       },
-      "review": "Evidences directly: Reads Organization Activity Feed events via GET /api/atlas/v2/orgs/{orgId}/events (v2023-01-01) and Project Activity Feed events via GET /api/atlas/v2/groups/{groupId}/events (v2023-01-01) over {lookbackDays} days. Verifies that control-plane security audit events are readable and checks for security-weakening events — specifically ORG_TWO_FACTOR_AUTH_OPTIONAL, ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED, ORG_EMPLOYEE_ACCESS_UNRESTRICTED, ORG_UI_IP_ACCESS_LIST_DISABLED, and ORG_SERVICE_ACCOUNT_SECRETS_EXPIRED — that have not been superseded by their corresponding restoration event (ORG_TWO_FACTOR_AUTH_REQUIRED, ORG_PUBLIC_API_ACCESS_LIST_REQUIRED, ORG_EMPLOYEE_ACCESS_RESTRICTED, ORG_UI_IP_ACCESS_LIST_ENABLED, ORG_SERVICE_ACCOUNT_SECRETS_NO_LONGER_EXPIRED).",
+      "review": "Evidences directly: Reads Organization Activity Feed events via GET /api/atlas/v2/orgs/{orgId}/events (v2023-01-01) over {lookbackDays} days. Verifies that control-plane security audit events are readable and checks for security-weakening events — specifically ORG_TWO_FACTOR_AUTH_OPTIONAL, ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED, ORG_EMPLOYEE_ACCESS_UNRESTRICTED, ORG_UI_IP_ACCESS_LIST_DISABLED, and ORG_SERVICE_ACCOUNT_SECRETS_EXPIRED — that have not been superseded by their corresponding restoration event (ORG_TWO_FACTOR_AUTH_REQUIRED, ORG_PUBLIC_API_ACCESS_LIST_REQUIRED, ORG_EMPLOYEE_ACCESS_RESTRICTED, ORG_UI_IP_ACCESS_LIST_ENABLED, ORG_SERVICE_ACCOUNT_SECRETS_NO_LONGER_EXPIRED).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
