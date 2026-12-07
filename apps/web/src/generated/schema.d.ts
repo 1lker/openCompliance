@@ -26784,7 +26784,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27364,7 +27364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;

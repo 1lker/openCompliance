@@ -10092,7 +10092,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (intune_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10786,7 +10786,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (jamf_pro_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
