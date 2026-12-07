@@ -14591,7 +14591,10 @@ export interface components {
             proofCheckId?: string | null;
             /** Format: date-time */
             proofCheckedAt?: string | null;
-            /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
+            /**
+             * @description The check's connector provider (`github` for GitHub checks); absent for self-reported
+             *     checks, checks without a recorded provider, and findings.
+             */
             provider?: string | null;
             /**
              * @description Whether the member who recorded the fix also verified it: allowed only while no other
@@ -16427,12 +16430,13 @@ export interface components {
             /** @description What the check observed, oldest first. */
             observations: components["schemas"]["TaskObservation"][];
             result: components["schemas"]["TaskCheckResult"];
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
         };
         /**
          * @description The result of the check a task names.
          * @enum {string}
          */
-        TaskCheckResult: "passed" | "failed" | "insufficient_evidence";
+        TaskCheckResult: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         TaskObservation: {
             detail: string;
             label: string;
