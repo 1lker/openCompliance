@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{Receipt, RULES},
+    rules::{RULES, Receipt},
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeMongodbAtlas, GROUP_ID, ORG_ID, Page,
         compliant_parameters,
@@ -44,18 +44,31 @@ async fn post(app: &Router, path: &str, cookie: Option<&str>, body: Value) -> (S
     let value = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, value)
 }
 
 fn router_with_atlas(pool: &PgPool, workspace: &str, fake: &FakeMongodbAtlas) -> Router {
-    let config = Config::fixture(workspace, fake.origin.clone(), Some(ORG_ID), Some(CLIENT_ID), None);
+    let config = Config::fixture(
+        workspace,
+        fake.origin.clone(),
+        Some(ORG_ID),
+        Some(CLIENT_ID),
+        None,
+    );
     app(pool, None).layer(Extension(config))
 }
 
 fn unique_workspace(prefix: &str) -> String {
-    format!("{prefix}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+    format!(
+        "{prefix}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
 }
 
 #[tokio::test]
@@ -124,10 +137,20 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(!sealed.windows(CLIENT_SECRET.len()).any(|w| w == CLIENT_SECRET.as_bytes()));
+    assert!(
+        !sealed
+            .windows(CLIENT_SECRET.len())
+            .any(|w| w == CLIENT_SECRET.as_bytes())
+    );
 
     // 2. Verify & schedule
-    let (v_status, v_body) = post(&router, "/api/connectors/mongodb-atlas/verify", Some(&operator), json!({})).await;
+    let (v_status, v_body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(v_status, StatusCode::OK, "{v_body}");
     assert!(!v_body.to_string().contains(CLIENT_SECRET));
     assert!(!v_body.to_string().contains(ACCESS_TOKEN));
@@ -142,7 +165,13 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     assert_eq!(s_status, StatusCode::OK, "{s_body}");
 
     // 3. Run now -> records all 25 checks, offline replay matches, zero secret leakage
-    let (run_status, run_body) = post(&router, "/api/connectors/mongodb-atlas/runs", Some(&operator), json!({})).await;
+    let (run_status, run_body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run_status.is_success(), "{run_status}: {run_body}");
 
     let records: Vec<(String, String, Value)> = sqlx::query_as(
@@ -155,7 +184,11 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), RULES.len(), "expected all 25 MongoDB Atlas rules recorded");
+    assert_eq!(
+        records.len(),
+        RULES.len(),
+        "expected all 25 MongoDB Atlas rules recorded"
+    );
     let receipt_json: Value = sqlx::query_scalar(
         "SELECT receipt FROM mongodb_atlas_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
@@ -165,12 +198,19 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     .unwrap();
     assert!(!receipt_json.to_string().contains(CLIENT_SECRET));
     assert!(!receipt_json.to_string().contains(ACCESS_TOKEN));
-    let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode MongoDB Atlas receipt");
+    let receipt: Receipt =
+        serde_json::from_value(receipt_json).expect("decode MongoDB Atlas receipt");
     let replayed = receipt.replay();
     for (rule_id, status_str, record_json) in &records {
         let s = record_json.to_string();
-        assert!(!s.contains(CLIENT_SECRET), "client_secret leaked in {rule_id}");
-        assert!(!s.contains(ACCESS_TOKEN), "bearer token leaked in {rule_id}");
+        assert!(
+            !s.contains(CLIENT_SECRET),
+            "client_secret leaked in {rule_id}"
+        );
+        assert!(
+            !s.contains(ACCESS_TOKEN),
+            "bearer token leaked in {rule_id}"
+        );
         let assessment = replayed
             .assessments
             .iter()
@@ -188,7 +228,13 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
         &format!("/api/atlas/v2/groups/{GROUP_ID}/databaseUsers"),
         vec![Page::forbidden("Requires Project Read Only")],
     );
-    let (run2_status, _) = post(&router, "/api/connectors/mongodb-atlas/runs", Some(&operator), json!({})).await;
+    let (run2_status, _) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run2_status.is_success());
     let (dbu_status, dbu_reasons): (String, Vec<String>) = sqlx::query_as(
         "SELECT c.status::text, r.coverage_reasons
@@ -202,7 +248,10 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     .await
     .unwrap();
     assert_eq!(dbu_status, "insufficient_evidence");
-    assert!(dbu_reasons.iter().any(|r| r == "missing_permission"), "{dbu_reasons:?}");
+    assert!(
+        dbu_reasons.iter().any(|r| r == "missing_permission"),
+        "{dbu_reasons:?}"
+    );
 
     // 5. Inventory disconnect stops collection immediately
     let hits_before = fake.hits("/api/oauth/token");
@@ -214,12 +263,24 @@ async fn mongodb_atlas_connect_verify_run_replay_and_disconnect_stop_collection(
     )
     .await;
     assert_eq!(inv_disc, StatusCode::OK);
-    let (refused, _) = post(&router, "/api/connectors/mongodb-atlas/runs", Some(&operator), json!({})).await;
+    let (refused, _) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(refused, StatusCode::CONFLICT);
     assert_eq!(fake.hits("/api/oauth/token"), hits_before);
 
     // 6. Connector disconnect removes sealed secret while keeping recorded checks
-    let (disc, _) = post(&router, "/api/connectors/mongodb-atlas/disconnect", Some(&operator), json!({})).await;
+    let (disc, _) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/disconnect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(disc, StatusCode::OK);
     let remaining: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM mongodb_atlas_connections WHERE workspace_id = $1",

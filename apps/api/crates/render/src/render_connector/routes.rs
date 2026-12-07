@@ -57,9 +57,7 @@ fn upstream_failure(error: SourceError) -> ApiFailure {
     match error {
         SourceError::Authentication => api_error(StatusCode::CONFLICT, "render_token_refused"),
         SourceError::PermissionDenied => api_error(StatusCode::CONFLICT, "render_scope_missing"),
-        SourceError::PlanNotIncluded => {
-            api_error(StatusCode::CONFLICT, "render_plan_not_included")
-        }
+        SourceError::PlanNotIncluded => api_error(StatusCode::CONFLICT, "render_plan_not_included"),
         SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "render_rate_limited"),
         SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
             api_error(StatusCode::BAD_GATEWAY, "render_unavailable")
@@ -334,10 +332,7 @@ pub async fn connect(
 
     let token = match payload.token.as_deref() {
         Some(raw) => ApiKey::parse(raw).ok_or_else(invalid)?,
-        None => config
-            .read_bootstrap_token()
-            .await
-            .ok_or_else(invalid)?,
+        None => config.read_bootstrap_token().await.ok_or_else(invalid)?,
     };
 
     let (org_id, org_audit_token) = match (
@@ -510,7 +505,11 @@ pub async fn verify(
     .ok_or_else(not_found)?;
     let token = config
         .seal()
-        .open_workspace_token(&member.workspace_id, &stored.target_id, &stored.sealed_token)
+        .open_workspace_token(
+            &member.workspace_id,
+            &stored.target_id,
+            &stored.sealed_token,
+        )
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_token_refused"))?;
 
     let call_deadline = deadline();
@@ -524,9 +523,10 @@ pub async fn verify(
         .find(|owner| owner.id == stored.target_id)
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?;
 
-    if let (Some(oid), Some(sealed_org)) =
-        (stored.org_id.as_deref(), stored.sealed_org_audit_token.as_deref())
-    {
+    if let (Some(oid), Some(sealed_org)) = (
+        stored.org_id.as_deref(),
+        stored.sealed_org_audit_token.as_deref(),
+    ) {
         let org_tok = config
             .seal()
             .open_org_audit_token(&member.workspace_id, oid, sealed_org)

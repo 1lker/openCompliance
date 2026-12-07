@@ -306,7 +306,10 @@ impl FakeMongodbAtlas {
             })]),
         );
 
-        self.set_ok(&format!("/api/atlas/v2/orgs/{ORG_ID}/events"), paged(vec![]));
+        self.set_ok(
+            &format!("/api/atlas/v2/orgs/{ORG_ID}/events"),
+            paged(vec![]),
+        );
 
         self.set_ok(
             &format!("/api/atlas/v2/orgs/{ORG_ID}/users"),
@@ -338,7 +341,10 @@ impl FakeMongodbAtlas {
             ]),
         );
 
-        self.set_ok(&format!("/api/atlas/v2/orgs/{ORG_ID}/apiKeys"), paged(vec![]));
+        self.set_ok(
+            &format!("/api/atlas/v2/orgs/{ORG_ID}/apiKeys"),
+            paged(vec![]),
+        );
 
         self.set_ok(
             &format!("/api/atlas/v2/orgs/{ORG_ID}/serviceAccounts"),
@@ -366,7 +372,9 @@ impl FakeMongodbAtlas {
         );
         self.set_ok(
             &format!("/api/atlas/v2/orgs/{ORG_ID}/serviceAccounts/{CLIENT_ID}/groups"),
-            paged(vec![json!({ "groupId": GROUP_ID, "groupName": GROUP_NAME })]),
+            paged(vec![
+                json!({ "groupId": GROUP_ID, "groupName": GROUP_NAME }),
+            ]),
         );
 
         self.set_ok(
@@ -415,9 +423,7 @@ impl FakeMongodbAtlas {
             })]),
         );
         self.set_ok(
-            &format!(
-                "/api/atlas/v2/groups/{GROUP_ID}/databaseUsers/CN=app-service,OU=prod/certs"
-            ),
+            &format!("/api/atlas/v2/groups/{GROUP_ID}/databaseUsers/CN=app-service,OU=prod/certs"),
             paged(vec![json!({
                 "_id": 9001,
                 "createdAt": created_past,
@@ -436,7 +442,10 @@ impl FakeMongodbAtlas {
                 "comment": "Corporate NAT"
             })]),
         );
-        self.set_ok(&format!("/api/atlas/v2/groups/{GROUP_ID}/events"), paged(vec![]));
+        self.set_ok(
+            &format!("/api/atlas/v2/groups/{GROUP_ID}/events"),
+            paged(vec![]),
+        );
 
         self.set_ok(
             &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
@@ -506,9 +515,7 @@ impl FakeMongodbAtlas {
         );
         // Dedicated M10+ restoreJobs requires Project Backup Manager (HTTP 403 on ORG_READ_ONLY).
         self.set(
-            &format!(
-                "/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/restoreJobs"
-            ),
+            &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/restoreJobs"),
             vec![Page::forbidden(
                 "Requires Project Backup Manager (GROUP_BACKUP_MANAGER)",
             )],
@@ -530,9 +537,7 @@ impl FakeMongodbAtlas {
             })]),
         );
         self.set_ok(
-            &format!(
-                "/api/atlas/v2/groups/{GROUP_ID}/flexClusters/{FLEX_NAME}/backup/restoreJobs"
-            ),
+            &format!("/api/atlas/v2/groups/{GROUP_ID}/flexClusters/{FLEX_NAME}/backup/restoreJobs"),
             paged(vec![json!({
                 "id": "flex-restore-001",
                 "deliveryType": "RESTORE",

@@ -315,7 +315,11 @@ impl DigitaloceanClient {
                     if let Some(total) = meta_total {
                         expected_total = Some(total);
                     }
-                    match next_link.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    match next_link
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         None => {
                             if expected_total.is_some_and(|total| items.len() < total) {
                                 return (items, Some(SourceError::PaginationGap));
@@ -793,9 +797,7 @@ impl DigitaloceanClient {
                                     .into_iter()
                                     .map(|item| DatabaseBackup {
                                         created_at: item.created_at,
-                                        size_gigabytes: item
-                                            .size_gigabytes
-                                            .map(|v| v.to_string()),
+                                        size_gigabytes: item.size_gigabytes.map(|v| v.to_string()),
                                     })
                                     .collect(),
                             ),
@@ -1254,9 +1256,8 @@ impl DigitaloceanClient {
 
         // 18. Secrets Manager metadata ONLY via GET /v2/security/secrets (`security:read`)
         // NEVER calls GET /v2/security/secrets/{secret} and NEVER requires `secret:read`!
-        let (raw_secrets, unavailable_regions, err) = self
-            .collect_secrets_metadata(token, deadline)
-            .await;
+        let (raw_secrets, unavailable_regions, err) =
+            self.collect_secrets_metadata(token, deadline).await;
         inputs.secrets_metadata = raw_secrets;
         inputs.secrets_unavailable_regions = unavailable_regions;
         inputs.secrets_error = err;
@@ -1750,9 +1751,7 @@ struct RawDropletBackupPolicy {
     backup_policy: Option<RawBackupPolicySpec>,
 }
 
-fn deserialize_policies<'de, D>(
-    deserializer: D,
-) -> Result<Vec<RawDropletBackupPolicy>, D::Error>
+fn deserialize_policies<'de, D>(deserializer: D) -> Result<Vec<RawDropletBackupPolicy>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -2687,7 +2686,9 @@ struct InsightsLogDestinationsPage {
 impl TokenPage for InsightsLogDestinationsPage {
     type Item = RawInsightsLogDest;
     fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self.pagination.map_or((None, false), InsightsPagination::split_next);
+        let (tok, more) = self
+            .pagination
+            .map_or((None, false), InsightsPagination::split_next);
         (self.destinations, tok, more)
     }
 }
@@ -2718,7 +2719,9 @@ struct InsightsLogPoliciesPage {
 impl TokenPage for InsightsLogPoliciesPage {
     type Item = RawInsightsLogPolicy;
     fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self.pagination.map_or((None, false), InsightsPagination::split_next);
+        let (tok, more) = self
+            .pagination
+            .map_or((None, false), InsightsPagination::split_next);
         (self.policies, tok, more)
     }
 }

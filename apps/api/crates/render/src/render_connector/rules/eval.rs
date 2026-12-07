@@ -438,7 +438,10 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
-                format!("Could not read Render workspace metadata for {}.", ctx.target.name),
+                format!(
+                    "Could not read Render workspace metadata for {}.",
+                    ctx.target.name
+                ),
             );
         }
     };
@@ -477,7 +480,10 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
                     Coverage::complete(),
                     Outcome::Failed,
                     facts,
-                    format!("Personal Render workspace {} does not have MFA enabled.", owner.name),
+                    format!(
+                        "Personal Render workspace {} does not have MFA enabled.",
+                        owner.name
+                    ),
                 )
             }
             None => {
@@ -492,7 +498,10 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
                     Coverage::interrupted(true, CoverageReason::SourceUnavailable),
                     Outcome::InsufficientEvidence,
                     facts,
-                    format!("MFA status was absent for personal workspace {}.", owner.name),
+                    format!(
+                        "MFA status was absent for personal workspace {}.",
+                        owner.name
+                    ),
                 )
             }
         };
@@ -630,7 +639,10 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                 Coverage::interrupted(false, coverage_reason(error)),
                 Outcome::InsufficientEvidence,
                 facts,
-                format!("Could not read Render workspace metadata for {}.", ctx.target.name),
+                format!(
+                    "Could not read Render workspace metadata for {}.",
+                    ctx.target.name
+                ),
             );
         }
     };
@@ -640,7 +652,10 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                 facts.push(
                     "owner-mfa",
                     "Workspace owner MFA",
-                    format!("Personal workspace {} has twoFactorAuthEnabled: true.", owner.name),
+                    format!(
+                        "Personal workspace {} has twoFactorAuthEnabled: true.",
+                        owner.name
+                    ),
                     "Render GET /v1/owners",
                 );
                 ctx.finish(
@@ -655,7 +670,10 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                 facts.push(
                     "owner-mfa",
                     "Workspace owner MFA disabled",
-                    format!("Personal workspace {} has twoFactorAuthEnabled: false.", owner.name),
+                    format!(
+                        "Personal workspace {} has twoFactorAuthEnabled: false.",
+                        owner.name
+                    ),
                     "Render GET /v1/owners",
                 );
                 ctx.finish(
@@ -663,7 +681,10 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                     Coverage::complete(),
                     Outcome::Failed,
                     facts,
-                    format!("Personal Render workspace {} does not have MFA enabled.", owner.name),
+                    format!(
+                        "Personal Render workspace {} does not have MFA enabled.",
+                        owner.name
+                    ),
                 )
             }
             None => {
@@ -678,7 +699,10 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                     Coverage::interrupted(true, CoverageReason::SourceUnavailable),
                     Outcome::InsufficientEvidence,
                     facts,
-                    format!("MFA status was absent for personal workspace {}.", owner.name),
+                    format!(
+                        "MFA status was absent for personal workspace {}.",
+                        owner.name
+                    ),
                 )
             }
         };
@@ -847,7 +871,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         facts.push(
             "empty-members",
             "Evidence gap",
-            "Render workspace member list was empty; leaver absence cannot be confirmed.".to_owned(),
+            "Render workspace member list was empty; leaver absence cannot be confirmed."
+                .to_owned(),
             "Render GET /v1/owners/{ownerId}/members",
         );
         return ctx.finish(
@@ -877,7 +902,10 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
-            format!("No complete HR roster is available to judge Render leavers in {}.", owner.name),
+            format!(
+                "No complete HR roster is available to judge Render leavers in {}.",
+                owner.name
+            ),
         );
     };
     let Some(grace_days) = ctx.params.leaver_grace_days else {
@@ -893,7 +921,10 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
             Outcome::InsufficientEvidence,
             facts,
-            format!("leaverGraceDays is unset for Render workspace {}.", owner.name),
+            format!(
+                "leaverGraceDays is unset for Render workspace {}.",
+                owner.name
+            ),
         );
     };
     let source = hr_provider_label(ctx.inputs.hr_roster_provider);
@@ -901,7 +932,10 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
     for member in &ctx.inputs.members {
         let normalized = member.email.trim().to_ascii_lowercase();
         if !normalized.is_empty() {
-            accounts_by_email.entry(normalized).or_default().push(member);
+            accounts_by_email
+                .entry(normalized)
+                .or_default()
+                .push(member);
         }
     }
     let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
@@ -919,14 +953,21 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
     let mut passed: usize = 0;
     let mut not_due: usize = 0;
     let mut total_leavers: usize = 0;
-    for person in roster.people.iter().filter(|p| p.status == HrStatus::Leaver) {
+    for person in roster
+        .people
+        .iter()
+        .filter(|p| p.status == HrStatus::Leaver)
+    {
         total_leavers = total_leavers.saturating_add(1);
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided = undecided.saturating_add(1);
             facts.push(
                 format!("leaver-{}", person.id),
                 "Undecided leaver (no work email)",
-                format!("Roster person {} has status Leaver without a work email.", person.id),
+                format!(
+                    "Roster person {} has status Leaver without a work email.",
+                    person.id
+                ),
                 format!("{source} people roster"),
             );
             continue;
@@ -1099,7 +1140,10 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(false, coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Could not read Render workspace audit logs for {}.", ctx.target.name),
+            format!(
+                "Could not read Render workspace audit logs for {}.",
+                ctx.target.name
+            ),
         );
     }
     let Some(lookback_days) = ctx.params.audit_log_lookback_days else {
@@ -1149,7 +1193,10 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Workspace audit logs were not collected for {}.", ctx.target.name),
+            format!(
+                "Workspace audit logs were not collected for {}.",
+                ctx.target.name
+            ),
         );
     };
     let count = window.events.len();
@@ -1241,9 +1288,7 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         facts.push(
             "org-key-missing",
             "Organization Audit log API key not configured",
-            format!(
-                "orgId `{org_id}` is configured without a read-only `{SCOPE_ORG_AUDIT_KEY}`."
-            ),
+            format!("orgId `{org_id}` is configured without a read-only `{SCOPE_ORG_AUDIT_KEY}`."),
             "Open Compliance Render connection",
         );
         return ctx.finish(
@@ -1395,7 +1440,10 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Could not read Render workspace members for {}.", owner.name),
+            format!(
+                "Could not read Render workspace members for {}.",
+                owner.name
+            ),
         );
     }
     if ctx.inputs.members.is_empty() {
@@ -1539,7 +1587,10 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Could not read Render workspace members for {}.", owner.name),
+            format!(
+                "Could not read Render workspace members for {}.",
+                owner.name
+            ),
         );
     }
     let active: Vec<&TeamMember> = ctx
@@ -1560,7 +1611,10 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
-            format!("No active Render workspace members returned for {}.", owner.name),
+            format!(
+                "No active Render workspace members returned for {}.",
+                owner.name
+            ),
         );
     }
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {
@@ -1575,7 +1629,10 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             Outcome::InsufficientEvidence,
             facts,
-            format!("No complete HR roster is available to match members in {}.", owner.name),
+            format!(
+                "No complete HR roster is available to match members in {}.",
+                owner.name
+            ),
         );
     };
     let active_hr_emails: BTreeSet<String> = roster
@@ -1601,7 +1658,10 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("member-{}", member.user_id),
                 "Matched to active HR person",
-                format!("{} ({}) matches an active HR roster person.", member.name, member.email),
+                format!(
+                    "{} ({}) matches an active HR roster person.",
+                    member.name, member.email
+                ),
                 "Render GET /v1/owners/{ownerId}/members",
             );
         } else if approved_external.contains(email.as_str()) {
@@ -1701,7 +1761,10 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Could not read Render workspace members for {}.", owner.name),
+            format!(
+                "Could not read Render workspace members for {}.",
+                owner.name
+            ),
         );
     }
     let active: Vec<&TeamMember> = ctx
@@ -1851,7 +1914,10 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             Coverage::interrupted(!ctx.inputs.members.is_empty(), coverage_reason(error)),
             Outcome::InsufficientEvidence,
             facts,
-            format!("Could not read Render workspace members for {}.", owner.name),
+            format!(
+                "Could not read Render workspace members for {}.",
+                owner.name
+            ),
         );
     }
     if ctx.inputs.members.is_empty() {
@@ -2202,7 +2268,10 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("pg-{}", pg.id),
                 "Recovery status not collected",
-                format!("PITR recovery status was not collected for {} ({}).", pg.name, pg.id),
+                format!(
+                    "PITR recovery status was not collected for {} ({}).",
+                    pg.name, pg.id
+                ),
                 "Render GET /v1/postgres/{postgresId}/recovery",
             );
             continue;
@@ -2224,7 +2293,10 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("pg-{}", pg.id),
                 "Recovery status absent",
-                format!("{} ({}) returned no recovery status object.", pg.name, pg.id),
+                format!(
+                    "{} ({}) returned no recovery status object.",
+                    pg.name, pg.id
+                ),
                 "Render GET /v1/postgres/{postgresId}/recovery",
             );
             continue;
@@ -2237,7 +2309,10 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 facts.push(
                     format!("pg-{}", pg.id),
                     "PITR startsAt absent",
-                    format!("{} ({}) reported AVAILABLE without startsAt.", pg.name, pg.id),
+                    format!(
+                        "{} ({}) reported AVAILABLE without startsAt.",
+                        pg.name, pg.id
+                    ),
                     "Render GET /v1/postgres/{postgresId}/recovery",
                 );
                 continue;
@@ -2328,10 +2403,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("pg-{}", pg.id),
                 "PITR not available",
-                format!(
-                    "{} ({}) reports recoveryStatus `{status}`.",
-                    pg.name, pg.id
-                ),
+                format!("{} ({}) reports recoveryStatus `{status}`.", pg.name, pg.id),
                 "Render GET /v1/postgres/{postgresId}/recovery",
             );
         }
@@ -2559,7 +2631,10 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
                 facts.push(
                     format!("env-{}", env.id),
                     "Unprotected production environment",
-                    format!("{} ({}) has protectedStatus: unprotected.", env.name, env.id),
+                    format!(
+                        "{} ({}) has protectedStatus: unprotected.",
+                        env.name, env.id
+                    ),
                     "Render GET /v1/environments",
                 );
             }
@@ -2654,7 +2729,10 @@ fn eval_log_stream_configured(ctx: &Context<'_>) -> CheckResult {
                 Coverage::interrupted(false, CoverageReason::SourceUnavailable),
                 Outcome::InsufficientEvidence,
                 facts,
-                format!("Workspace default log stream was not read for {}.", owner.name),
+                format!(
+                    "Workspace default log stream was not read for {}.",
+                    owner.name
+                ),
             );
         }
         OwnerLogStream::NotConfigured => {
@@ -2672,7 +2750,10 @@ fn eval_log_stream_configured(ctx: &Context<'_>) -> CheckResult {
                 Coverage::complete(),
                 Outcome::Failed,
                 facts,
-                format!("Render workspace {} has no default external log stream.", owner.name),
+                format!(
+                    "Render workspace {} has no default external log stream.",
+                    owner.name
+                ),
             );
         }
         OwnerLogStream::Configured(cfg) if cfg.endpoint.trim().is_empty() => {
@@ -2690,7 +2771,10 @@ fn eval_log_stream_configured(ctx: &Context<'_>) -> CheckResult {
                 Coverage::complete(),
                 Outcome::Failed,
                 facts,
-                format!("Render workspace {} has an empty log stream endpoint.", owner.name),
+                format!(
+                    "Render workspace {} has an empty log stream endpoint.",
+                    owner.name
+                ),
             );
         }
         OwnerLogStream::Configured(cfg) => {
@@ -2874,7 +2958,10 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("env-{}", env.id),
                 "Network isolation enabled",
-                format!("{} ({}) has networkIsolationEnabled: true.", env.name, env.id),
+                format!(
+                    "{} ({}) has networkIsolationEnabled: true.",
+                    env.name, env.id
+                ),
                 "Render GET /v1/environments",
             );
         }
@@ -2923,7 +3010,10 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             Some(true) => facts.push(
                 format!("env-{}", env.id),
                 "Network isolation enabled",
-                format!("{} ({}) has networkIsolationEnabled: true.", env.name, env.id),
+                format!(
+                    "{} ({}) has networkIsolationEnabled: true.",
+                    env.name, env.id
+                ),
                 "Render GET /v1/environments",
             ),
             Some(false) => {
@@ -2931,7 +3021,10 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
                 facts.push(
                     format!("env-{}", env.id),
                     "Network isolation disabled",
-                    format!("{} ({}) has networkIsolationEnabled: false.", env.name, env.id),
+                    format!(
+                        "{} ({}) has networkIsolationEnabled: false.",
+                        env.name, env.id
+                    ),
                     "Render GET /v1/environments",
                 );
             }
@@ -3104,7 +3197,10 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("svc-domains-{}", svc.id),
                 "Custom domains not collected",
-                format!("Custom domains were not collected for {} ({}).", svc.name, svc.id),
+                format!(
+                    "Custom domains were not collected for {} ({}).",
+                    svc.name, svc.id
+                ),
                 "Render GET /v1/services/{serviceId}/custom-domains",
             );
             continue;
@@ -3349,7 +3445,12 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
 fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
     let mut facts = ctx.facts();
     if let Some(error) = ctx.inputs.disks_error {
-        facts.gap("disks-error", SCOPE_SERVICES_READ, error, "Render GET /v1/disks");
+        facts.gap(
+            "disks-error",
+            SCOPE_SERVICES_READ,
+            error,
+            "Render GET /v1/disks",
+        );
         return ctx.finish(
             DISKS_SNAPSHOTS_RECENT,
             Coverage::interrupted(!ctx.inputs.disks.is_empty(), coverage_reason(error)),
@@ -3438,7 +3539,10 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("disk-{}", disk.id),
                 "Disk snapshots not collected",
-                format!("Snapshots were not collected for disk {} ({}).", disk.name, disk.id),
+                format!(
+                    "Snapshots were not collected for disk {} ({}).",
+                    disk.name, disk.id
+                ),
                 "Render GET /v1/disks/{diskId}/snapshots",
             );
             continue;
@@ -4239,7 +4343,10 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("svc-{}", svc.id),
                 "Custom domains not collected",
-                format!("Custom domains were not collected for {} ({}).", svc.name, svc.id),
+                format!(
+                    "Custom domains were not collected for {} ({}).",
+                    svc.name, svc.id
+                ),
                 "Render GET /v1/services/{serviceId}/custom-domains",
             );
             continue;
@@ -4415,7 +4522,10 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             facts.push(
                 format!("site-{}", site.id),
                 "Headers not collected",
-                format!("Response headers were not collected for {} ({}).", site.name, site.id),
+                format!(
+                    "Response headers were not collected for {} ({}).",
+                    site.name, site.id
+                ),
                 "Render GET /v1/services/{serviceId}/headers",
             );
             continue;

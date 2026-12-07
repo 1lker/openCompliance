@@ -1042,7 +1042,8 @@ impl<'a> EvalContext<'a> {
     pub(crate) fn matches_app(app_id: &str, app_name: &str, list: &[String]) -> bool {
         let id_lc = app_id.trim().to_ascii_lowercase();
         let name_lc = app_name.trim().to_ascii_lowercase();
-        list.iter().any(|entry| entry == &id_lc || entry == &name_lc)
+        list.iter()
+            .any(|entry| entry == &id_lc || entry == &name_lc)
     }
 }
 

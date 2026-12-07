@@ -488,7 +488,12 @@ pub(super) fn droplet_backups_enabled(
         };
     };
 
-    let exempt_ids: BTreeSet<u64> = params.exempt_droplet_ids.iter().flatten().copied().collect();
+    let exempt_ids: BTreeSet<u64> = params
+        .exempt_droplet_ids
+        .iter()
+        .flatten()
+        .copied()
+        .collect();
     let exempt_tags: BTreeSet<&str> = params
         .exempt_droplet_tags
         .iter()
@@ -854,9 +859,7 @@ pub(super) fn monitoring_alert_policies_active(
             });
         let insights_covers = active_insights.iter().any(|r| {
             r.resource_urns.is_empty()
-                || r.resource_urns
-                    .iter()
-                    .any(|u| u.eq_ignore_ascii_case(&urn))
+                || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
         });
 
         let covered = classic_covers || insights_covers;
@@ -907,9 +910,7 @@ pub(super) fn monitoring_alert_policies_active(
         });
         let insights_covers = active_insights.iter().any(|r| {
             r.resource_urns.is_empty()
-                || r.resource_urns
-                    .iter()
-                    .any(|u| u.eq_ignore_ascii_case(&urn))
+                || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
         });
 
         let covered = classic_covers || insights_covers;

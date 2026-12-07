@@ -145,14 +145,10 @@ impl Configured {
         if let Some(team) = slack_team(connection, workspace).await? {
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team]))));
         }
-        if let Some(target) =
-            connected_target(connection, "heroku_connections", workspace).await?
-        {
+        if let Some(target) = connected_target(connection, "heroku_connections", workspace).await? {
             listed.push((Provider::Heroku, Listed::Only(BTreeSet::from([target]))));
         }
-        if let Some(target) =
-            connected_target(connection, "render_connections", workspace).await?
-        {
+        if let Some(target) = connected_target(connection, "render_connections", workspace).await? {
             listed.push((Provider::Render, Listed::Only(BTreeSet::from([target]))));
         }
         if let Some(target) =
@@ -313,12 +309,8 @@ async fn connected_target(
     workspace: &str,
 ) -> Result<Option<String>, sqlx::Error> {
     let sql = match table {
-        "heroku_connections" => {
-            "SELECT target_id FROM heroku_connections WHERE workspace_id = $1"
-        }
-        "render_connections" => {
-            "SELECT target_id FROM render_connections WHERE workspace_id = $1"
-        }
+        "heroku_connections" => "SELECT target_id FROM heroku_connections WHERE workspace_id = $1",
+        "render_connections" => "SELECT target_id FROM render_connections WHERE workspace_id = $1",
         "digitalocean_connections" => {
             "SELECT target_id FROM digitalocean_connections WHERE workspace_id = $1"
         }

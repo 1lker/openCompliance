@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{Receipt, RULES},
+    rules::{RULES, Receipt},
     test_support::{FakeHeroku, Page, TOKEN, northwind_parameters},
 };
 use crate::{
@@ -41,7 +41,8 @@ async fn post(app: &Router, path: &str, cookie: Option<&str>, body: Value) -> (S
     let value = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, value)
 }
@@ -52,7 +53,13 @@ fn router_with_heroku(pool: &PgPool, workspace: &str, fake: &FakeHeroku) -> Rout
 }
 
 fn unique_workspace(prefix: &str) -> String {
-    format!("{prefix}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+    format!(
+        "{prefix}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
 }
 
 #[tokio::test]
@@ -63,7 +70,13 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
     let router = router_with_heroku(&pool, &workspace, &fake);
 
     // Unauthenticated -> 401
-    let (status, _) = post(&router, "/api/connectors/heroku/connect", None, json!({"token": TOKEN})).await;
+    let (status, _) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        None,
+        json!({"token": TOKEN}),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // Reviewer and ControlOwner -> 403 role_not_allowed
@@ -117,20 +130,28 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{connected}");
-    assert!(!connected.to_string().contains(TOKEN), "raw token leaked in connect response");
+    assert!(
+        !connected.to_string().contains(TOKEN),
+        "raw token leaked in connect response"
+    );
 
     // Verify token is sealed at rest (raw bytes absent from DB)
-    let sealed: Vec<u8> = sqlx::query_scalar(
-        "SELECT sealed_token FROM heroku_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let sealed: Vec<u8> =
+        sqlx::query_scalar("SELECT sealed_token FROM heroku_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(!sealed.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()));
 
     // 2. Verify connection
-    let (status, verified) = post(&router, "/api/connectors/heroku/verify", Some(&operator), json!({})).await;
+    let (status, verified) = post(
+        &router,
+        "/api/connectors/heroku/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert!(!verified.to_string().contains(TOKEN));
 
@@ -154,7 +175,13 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     assert_eq!(ok_sched, StatusCode::OK, "{sched_body}");
 
     // 4. Run now -> records all 28 checks with offline-replayable receipts and zero secret leakage
-    let (run_status, run_body) = post(&router, "/api/connectors/heroku/runs", Some(&operator), json!({})).await;
+    let (run_status, run_body) = post(
+        &router,
+        "/api/connectors/heroku/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run_status.is_success(), "{run_status}: {run_body}");
     assert!(!run_body.to_string().contains(TOKEN));
 
@@ -168,7 +195,11 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), RULES.len(), "expected all 28 Heroku rules recorded");
+    assert_eq!(
+        records.len(),
+        RULES.len(),
+        "expected all 28 Heroku rules recorded"
+    );
     let receipt_json: Value = sqlx::query_scalar(
         "SELECT receipt FROM heroku_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
@@ -176,11 +207,17 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(!receipt_json.to_string().contains(TOKEN), "raw token leaked in heroku_runs receipt");
+    assert!(
+        !receipt_json.to_string().contains(TOKEN),
+        "raw token leaked in heroku_runs receipt"
+    );
     let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode Heroku receipt");
     let replayed = receipt.replay();
     for (rule_id, status_str, record_json) in &records {
-        assert!(!record_json.to_string().contains(TOKEN), "raw token leaked in record for {rule_id}");
+        assert!(
+            !record_json.to_string().contains(TOKEN),
+            "raw token leaked in record for {rule_id}"
+        );
         let assessment = replayed
             .assessments
             .iter()
@@ -196,9 +233,19 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     // 5. Missing permission (403 on Enterprise audit archives) -> InsufficientEvidence naming permission
     fake.set(
         "/enterprise-accounts/ent-nw-1/archives",
-        vec![Page::status(StatusCode::FORBIDDEN, "forbidden", "Requires Enterprise manage permission")],
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Requires Enterprise manage permission",
+        )],
     );
-    let (run2_status, _) = post(&router, "/api/connectors/heroku/runs", Some(&operator), json!({})).await;
+    let (run2_status, _) = post(
+        &router,
+        "/api/connectors/heroku/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run2_status.is_success());
     let (audit_status, audit_reasons): (String, Vec<String>) = sqlx::query_as(
         "SELECT c.status::text, r.coverage_reasons
@@ -212,7 +259,10 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await
     .unwrap();
     assert_eq!(audit_status, "insufficient_evidence");
-    assert!(audit_reasons.iter().any(|r| r == "missing_permission"), "{audit_reasons:?}");
+    assert!(
+        audit_reasons.iter().any(|r| r == "missing_permission"),
+        "{audit_reasons:?}"
+    );
 
     // 6. Inventory disconnect stops collection immediately without extra upstream hits
     let hits_before = fake.hits("/account");
@@ -225,20 +275,35 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await;
     assert_eq!(inv_disc, StatusCode::OK, "{inv_body}");
 
-    let (refused_run, refused_body) = post(&router, "/api/connectors/heroku/runs", Some(&operator), json!({})).await;
+    let (refused_run, refused_body) = post(
+        &router,
+        "/api/connectors/heroku/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(refused_run, StatusCode::CONFLICT, "{refused_body}");
-    assert_eq!(fake.hits("/account"), hits_before, "disconnected connector must not call Heroku");
+    assert_eq!(
+        fake.hits("/account"),
+        hits_before,
+        "disconnected connector must not call Heroku"
+    );
 
     // 7. Connector disconnect removes sealed secret while keeping recorded checks readable
-    let (disc_status, disc_body) = post(&router, "/api/connectors/heroku/disconnect", Some(&operator), json!({})).await;
-    assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
-    let remaining: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM heroku_connections WHERE workspace_id = $1",
+    let (disc_status, disc_body) = post(
+        &router,
+        "/api/connectors/heroku/disconnect",
+        Some(&operator),
+        json!({}),
     )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM heroku_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(remaining, 0);
 
     let checks_kept: i64 = sqlx::query_scalar(

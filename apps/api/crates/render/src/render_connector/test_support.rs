@@ -561,7 +561,10 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         !inner.workspace_revoked && auth == Some(workspace_auth.as_str())
     };
     if !authorized {
-        return (StatusCode::UNAUTHORIZED, axum::Json(json!({"message": "unauthorized"})))
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(json!({"message": "unauthorized"})),
+        )
             .into_response();
     }
 
@@ -576,7 +579,10 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         *count
     };
     let Some(pages) = inner.pages.get(&lookup_key) else {
-        return (StatusCode::NOT_FOUND, axum::Json(json!({"message": "not found"})))
+        return (
+            StatusCode::NOT_FOUND,
+            axum::Json(json!({"message": "not found"})),
+        )
             .into_response();
     };
     let page = pages[(hit - 1).min(pages.len() - 1)].clone();

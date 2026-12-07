@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{Receipt, RULES},
+    rules::{RULES, Receipt},
     test_support::{
         CANARY_APP_ENV_VALUE, CANARY_DB_PASSWORD, FakeDigitalocean, Page, TOKEN, full_parameters,
     },
@@ -43,7 +43,8 @@ async fn post(app: &Router, path: &str, cookie: Option<&str>, body: Value) -> (S
     let value = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, value)
 }
@@ -54,7 +55,13 @@ fn router_with_digitalocean(pool: &PgPool, workspace: &str, fake: &FakeDigitaloc
 }
 
 fn unique_workspace(prefix: &str) -> String {
-    format!("{prefix}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+    format!(
+        "{prefix}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
 }
 
 #[tokio::test]
@@ -124,7 +131,13 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert!(!sealed.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()));
 
     // 2. Verify & schedule
-    let (v_status, v_body) = post(&router, "/api/connectors/digitalocean/verify", Some(&operator), json!({})).await;
+    let (v_status, v_body) = post(
+        &router,
+        "/api/connectors/digitalocean/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(v_status, StatusCode::OK, "{v_body}");
     assert!(!v_body.to_string().contains(TOKEN));
 
@@ -138,7 +151,13 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert_eq!(s_status, StatusCode::OK, "{s_body}");
 
     // 3. Run now -> records all 32 checks, offline replay matches, no secret values persisted
-    let (run_status, run_body) = post(&router, "/api/connectors/digitalocean/runs", Some(&operator), json!({})).await;
+    let (run_status, run_body) = post(
+        &router,
+        "/api/connectors/digitalocean/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run_status.is_success(), "{run_status}: {run_body}");
 
     let records: Vec<(String, String, Value)> = sqlx::query_as(
@@ -151,7 +170,11 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), RULES.len(), "expected all 32 DigitalOcean rules recorded");
+    assert_eq!(
+        records.len(),
+        RULES.len(),
+        "expected all 32 DigitalOcean rules recorded"
+    );
     let receipt_json: Value = sqlx::query_scalar(
         "SELECT receipt FROM digitalocean_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
@@ -160,16 +183,32 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .await
     .unwrap();
     let rs = receipt_json.to_string();
-    assert!(!rs.contains(TOKEN), "PAT leaked in digitalocean_runs receipt");
-    assert!(!rs.contains(CANARY_APP_ENV_VALUE), "app env value leaked in receipt");
-    assert!(!rs.contains(CANARY_DB_PASSWORD), "db password leaked in receipt");
-    let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode DigitalOcean receipt");
+    assert!(
+        !rs.contains(TOKEN),
+        "PAT leaked in digitalocean_runs receipt"
+    );
+    assert!(
+        !rs.contains(CANARY_APP_ENV_VALUE),
+        "app env value leaked in receipt"
+    );
+    assert!(
+        !rs.contains(CANARY_DB_PASSWORD),
+        "db password leaked in receipt"
+    );
+    let receipt: Receipt =
+        serde_json::from_value(receipt_json).expect("decode DigitalOcean receipt");
     let replayed = receipt.replay();
     for (rule_id, status_str, record_json) in &records {
         let s = record_json.to_string();
         assert!(!s.contains(TOKEN), "PAT leaked in record for {rule_id}");
-        assert!(!s.contains(CANARY_APP_ENV_VALUE), "app env value leaked in {rule_id}");
-        assert!(!s.contains(CANARY_DB_PASSWORD), "db password leaked in {rule_id}");
+        assert!(
+            !s.contains(CANARY_APP_ENV_VALUE),
+            "app env value leaked in {rule_id}"
+        );
+        assert!(
+            !s.contains(CANARY_DB_PASSWORD),
+            "db password leaked in {rule_id}"
+        );
         let assessment = replayed
             .assessments
             .iter()
@@ -185,9 +224,18 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     // 4. Missing scope (403 on firewalls) -> InsufficientEvidence with missing_permission
     fake.set(
         "/v2/firewalls?per_page=200&page=1",
-        vec![Page::status(StatusCode::FORBIDDEN, json!({"id": "forbidden", "message": "missing firewall:read"}))],
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            json!({"id": "forbidden", "message": "missing firewall:read"}),
+        )],
     );
-    let (run2_status, _) = post(&router, "/api/connectors/digitalocean/runs", Some(&operator), json!({})).await;
+    let (run2_status, _) = post(
+        &router,
+        "/api/connectors/digitalocean/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run2_status.is_success());
     let (fw_status, fw_reasons): (String, Vec<String>) = sqlx::query_as(
         "SELECT c.status::text, r.coverage_reasons
@@ -201,7 +249,10 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .await
     .unwrap();
     assert_eq!(fw_status, "insufficient_evidence");
-    assert!(fw_reasons.iter().any(|r| r == "missing_permission"), "{fw_reasons:?}");
+    assert!(
+        fw_reasons.iter().any(|r| r == "missing_permission"),
+        "{fw_reasons:?}"
+    );
 
     // 5. Inventory disconnect stops collection immediately
     let hits_before = fake.hits("/v2/account");
@@ -213,19 +264,30 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     )
     .await;
     assert_eq!(inv_disc, StatusCode::OK);
-    let (refused, _) = post(&router, "/api/connectors/digitalocean/runs", Some(&operator), json!({})).await;
+    let (refused, _) = post(
+        &router,
+        "/api/connectors/digitalocean/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(refused, StatusCode::CONFLICT);
     assert_eq!(fake.hits("/v2/account"), hits_before);
 
     // 6. Connector disconnect removes sealed token while keeping recorded checks
-    let (disc, _) = post(&router, "/api/connectors/digitalocean/disconnect", Some(&operator), json!({})).await;
-    assert_eq!(disc, StatusCode::OK);
-    let remaining: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM digitalocean_connections WHERE workspace_id = $1",
+    let (disc, _) = post(
+        &router,
+        "/api/connectors/digitalocean/disconnect",
+        Some(&operator),
+        json!({}),
     )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(disc, StatusCode::OK);
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM digitalocean_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(remaining, 0);
 }

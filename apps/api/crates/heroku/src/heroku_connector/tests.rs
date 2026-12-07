@@ -43,9 +43,7 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, Provider, portable,
-    },
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, Provider, portable},
     hr_roster::{Person, Roster, Status},
     server_secret::EncryptionSecret,
 };
@@ -60,9 +58,12 @@ fn find_rule<'a>(results: &'a [CheckResult], rule_id: &str) -> &'a CheckResult {
 fn assert_portable_replay(results: &[CheckResult]) {
     for result in results {
         let bundle = portable::export("northwind", result).expect("export check bundle");
-        let verified = bundle
-            .replay(RULES.iter().copied())
-            .unwrap_or_else(|err| panic!("portable replay failed for {}: {err}", result.collection().rule.id));
+        let verified = bundle.replay(RULES.iter().copied()).unwrap_or_else(|err| {
+            panic!(
+                "portable replay failed for {}: {err}",
+                result.collection().rule.id
+            )
+        });
         assert_eq!(verified.outcome, result.outcome());
         assert_eq!(verified.check_id, bundle.check_id);
     }
@@ -114,7 +115,10 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
     assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == "identity"));
     assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == "read"));
     assert!(!SCOPE_PURPOSES.iter().any(|(scope, _)| {
-        matches!(*scope, "read-protected" | "global" | "write" | "write-protected")
+        matches!(
+            *scope,
+            "read-protected" | "global" | "write" | "write-protected"
+        )
     }));
 }
 
@@ -183,7 +187,10 @@ fn token_seal_binds_workspace_and_target_aad_and_redacts_debug() {
     let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[5; 32]));
     let token = AccessToken::parse(TOKEN).unwrap();
     let sealed = seal.seal("northwind", "acc-1", &token).unwrap();
-    assert_eq!(seal.open("northwind", "acc-1", &sealed), Some(token.clone()));
+    assert_eq!(
+        seal.open("northwind", "acc-1", &sealed),
+        Some(token.clone())
+    );
     assert_eq!(seal.open("other-ws", "acc-1", &sealed), None);
     assert_eq!(seal.open("northwind", "acc-2", &sealed), None);
 
@@ -235,7 +242,10 @@ fn all_28_rules_pass_and_replay_offline_deterministically() {
             result.outcome(),
             result.observations()
         );
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
     }
     assert_portable_replay(&results);
 
@@ -256,23 +266,41 @@ fn rule_01_and_02_mfa_or_sso_fail_and_insufficient_cases() {
     let mut fail_admin = northwind_passing_inputs(now);
     fail_admin.team_members.get_mut("team-nw-1").unwrap()[0].federated = Some(false);
     fail_admin.team_members.get_mut("team-nw-1").unwrap()[0].identity_provider = None;
-    fail_admin.team_members.get_mut("team-nw-1").unwrap()[0].two_factor_authentication = Some(false);
-    assert_eq!(eval_one(&fail_admin, ADMINS_MFA_OR_SSO.id).outcome(), Outcome::Failed);
-    assert_eq!(eval_one(&fail_admin, ALL_MEMBERS_MFA_OR_SSO.id).outcome(), Outcome::Failed);
+    fail_admin.team_members.get_mut("team-nw-1").unwrap()[0].two_factor_authentication =
+        Some(false);
+    assert_eq!(
+        eval_one(&fail_admin, ADMINS_MFA_OR_SSO.id).outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        eval_one(&fail_admin, ALL_MEMBERS_MFA_OR_SSO.id).outcome(),
+        Outcome::Failed
+    );
 
     // Non-admin fails Rule 2 but passes Rule 1.
     let mut fail_viewer = northwind_passing_inputs(now);
     fail_viewer.team_members.get_mut("team-nw-1").unwrap()[1].two_factor_authentication =
         Some(false);
-    assert_eq!(eval_one(&fail_viewer, ADMINS_MFA_OR_SSO.id).outcome(), Outcome::Passed);
-    assert_eq!(eval_one(&fail_viewer, ALL_MEMBERS_MFA_OR_SSO.id).outcome(), Outcome::Failed);
+    assert_eq!(
+        eval_one(&fail_viewer, ADMINS_MFA_OR_SSO.id).outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        eval_one(&fail_viewer, ALL_MEMBERS_MFA_OR_SSO.id).outcome(),
+        Outcome::Failed
+    );
 
     // Plan gate: personal account -> OutOfLicence / InsufficientEvidence (NEVER Failed!)
     let personal = personal_account_inputs(now);
     for rule_id in [ADMINS_MFA_OR_SSO.id, ALL_MEMBERS_MFA_OR_SSO.id] {
         let res = eval_one(&personal, rule_id);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence)
+        );
     }
 
     // Non-Enterprise Team omitting two_factor_authentication -> OutOfLicence / InsufficientEvidence
@@ -283,7 +311,12 @@ fn rule_01_and_02_mfa_or_sso_fail_and_insufficient_cases() {
     for rule_id in [ADMINS_MFA_OR_SSO.id, ALL_MEMBERS_MFA_OR_SSO.id] {
         let res = eval_one(&mfa_omitted, rule_id);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence)
+        );
     }
 
     // Pagination gap -> PaginationGap / InsufficientEvidence
@@ -292,7 +325,12 @@ fn rule_01_and_02_mfa_or_sso_fail_and_insufficient_cases() {
         .insert("team-nw-1".to_owned(), SourceError::PaginationGap);
     let res = eval_one(&gap, ADMINS_MFA_OR_SSO.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::PaginationGap));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::PaginationGap)
+    );
 }
 
 #[test]
@@ -301,16 +339,22 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
 
     // Fail: terminated leaver still on Team member roster past grace window.
     let mut fail = northwind_passing_inputs(now);
-    fail.team_members.get_mut("team-nw-1").unwrap().push(TeamMember {
-        id: "tm-cleo".to_owned(),
-        user_id: Some("usr-cleo".to_owned()),
-        email: "cleo@northwind.example".to_owned(),
-        member_role: Some("member".to_owned()),
-        two_factor_authentication: Some(true),
-        federated: Some(true),
-        identity_provider: None,
-    });
-    assert_eq!(eval_one(&fail, LEAVERS_REMOVED.id).outcome(), Outcome::Failed);
+    fail.team_members
+        .get_mut("team-nw-1")
+        .unwrap()
+        .push(TeamMember {
+            id: "tm-cleo".to_owned(),
+            user_id: Some("usr-cleo".to_owned()),
+            email: "cleo@northwind.example".to_owned(),
+            member_role: Some("member".to_owned()),
+            two_factor_authentication: Some(true),
+            federated: Some(true),
+            identity_provider: None,
+        });
+    assert_eq!(
+        eval_one(&fail, LEAVERS_REMOVED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Fail: terminated leaver still has pending Team invitation past grace window.
     let mut fail_inv = northwind_passing_inputs(now);
@@ -326,14 +370,21 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
             created_at: now - ChronoDuration::days(3),
             updated_at: None,
         });
-    assert_eq!(eval_one(&fail_inv, LEAVERS_REMOVED.id).outcome(), Outcome::Failed);
+    assert_eq!(
+        eval_one(&fail_inv, LEAVERS_REMOVED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Insufficient: missing HR roster
     let mut no_roster = northwind_passing_inputs(now);
     no_roster.hr_roster = None;
     let res = eval_one(&no_roster, LEAVERS_REMOVED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.observations().iter().any(|obs| obs.detail.contains("HR")));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("HR"))
+    );
 
     // Insufficient: incomplete HR roster
     let mut partial_roster = northwind_passing_inputs(now);
@@ -362,10 +413,11 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
     no_grace.parameters.leaver_grace_days = None;
     let res = eval_one(&no_grace, LEAVERS_REMOVED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("leaverGraceDays")));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("leaverGraceDays"))
+    );
 }
 
 #[test]
@@ -376,7 +428,10 @@ fn rule_04_admin_count_bounded_fail_and_insufficient_cases() {
     let mut fail = northwind_passing_inputs(now);
     fail.parameters.min_team_admins = Some(0);
     fail.parameters.max_team_admins = Some(0);
-    assert_eq!(eval_one(&fail, ADMIN_COUNT_BOUNDED.id).outcome(), Outcome::Failed);
+    assert_eq!(
+        eval_one(&fail, ADMIN_COUNT_BOUNDED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Insufficient: unset bounds
     let mut unset = northwind_passing_inputs(now);
@@ -390,7 +445,12 @@ fn rule_04_admin_count_bounded_fail_and_insufficient_cases() {
     let personal = personal_account_inputs(now);
     let res = eval_one(&personal, ADMIN_COUNT_BOUNDED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 }
 
 #[test]
@@ -417,7 +477,12 @@ fn rule_05_team_default_role_fail_and_insufficient_cases() {
         TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id,
     );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Insufficient: 403 PermissionDenied
     let mut perm = northwind_passing_inputs(now);
@@ -426,11 +491,12 @@ fn rule_05_team_default_role_fail_and_insufficient_cases() {
         .insert("team-nw-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm, TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 }
 
 #[test]
@@ -461,11 +527,12 @@ fn rule_06_app_collaborators_authorized_fail_and_insufficient_cases() {
         .insert("app-prod-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm, APP_COLLABORATORS_AUTHORIZED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 }
 
 #[test]
@@ -484,18 +551,32 @@ fn rule_07_sso_configured_fail_cert_expiry_and_insufficient_cases() {
     let mut no_idp = northwind_passing_inputs(now);
     no_idp.enterprise_accounts[0].identity_provider = None;
     no_idp.teams[0].identity_provider = None;
-    assert_eq!(eval_one(&no_idp, SSO_CONFIGURED.id).outcome(), Outcome::Failed);
+    assert_eq!(
+        eval_one(&no_idp, SSO_CONFIGURED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Fail: expired SAML signing certificate
     let mut expired = northwind_passing_inputs(now);
-    expired.team_identity_providers.get_mut("team-nw-1").unwrap()[0].certificate_not_after =
-        Some(now - ChronoDuration::days(1));
-    assert_eq!(eval_one(&expired, SSO_CONFIGURED.id).outcome(), Outcome::Failed);
+    expired
+        .team_identity_providers
+        .get_mut("team-nw-1")
+        .unwrap()[0]
+        .certificate_not_after = Some(now - ChronoDuration::days(1));
+    assert_eq!(
+        eval_one(&expired, SSO_CONFIGURED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Insufficient: personal account plan gate
     let res = eval_one(&personal_account_inputs(now), SSO_CONFIGURED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Insufficient: Team viewer receives 403 on GET /teams/{team}/identity-providers
     let mut viewer_403 = northwind_passing_inputs(now);
@@ -505,15 +586,17 @@ fn rule_07_sso_configured_fail_cert_expiry_and_insufficient_cases() {
         .insert("team-nw-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&viewer_403, SSO_CONFIGURED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
-    assert!(res
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("Team member or admin")));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("Team member or admin"))
+    );
 }
 
 #[test]
@@ -534,7 +617,12 @@ fn rule_08_members_sso_federated_fail_and_insufficient_cases() {
     no_sso.teams[0].identity_provider = None;
     let res = eval_one(&no_sso, MEMBERS_SSO_FEDERATED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 }
 
 #[test]
@@ -543,7 +631,9 @@ fn rule_09_and_10_enterprise_audit_trail_fail_plan_and_permission_cases() {
 
     // Rule 9 Fail: empty archives on old Enterprise Account with manage permission
     let mut fail9 = northwind_passing_inputs(now);
-    fail9.enterprise_archives.insert("ent-nw-1".to_owned(), vec![]);
+    fail9
+        .enterprise_archives
+        .insert("ent-nw-1".to_owned(), vec![]);
     assert_eq!(
         eval_one(&fail9, ENTERPRISE_AUDIT_TRAIL_ACTIVE.id).outcome(),
         Outcome::Failed
@@ -551,7 +641,11 @@ fn rule_09_and_10_enterprise_audit_trail_fail_plan_and_permission_cases() {
 
     // Rule 10 Fail: missing one calendar month in 3-month retention window
     let mut fail10 = northwind_passing_inputs(now);
-    fail10.enterprise_archives.get_mut("ent-nw-1").unwrap().pop();
+    fail10
+        .enterprise_archives
+        .get_mut("ent-nw-1")
+        .unwrap()
+        .pop();
     assert_eq!(
         eval_one(&fail10, ENTERPRISE_AUDIT_ARCHIVES_RETAINED.id).outcome(),
         Outcome::Failed
@@ -566,7 +660,12 @@ fn rule_09_and_10_enterprise_audit_trail_fail_plan_and_permission_cases() {
     ] {
         let res = eval_one(&non_ent, rule_id);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence)
+        );
     }
 
     // Rule 9 & 10 Missing Enterprise manage permission (view-only role or 403) -> MissingPermission
@@ -578,15 +677,17 @@ fn rule_09_and_10_enterprise_audit_trail_fail_plan_and_permission_cases() {
     ] {
         let res = eval_one(&view_only, rule_id);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::MissingPermission));
-        assert!(res
-            .observations()
-            .iter()
-            .any(|obs| obs.detail.contains("Enterprise Account manage")));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission)
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|obs| obs.detail.contains("Enterprise Account manage"))
+        );
     }
 
     // Rule 10 unset minArchiveMonths -> InsufficientEvidence
@@ -624,7 +725,12 @@ fn rule_11_enterprise_email_domains_fail_and_insufficient_cases() {
     non_ent.enterprise_accounts.clear();
     let res = eval_one(&non_ent, ENTERPRISE_EMAIL_DOMAINS_RESTRICTED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Insufficient: allowedEmailDomains unset
     let mut unset = northwind_passing_inputs(now);
@@ -642,12 +748,20 @@ fn rule_12_and_13_team_apps_locked_and_stale_invitations() {
     // Rule 12 Fail: unlocked production team app
     let mut unlocked = northwind_passing_inputs(now);
     unlocked.team_apps.get_mut("team-nw-1").unwrap()[0].locked = Some(false);
-    assert_eq!(eval_one(&unlocked, TEAM_APPS_LOCKED.id).outcome(), Outcome::Failed);
+    assert_eq!(
+        eval_one(&unlocked, TEAM_APPS_LOCKED.id).outcome(),
+        Outcome::Failed
+    );
 
     // Rule 12 Insufficient: personal account plan gate
     let res = eval_one(&personal_account_inputs(now), TEAM_APPS_LOCKED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Rule 13 Fail: pending invitation older than maxPendingInvitationDays
     let mut stale_inv = northwind_passing_inputs(now);
@@ -661,7 +775,12 @@ fn rule_12_and_13_team_apps_locked_and_stale_invitations() {
     // Rule 13 Insufficient: personal account plan gate & unset param
     let res = eval_one(&personal_account_inputs(now), STALE_TEAM_INVITATIONS.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
     let mut unset13 = northwind_passing_inputs(now);
     unset13.parameters.max_pending_invitation_days = None;
     assert_eq!(
@@ -694,11 +813,12 @@ fn rule_14_and_15_connector_oauth_tokens_and_ssh_keys() {
     perm14.oauth_authorizations_error = Some(SourceError::PermissionDenied);
     let res = eval_one(&perm14, CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
     let mut unset14 = northwind_passing_inputs(now);
     unset14.parameters.max_token_age_days = None;
     assert_eq!(
@@ -733,11 +853,12 @@ fn rule_14_and_15_connector_oauth_tokens_and_ssh_keys() {
     perm15.ssh_keys_error = Some(SourceError::PermissionDenied);
     let res = eval_one(&perm15, CONNECTOR_NO_STALE_SSH_KEYS.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 }
 
 #[test]
@@ -763,8 +884,12 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
         Outcome::Failed
     );
     let mut broad_cidr = northwind_passing_inputs(now);
-    broad_cidr.space_inbound_rulesets.get_mut("spc-cedar-1").unwrap().rules[0].source =
-        "10.0.0.0/16".to_owned();
+    broad_cidr
+        .space_inbound_rulesets
+        .get_mut("spc-cedar-1")
+        .unwrap()
+        .rules[0]
+        .source = "10.0.0.0/16".to_owned();
     assert_eq!(
         eval_one(&broad_cidr, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id).outcome(),
         Outcome::Failed
@@ -775,7 +900,12 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
         PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id,
     );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     let mut perm16 = northwind_passing_inputs(now);
     perm16.space_inbound_rulesets.clear();
@@ -784,11 +914,12 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
         .insert("spc-cedar-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm16, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 
     // Rule 17 Fail: production app in Common Runtime (space: None)
     let mut common_rt = northwind_passing_inputs(now);
@@ -802,7 +933,12 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
     no_shield.parameters.require_shield_space = Some(true);
     let res = eval_one(&no_shield, PRODUCTION_APPS_IN_PRIVATE_SPACE.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Rule 18 Fail: designated internal app has internal_routing: false
     let mut public_internal = northwind_passing_inputs(now);
@@ -813,10 +949,17 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
     );
     // Rule 18 Plan gate: Fir-only spaces -> OutOfLicence
     let mut fir_only = northwind_passing_inputs(now);
-    fir_only.spaces.retain(|space| space.generation.as_deref() == Some("fir"));
+    fir_only
+        .spaces
+        .retain(|space| space.generation.as_deref() == Some("fir"));
     let res = eval_one(&fir_only, INTERNAL_APPS_USE_INTERNAL_ROUTING.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Rule 19 Fail: Common Runtime standard-0 Postgres on Private Space app
     let mut public_pg = northwind_passing_inputs(now);
@@ -846,11 +989,12 @@ fn rule_16_17_18_19_private_space_network_and_isolation_cases() {
         .insert("app-prod-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm19, PRIVATE_SPACE_DATA_ADDONS_ISOLATED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 }
 
 #[test]
@@ -875,11 +1019,12 @@ fn rule_20_21_22_tls_domains_sni_and_space_ciphers() {
         .insert("app-prod-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&sni_403, CUSTOM_DOMAINS_TLS_ACTIVE.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 
     // Rule 21 Fail: self-signed or expiring soon SNI certificate
     let mut self_signed = northwind_passing_inputs(now);
@@ -905,10 +1050,11 @@ fn rule_20_21_22_tls_domains_sni_and_space_ciphers() {
     // Rule 21 Insufficient: 403 on sni-endpoints (naming Manage permission) & unset threshold
     let res = eval_one(&sni_403, SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("App Manage")));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("App Manage"))
+    );
     let mut unset21 = northwind_passing_inputs(now);
     unset21.parameters.min_cert_days_remaining = None;
     assert_eq!(
@@ -929,7 +1075,12 @@ fn rule_20_21_22_tls_domains_sni_and_space_ciphers() {
         PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.id,
     );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 }
 
 #[test]
@@ -951,23 +1102,32 @@ fn rule_23_24_25_postgres_and_kvs_tiers_and_plan_gates() {
     // OutOfLicence / InsufficientEvidence, NEVER Failed!
     let res = eval_one(&ess_pg, POSTGRES_HIGH_AVAILABILITY_TIER.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Rule 24 Fail: workspace HAS an HA Postgres, AND another prod app uses standard-0
     let mut mixed_ha = northwind_passing_inputs(now);
-    mixed_ha.app_addons.get_mut("app-fir-1").unwrap().push(Addon {
-        id: "add-pg-std".to_owned(),
-        name: "postgresql-standard-1".to_owned(),
-        addon_service_id: "svc-pg".to_owned(),
-        addon_service_name: "heroku-postgresql".to_owned(),
-        plan_name: "heroku-postgresql:standard-0".to_owned(),
-        state: Some("provisioned".to_owned()),
-        app_id: Some("app-fir-1".to_owned()),
-        app_name: Some("nw-fir-prod".to_owned()),
-        config_vars: vec!["DATABASE_URL".to_owned()],
-        created_at: None,
-        updated_at: None,
-    });
+    mixed_ha
+        .app_addons
+        .get_mut("app-fir-1")
+        .unwrap()
+        .push(Addon {
+            id: "add-pg-std".to_owned(),
+            name: "postgresql-standard-1".to_owned(),
+            addon_service_id: "svc-pg".to_owned(),
+            addon_service_name: "heroku-postgresql".to_owned(),
+            plan_name: "heroku-postgresql:standard-0".to_owned(),
+            state: Some("provisioned".to_owned()),
+            app_id: Some("app-fir-1".to_owned()),
+            app_name: Some("nw-fir-prod".to_owned()),
+            config_vars: vec!["DATABASE_URL".to_owned()],
+            created_at: None,
+            updated_at: None,
+        });
     assert_eq!(
         eval_one(&mixed_ha, POSTGRES_HIGH_AVAILABILITY_TIER.id).outcome(),
         Outcome::Failed
@@ -982,23 +1142,32 @@ fn rule_23_24_25_postgres_and_kvs_tiers_and_plan_gates() {
         "heroku-redis:mini".to_owned();
     let res = eval_one(&mini_only, KVS_PERSISTENCE_AND_HA_TIER.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
 
     // Rule 25 Fail: workspace HAS a paid KVS AND another prod app uses non-exempt mini
     let mut mixed_kvs = northwind_passing_inputs(now);
-    mixed_kvs.app_addons.get_mut("app-fir-1").unwrap().push(Addon {
-        id: "add-kvs-mini".to_owned(),
-        name: "redis-mini-1".to_owned(),
-        addon_service_id: "svc-kvs".to_owned(),
-        addon_service_name: "heroku-redis".to_owned(),
-        plan_name: "heroku-redis:mini".to_owned(),
-        state: Some("provisioned".to_owned()),
-        app_id: Some("app-fir-1".to_owned()),
-        app_name: Some("nw-fir-prod".to_owned()),
-        config_vars: vec!["REDIS_URL".to_owned()],
-        created_at: None,
-        updated_at: None,
-    });
+    mixed_kvs
+        .app_addons
+        .get_mut("app-fir-1")
+        .unwrap()
+        .push(Addon {
+            id: "add-kvs-mini".to_owned(),
+            name: "redis-mini-1".to_owned(),
+            addon_service_id: "svc-kvs".to_owned(),
+            addon_service_name: "heroku-redis".to_owned(),
+            plan_name: "heroku-redis:mini".to_owned(),
+            state: Some("provisioned".to_owned()),
+            app_id: Some("app-fir-1".to_owned()),
+            app_name: Some("nw-fir-prod".to_owned()),
+            config_vars: vec!["REDIS_URL".to_owned()],
+            created_at: None,
+            updated_at: None,
+        });
     assert_eq!(
         eval_one(&mixed_kvs, KVS_PERSISTENCE_AND_HA_TIER.id).outcome(),
         Outcome::Failed
@@ -1018,11 +1187,12 @@ fn rule_23_24_25_postgres_and_kvs_tiers_and_plan_gates() {
     ] {
         let res = eval_one(&perm_addons, rule_id);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::MissingPermission));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission)
+        );
     }
 }
 
@@ -1056,7 +1226,12 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
     rl_stack.stacks_error = Some(SourceError::RateLimited);
     let res = eval_one(&rl_stack, APPS_SUPPORTED_STACK.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::RateLimit));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::RateLimit)
+    );
 
     // Rule 27 Fail: #insecure drain, plaintext syslog:// drain, zero drains, Fir http:// drain
     let mut insecure_drain = northwind_passing_inputs(now);
@@ -1081,7 +1256,9 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
     let mut shield_app = northwind_passing_inputs(now);
     shield_app.apps[0].space.as_mut().unwrap().shield = Some(true);
     shield_app.spaces[0].shield = true;
-    shield_app.app_log_drains.insert("app-prod-1".to_owned(), vec![]);
+    shield_app
+        .app_log_drains
+        .insert("app-prod-1".to_owned(), vec![]);
     assert_eq!(
         eval_one(&shield_app, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id).outcome(),
         Outcome::InsufficientEvidence
@@ -1094,19 +1271,25 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
         .insert("app-prod-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm27, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
-    assert!(res
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("App Manage")));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("App Manage"))
+    );
 
     // Rule 28 Fail: addons-controls disabled or unapproved add-on exception
     let mut off28 = northwind_passing_inputs(now);
-    off28.team_preferences.get_mut("team-nw-1").unwrap().addons_controls = Some(false);
+    off28
+        .team_preferences
+        .get_mut("team-nw-1")
+        .unwrap()
+        .addons_controls = Some(false);
     assert_eq!(
         eval_one(&off28, TEAM_ADDON_CONTROLS_ENFORCED.id).outcome(),
         Outcome::Failed
@@ -1127,7 +1310,12 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
         TEAM_ADDON_CONTROLS_ENFORCED.id,
     );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::OutOfLicence)
+    );
     let mut perm28 = northwind_passing_inputs(now);
     perm28.team_addons.clear();
     perm28
@@ -1135,11 +1323,12 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
         .insert("team-nw-1".to_owned(), SourceError::PermissionDenied);
     let res = eval_one(&perm28, TEAM_ADDON_CONTROLS_ENFORCED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res
-        .collection()
-        .coverage
-        .reasons()
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
 }
 
 // ============================================================================
@@ -1229,11 +1418,26 @@ async fn end_to_end_northwind_collection_passes_all_28_rules_and_redacts_every_s
         "grant-secret-code-123",
         "secret-archive-sig",
     ] {
-        assert!(!receipt_json.contains(forbidden), "leaked {forbidden} in receipt");
-        assert!(!results_json.contains(forbidden), "leaked {forbidden} in results");
-        assert!(!captured_logs.contains(forbidden), "leaked {forbidden} in logs");
-        assert!(!debug_token.contains(forbidden), "leaked {forbidden} in token Debug");
-        assert!(!debug_client.contains(forbidden), "leaked {forbidden} in client Debug");
+        assert!(
+            !receipt_json.contains(forbidden),
+            "leaked {forbidden} in receipt"
+        );
+        assert!(
+            !results_json.contains(forbidden),
+            "leaked {forbidden} in results"
+        );
+        assert!(
+            !captured_logs.contains(forbidden),
+            "leaked {forbidden} in logs"
+        );
+        assert!(
+            !debug_token.contains(forbidden),
+            "leaked {forbidden} in token Debug"
+        );
+        assert!(
+            !debug_client.contains(forbidden),
+            "leaked {forbidden} in client Debug"
+        );
     }
 
     // Verify Cedar log-drain URL credentials stripped cleanly while preserving scheme & host:port.
@@ -1256,7 +1460,10 @@ fn drain_and_endpoint_redaction_strips_credentials_and_preserves_insecure_flag()
     assert_eq!(scheme, "syslog+tls");
     assert_eq!(host_port, "logs.papertrail.example:6514");
     assert!(insecure);
-    assert_eq!(redacted, "syslog+tls://logs.papertrail.example:6514#insecure");
+    assert_eq!(
+        redacted,
+        "syslog+tls://logs.papertrail.example:6514#insecure"
+    );
     assert!(!redacted.contains("user"));
     assert!(!redacted.contains("s3cr3t"));
     assert!(!redacted.contains("token=abc"));
@@ -1359,7 +1566,9 @@ async fn http_error_classification_and_rate_limit_retry_after() {
         vec![
             Page::status(StatusCode::TOO_MANY_REQUESTS, "rate_limit", "slow down")
                 .header("Retry-After", "0"),
-            Page::ok(json!([{"id": "s1", "name": "heroku-24", "state": "public", "default": true}])),
+            Page::ok(
+                json!([{"id": "s1", "name": "heroku-24", "state": "public", "default": true}]),
+            ),
         ],
     );
     let retried = heroku.stacks(&token, deadline).await;
@@ -1419,7 +1628,13 @@ async fn http_error_classification_and_rate_limit_retry_after() {
 async fn minimal_viewer_preset_records_insufficient_evidence_never_failed_on_403() {
     let fake = FakeHeroku::start_northwind().await;
     // Simulate minimal strictly read-only RBAC preset: Team viewer + Enterprise view.
-    let forbidden = || vec![Page::status(StatusCode::FORBIDDEN, "forbidden", "Requires higher role")];
+    let forbidden = || {
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Requires higher role",
+        )]
+    };
     fake.set("/teams/northwind-prod/identity-providers", forbidden());
     fake.set("/teams/northwind-prod/addons", forbidden());
     fake.set("/teams/northwind-prod/allowed-addon-services", forbidden());
@@ -1466,11 +1681,12 @@ async fn minimal_viewer_preset_records_insufficient_evidence_never_failed_on_403
     ] {
         let res = find_rule(&collected.results, perm_gated);
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-        assert!(res
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::MissingPermission));
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission)
+        );
     }
     assert_portable_replay(&collected.results);
 }

@@ -21,9 +21,9 @@ use url::Url;
 
 use super::rules::{
     AppDomain, AppEnvVarMeta, AppLogDestination, AppPlatformApp, CdnEndpoint, Certificate,
-    CspmScan, CspmSettings, DatabaseBackup, DatabaseCluster, DatabaseFirewallRule,
-    DatabaseLogsink, DatabaseVersionOption, DoksCluster, DoksControlPlaneFirewall, DoksSso,
-    Droplet, DropletBackupPolicy, Firewall, FirewallInboundRule, Inputs, InsightsAlertRule,
+    CspmScan, CspmSettings, DatabaseBackup, DatabaseCluster, DatabaseFirewallRule, DatabaseLogsink,
+    DatabaseVersionOption, DoksCluster, DoksControlPlaneFirewall, DoksSso, Droplet,
+    DropletBackupPolicy, Firewall, FirewallInboundRule, Inputs, InsightsAlertRule,
     InsightsLogDestination, InsightsLogPolicy, LbForwardingRule, LoadBalancer, MicroVm,
     MicroVmToken, MonitoringAlertPolicy, MonitoringSink, Parameters, SecretMetadata, SpacesKey,
     SpacesKeyGrant, SshKey, Volume, VolumeSnapshot, Vpc, VpcMember,
@@ -134,7 +134,10 @@ pub fn rsa_ssh_public_key(modulus_bits: usize) -> String {
     modulus.push(1_u8 << top_bit);
     modulus.resize(modulus.len().saturating_add(byte_len - 1), 0x55);
     push_ssh_string(&mut blob, &modulus);
-    format!("ssh-rsa {} rsa-{modulus_bits}@northwind", encode_base64(&blob))
+    format!(
+        "ssh-rsa {} rsa-{modulus_bits}@northwind",
+        encode_base64(&blob)
+    )
 }
 
 /// Builds a valid OpenSSH `ssh-ed25519` public key string.

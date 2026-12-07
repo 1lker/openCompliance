@@ -395,7 +395,13 @@ pub async fn collect_with_token(
         inputs.oauth_authorizations_error = Some(SourceError::Authentication);
         inputs.ssh_keys_error = Some(SourceError::Authentication);
         inputs.observed_at = Utc::now();
-        return finalize_collection(inputs, started_at, None, None, Some(Failure::TokenUnreadable));
+        return finalize_collection(
+            inputs,
+            started_at,
+            None,
+            None,
+            Some(Failure::TokenUnreadable),
+        );
     };
 
     let account = match heroku.account(token, deadline).await {
@@ -455,7 +461,9 @@ pub async fn collect_with_token(
         if let Some(err) = members.error {
             inputs.enterprise_members_errors.insert(ent.id.clone(), err);
         }
-        inputs.enterprise_members.insert(ent.id.clone(), members.items);
+        inputs
+            .enterprise_members
+            .insert(ent.id.clone(), members.items);
 
         let can_manage = ent.permissions.is_empty()
             || ent
@@ -463,7 +471,9 @@ pub async fn collect_with_token(
                 .iter()
                 .any(|perm| perm.eq_ignore_ascii_case("manage"));
         if can_manage {
-            let ent_teams = heroku.enterprise_account_teams(&ent.id, token, deadline).await;
+            let ent_teams = heroku
+                .enterprise_account_teams(&ent.id, token, deadline)
+                .await;
             for team in ent_teams.items {
                 team_map.insert(team.id.clone(), team);
             }
@@ -577,7 +587,10 @@ pub async fn collect_with_token(
     let spaces_listing = heroku.spaces(token, deadline).await;
     inputs.spaces_error = spaces_listing.error;
     for space in spaces_listing.items {
-        match heroku.space_inbound_ruleset(&space.id, token, deadline).await {
+        match heroku
+            .space_inbound_ruleset(&space.id, token, deadline)
+            .await
+        {
             Ok(ruleset) => {
                 inputs
                     .space_inbound_rulesets
@@ -626,7 +639,9 @@ pub async fn collect_with_token(
         .collect();
     for app in &active_apps {
         let collabs = if app.team_id.is_some() || app.team_name.is_some() {
-            heroku.team_app_collaborators(&app.id, token, deadline).await
+            heroku
+                .team_app_collaborators(&app.id, token, deadline)
+                .await
         } else {
             heroku.app_collaborators(&app.id, token, deadline).await
         };
@@ -817,7 +832,14 @@ pub(crate) async fn persist_run(
 
     if let Some(member_id) = requested_by {
         let first_check_id = checks.first().map(|item| item.check_id.as_str());
-        access::event(connection, workspace, member_id, EVENT_COLLECTED, first_check_id).await?;
+        access::event(
+            connection,
+            workspace,
+            member_id,
+            EVENT_COLLECTED,
+            first_check_id,
+        )
+        .await?;
     }
 
     store::release(connection, claim).await?;

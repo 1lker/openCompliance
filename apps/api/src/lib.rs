@@ -1349,8 +1349,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let digitalocean_schedule = digitalocean
         .clone()
         .map(|config| tokio::spawn(digitalocean_connector::schedule(state.pool.clone(), config)));
-    let mongodb_atlas =
-        mongodb_atlas_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let mongodb_atlas = mongodb_atlas_connector::Config::load(&state.access, state.oidc.is_some())?;
     let mongodb_atlas_schedule = mongodb_atlas.clone().map(|config| {
         tokio::spawn(mongodb_atlas_connector::schedule(
             state.pool.clone(),

@@ -611,7 +611,10 @@ pub fn redact_drain_url(raw: &str) -> (String, String, bool, String) {
         .is_some_and(|(_, frag)| frag.trim().eq_ignore_ascii_case("insecure"));
     if let Ok(parsed) = Url::parse(trimmed) {
         let scheme = parsed.scheme().to_ascii_lowercase();
-        let host = parsed.host_str().unwrap_or("<unknown>").to_ascii_lowercase();
+        let host = parsed
+            .host_str()
+            .unwrap_or("<unknown>")
+            .to_ascii_lowercase();
         let host_port = match parsed.port() {
             Some(port) => format!("{host}:{port}"),
             None => host,
@@ -656,9 +659,7 @@ pub fn redact_endpoint_url(raw: &str) -> (String, String) {
 }
 
 /// Parses an X.509 PEM certificate string and extracts its `(notBefore, notAfter)` UTC bounds.
-pub(crate) fn parse_pem_certificate_validity(
-    pem: &str,
-) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+pub(crate) fn parse_pem_certificate_validity(pem: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
     let der = decode_pem_certificate(pem)?;
     parse_der_certificate_validity(&der)
 }
@@ -1424,11 +1425,7 @@ impl fmt::Debug for Heroku {
 
 fn classify_forbidden(bytes: &[u8]) -> SourceError {
     if let Ok(body) = serde_json::from_slice::<RawErrorBody>(bytes) {
-        let id = body
-            .id
-            .as_deref()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
+        let id = body.id.as_deref().unwrap_or_default().to_ascii_lowercase();
         let message = body
             .message
             .as_deref()
@@ -2402,10 +2399,7 @@ impl Heroku {
                     state: space.state,
                     region: space.region.and_then(|region| region.name),
                     generation: space.generation.and_then(|item| item.name),
-                    organization_name: space
-                        .team
-                        .or(space.organization)
-                        .and_then(|org| org.name),
+                    organization_name: space.team.or(space.organization).and_then(|org| org.name),
                 })
                 .collect(),
             error: raw.error,
@@ -2467,7 +2461,13 @@ impl Heroku {
         deadline: Instant,
     ) -> Listing<OAuthAuthorization> {
         let raw = self
-            .list::<RawOAuthAuthorization>(&["oauth", "authorizations"], &[], token, deadline, false)
+            .list::<RawOAuthAuthorization>(
+                &["oauth", "authorizations"],
+                &[],
+                token,
+                deadline,
+                false,
+            )
             .await;
         Listing {
             items: raw
@@ -2548,7 +2548,9 @@ fn map_telemetry_drains(raw: Listing<RawTelemetryDrain>) -> Listing<TelemetryDra
                     .as_ref()
                     .and_then(|exporter| exporter.endpoint.as_deref())
                     .map(redact_endpoint_url)
-                    .map_or((None, None), |(scheme, endpoint)| (Some(scheme), Some(endpoint)));
+                    .map_or((None, None), |(scheme, endpoint)| {
+                        (Some(scheme), Some(endpoint))
+                    });
                 TelemetryDrain {
                     id: drain.id,
                     owner_id: drain.owner.as_ref().and_then(|owner| owner.id.clone()),

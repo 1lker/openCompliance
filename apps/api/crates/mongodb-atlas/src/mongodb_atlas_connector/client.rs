@@ -154,11 +154,7 @@ impl MongodbAtlas {
         &self.origin
     }
 
-    fn build_url(
-        &self,
-        segments: &[&str],
-        query: &[(&str, String)],
-    ) -> Result<Url, SourceError> {
+    fn build_url(&self, segments: &[&str], query: &[(&str, String)]) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         url.set_path("");
         url.set_query(None);
@@ -638,7 +634,14 @@ impl MongodbAtlas {
         match self
             .get_json::<Vec<WireNonCompliantResource>>(
                 token,
-                &["api", "atlas", "v2", "orgs", org_id, "nonCompliantResources"],
+                &[
+                    "api",
+                    "atlas",
+                    "v2",
+                    "orgs",
+                    org_id,
+                    "nonCompliantResources",
+                ],
                 &[],
                 ACCEPT_2024_08_05,
                 deadline,
@@ -666,10 +669,7 @@ impl MongodbAtlas {
                 .get_paged::<WireActivityEvent>(
                     token,
                     &["api", "atlas", "v2", "orgs", org_id, "events"],
-                    &[
-                        ("minDate", min_date.clone()),
-                        ("maxDate", max_date.clone()),
-                    ],
+                    &[("minDate", min_date.clone()), ("maxDate", max_date.clone())],
                     ACCEPT_2023_01_01,
                     deadline,
                 )
@@ -827,7 +827,11 @@ impl MongodbAtlas {
                 } else {
                     group.user_certs.insert(
                         db_user.username.clone(),
-                        certs.items.into_iter().map(WireX509Cert::into_model).collect(),
+                        certs
+                            .items
+                            .into_iter()
+                            .map(WireX509Cert::into_model)
+                            .collect(),
                     );
                 }
             }
@@ -884,10 +888,7 @@ impl MongodbAtlas {
                 .get_paged::<WireActivityEvent>(
                     token,
                     &["api", "atlas", "v2", "groups", &group_id, "events"],
-                    &[
-                        ("minDate", min_date.clone()),
-                        ("maxDate", max_date.clone()),
-                    ],
+                    &[("minDate", min_date.clone()), ("maxDate", max_date.clone())],
                     ACCEPT_2023_01_01,
                     deadline,
                 )
@@ -1168,11 +1169,9 @@ impl MongodbAtlas {
                     .await
                 {
                     Ok(endpoints) => {
-                        group.private_endpoints.extend(
-                            endpoints
-                                .into_iter()
-                                .map(|ep| ep.into_model(provider)),
-                        );
+                        group
+                            .private_endpoints
+                            .extend(endpoints.into_iter().map(|ep| ep.into_model(provider)));
                     }
                     Err(error) => {
                         if group.private_endpoints_error.is_none() {
@@ -1208,7 +1207,14 @@ impl MongodbAtlas {
         match self
             .get_json::<WireEncryptionAtRest>(
                 token,
-                &["api", "atlas", "v2", "groups", &group_id, "encryptionAtRest"],
+                &[
+                    "api",
+                    "atlas",
+                    "v2",
+                    "groups",
+                    &group_id,
+                    "encryptionAtRest",
+                ],
                 &[],
                 ACCEPT_2023_01_01,
                 deadline,
@@ -1451,10 +1457,13 @@ impl WireOrgSettings {
             security_contact: self.security_contact,
             operations_contact: self.operations_contact,
             gen_ai_features_enabled: self.gen_ai_features_enabled,
-            custom_session_timeouts: self.custom_session_timeouts.map(|timeouts| SessionTimeouts {
-                idle_session_timeout_in_seconds: timeouts.idle_session_timeout_in_seconds,
-                absolute_session_timeout_in_seconds: timeouts.absolute_session_timeout_in_seconds,
-            }),
+            custom_session_timeouts: self
+                .custom_session_timeouts
+                .map(|timeouts| SessionTimeouts {
+                    idle_session_timeout_in_seconds: timeouts.idle_session_timeout_in_seconds,
+                    absolute_session_timeout_in_seconds: timeouts
+                        .absolute_session_timeout_in_seconds,
+                }),
         }
     }
 }

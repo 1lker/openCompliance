@@ -226,7 +226,10 @@ fn rule_01_spaces_keys_least_privilege() {
 fn rule_02_spaces_keys_rotated() {
     let now = Utc::now();
     let mut inputs = passing_inputs(now);
-    assert_eq!(eval(SPACES_KEYS_ROTATED, &inputs).outcome(), Outcome::Passed);
+    assert_eq!(
+        eval(SPACES_KEYS_ROTATED, &inputs).outcome(),
+        Outcome::Passed
+    );
 
     // Fail: key older than 90 days
     inputs.spaces_keys[0].created_at = Some(now - Duration::days(120));
@@ -423,12 +426,14 @@ fn rule_07_firewall_no_open_admin_ports() {
 
     // Fail: SSH port 22 open to 0.0.0.0/0 (with omitted action defaulting to allow)
     let mut fail_ssh = passing_inputs(now);
-    fail_ssh.firewalls[0].inbound_rules.push(FirewallInboundRule {
-        protocol: "tcp".to_owned(),
-        ports: "22".to_owned(),
-        action: None,
-        source_addresses: vec!["0.0.0.0/0".to_owned()],
-    });
+    fail_ssh.firewalls[0]
+        .inbound_rules
+        .push(FirewallInboundRule {
+            protocol: "tcp".to_owned(),
+            ports: "22".to_owned(),
+            action: None,
+            source_addresses: vec!["0.0.0.0/0".to_owned()],
+        });
     assert_eq!(
         eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &fail_ssh).outcome(),
         Outcome::Failed
@@ -436,12 +441,14 @@ fn rule_07_firewall_no_open_admin_ports() {
 
     // Fail: all ports ("0") open to ::/0
     let mut fail_all = passing_inputs(now);
-    fail_all.firewalls[0].inbound_rules.push(FirewallInboundRule {
-        protocol: "tcp".to_owned(),
-        ports: "0".to_owned(),
-        action: Some("allow".to_owned()),
-        source_addresses: vec!["::/0".to_owned()],
-    });
+    fail_all.firewalls[0]
+        .inbound_rules
+        .push(FirewallInboundRule {
+            protocol: "tcp".to_owned(),
+            ports: "0".to_owned(),
+            action: Some("allow".to_owned()),
+            source_addresses: vec!["::/0".to_owned()],
+        });
     let res_fail = eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &fail_all);
     assert_eq!(res_fail.outcome(), Outcome::Failed);
     assert_replayable(&res_fail);
@@ -571,10 +578,7 @@ fn rule_11_lb_https_and_redirect() {
     let mut missing = passing_inputs(now);
     missing.load_balancers.clear();
     missing.load_balancers_error = Some(SourceError::PermissionDenied);
-    assert_missing_scope_names(
-        &eval(LB_HTTPS_AND_REDIRECT, &missing),
-        "load_balancer:read",
-    );
+    assert_missing_scope_names(&eval(LB_HTTPS_AND_REDIRECT, &missing), "load_balancer:read");
 }
 
 #[test]
@@ -1584,7 +1588,10 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
             Instant::now() + std::time::Duration::from_secs(30),
         )
         .await;
-    assert_eq!(ssrf_inputs.firewalls_error, Some(SourceError::PaginationGap));
+    assert_eq!(
+        ssrf_inputs.firewalls_error,
+        Some(SourceError::PaginationGap)
+    );
     let fw_res = eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &ssrf_inputs);
     assert_eq!(fw_res.outcome(), Outcome::InsufficientEvidence);
     assert!(

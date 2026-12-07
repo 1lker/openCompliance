@@ -501,9 +501,7 @@ impl Render {
                         let c = map
                             .remove("cursor")
                             .and_then(|v| v.as_str().map(str::to_owned));
-                        let inner = map
-                            .remove(wrapper_key)
-                            .unwrap_or(serde_json::Value::Null);
+                        let inner = map.remove(wrapper_key).unwrap_or(serde_json::Value::Null);
                         (c, inner)
                     }
                     other => (None, other),
@@ -1415,7 +1413,10 @@ impl From<RawKeyValue> for KeyValueInstance {
             ip_allow_list: raw
                 .ip_allow_list
                 .map(|entries| entries.into_iter().map(Into::into).collect()),
-            persistence_mode: raw.options.as_ref().and_then(|o| o.persistence_mode.clone()),
+            persistence_mode: raw
+                .options
+                .as_ref()
+                .and_then(|o| o.persistence_mode.clone()),
             maxmemory_policy: raw.options.and_then(|o| o.maxmemory_policy),
         }
     }

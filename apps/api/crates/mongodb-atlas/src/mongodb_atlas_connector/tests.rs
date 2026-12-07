@@ -125,7 +125,11 @@ fn catalog_and_rules_ship_exact_25_read_only_rules_and_exclude_elevated_write_ru
             "duplicate check_prefix: {}",
             rule.check_prefix
         );
-        assert!(!excluded.contains(&rule.id), "excluded rule shipped: {}", rule.id);
+        assert!(
+            !excluded.contains(&rule.id),
+            "excluded rule shipped: {}",
+            rule.id
+        );
         assert!(!entry.resource_scope.is_empty());
         assert!(!entry.how_to_fix.is_empty());
         assert!(entry.knows_version(rule.version));
@@ -280,7 +284,10 @@ async fn compliant_org_caches_org_settings_once_uses_versioned_accept_and_replay
                 result.outcome(),
                 result.description()
             );
-            assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+            assert_eq!(
+                result.collection().coverage.state(),
+                CoverageState::Complete
+            );
         }
     }
 
@@ -507,7 +514,10 @@ async fn rule_01_org_mfa_required_pass_fail_and_insufficient() {
 
     // Fail: multiFactorAuthRequired == false
     let mut fail = base.clone();
-    fail.org_settings.as_mut().unwrap().multi_factor_auth_required = Some(false);
+    fail.org_settings
+        .as_mut()
+        .unwrap()
+        .multi_factor_auth_required = Some(false);
     assert_eq!(
         eval_single(&fail, rules::ORG_MFA_REQUIRED.id).outcome(),
         Outcome::Failed
@@ -1216,7 +1226,10 @@ async fn rule_22_backup_restore_tested_flex_pass_fail_and_m10_missing_permission
     let fake = FakeMongodbAtlas::start().await;
     let old_created = (Utc::now() - Duration::days(10)).to_rfc3339();
     // Flex-only org passes under strictly ORG_READ_ONLY!
-    fake.set_ok(&format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"), paged(vec![]));
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![]),
+    );
     fake.set_ok(
         &format!("/api/atlas/v2/groups/{GROUP_ID}/flexClusters"),
         paged(vec![json!({

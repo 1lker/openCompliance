@@ -624,8 +624,11 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
     fake.set(
         "/v1/projects?limit=2",
         vec![
-            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "rate limit"}))
-                .header("retry-after", "0"),
+            Page::status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({"message": "rate limit"}),
+            )
+            .header("retry-after", "0"),
             Page::ok(json!([{"cursor": "p1", "project": {"id": "prj-1", "name": "P"}}])),
         ],
     );
@@ -658,7 +661,9 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
     // HTTP 403 plan-gated & HTTP 402 -> PlanNotIncluded.
     fake.set(
         &format!("/v1/owners/{OWNER_ID}/audit-logs"),
-        vec![Page::plan_gated("Audit logs are not available on your hobby plan")],
+        vec![Page::plan_gated(
+            "Audit logs are not available on your hobby plan",
+        )],
     );
     let plan_err = render
         .workspace_audit_logs(
@@ -698,7 +703,10 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
     .await;
     assert_eq!(revoked.failure, Some(Failure::TokenRefused));
     assert_eq!(revoked.health.state, HealthState::Revoked);
-    assert_eq!(revoked.receipt.inputs.owner_error, Some(SourceError::Authentication));
+    assert_eq!(
+        revoked.receipt.inputs.owner_error,
+        Some(SourceError::Authentication)
+    );
     assert_replays_all(&revoked.receipt.inputs);
 }
 
@@ -726,12 +734,7 @@ fn config_load_and_token_seal_enforce_security_invariants() {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
-        move |key: &str| {
-            owned
-                .iter()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-        }
+        move |key: &str| owned.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
     };
 
     assert!(
@@ -766,7 +769,10 @@ fn config_load_and_token_seal_enforce_security_invariants() {
     std::fs::write(&org_path, format!("{ORG_AUDIT_TOKEN}\n")).unwrap();
     let full = [
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
-        ("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", tok_path.to_str().unwrap()),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            tok_path.to_str().unwrap(),
+        ),
         ("OPEN_COMPLIANCE_RENDER_ORG_ID", ORG_ID),
         (
             "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
@@ -794,9 +800,18 @@ fn config_load_and_token_seal_enforce_security_invariants() {
         Some(org)
     );
     // Cross-domain / cross-workspace decryption must fail.
-    assert!(seal.open_org_audit_token(WORKSPACE, OWNER_ID, &sealed_ws).is_none());
-    assert!(seal.open_workspace_token("other-ws", OWNER_ID, &sealed_ws).is_none());
-    assert!(seal.open_workspace_token(WORKSPACE, "other-owner", &sealed_ws).is_none());
+    assert!(
+        seal.open_org_audit_token(WORKSPACE, OWNER_ID, &sealed_ws)
+            .is_none()
+    );
+    assert!(
+        seal.open_workspace_token("other-ws", OWNER_ID, &sealed_ws)
+            .is_none()
+    );
+    assert!(
+        seal.open_workspace_token(WORKSPACE, "other-owner", &sealed_ws)
+            .is_none()
+    );
 }
 
 // =============================================================================
@@ -807,30 +822,55 @@ fn config_load_and_token_seal_enforce_security_invariants() {
 fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
     // 1. render-admins-mfa
     let base = compliant_inputs();
-    assert_eq!(check_of(&base, "render-admins-mfa").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-admins-mfa").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.members[0].mfa_enabled = Some(false);
-    assert_eq!(check_of(&fail, "render-admins-mfa").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-admins-mfa").outcome(),
+        Outcome::Failed
+    );
     let mut denied = base.clone();
     denied.members_error = Some(SourceError::PermissionDenied);
     let res = check_of(&denied, "render-admins-mfa");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
-    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_WORKSPACES_READ)));
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.detail.contains(SCOPE_WORKSPACES_READ))
+    );
 
     // Personal Hobby workspace owner MFA
     let mut hobby = base.clone();
     hobby.owner.as_mut().unwrap().owner_type = "user".to_owned();
     hobby.owner.as_mut().unwrap().two_factor_auth_enabled = Some(true);
-    assert_eq!(check_of(&hobby, "render-admins-mfa").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&hobby, "render-admins-mfa").outcome(),
+        Outcome::Passed
+    );
     hobby.owner.as_mut().unwrap().two_factor_auth_enabled = Some(false);
-    assert_eq!(check_of(&hobby, "render-admins-mfa").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&hobby, "render-admins-mfa").outcome(),
+        Outcome::Failed
+    );
 
     // 2. render-all-members-mfa
-    assert_eq!(check_of(&base, "render-all-members-mfa").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-all-members-mfa").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.members[1].mfa_enabled = Some(false);
-    assert_eq!(check_of(&fail, "render-all-members-mfa").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-all-members-mfa").outcome(),
+        Outcome::Failed
+    );
     let mut empty = base.clone();
     empty.members.clear();
     assert_eq!(
@@ -839,7 +879,10 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
     );
 
     // 3. render-leavers-removed
-    assert_eq!(check_of(&base, "render-leavers-removed").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-leavers-removed").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.members.push(TeamMember {
         user_id: "usr-cleo".to_owned(),
@@ -849,7 +892,10 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
         status: Some("active".to_owned()),
         mfa_enabled: Some(true),
     });
-    assert_eq!(check_of(&fail, "render-leavers-removed").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-leavers-removed").outcome(),
+        Outcome::Failed
+    );
     let mut no_roster = base.clone();
     no_roster.hr_roster = None;
     assert_eq!(
@@ -866,7 +912,10 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
     personal.owner.as_mut().unwrap().owner_type = "user".to_owned();
     let res = check_of(&personal, "render-leavers-removed");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 4. render-workspace-audit-logs-active
     assert_eq!(
@@ -883,31 +932,54 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
     hobby_plan.plan = Plan::Hobby;
     let res = check_of(&hobby_plan, "render-workspace-audit-logs-active");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
     let mut denied_ws = base.clone();
     denied_ws.workspace_audit_logs = None;
     denied_ws.workspace_audit_logs_error = Some(SourceError::PermissionDenied);
     let res = check_of(&denied_ws, "render-workspace-audit-logs-active");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
-    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_AUDIT_LOGS_READ)));
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.detail.contains(SCOPE_AUDIT_LOGS_READ))
+    );
 
     // 5. render-org-audit-logs-active
-    assert_eq!(check_of(&base, "render-org-audit-logs-active").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-org-audit-logs-active").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.org_audit_logs.as_mut().unwrap().events.clear();
-    assert_eq!(check_of(&fail, "render-org-audit-logs-active").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-org-audit-logs-active").outcome(),
+        Outcome::Failed
+    );
     let mut pro_plan = base.clone();
     pro_plan.plan = Plan::Pro;
     let res = check_of(&pro_plan, "render-org-audit-logs-active");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
     let mut unconfigured = base.clone();
     unconfigured.org_id = None;
     unconfigured.org_audit_token_configured = false;
     let res = check_of(&unconfigured, "render-org-audit-logs-active");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_ORG_AUDIT_KEY)));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.detail.contains(SCOPE_ORG_AUDIT_KEY))
+    );
 }
 
 #[test]
@@ -915,10 +987,16 @@ fn rules_06_to_11_member_hygiene_and_datastore_ip_allowlists() {
     let base = compliant_inputs();
 
     // 6. render-admin-count
-    assert_eq!(check_of(&base, "render-admin-count").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-admin-count").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.parameters.min_admins = Some(2);
-    assert_eq!(check_of(&fail, "render-admin-count").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-admin-count").outcome(),
+        Outcome::Failed
+    );
     let mut unset = base.clone();
     unset.parameters.min_admins = None;
     unset.parameters.max_admins = None;
@@ -971,10 +1049,16 @@ fn rules_06_to_11_member_hygiene_and_datastore_ip_allowlists() {
     );
 
     // 9. render-no-inactive-members
-    assert_eq!(check_of(&base, "render-no-inactive-members").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-no-inactive-members").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.members[1].status = Some("inactive".to_owned());
-    assert_eq!(check_of(&fail, "render-no-inactive-members").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-no-inactive-members").outcome(),
+        Outcome::Failed
+    );
     let mut absent = base.clone();
     absent.members[1].status = None;
     assert_eq!(
@@ -1000,7 +1084,10 @@ fn rules_06_to_11_member_hygiene_and_datastore_ip_allowlists() {
     gap.postgres_error = Some(SourceError::PaginationGap);
     let res = check_of(&gap, "render-postgres-ip-allowlist-restricted");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::PaginationGap]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::PaginationGap]
+    );
 
     // 11. render-key-value-ip-allowlist-restricted
     assert_eq!(
@@ -1020,7 +1107,10 @@ fn rules_06_to_11_member_hygiene_and_datastore_ip_allowlists() {
     limited.key_value_error = Some(SourceError::RateLimited);
     let res = check_of(&limited, "render-key-value-ip-allowlist-restricted");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::RateLimit]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::RateLimit]
+    );
 }
 
 #[test]
@@ -1028,7 +1118,10 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
     let base = compliant_inputs();
 
     // 12. render-postgres-pitr-available
-    assert_eq!(check_of(&base, "render-postgres-pitr-available").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-postgres-pitr-available").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.postgres_recovery
         .get_mut(PG_PRIMARY_ID)
@@ -1037,12 +1130,18 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
         .as_mut()
         .unwrap()
         .recovery_status = "NOT_AVAILABLE".to_owned();
-    assert_eq!(check_of(&fail, "render-postgres-pitr-available").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-postgres-pitr-available").outcome(),
+        Outcome::Failed
+    );
     let mut free_pg = base.clone();
     free_pg.postgres[0].plan = Some("free".to_owned());
     let res = check_of(&free_pg, "render-postgres-pitr-available");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 13. render-postgres-supported-version
     assert_eq!(
@@ -1082,7 +1181,10 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
     );
 
     // 15. render-log-stream-configured
-    assert_eq!(check_of(&base, "render-log-stream-configured").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-log-stream-configured").outcome(),
+        Outcome::Passed
+    );
     let mut fail_404 = base.clone();
     fail_404.owner_log_stream = OwnerLogStream::NotConfigured;
     assert_eq!(
@@ -1103,7 +1205,10 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
     denied.owner_log_stream = OwnerLogStream::Error(SourceError::PermissionDenied);
     let res = check_of(&denied, "render-log-stream-configured");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
     // Hobby with owner default stream and unavailable overrides passes per spec.
     let mut hobby_stream = base.clone();
     hobby_stream.plan = Plan::Hobby;
@@ -1131,13 +1236,22 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
     }
     let res = check_of(&hobby_iso, "render-environment-network-isolation");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 17. render-public-services-approved
-    assert_eq!(check_of(&base, "render-public-services-approved").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-public-services-approved").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.parameters.approved_public_service_ids = Some(vec![SVC_WEB_ID.to_owned()]);
-    assert_eq!(check_of(&fail, "render-public-services-approved").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-public-services-approved").outcome(),
+        Outcome::Failed
+    );
     let mut unset = base.clone();
     unset.parameters.approved_public_service_ids = None;
     assert_eq!(
@@ -1146,17 +1260,26 @@ fn rules_12_to_18_pitr_versions_environments_logs_services_and_domains() {
     );
 
     // 18. render-custom-domains-verified
-    assert_eq!(check_of(&base, "render-custom-domains-verified").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-custom-domains-verified").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.service_custom_domains
         .get_mut(SVC_WEB_ID)
         .unwrap()
         .domains[0]
         .verification_status = Some("unverified".to_owned());
-    assert_eq!(check_of(&fail, "render-custom-domains-verified").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-custom-domains-verified").outcome(),
+        Outcome::Failed
+    );
     let mut denied = base.clone();
-    denied.service_custom_domains.get_mut(SVC_WEB_ID).unwrap().error =
-        Some(SourceError::PermissionDenied);
+    denied
+        .service_custom_domains
+        .get_mut(SVC_WEB_ID)
+        .unwrap()
+        .error = Some(SourceError::PermissionDenied);
     assert_eq!(
         check_of(&denied, "render-custom-domains-verified").outcome(),
         Outcome::InsufficientEvidence
@@ -1168,25 +1291,44 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     let base = compliant_inputs();
 
     // 19. render-postgres-high-availability
-    assert_eq!(check_of(&base, "render-postgres-high-availability").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-postgres-high-availability").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.postgres[0].high_availability_enabled = Some(false);
-    assert_eq!(check_of(&fail, "render-postgres-high-availability").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-postgres-high-availability").outcome(),
+        Outcome::Failed
+    );
     for ineligible_plan in ["free", "0.5c-1g", "custom"] {
         let mut gated = base.clone();
         gated.postgres[0].plan = Some(ineligible_plan.to_owned());
         gated.postgres[0].high_availability_enabled = Some(false);
         let res = check_of(&gated, "render-postgres-high-availability");
-        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{ineligible_plan}");
-        assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "{ineligible_plan}"
+        );
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence]
+        );
     }
 
     // 20. render-disks-snapshots-recent
-    assert_eq!(check_of(&base, "render-disks-snapshots-recent").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-disks-snapshots-recent").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.disk_snapshots.get_mut(DISK_PROD_ID).unwrap().snapshots[0].created_at =
         base.observed_at - Duration::hours(48);
-    assert_eq!(check_of(&fail, "render-disks-snapshots-recent").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-disks-snapshots-recent").outcome(),
+        Outcome::Failed
+    );
     let mut free_svc = base.clone();
     free_svc.disks.clear();
     for svc in &mut free_svc.services {
@@ -1194,7 +1336,10 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     }
     let res = check_of(&free_svc, "render-disks-snapshots-recent");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 21. render-env-groups-scoped-to-environments
     assert_eq!(
@@ -1211,13 +1356,23 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     denied.env_groups_error = Some(SourceError::PermissionDenied);
     let res = check_of(&denied, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_ENV_GROUPS_READ)));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.detail.contains(SCOPE_ENV_GROUPS_READ))
+    );
 
     // 22. render-key-value-supported-engine
-    assert_eq!(check_of(&base, "render-key-value-supported-engine").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-key-value-supported-engine").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.key_value[0].version = Some("6.2.14".to_owned());
-    assert_eq!(check_of(&fail, "render-key-value-supported-engine").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-key-value-supported-engine").outcome(),
+        Outcome::Failed
+    );
     let mut unparseable = base.clone();
     unparseable.key_value[0].version = Some("unknown".to_owned());
     assert_eq!(
@@ -1240,7 +1395,11 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     multi_env_unset.parameters.production_environment_ids = None;
     multi_env_unset.parameters.production_service_ids = None;
     assert_eq!(
-        check_of(&multi_env_unset, "render-services-deploy-after-ci-or-manual").outcome(),
+        check_of(
+            &multi_env_unset,
+            "render-services-deploy-after-ci-or-manual"
+        )
+        .outcome(),
         Outcome::InsufficientEvidence
     );
 
@@ -1264,7 +1423,10 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     pro_plan.plan = Plan::Pro;
     let res = check_of(&pro_plan, "render-web-services-ip-allowlist-restricted");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 25. render-custom-domain-onrender-subdomain-disabled
     assert_eq!(
@@ -1285,11 +1447,17 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     );
 
     // 26. render-static-sites-hsts-header
-    assert_eq!(check_of(&base, "render-static-sites-hsts-header").outcome(), Outcome::Passed);
+    assert_eq!(
+        check_of(&base, "render-static-sites-hsts-header").outcome(),
+        Outcome::Passed
+    );
     let mut fail = base.clone();
     fail.service_headers.get_mut(SVC_STATIC_ID).unwrap().headers[0].value =
         "max-age=300".to_owned();
-    assert_eq!(check_of(&fail, "render-static-sites-hsts-header").outcome(), Outcome::Failed);
+    assert_eq!(
+        check_of(&fail, "render-static-sites-hsts-header").outcome(),
+        Outcome::Failed
+    );
     let mut unset = base.clone();
     unset.parameters.min_hsts_max_age_seconds = None;
     assert_eq!(
@@ -1313,7 +1481,10 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     free_kv.key_value[0].persistence_mode = Some("off".to_owned());
     let res = check_of(&free_kv, "render-key-value-persistence-enabled");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 
     // 28. render-postgres-storage-autoscaling
     assert_eq!(
@@ -1332,7 +1503,10 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         gated.postgres[0].disk_autoscaling_enabled = Some(false);
         let res = check_of(&gated, "render-postgres-storage-autoscaling");
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{gated_plan}");
-        assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::OutOfLicence]);
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence]
+        );
     }
 
     // 29. render-postgres-credential-rotation
@@ -1375,8 +1549,15 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         .error = Some(SourceError::PermissionDenied);
     let res = check_of(&denied_creds, "render-postgres-credential-rotation");
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(res.collection().coverage.reasons(), &[CoverageReason::MissingPermission]);
-    assert!(res.observations().iter().any(|o| o.detail.contains(SCOPE_POSTGRES_READ)));
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.detail.contains(SCOPE_POSTGRES_READ))
+    );
 
     // Verify offline replay works for mixed failing + insufficient states too.
     assert_replays_all(&fail_old);

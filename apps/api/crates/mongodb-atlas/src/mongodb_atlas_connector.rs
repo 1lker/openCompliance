@@ -614,7 +614,13 @@ pub async fn store_run(
         });
     }
 
-    health::record_change(connection, workspace, Provider::MongodbAtlas, collected.health).await?;
+    health::record_change(
+        connection,
+        workspace,
+        Provider::MongodbAtlas,
+        collected.health,
+    )
+    .await?;
 
     let run_id = store::record_run(
         connection,
@@ -663,7 +669,8 @@ async fn run_scheduled(
             {
                 return Err(RunError::Disconnected);
             }
-            let Some(stored) = store::connection(&mut connection, config.workspace(), false).await?
+            let Some(stored) =
+                store::connection(&mut connection, config.workspace(), false).await?
             else {
                 return Err(RunError::NotConnected);
             };

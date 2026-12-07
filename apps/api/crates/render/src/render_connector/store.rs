@@ -156,10 +156,7 @@ pub async fn refresh_target_name(
     Ok(())
 }
 
-pub async fn disconnect(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<(), sqlx::Error> {
+pub async fn disconnect(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM render_connections WHERE workspace_id = $1")
         .bind(workspace)
         .execute(connection)
@@ -288,10 +285,7 @@ pub async fn claim_now(
 }
 
 /// Locks the schedule row and checks whether `claim` is still the latest lease holder.
-pub async fn lock_claim(
-    connection: &mut PgConnection,
-    claim: &Claim,
-) -> Result<bool, sqlx::Error> {
+pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM render_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2

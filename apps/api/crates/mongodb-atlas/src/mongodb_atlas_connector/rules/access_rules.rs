@@ -17,7 +17,10 @@ use crate::{
 const HIGH_PRIV_DB_ROLES: [&str; 3] = ["atlasAdmin", "readWriteAnyDatabase", "dbAdminAnyDatabase"];
 
 const TRACKED_WEAKENING_PAIRS: [(&str, &str); 5] = [
-    ("ORG_TWO_FACTOR_AUTH_OPTIONAL", "ORG_TWO_FACTOR_AUTH_REQUIRED"),
+    (
+        "ORG_TWO_FACTOR_AUTH_OPTIONAL",
+        "ORG_TWO_FACTOR_AUTH_REQUIRED",
+    ),
     (
         "ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED",
         "ORG_PUBLIC_API_ACCESS_LIST_REQUIRED",
@@ -874,9 +877,7 @@ fn check_credential_access_list(
             facts.push(
                 format!("wildcard-{prefix}-{}-{}", slug(credential_id), slug(cidr)),
                 "Wildcard API CIDR entry",
-                format!(
-                    "Credential {credential_id} ({prefix}) permits unrestricted CIDR {cidr}."
-                ),
+                format!("Credential {credential_id} ({prefix}) permits unrestricted CIDR {cidr}."),
                 catalog::SOURCE,
             );
         }
@@ -1027,7 +1028,12 @@ pub(super) fn eval_database_users_least_privilege(ctx: &EvalCtx<'_>) -> CheckRes
         _ => "Database user least-privilege check could not read all projects, users, or custom roles.".to_owned(),
     };
     CheckResult::new(
-        ctx.collection(catalog::DATABASE_USERS_LEAST_PRIVILEGE, scope, None, coverage),
+        ctx.collection(
+            catalog::DATABASE_USERS_LEAST_PRIVILEGE,
+            scope,
+            None,
+            coverage,
+        ),
         outcome,
         facts.into_vec(),
         description,
@@ -1341,13 +1347,18 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
         Outcome::Passed => format!(
             "All {active_checked} active user(s) and {pending_checked} pending invitation(s) are within configured limits."
         ),
-        Outcome::Failed => format!(
-            "Found {violations} dormant user(s) or stale pending invitation(s)."
-        ),
+        Outcome::Failed => {
+            format!("Found {violations} dormant user(s) or stale pending invitation(s).")
+        }
         _ => "User inactivity and invitation age could not be fully verified.".to_owned(),
     };
     CheckResult::new(
-        ctx.collection(catalog::INACTIVE_USERS_AND_STALE_INVITES, scope, None, coverage),
+        ctx.collection(
+            catalog::INACTIVE_USERS_AND_STALE_INVITES,
+            scope,
+            None,
+            coverage,
+        ),
         outcome,
         facts.into_vec(),
         description,
@@ -1411,7 +1422,12 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
             "Open Compliance parameters",
         );
         return CheckResult::new(
-            ctx.collection(catalog::SERVICE_ACCOUNT_SECRET_HYGIENE, scope, None, coverage),
+            ctx.collection(
+                catalog::SERVICE_ACCOUNT_SECRET_HYGIENE,
+                scope,
+                None,
+                coverage,
+            ),
             Outcome::InsufficientEvidence,
             facts.into_vec(),
             "Service Account secret hygiene waits for maxSecretValidityHours and maxSecretAgeDays."
@@ -1536,7 +1552,10 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
                 error_detail(
                     error,
                     catalog::ORG_MEMBER,
-                    &format!("GET /api/atlas/v2/orgs/{{orgId}}/apiKeys/{}/accessList", key.id),
+                    &format!(
+                        "GET /api/atlas/v2/orgs/{{orgId}}/apiKeys/{}/accessList",
+                        key.id
+                    ),
                 ),
                 catalog::SOURCE,
             );
@@ -1589,7 +1608,12 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
         _ => "Service Account secret hygiene could not be fully verified.".to_owned(),
     };
     CheckResult::new(
-        ctx.collection(catalog::SERVICE_ACCOUNT_SECRET_HYGIENE, scope, None, coverage),
+        ctx.collection(
+            catalog::SERVICE_ACCOUNT_SECRET_HYGIENE,
+            scope,
+            None,
+            coverage,
+        ),
         outcome,
         facts.into_vec(),
         description,
@@ -1870,9 +1894,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
 
     let outcome = if violations > 0 {
         Outcome::Failed
-    } else if undecided > 0
-        || eligible_projects == 0
-        || coverage.state() != CoverageState::Complete
+    } else if undecided > 0 || eligible_projects == 0 || coverage.state() != CoverageState::Complete
     {
         Outcome::InsufficientEvidence
     } else {
@@ -2088,7 +2110,11 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             "Security contact configured",
             format!(
                 "OrganizationSettings.securityContact is set to {}.",
-                settings.security_contact.as_deref().unwrap_or_default().trim()
+                settings
+                    .security_contact
+                    .as_deref()
+                    .unwrap_or_default()
+                    .trim()
             ),
             "GET /api/atlas/v2/orgs/{orgId}/settings",
         );
@@ -2152,7 +2178,11 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
         .checked_sub_days(Days::new(u64::from(lookback_days)))
         .unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
     let observed_any = !ctx.inputs.org_security_events.is_empty()
-        || ctx.inputs.groups.iter().any(|group| !group.events.is_empty());
+        || ctx
+            .inputs
+            .groups
+            .iter()
+            .any(|group| !group.events.is_empty());
 
     if let Some(error) = ctx.inputs.org_security_events_error {
         coverage = coverage.and(observed_any, coverage_reason(error));
@@ -2200,7 +2230,12 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
         .inputs
         .org_security_events
         .iter()
-        .chain(ctx.inputs.groups.iter().flat_map(|group| group.events.iter()))
+        .chain(
+            ctx.inputs
+                .groups
+                .iter()
+                .flat_map(|group| group.events.iter()),
+        )
         .filter(|event| event.created >= window_from && event.created <= ctx.inputs.observed_at)
         .collect();
 

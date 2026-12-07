@@ -141,13 +141,11 @@ pub async fn refresh_target_name(
     target_name: &str,
 ) -> Result<(), sqlx::Error> {
     let target_name = normalize_target_name(target_name, target_id);
-    sqlx::query(
-        "UPDATE mongodb_atlas_connections SET target_name = $2 WHERE workspace_id = $1",
-    )
-    .bind(workspace)
-    .bind(&target_name)
-    .execute(connection)
-    .await?;
+    sqlx::query("UPDATE mongodb_atlas_connections SET target_name = $2 WHERE workspace_id = $1")
+        .bind(workspace)
+        .bind(&target_name)
+        .execute(connection)
+        .await?;
     Ok(())
 }
 
@@ -278,10 +276,7 @@ pub async fn claim_now(
     }))
 }
 
-pub async fn lock_claim(
-    connection: &mut PgConnection,
-    claim: &Claim,
-) -> Result<bool, sqlx::Error> {
+pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM mongodb_atlas_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2

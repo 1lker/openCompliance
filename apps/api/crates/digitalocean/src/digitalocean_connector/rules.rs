@@ -1622,10 +1622,7 @@ fn read_ssh_string(input: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 fn strip_leading_zeros(bytes: &[u8]) -> &[u8] {
-    let first_non_zero = bytes
-        .iter()
-        .position(|&b| b != 0)
-        .unwrap_or(bytes.len());
+    let first_non_zero = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
     &bytes[first_non_zero..]
 }
 

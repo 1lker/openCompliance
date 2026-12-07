@@ -408,7 +408,11 @@ pub async fn verify(
     };
     let token = config
         .seal()
-        .open(&member.workspace_id, &stored.target_id, &stored.sealed_token)
+        .open(
+            &member.workspace_id,
+            &stored.target_id,
+            &stored.sealed_token,
+        )
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_refused"))?;
 
     // Upstream HTTP verification with NO database transaction open.
@@ -518,15 +522,14 @@ pub async fn run_now(
         .map_err(|err| match err {
             RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
             RunError::NotConnected => not_found(),
-            RunError::Superseded => {
-                api_error(StatusCode::CONFLICT, "digitalocean_run_superseded")
-            }
+            RunError::Superseded => api_error(StatusCode::CONFLICT, "digitalocean_run_superseded"),
             RunError::ConnectionChanged => {
                 api_error(StatusCode::CONFLICT, "digitalocean_connection_changed")
             }
-            RunError::Store => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, "digitalocean_run_unavailable")
-            }
+            RunError::Store => api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "digitalocean_run_unavailable",
+            ),
         })?;
         let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
             .await

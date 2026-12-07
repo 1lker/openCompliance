@@ -12,10 +12,9 @@ use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{Receipt, RULES},
+    rules::{RULES, Receipt},
     test_support::{
-        FakeRender, ORG_AUDIT_TOKEN, ORG_ID, OWNER_ID, Page, WORKSPACE_TOKEN,
-        compliant_parameters,
+        FakeRender, ORG_AUDIT_TOKEN, ORG_ID, OWNER_ID, Page, WORKSPACE_TOKEN, compliant_parameters,
     },
 };
 use crate::{
@@ -44,7 +43,8 @@ async fn post(app: &Router, path: &str, cookie: Option<&str>, body: Value) -> (S
     let value = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, value)
 }
@@ -55,7 +55,13 @@ fn router_with_render(pool: &PgPool, workspace: &str, fake: &FakeRender) -> Rout
 }
 
 fn unique_workspace(prefix: &str) -> String {
-    format!("{prefix}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+    format!(
+        "{prefix}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
 }
 
 #[tokio::test]
@@ -127,12 +133,26 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(!sealed_ws.windows(WORKSPACE_TOKEN.len()).any(|w| w == WORKSPACE_TOKEN.as_bytes()));
+    assert!(
+        !sealed_ws
+            .windows(WORKSPACE_TOKEN.len())
+            .any(|w| w == WORKSPACE_TOKEN.as_bytes())
+    );
     let sealed_org = sealed_org.expect("org audit token should be sealed");
-    assert!(!sealed_org.windows(ORG_AUDIT_TOKEN.len()).any(|w| w == ORG_AUDIT_TOKEN.as_bytes()));
+    assert!(
+        !sealed_org
+            .windows(ORG_AUDIT_TOKEN.len())
+            .any(|w| w == ORG_AUDIT_TOKEN.as_bytes())
+    );
 
     // 2. Verify & schedule
-    let (v_status, v_body) = post(&router, "/api/connectors/render/verify", Some(&operator), json!({})).await;
+    let (v_status, v_body) = post(
+        &router,
+        "/api/connectors/render/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(v_status, StatusCode::OK, "{v_body}");
     assert!(!v_body.to_string().contains(WORKSPACE_TOKEN));
 
@@ -146,12 +166,27 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     assert_eq!(s_status, StatusCode::OK, "{s_body}");
 
     // 3. Run now -> records all 29 checks, offline replay matches, and secret endpoints never called
-    let (run_status, run_body) = post(&router, "/api/connectors/render/runs", Some(&operator), json!({})).await;
+    let (run_status, run_body) = post(
+        &router,
+        "/api/connectors/render/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run_status.is_success(), "{run_status}: {run_body}");
 
     for path in fake.called_paths() {
-        for forbidden in ["/webhooks", "/connection-info", "/exports", "/env-vars", "/secret-files"] {
-            assert!(!path.contains(forbidden), "forbidden Render endpoint called: {path}");
+        for forbidden in [
+            "/webhooks",
+            "/connection-info",
+            "/exports",
+            "/env-vars",
+            "/secret-files",
+        ] {
+            assert!(
+                !path.contains(forbidden),
+                "forbidden Render endpoint called: {path}"
+            );
         }
     }
 
@@ -165,7 +200,11 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), RULES.len(), "expected all 29 Render rules recorded");
+    assert_eq!(
+        records.len(),
+        RULES.len(),
+        "expected all 29 Render rules recorded"
+    );
     let receipt_json: Value = sqlx::query_scalar(
         "SELECT receipt FROM render_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
@@ -179,8 +218,14 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     let replayed = receipt.replay();
     for (rule_id, status_str, record_json) in &records {
         let s = record_json.to_string();
-        assert!(!s.contains(WORKSPACE_TOKEN), "workspace token leaked in {rule_id}");
-        assert!(!s.contains(ORG_AUDIT_TOKEN), "org audit token leaked in {rule_id}");
+        assert!(
+            !s.contains(WORKSPACE_TOKEN),
+            "workspace token leaked in {rule_id}"
+        );
+        assert!(
+            !s.contains(ORG_AUDIT_TOKEN),
+            "org audit token leaked in {rule_id}"
+        );
         let assessment = replayed
             .assessments
             .iter()
@@ -196,9 +241,17 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     // 4. Plan-gated audit log endpoint -> InsufficientEvidence (not Failed)
     fake.set(
         &format!("/v1/owners/{OWNER_ID}/audit-logs"),
-        vec![Page::plan_gated("Audit logs require Organization or Enterprise plan")],
+        vec![Page::plan_gated(
+            "Audit logs require Organization or Enterprise plan",
+        )],
     );
-    let (run2_status, _) = post(&router, "/api/connectors/render/runs", Some(&operator), json!({})).await;
+    let (run2_status, _) = post(
+        &router,
+        "/api/connectors/render/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert!(run2_status.is_success());
     let ws_audit_status: String = sqlx::query_scalar(
         "SELECT c.status::text
@@ -223,19 +276,30 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(inv_disc, StatusCode::OK);
-    let (refused, _) = post(&router, "/api/connectors/render/runs", Some(&operator), json!({})).await;
+    let (refused, _) = post(
+        &router,
+        "/api/connectors/render/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
     assert_eq!(refused, StatusCode::CONFLICT);
     assert_eq!(fake.hits("/v1/owners"), hits_before);
 
     // 6. Connector disconnect removes sealed tokens while keeping earlier checks
-    let (disc, _) = post(&router, "/api/connectors/render/disconnect", Some(&operator), json!({})).await;
-    assert_eq!(disc, StatusCode::OK);
-    let remaining: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM render_connections WHERE workspace_id = $1",
+    let (disc, _) = post(
+        &router,
+        "/api/connectors/render/disconnect",
+        Some(&operator),
+        json!({}),
     )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(disc, StatusCode::OK);
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM render_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(remaining, 0);
 }

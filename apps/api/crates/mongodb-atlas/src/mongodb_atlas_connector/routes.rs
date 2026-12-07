@@ -473,10 +473,12 @@ pub async fn verify(
         .exchange_token(&stored.client_id, &secret, run_deadline)
         .await
     {
-        Ok(token) => config
-            .atlas()
-            .verify_org(&token, &stored.target_id, run_deadline)
-            .await,
+        Ok(token) => {
+            config
+                .atlas()
+                .verify_org(&token, &stored.target_id, run_deadline)
+                .await
+        }
         Err(error) => Err(error),
     };
 
@@ -527,9 +529,14 @@ pub async fn verify(
                         reason: Some(super::rules::coverage_reason(other)),
                     },
                 };
-                health::record_change(&mut tx, &member.workspace_id, Provider::MongodbAtlas, change)
-                    .await
-                    .map_err(access::unavailable)?;
+                health::record_change(
+                    &mut tx,
+                    &member.workspace_id,
+                    Provider::MongodbAtlas,
+                    change,
+                )
+                .await
+                .map_err(access::unavailable)?;
             }
             tx.commit().await.map_err(access::unavailable)?;
             Err(map_upstream_error(error))

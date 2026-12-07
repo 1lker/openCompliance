@@ -390,7 +390,11 @@ pub async fn verify(
 
     let token = config
         .seal()
-        .open(&member.workspace_id, &stored.target_id, &stored.sealed_token)
+        .open(
+            &member.workspace_id,
+            &stored.target_id,
+            &stored.sealed_token,
+        )
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "heroku_token_unreadable"))?;
 
     let run_deadline = super::deadline();

@@ -283,10 +283,7 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
 
     // Build archives for current month + 3 prior complete calendar months.
     let mut archives = Vec::new();
-    let (mut y, mut m) = (
-        chrono::Datelike::year(&now),
-        chrono::Datelike::month(&now),
-    );
+    let (mut y, mut m) = (chrono::Datelike::year(&now), chrono::Datelike::month(&now));
     for idx in 0..=3 {
         archives.push(AuditArchive {
             id: format!("arc-{idx}"),
@@ -604,10 +601,13 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
         created_at: Some(now - Duration::days(90)),
         updated_at: Some(now - Duration::days(2)),
     };
+    inputs.app_addons.insert(
+        "app-prod-1".to_owned(),
+        vec![pg_addon.clone(), kvs_addon.clone()],
+    );
     inputs
         .app_addons
-        .insert("app-prod-1".to_owned(), vec![pg_addon.clone(), kvs_addon.clone()]);
-    inputs.app_addons.insert("app-internal-1".to_owned(), vec![]);
+        .insert("app-internal-1".to_owned(), vec![]);
     inputs.app_addons.insert("app-fir-1".to_owned(), vec![]);
     inputs
         .team_addons
@@ -640,7 +640,9 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
             sni_endpoint_name: Some("sni-api".to_owned()),
         }],
     );
-    inputs.app_domains.insert("app-internal-1".to_owned(), vec![]);
+    inputs
+        .app_domains
+        .insert("app-internal-1".to_owned(), vec![]);
     inputs.app_domains.insert("app-fir-1".to_owned(), vec![]);
     inputs.app_sni_endpoints.insert(
         "app-prod-1".to_owned(),
@@ -771,10 +773,11 @@ impl FakeHeroku {
     }
 
     pub fn set_range(&self, path_and_query: &str, range: Option<&str>, pages: Vec<Page>) {
-        self.inner.lock().unwrap().routes.insert(
-            (path_and_query.to_owned(), range.map(str::to_owned)),
-            pages,
-        );
+        self.inner
+            .lock()
+            .unwrap()
+            .routes
+            .insert((path_and_query.to_owned(), range.map(str::to_owned)), pages);
     }
 
     pub fn revoke(&self) {
@@ -850,10 +853,7 @@ impl FakeHeroku {
         );
 
         let mut archives = Vec::new();
-        let (mut y, mut m) = (
-            chrono::Datelike::year(&now),
-            chrono::Datelike::month(&now),
-        );
+        let (mut y, mut m) = (chrono::Datelike::year(&now), chrono::Datelike::month(&now));
         for idx in 0..=3 {
             archives.push(json!({
                 "id": format!("arc-{idx}"),
@@ -1203,7 +1203,9 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
     {
         return (
             StatusCode::NOT_ACCEPTABLE,
-            axum::Json(json!({"id": "not_acceptable", "message": "Missing Heroku v3 Accept header"})),
+            axum::Json(
+                json!({"id": "not_acceptable", "message": "Missing Heroku v3 Accept header"}),
+            ),
         )
             .into_response();
     }
@@ -1229,7 +1231,10 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
     *inner.hits.entry(path_and_query.clone()).or_default() += 1;
-    let route_key = if inner.routes.contains_key(&(path_and_query.clone(), range.clone())) {
+    let route_key = if inner
+        .routes
+        .contains_key(&(path_and_query.clone(), range.clone()))
+    {
         (path_and_query, range)
     } else {
         (path_and_query, None)

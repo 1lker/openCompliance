@@ -417,7 +417,10 @@ pub(super) fn database_backups_present(
                     observations.push(obs(
                         format!("db-bak-{}", db.id),
                         format!("Database {} ({})", db.name, db.engine),
-                        format!("id={}, persistence=off — FAIL: RDB backups disabled.", db.id),
+                        format!(
+                            "id={}, persistence=off — FAIL: RDB backups disabled.",
+                            db.id
+                        ),
                         format!("GET /v2/databases/{}/config", db.id),
                         observed_at,
                     ));
@@ -501,7 +504,11 @@ pub(super) fn database_backups_present(
                         ts.to_rfc3339(),
                         age_hours,
                         max_hours,
-                        if stale { "FAIL: backup too old" } else { "PASS" }
+                        if stale {
+                            "FAIL: backup too old"
+                        } else {
+                            "PASS"
+                        }
                     ),
                     format!("GET /v2/databases/{}/backups", db.id),
                     observed_at,
@@ -735,8 +742,10 @@ pub(super) fn database_logsink_and_audit_logging(
             },
             _ => {
                 undetermined = true;
-                cluster_insuff_reason =
-                    Some(format!("engine '{}' exposes no audit flag in /config", db.engine));
+                cluster_insuff_reason = Some(format!(
+                    "engine '{}' exposes no audit flag in /config",
+                    db.engine
+                ));
             }
         }
 
@@ -1003,10 +1012,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
             observations.push(obs(
                 format!("doks-ha-{}", cluster.id),
                 format!("DOKS {}", cluster.name),
-                format!(
-                    "id={}, surge_upgrade=true, ha=true — PASS.",
-                    cluster.id
-                ),
+                format!("id={}, surge_upgrade=true, ha=true — PASS.", cluster.id),
                 "GET /v2/kubernetes/clusters",
                 observed_at,
             ));
@@ -1072,16 +1078,13 @@ pub(super) fn doks_network_isolation_and_cpf(
             .vpc_uuid
             .as_deref()
             .is_some_and(|v| !v.trim().is_empty());
-        let cpf_wildcard = cluster
-            .control_plane_firewall
-            .as_ref()
-            .is_some_and(|cpf| {
-                cpf.enabled
-                    && cpf
-                        .allowed_addresses
-                        .iter()
-                        .any(|addr| is_unrestricted_cidr(addr))
-            });
+        let cpf_wildcard = cluster.control_plane_firewall.as_ref().is_some_and(|cpf| {
+            cpf.enabled
+                && cpf
+                    .allowed_addresses
+                    .iter()
+                    .any(|addr| is_unrestricted_cidr(addr))
+        });
         let cpf_active_and_restricted = cluster
             .control_plane_firewall
             .as_ref()

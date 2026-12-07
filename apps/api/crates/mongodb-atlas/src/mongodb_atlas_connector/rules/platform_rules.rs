@@ -68,7 +68,11 @@ pub(super) fn eval_ip_access_list_no_wildcard(ctx: &EvalCtx<'_>) -> CheckResult 
             let Some(cidr) = entry.cidr_block.as_deref() else {
                 continue;
             };
-            let key_pair = format!("{}:{}", group.id.to_ascii_lowercase(), cidr.trim().to_ascii_lowercase());
+            let key_pair = format!(
+                "{}:{}",
+                group.id.to_ascii_lowercase(),
+                cidr.trim().to_ascii_lowercase()
+            );
             if exceptions.contains(key_pair.as_str()) {
                 continue;
             }
@@ -107,9 +111,9 @@ pub(super) fn eval_ip_access_list_no_wildcard(ctx: &EvalCtx<'_>) -> CheckResult 
         Outcome::Passed
     };
     let description = match outcome {
-        Outcome::Passed => format!(
-            "No project IP access list entry allows a CIDR broader than /{min_prefix}."
-        ),
+        Outcome::Passed => {
+            format!("No project IP access list entry allows a CIDR broader than /{min_prefix}.")
+        }
         Outcome::Failed => format!(
             "Found {violations} unapproved wildcard or overly broad CIDR entry/entries in project IP access lists."
         ),
@@ -241,10 +245,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 );
             }
 
-            let cipher_mode = args
-                .tls_cipher_config_mode
-                .as_deref()
-                .unwrap_or("DEFAULT");
+            let cipher_mode = args.tls_cipher_config_mode.as_deref().unwrap_or("DEFAULT");
             if cipher_mode.eq_ignore_ascii_case("CUSTOM") {
                 match ctx.params.allow_custom_cipher_config {
                     Some(false) => {
@@ -774,9 +775,9 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Passed
     };
     let description = match outcome {
-        Outcome::Passed => format!(
-            "All {evaluated} active cluster(s) run a supported MongoDB version."
-        ),
+        Outcome::Passed => {
+            format!("All {evaluated} active cluster(s) run a supported MongoDB version.")
+        }
         Outcome::Failed => format!(
             "Found {violations} cluster(s) running an unsupported or end-of-life MongoDB version."
         ),
@@ -997,7 +998,11 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
             .filter(|cluster| !cluster.paused && cluster.is_dedicated())
             .collect();
 
-        for cluster in group.clusters.iter().filter(|cluster| cluster.is_free_or_shared()) {
+        for cluster in group
+            .clusters
+            .iter()
+            .filter(|cluster| cluster.is_free_or_shared())
+        {
             coverage = coverage.and(true, CoverageReason::OutOfLicence);
             facts.push(
                 format!("tier-free-{}-{}", slug(&group.id), slug(&cluster.name)),
@@ -1074,8 +1079,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
             }
         }
 
-        if require_search_cmk
-            && ear.is_some_and(|cfg| cfg.enabled_for_search_nodes == Some(false))
+        if require_search_cmk && ear.is_some_and(|cfg| cfg.enabled_for_search_nodes == Some(false))
         {
             violations = violations.saturating_add(1);
             facts.push(
@@ -1641,7 +1645,12 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
             "Open Compliance parameters",
         );
         return CheckResult::new(
-            ctx.collection(catalog::CLUSTER_TERMINATION_PROTECTION, scope, None, coverage),
+            ctx.collection(
+                catalog::CLUSTER_TERMINATION_PROTECTION,
+                scope,
+                None,
+                coverage,
+            ),
             Outcome::InsufficientEvidence,
             facts.into_vec(),
             "Cluster Termination Protection check waits for inScopeProjectsOrTags.".to_owned(),
@@ -1747,7 +1756,12 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
         _ => "Termination Protection could not be judged (no clusters matched or listings incomplete).".to_owned(),
     };
     CheckResult::new(
-        ctx.collection(catalog::CLUSTER_TERMINATION_PROTECTION, scope, None, coverage),
+        ctx.collection(
+            catalog::CLUSTER_TERMINATION_PROTECTION,
+            scope,
+            None,
+            coverage,
+        ),
         outcome,
         facts.into_vec(),
         description,
@@ -1776,10 +1790,9 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
 
     record_cluster_listing_gaps(ctx, &mut facts, &mut coverage);
 
-    let (Some(max_age_days), Some(scope_level)) = (
-        ctx.params.max_restore_test_age_days,
-        ctx.params.scope_level,
-    ) else {
+    let (Some(max_age_days), Some(scope_level)) =
+        (ctx.params.max_restore_test_age_days, ctx.params.scope_level)
+    else {
         facts.push(
             "missing-restore-params",
             "Restore test parameters unset",
@@ -1896,11 +1909,7 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
                 project_fully_readable = false;
                 coverage = coverage.and(true, coverage_reason(error));
                 facts.push(
-                    format!(
-                        "gap-flex-restore-{}-{}",
-                        slug(&group.id),
-                        slug(&flex.name)
-                    ),
+                    format!("gap-flex-restore-{}-{}", slug(&group.id), slug(&flex.name)),
                     "Flex restore jobs unreadable",
                     error_detail(
                         error,
@@ -2222,7 +2231,12 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
         _ => "Cluster hardening could not be verified across all clusters (Free/Flex tier gate, paused, or read error).".to_owned(),
     };
     CheckResult::new(
-        ctx.collection(catalog::CLUSTER_HARDENING_PROCESS_ARGS, scope, None, coverage),
+        ctx.collection(
+            catalog::CLUSTER_HARDENING_PROCESS_ARGS,
+            scope,
+            None,
+            coverage,
+        ),
         outcome,
         facts.into_vec(),
         description,

@@ -93,7 +93,12 @@ impl TokenSeal {
         target_id: &str,
         token: &ApiKey,
     ) -> Option<Vec<u8>> {
-        server_secret::seal(&self.0, &aad(workspace, target_id, "workspace"), token.sealable()).ok()
+        server_secret::seal(
+            &self.0,
+            &aad(workspace, target_id, "workspace"),
+            token.sealable(),
+        )
+        .ok()
     }
 
     pub fn open_workspace_token(
@@ -116,7 +121,12 @@ impl TokenSeal {
         org_id: &str,
         token: &ApiKey,
     ) -> Option<Vec<u8>> {
-        server_secret::seal(&self.0, &aad(workspace, org_id, "org_audit"), token.sealable()).ok()
+        server_secret::seal(
+            &self.0,
+            &aad(workspace, org_id, "org_audit"),
+            token.sealable(),
+        )
+        .ok()
     }
 
     pub fn open_org_audit_token(
@@ -461,9 +471,7 @@ pub async fn observe_with_tokens(
         return Collected {
             started_at,
             finished_at,
-            target_id: expected_owner_id
-                .unwrap_or(TARGET_DEFAULT)
-                .to_owned(),
+            target_id: expected_owner_id.unwrap_or(TARGET_DEFAULT).to_owned(),
             target_name: None,
             receipt: Receipt::new(inputs),
             failure,
@@ -482,9 +490,7 @@ pub async fn observe_with_tokens(
         return Collected {
             started_at,
             finished_at,
-            target_id: expected_owner_id
-                .unwrap_or(TARGET_DEFAULT)
-                .to_owned(),
+            target_id: expected_owner_id.unwrap_or(TARGET_DEFAULT).to_owned(),
             target_name: None,
             receipt: Receipt::new(inputs),
             failure,
@@ -610,7 +616,12 @@ pub async fn observe_with_tokens(
                 && (svc.service_type.eq_ignore_ascii_case("web_service")
                     || svc.service_type.eq_ignore_ascii_case("static_site"))
         })
-        .map(|svc| (svc.id.clone(), svc.service_type.eq_ignore_ascii_case("static_site")))
+        .map(|svc| {
+            (
+                svc.id.clone(),
+                svc.service_type.eq_ignore_ascii_case("static_site"),
+            )
+        })
         .collect();
     for (service_id, is_static) in active_web_or_static {
         let domains = render.custom_domains(token, &service_id, deadline).await;
@@ -773,13 +784,17 @@ pub async fn observe_stored(
     hr_roster: Option<hr_roster::Recorded>,
     deadline: Instant,
 ) -> Collected {
-    let token = config
-        .seal
-        .open_workspace_token(&config.workspace, &stored.target_id, &stored.sealed_token);
+    let token = config.seal.open_workspace_token(
+        &config.workspace,
+        &stored.target_id,
+        &stored.sealed_token,
+    );
     let org_audit_token = match (&stored.org_id, &stored.sealed_org_audit_token) {
-        (Some(org_id), Some(sealed)) => config
-            .seal
-            .open_org_audit_token(&config.workspace, org_id, sealed),
+        (Some(org_id), Some(sealed)) => {
+            config
+                .seal
+                .open_org_audit_token(&config.workspace, org_id, sealed)
+        }
         _ => None,
     };
     observe_with_tokens(
@@ -862,11 +877,19 @@ pub(crate) async fn persist_run(
     )
     .await?;
     if let Some(target_name) = &collected.target_name {
-        store::refresh_target_name(connection, workspace, &collected.target_id, target_name).await?;
+        store::refresh_target_name(connection, workspace, &collected.target_id, target_name)
+            .await?;
     }
     if let Some(member_id) = member_id {
         let first_check = recorded_checks.first().map(|c| c.check_id.as_str());
-        access::event(connection, workspace, member_id, EVENT_COLLECTED, first_check).await?;
+        access::event(
+            connection,
+            workspace,
+            member_id,
+            EVENT_COLLECTED,
+            first_check,
+        )
+        .await?;
     }
     Ok(run_id)
 }
@@ -910,8 +933,14 @@ async fn run_scheduled_claim(
         if !store::still_connected(&mut tx, &config.workspace, stored.claim_fence).await? {
             return Err(RunError::NotConnected);
         }
-        let id =
-            persist_run(&mut tx, &config.workspace, Trigger::Scheduled, None, &collected).await?;
+        let id = persist_run(
+            &mut tx,
+            &config.workspace,
+            Trigger::Scheduled,
+            None,
+            &collected,
+        )
+        .await?;
         store::release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
@@ -938,18 +967,19 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
         tick.tick().await;
         let run_deadline = deadline();
         match store::claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => match run_scheduled_claim(&pool, &config, &claim, run_deadline).await
-            {
-                Ok(_) | Err(RunError::Disconnected | RunError::NotConnected) => {}
-                Err(RunError::Superseded) => {
-                    tracing::warn!(
-                        "Render scheduled run outlived its lease and was superseded; nothing recorded"
-                    );
+            Ok(Some(claim)) => {
+                match run_scheduled_claim(&pool, &config, &claim, run_deadline).await {
+                    Ok(_) | Err(RunError::Disconnected | RunError::NotConnected) => {}
+                    Err(RunError::Superseded) => {
+                        tracing::warn!(
+                            "Render scheduled run outlived its lease and was superseded; nothing recorded"
+                        );
+                    }
+                    Err(RunError::Store) => {
+                        tracing::error!("Render scheduled run could not be recorded");
+                    }
                 }
-                Err(RunError::Store) => {
-                    tracing::error!("Render scheduled run could not be recorded");
-                }
-            },
+            }
             Ok(None) => {}
             Err(_) => tracing::error!("Render schedule could not be read"),
         }

@@ -479,8 +479,8 @@ pub(super) fn log_export_configured(
     }
 
     let app_log_dest_count: usize = inputs.apps.iter().map(|a| a.log_destinations.len()).sum();
-    let insights_provisioned = !inputs.insights_log_destinations.is_empty()
-        || !inputs.insights_log_policies.is_empty();
+    let insights_provisioned =
+        !inputs.insights_log_destinations.is_empty() || !inputs.insights_log_policies.is_empty();
     let monitoring_provisioned = !inputs.monitoring_sinks.is_empty();
     let app_provisioned = app_log_dest_count > 0;
 
@@ -541,10 +541,7 @@ pub(super) fn log_export_configured(
             .filter(|p| p.enabled && enabled_dests.contains(p.destination_uuid.as_str()))
             .collect();
 
-        let in_scope_regions = params
-            .in_scope_regions
-            .as_deref()
-            .filter(|r| !r.is_empty());
+        let in_scope_regions = params.in_scope_regions.as_deref().filter(|r| !r.is_empty());
         let insights_ok = match in_scope_regions {
             Some(regions) => regions.iter().all(|region| {
                 active_policies
@@ -789,7 +786,11 @@ pub(super) fn microvm_tokens_expire(
                                 token.id,
                                 lifetime_days,
                                 max_days,
-                                if exceeds { "FAIL: exceeds limit" } else { "PASS" }
+                                if exceeds {
+                                    "FAIL: exceeds limit"
+                                } else {
+                                    "PASS"
+                                }
                             ),
                             "GET /v2/microvms/{microvm_id}/access_tokens",
                             observed_at,
@@ -1096,7 +1097,12 @@ pub(super) fn droplets_have_firewall(
         ));
     }
 
-    let exempt_ids: BTreeSet<u64> = params.exempt_droplet_ids.iter().flatten().copied().collect();
+    let exempt_ids: BTreeSet<u64> = params
+        .exempt_droplet_ids
+        .iter()
+        .flatten()
+        .copied()
+        .collect();
     let exempt_tags: BTreeSet<&str> = params
         .exempt_droplet_tags
         .iter()

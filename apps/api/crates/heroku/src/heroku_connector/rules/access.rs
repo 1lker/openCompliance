@@ -360,12 +360,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
     }
     if let Some(err) = inputs.apps_error {
         coverage = coverage.and(!inputs.apps.is_empty(), coverage_reason(err));
-        facts.push(ctx.error_obs(
-            "gap-apps",
-            "GET /apps",
-            "OAuth scope read",
-            err,
-        ));
+        facts.push(ctx.error_obs("gap-apps", "GET /apps", "OAuth scope read", err));
     }
 
     for team in &inputs.teams {
@@ -1911,7 +1906,9 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         coverage,
         outcome,
         facts,
-        format!("Evaluated {min_months}-month Audit Trail archive continuity ({failed} failure(s))."),
+        format!(
+            "Evaluated {min_months}-month Audit Trail archive continuity ({failed} failure(s))."
+        ),
     )
 }
 

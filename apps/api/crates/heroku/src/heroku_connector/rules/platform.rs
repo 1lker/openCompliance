@@ -14,8 +14,8 @@ use super::{
     POSTGRES_HIGH_AVAILABILITY_TIER, POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
     PRIVATE_SPACE_DATA_ADDONS_ISOLATED, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
     PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN, PRODUCTION_APPS_IN_PRIVATE_SPACE,
-    SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING, SOURCE, TEAM_ADDON_CONTROLS_ENFORCED,
-    coverage_reason, plan_tier,
+    SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING, SOURCE, TEAM_ADDON_CONTROLS_ENFORCED, coverage_reason,
+    plan_tier,
 };
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
@@ -103,11 +103,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
         );
     }
 
-    let public_spaces = ctx
-        .params
-        .public_facing_spaces
-        .as_deref()
-        .unwrap_or(&[]);
+    let public_spaces = ctx.params.public_facing_spaces.as_deref().unwrap_or(&[]);
     let min_v4_prefix = ctx.params.min_ipv4_prefix_length;
 
     let mut checked = 0u32;
@@ -138,10 +134,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
             continue;
         }
         let Some(ruleset) = inputs.space_inbound_rulesets.get(&space.id) else {
-            coverage = coverage.and(
-                checked > 0 || failed > 0,
-                CoverageReason::SourceUnavailable,
-            );
+            coverage = coverage.and(checked > 0 || failed > 0, CoverageReason::SourceUnavailable);
             continue;
         };
         checked = checked.saturating_add(1);
@@ -414,7 +407,10 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
         coverage,
         outcome,
         facts,
-        format!("Evaluated Private Space isolation across {} production app(s) ({failed} failed).", apps.len()),
+        format!(
+            "Evaluated Private Space isolation across {} production app(s) ({failed} failed).",
+            apps.len()
+        ),
     )
 }
 
@@ -499,9 +495,7 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
             facts.push(ctx.obs(
                 format!("missing-internal-app-{target_app}"),
                 "Designated internal app not found",
-                format!(
-                    "Designated internal app '{target_app}' was not returned by GET /apps."
-                ),
+                format!("Designated internal app '{target_app}' was not returned by GET /apps."),
                 SOURCE,
             ));
             continue;
@@ -755,11 +749,7 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
     }
 
     let active_apps = ctx.active_apps();
-    let external_tls = ctx
-        .params
-        .external_tls_domains
-        .as_deref()
-        .unwrap_or(&[]);
+    let external_tls = ctx.params.external_tls_domains.as_deref().unwrap_or(&[]);
     let mut compliant = 0u32;
     let mut failed = 0u32;
     let mut undecided = 0u32;
@@ -939,10 +929,7 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
             }
             if let Some(expires_at) = cert.expires_at {
                 if expires_at <= ctx.finished_at {
-                    reasons.push(format!(
-                        "expired on {}",
-                        expires_at.format("%-d %b %Y")
-                    ));
+                    reasons.push(format!("expired on {}", expires_at.format("%-d %b %Y")));
                 } else if let Some(days) = min_days
                     && expires_at <= ctx.finished_at + Duration::days(i64::from(days))
                 {
@@ -1953,8 +1940,8 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
         if is_fir(app.generation.as_deref()) {
             let app_err = inputs.app_telemetry_drains_errors.get(&app.id).copied();
             let space_id = app.space.as_ref().map(|space| space.id.as_str());
-            let space_err = space_id
-                .and_then(|sid| inputs.space_telemetry_drains_errors.get(sid).copied());
+            let space_err =
+                space_id.and_then(|sid| inputs.space_telemetry_drains_errors.get(sid).copied());
             if let Some(err) = app_err {
                 coverage = coverage.and(compliant > 0 || failed > 0, coverage_reason(err));
                 facts.push(ctx.error_obs(
