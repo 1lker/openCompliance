@@ -52,17 +52,20 @@ pub(crate) const DEFAULT_CLOUD_RUN_NON_PUBLIC_INGRESS: &[&str] =
 /// documentation).
 pub(crate) const DEFAULT_FUNCTIONS_NON_PUBLIC_INGRESS: &[&str] = &["ALLOW_INTERNAL_ONLY"];
 
+/// Restricting Cloud Run v2 `IngressTraffic` values accepted for
+/// `OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS`. Public-internet `INGRESS_TRAFFIC_ALL` and
+/// `INGRESS_TRAFFIC_UNSPECIFIED` are refused at config load time:
+/// https://docs.cloud.google.com/run/docs/reference/rest/v2/IngressTraffic
 const ALLOWED_CLOUD_RUN_INGRESS: &[&str] = &[
     "INGRESS_TRAFFIC_INTERNAL_ONLY",
     "INGRESS_TRAFFIC_NONE",
     "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
-    "INGRESS_TRAFFIC_ALL",
 ];
-const ALLOWED_FUNCTIONS_INGRESS: &[&str] = &[
-    "ALLOW_INTERNAL_ONLY",
-    "ALLOW_INTERNAL_AND_GCLB",
-    "ALLOW_ALL",
-];
+/// Restricting Cloud Functions `IngressSettings` values accepted for
+/// `OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS`. Public-internet `ALLOW_ALL` and
+/// `INGRESS_SETTINGS_UNSPECIFIED` are refused at config load time:
+/// https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions#IngressSettings
+const ALLOWED_FUNCTIONS_INGRESS: &[&str] = &["ALLOW_INTERNAL_ONLY", "ALLOW_INTERNAL_AND_GCLB"];
 
 /// Which projects the connector reads.
 #[derive(Clone, Debug, PartialEq, Eq)]

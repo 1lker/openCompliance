@@ -1,6 +1,6 @@
 //! Reads one project's resources for the shipped tests, and the projects in scope.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, hash_map::Entry};
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use serde_json::{Value, json};
@@ -45,6 +45,10 @@ pub(crate) fn build_app_control_log_filter(cutoff_rfc3339: &str, upper_rfc3339: 
 pub struct Project {
     pub id: String,
     pub name: String,
+    /// The project's numeric ID from Resource Manager v3 `Project.name`
+    /// (`"projects/{project_number}"`), when read in the same run:
+    /// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects#Project
+    pub number: Option<String>,
     /// The folders and the organization above the project, nearest first, when the
     /// organization walk found it. Empty for configured projects: their inherited policies
     /// are not read.
@@ -58,6 +62,14 @@ pub struct Projects {
     pub gaps: Vec<SourceError>,
 }
 
+/// Extracts the numeric project number from Resource Manager v3 `Project.name`
+/// (`"projects/{project_number}"`), rejecting non-numeric or malformed values:
+/// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects#Project
+fn extract_project_number(value: &Value) -> Option<String> {
+    let number = value["name"].as_str()?.trim().strip_prefix("projects/")?;
+    (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then(|| number.to_owned())
+}
+
 fn project(value: &Value) -> Option<Project> {
     let id = value["projectId"].as_str()?.to_owned();
     let name = value["displayName"]
@@ -68,6 +80,7 @@ fn project(value: &Value) -> Option<Project> {
     Some(Project {
         id,
         name,
+        number: extract_project_number(value),
         ancestors: None,
     })
 }
@@ -76,6 +89,12 @@ fn project(value: &Value) -> Option<Project> {
 /// cannot be read), or every active project under the organization: the walk starts at the
 /// organization and lists the projects and folders of each parent, as Resource Manager
 /// lists only direct children.
+///
+/// Both Resource Manager v3 `projects.get` (`TokenScope::ReadOnly`, `resourcemanager.projects.get`)
+/// and `projects.list` (`TokenScope::ReadOnly`, `resourcemanager.projects.list`) return `Project`
+/// resources containing `name` (`"projects/{project_number}"`) and `projectId`:
+/// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get
+/// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/list
 pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
     let mut result = Projects::default();
     match scope {
@@ -87,14 +106,18 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                         scope: TokenScope::ReadOnly,
                     })
                     .await;
-                let name = read
+                let (name, number) = read
                     .ok()
                     .and_then(|value| project(&value))
                     .filter(|project| &project.id == id)
-                    .map_or_else(|| id.clone(), |project| project.name);
+                    .map_or_else(
+                        || (id.clone(), None),
+                        |project| (project.name, project.number),
+                    );
                 result.projects.push(Project {
                     id: id.clone(),
                     name,
+                    number,
                     ancestors: None,
                 });
             }
@@ -337,18 +360,47 @@ fn is_safe_path_segment(segment: &str) -> bool {
             .any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
+/// Identifies the target project by both its configured project ID and (when read from Resource
+/// Manager in the same run) its numeric project number.
+#[derive(Clone, Copy)]
+struct ProjectRef<'a> {
+    id: &'a str,
+    number: Option<&'a str>,
+}
+
+impl ProjectRef<'_> {
+    fn matches_project(self, candidate: &str) -> bool {
+        candidate == self.id || self.number.is_some_and(|number| candidate == number)
+    }
+
+    /// Strips `projects/{id}/` or `projects/{number}/` from a resource name belonging to this
+    /// project so project-ID and project-number forms of the same resource compare equal.
+    fn relative_resource_path<'a>(self, resource: &'a str) -> Option<&'a str> {
+        let rest = resource.trim().strip_prefix("projects/")?;
+        let (project, path) = rest.split_once('/')?;
+        self.matches_project(project).then_some(path)
+    }
+
+    fn same_resource(self, left: &str, right: &str) -> bool {
+        match (
+            self.relative_resource_path(left),
+            self.relative_resource_path(right),
+        ) {
+            (Some(a), Some(b)) => a == b,
+            _ => left.trim() == right.trim(),
+        }
+    }
+}
+
 /// Validates a provider-returned resource name of the exact form
-/// `projects/{project_id}/{collection}/{segment}` so untrusted responses cannot redirect follow-up
-/// reads to another project or inject path traversal / query parameters.
+/// `projects/{project}/{collection}/{segment}` where `{project}` is either the configured project
+/// ID or this project's own project number, rejecting foreign projects and path/query injection.
 fn valid_project_child_resource<'a>(
     raw: &'a str,
-    project_id: &str,
+    project: ProjectRef<'_>,
     collection: &str,
 ) -> Option<&'a str> {
-    let trimmed = raw.trim();
-    let prefix = format!("projects/{project_id}/{collection}/");
-    let segment = trimmed.strip_prefix(&prefix)?;
-    is_safe_path_segment(segment).then_some(trimmed)
+    valid_nested_resource(raw, project, &[collection])
 }
 
 fn raw_location_label(item: &Value) -> String {
@@ -367,8 +419,9 @@ fn raw_location_label(item: &Value) -> String {
 }
 
 /// Extracts and validates a location ID from `item["locationId"]` or the suffix of
-/// `projects/{project_id}/locations/{loc}` in `item["name"]`.
-fn valid_location_id(item: &Value, project_id: &str) -> Option<String> {
+/// `projects/{project}/locations/{loc}` in `item["name"]`, accepting either the configured
+/// project ID or this project's own project number.
+fn valid_location_id(item: &Value, project: ProjectRef<'_>) -> Option<String> {
     if let Some(raw_loc) = item["locationId"]
         .as_str()
         .map(str::trim)
@@ -376,22 +429,27 @@ fn valid_location_id(item: &Value, project_id: &str) -> Option<String> {
     {
         return is_safe_path_segment(raw_loc).then(|| raw_loc.to_owned());
     }
-    let prefix = format!("projects/{project_id}/locations/");
-    item["name"]
-        .as_str()
-        .map(str::trim)
-        .and_then(|raw| raw.strip_prefix(&prefix))
-        .filter(|loc| is_safe_path_segment(loc))
-        .map(str::to_owned)
+    let raw_name = item["name"].as_str()?;
+    let validated = valid_nested_resource(raw_name, project, &["locations"])?;
+    validated.rsplit('/').next().map(str::to_owned)
 }
 
 /// Validates a provider-returned nested resource name of the exact form
-/// `projects/{project_id}/{segments[0]}/{val_0}/.../{segments[k]}/{val_k}`, ensuring every
-/// variable segment satisfies [`is_safe_path_segment`].
-fn valid_nested_resource<'a>(raw: &'a str, project_id: &str, segments: &[&str]) -> Option<&'a str> {
+/// `projects/{project}/{segments[0]}/{val_0}/.../{segments[k]}/{val_k}` where `{project}` is
+/// either the configured project ID or this project's own project number (from Resource Manager
+/// in the same run), ensuring every variable segment satisfies [`is_safe_path_segment`].
+fn valid_nested_resource<'a>(
+    raw: &'a str,
+    project: ProjectRef<'_>,
+    segments: &[&str],
+) -> Option<&'a str> {
     let trimmed = raw.trim();
     let mut parts = trimmed.split('/');
-    if parts.next() != Some("projects") || parts.next() != Some(project_id) {
+    if parts.next() != Some("projects") {
+        return None;
+    }
+    let resource_project = parts.next()?;
+    if !project.matches_project(resource_project) {
         return None;
     }
     for &collection in segments {
@@ -429,7 +487,8 @@ struct CloudRunData {
     service_policies: Vec<ResourcePolicy>,
 }
 
-async fn collect_cloud_run(fetch: &impl Fetch, id: &str) -> CloudRunData {
+async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> CloudRunData {
+    let id = project.id;
     let locations = list_all(
         fetch,
         &format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
@@ -440,7 +499,7 @@ async fn collect_cloud_run(fetch: &impl Fetch, id: &str) -> CloudRunData {
     let mut services = Listing::default();
     let mut location_gaps = Vec::new();
     for location in &locations.items {
-        let Some(loc) = valid_location_id(location, id) else {
+        let Some(loc) = valid_location_id(location, project) else {
             location_gaps.push(ResourceGap {
                 resource: raw_location_label(location),
                 error: SourceError::Unavailable,
@@ -466,7 +525,7 @@ async fn collect_cloud_run(fetch: &impl Fetch, id: &str) -> CloudRunData {
     let mut service_policies = Vec::new();
     for service in &services.items {
         let raw_name = service["name"].as_str().unwrap_or_default();
-        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "services"]) else {
+        let Some(name) = valid_nested_resource(raw_name, project, &["locations", "services"]) else {
             service_policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
                 policy: Err(SourceError::Unavailable),
@@ -502,11 +561,12 @@ struct CloudFunctionsDetailData {
 
 async fn collect_cloud_functions_detail(
     fetch: &impl Fetch,
-    id: &str,
+    project: ProjectRef<'_>,
     api_disabled: bool,
     cloud_functions_v2: &Listing,
     cloud_run: &CloudRunData,
 ) -> CloudFunctionsDetailData {
+    let id = project.id;
     let v1 = if api_disabled {
         Listing::failed(SourceError::ApiDisabled)
     } else {
@@ -520,26 +580,37 @@ async fn collect_cloud_functions_detail(
     };
 
     let mut policies = Vec::new();
-    let mut seen_fn_names = BTreeSet::new();
+    let mut seen_fn_keys = BTreeSet::new();
     for function in &cloud_functions_v2.items {
         if !is_http_function_v2(function) {
             continue;
         }
         let raw_name = function["name"].as_str().unwrap_or_default();
-        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "functions"]) else {
+        let Some(name) = valid_nested_resource(raw_name, project, &["locations", "functions"])
+        else {
             policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
                 policy: Err(SourceError::Unavailable),
             });
             continue;
         };
-        if !seen_fn_names.insert(name.to_owned()) {
+        let dedup_key = project.relative_resource_path(name).unwrap_or(name);
+        if !seen_fn_keys.insert(dedup_key.to_owned()) {
             continue;
         }
+        // Cloud Functions v2 `projects.locations.functions.getIamPolicy` does not state that it
+        // covers 1st gen (`GEN_1`) functions, so read 1st gen IAM policies through the v1 API:
+        // https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/getIamPolicy
+        // https://docs.cloud.google.com/functions/docs/reference/rest/v1/projects.locations.functions/getIamPolicy
+        let policy_base = if is_gen2_function(function) {
+            CLOUD_FUNCTIONS
+        } else {
+            CLOUD_FUNCTIONS_V1
+        };
         let policy = fetch
             .fetch(Request::Get {
                 url: format!(
-                    "{CLOUD_FUNCTIONS}/{name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                    "{policy_base}/{name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
                 ),
                 scope: TokenScope::Platform,
             })
@@ -554,14 +625,16 @@ async fn collect_cloud_functions_detail(
             continue;
         }
         let raw_name = function["name"].as_str().unwrap_or_default();
-        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "functions"]) else {
+        let Some(name) = valid_nested_resource(raw_name, project, &["locations", "functions"])
+        else {
             policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
                 policy: Err(SourceError::Unavailable),
             });
             continue;
         };
-        if !seen_fn_names.insert(name.to_owned()) {
+        let dedup_key = project.relative_resource_path(name).unwrap_or(name);
+        if !seen_fn_keys.insert(dedup_key.to_owned()) {
             continue;
         }
         let policy = fetch
@@ -579,18 +652,20 @@ async fn collect_cloud_functions_detail(
     }
 
     let mut backing_services = Vec::new();
+    let mut fallback_region_services: HashMap<String, Listing> = HashMap::new();
     for function in &cloud_functions_v2.items {
         if !is_http_function_v2(function) || !is_gen2_function(function) {
             continue;
         }
         let raw_fn_name = function["name"].as_str().unwrap_or_default();
-        let fn_name = valid_nested_resource(raw_fn_name, id, &["locations", "functions"])
+        let fn_name = valid_nested_resource(raw_fn_name, project, &["locations", "functions"])
             .unwrap_or(raw_fn_name)
             .to_owned();
         let raw_svc = function["serviceConfig"]["service"]
             .as_str()
             .unwrap_or_default();
-        let Some(svc_name) = valid_nested_resource(raw_svc, id, &["locations", "services"]) else {
+        let Some(svc_name) = valid_nested_resource(raw_svc, project, &["locations", "services"])
+        else {
             backing_services.push(BackingCloudRunService {
                 function: fn_name,
                 service_name: raw_svc.to_owned(),
@@ -602,32 +677,67 @@ async fn collect_cloud_functions_detail(
         let cached_service = cloud_run.services.items.iter().find(|svc| {
             svc["name"]
                 .as_str()
-                .map(str::trim)
-                .is_some_and(|name| name == svc_name)
+                .is_some_and(|name| project.same_resource(name, svc_name))
         });
-        let cached_policy = cloud_run
-            .service_policies
-            .iter()
-            .find(|entry| entry.resource == svc_name);
-        let (service, policy) = match (cached_service, cached_policy) {
-            (Some(svc), Some(pol)) => (Ok(svc.clone()), pol.policy.clone()),
-            _ => {
-                let service = fetch
-                    .fetch(Request::Get {
-                        url: format!("{CLOUD_RUN_V2}/{svc_name}"),
-                        scope: TokenScope::Platform,
-                    })
-                    .await;
-                let policy = fetch
-                    .fetch(Request::Get {
-                        url: format!(
-                            "{CLOUD_RUN_V2}/{svc_name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
-                        ),
-                        scope: TokenScope::Platform,
-                    })
-                    .await;
-                (service, policy)
+        let cached_policy = {
+            let mut matched_ok: Option<&Result<Value, SourceError>> = None;
+            let mut matched_err: Option<&Result<Value, SourceError>> = None;
+            for entry in &cloud_run.service_policies {
+                if project.same_resource(&entry.resource, svc_name) {
+                    if entry.policy.is_err() {
+                        matched_err = Some(&entry.policy);
+                        break;
+                    }
+                    matched_ok.get_or_insert(&entry.policy);
+                }
             }
+            matched_err.or(matched_ok)
+        };
+        let service = if let Some(svc) = cached_service {
+            Ok(svc.clone())
+        } else {
+            // Cache miss: resolve the backing service via its region's `run.services.list` rather
+            // than `run.services.get`. `roles/iam.securityReviewer` grants `run.services.list`
+            // (and not `run.services.get`):
+            // https://docs.cloud.google.com/iam/docs/roles-permissions/iam
+            // https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/list
+            let svc_loc = svc_name.split('/').nth(3).unwrap_or_default();
+            let listed = match fallback_region_services.entry(svc_loc.to_owned()) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(slot) => {
+                    let listed = list_all(
+                        fetch,
+                        &format!("{CLOUD_RUN_V2}/projects/{id}/locations/{svc_loc}/services"),
+                        "services",
+                        TokenScope::Platform,
+                    )
+                    .await;
+                    slot.insert(listed)
+                }
+            };
+            if let Some(found) = listed.items.iter().find(|svc| {
+                svc["name"]
+                    .as_str()
+                    .is_some_and(|name| project.same_resource(name, svc_name))
+            }) {
+                Ok(found.clone())
+            } else if let Some(&gap) = listed.gaps.first() {
+                Err(gap)
+            } else {
+                Err(SourceError::NotFound)
+            }
+        };
+        let policy = if let Some(pol) = cached_policy {
+            pol.clone()
+        } else {
+            fetch
+                .fetch(Request::Get {
+                    url: format!(
+                        "{CLOUD_RUN_V2}/{svc_name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                    ),
+                    scope: TokenScope::Platform,
+                })
+                .await
         };
         backing_services.push(BackingCloudRunService {
             function: fn_name,
@@ -654,7 +764,8 @@ struct KmsData {
     crypto_key_policies: Vec<ResourcePolicy>,
 }
 
-async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
+async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
+    let id = project.id;
     let locations = list_all(
         fetch,
         &format!("{CLOUD_KMS}/projects/{id}/locations"),
@@ -665,7 +776,7 @@ async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
     let mut key_rings = Listing::default();
     let mut key_ring_gaps = Vec::new();
     for location in &locations.items {
-        let Some(loc) = valid_location_id(location, id) else {
+        let Some(loc) = valid_location_id(location, project) else {
             key_ring_gaps.push(ResourceGap {
                 resource: raw_location_label(location),
                 error: SourceError::Unavailable,
@@ -693,7 +804,8 @@ async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
     let mut crypto_key_gaps = Vec::new();
     for key_ring in &key_rings.items {
         let raw_name = key_ring["name"].as_str().unwrap_or_default();
-        let Some(kr_name) = valid_nested_resource(raw_name, id, &["locations", "keyRings"]) else {
+        let Some(kr_name) = valid_nested_resource(raw_name, project, &["locations", "keyRings"])
+        else {
             key_ring_policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
                 policy: Err(SourceError::Unavailable),
@@ -736,7 +848,7 @@ async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
     for crypto_key in &crypto_keys.items {
         let raw_name = crypto_key["name"].as_str().unwrap_or_default();
         let Some(ck_name) =
-            valid_nested_resource(raw_name, id, &["locations", "keyRings", "cryptoKeys"])
+            valid_nested_resource(raw_name, project, &["locations", "keyRings", "cryptoKeys"])
         else {
             crypto_key_policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
@@ -949,12 +1061,33 @@ async fn collect_app_control_log_entries(
 
 pub async fn snapshot(
     fetch: &impl Fetch,
-    project: Project,
+    mut project: Project,
     ancestors_read: &mut AncestorPolicies,
     parameters: &Parameters,
     now: DateTime<Utc>,
 ) -> Snapshot {
     let id = project.id.clone();
+    // Resolve this project's numeric ID from Resource Manager v3 `projects.get` when it was not
+    // already populated by `collect::projects` in the same run, so nested resource names under
+    // either `projects/{project_id}` or `projects/{project_number}` are accepted while foreign
+    // projects are rejected:
+    // https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get
+    // https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects#Project
+    if project.number.is_none()
+        && let Ok(value) = fetch
+            .fetch(Request::Get {
+                url: format!("{RESOURCE_MANAGER}/projects/{id}"),
+                scope: TokenScope::ReadOnly,
+            })
+            .await
+        && let Some(resolved) = self::project(&value).filter(|resolved| resolved.id == id)
+    {
+        project.number = resolved.number;
+    }
+    let project_ref = ProjectRef {
+        id: &id,
+        number: project.number.as_deref(),
+    };
     let iam_policy = allow_policy(fetch, &format!("projects/{id}")).await;
     let mut inherited_policies = None;
     if let Some(ancestors) = &project.ancestors {
@@ -1086,7 +1219,7 @@ pub async fn snapshot(
     for location in &backup_locations.items {
         let Some(name) = location["name"]
             .as_str()
-            .and_then(|raw| valid_project_child_resource(raw, &id, "locations"))
+            .and_then(|raw| valid_project_child_resource(raw, project_ref, "locations"))
         else {
             extend_listing(
                 &mut backup_operations,
@@ -1203,7 +1336,7 @@ pub async fn snapshot(
     let mut web_scanner_runs = Vec::new();
     for config in &web_scanner_configs.items {
         let raw_name = config["name"].as_str().unwrap_or_default();
-        let Some(name) = valid_project_child_resource(raw_name, &id, "scanConfigs") else {
+        let Some(name) = valid_project_child_resource(raw_name, project_ref, "scanConfigs") else {
             web_scanner_runs.push(ScanConfigRuns {
                 scan_config: raw_name.to_owned(),
                 runs: Listing::failed(SourceError::Unavailable),
@@ -1323,14 +1456,14 @@ pub async fn snapshot(
     };
 
     // Cloud Run (always queried so disabled APIs surface ApiDisabled / InsufficientEvidence).
-    let cloud_run = collect_cloud_run(fetch, &id).await;
+    let cloud_run = collect_cloud_run(fetch, project_ref).await;
 
     // Cloud Functions (v1 cross-check, HTTP function IAM policies, 2nd gen backing services).
     let cloud_functions_api_disabled = services_readable
         && !service_is_enabled(&enabled_services, "cloudfunctions.googleapis.com");
     let cloud_functions_detail = collect_cloud_functions_detail(
         fetch,
-        &id,
+        project_ref,
         cloud_functions_api_disabled,
         &cloud_functions,
         &cloud_run,
@@ -1338,7 +1471,7 @@ pub async fn snapshot(
     .await;
 
     // Cloud KMS (locations, key rings, crypto keys, and IAM policies).
-    let kms = collect_kms(fetch, &id).await;
+    let kms = collect_kms(fetch, project_ref).await;
 
     // BigQuery (datasets and per-dataset details).
     let (bq_datasets, bq_dataset_details) = collect_bigquery(fetch, &id).await;
@@ -1469,6 +1602,7 @@ mod tests {
         Project {
             id: PROJECT_ID.to_owned(),
             name: "Northwind production".to_owned(),
+            number: None,
             ancestors: None,
         }
     }
@@ -1695,6 +1829,72 @@ mod tests {
             log_rule_outcome(&results),
             (Outcome::Passed, CoverageState::Complete),
             "entries in [started_at - window, started_at] must pass after finished_at"
+        );
+    }
+
+    #[test]
+    fn valid_nested_resource_accepts_project_id_and_own_project_number_and_rejects_foreign() {
+        assert_eq!(
+            extract_project_number(&json!({ "name": "projects/415104041262" })).as_deref(),
+            Some("415104041262")
+        );
+        assert_eq!(
+            extract_project_number(&json!({ "name": "projects/not-a-number" })),
+            None
+        );
+        assert_eq!(
+            extract_project_number(&json!({ "name": "folders/415104041262" })),
+            None
+        );
+
+        let with_number = ProjectRef {
+            id: PROJECT_ID,
+            number: Some("415104041262"),
+        };
+        let without_number = ProjectRef {
+            id: PROJECT_ID,
+            number: None,
+        };
+        let by_id = format!("projects/{PROJECT_ID}/locations/us-central1/services/api");
+        let by_own_num = "projects/415104041262/locations/us-central1/services/api";
+        let by_other_id = "projects/other-project/locations/us-central1/services/api";
+        let by_other_num = "projects/999999999999/locations/us-central1/services/api";
+
+        assert_eq!(
+            valid_nested_resource(&by_id, with_number, &["locations", "services"]),
+            Some(by_id.as_str())
+        );
+        assert_eq!(
+            valid_nested_resource(by_own_num, with_number, &["locations", "services"]),
+            Some(by_own_num)
+        );
+        assert!(with_number.same_resource(&by_id, by_own_num));
+        assert_eq!(
+            valid_nested_resource(by_other_id, with_number, &["locations", "services"]),
+            None
+        );
+        assert_eq!(
+            valid_nested_resource(by_other_num, with_number, &["locations", "services"]),
+            None
+        );
+        assert_eq!(
+            valid_nested_resource(by_own_num, without_number, &["locations", "services"]),
+            None
+        );
+        assert_eq!(
+            valid_location_id(
+                &json!({ "name": "projects/415104041262/locations/us-central1" }),
+                with_number
+            )
+            .as_deref(),
+            Some("us-central1")
+        );
+        assert_eq!(
+            valid_location_id(
+                &json!({ "name": "projects/999999999999/locations/us-central1" }),
+                with_number
+            ),
+            None
         );
     }
 }

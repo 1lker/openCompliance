@@ -100,6 +100,7 @@ fn project() -> Project {
     Project {
         id: PROJECT.to_owned(),
         name: "Northwind production".to_owned(),
+        number: None,
         ancestors: None,
     }
 }
@@ -108,6 +109,7 @@ fn org_project() -> Project {
     Project {
         id: PROJECT.to_owned(),
         name: "Northwind production".to_owned(),
+        number: None,
         ancestors: Some(vec![
             "folders/77".to_owned(),
             "organizations/1234".to_owned(),

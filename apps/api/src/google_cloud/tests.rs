@@ -25,6 +25,7 @@ use crate::{
 };
 
 const PROJECT: &str = "northwind-prod-421";
+const PROJECT_NUMBER: &str = "415104041262";
 const ZONE: &str = "australia-southeast1-a";
 const LOCATION: &str = "australia-southeast1";
 const RM: &str = "https://cloudresourcemanager.googleapis.com/v3";
@@ -175,7 +176,11 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     let restore_end = (reference - Duration::days(10)).to_rfc3339();
     source.set(
         url("project"),
-        Ok(json!({ "projectId": PROJECT, "displayName": "Northwind production" })),
+        Ok(json!({
+            "name": format!("projects/{PROJECT_NUMBER}"),
+            "projectId": PROJECT,
+            "displayName": "Northwind production"
+        })),
     );
     source.set(
         url("policy"),
@@ -623,6 +628,7 @@ fn project() -> Project {
     Project {
         id: PROJECT.into(),
         name: "Northwind production".into(),
+        number: None,
         ancestors: None,
     }
 }
@@ -651,7 +657,12 @@ fn organization(source: &mut Recorded) {
     );
     source.set(
         format!("{RM}/projects?parent=folders/77"),
-        Ok(json!({ "projects": [{ "projectId": PROJECT, "displayName": "Northwind production", "state": "ACTIVE" }] })),
+        Ok(json!({ "projects": [{
+            "name": format!("projects/{PROJECT_NUMBER}"),
+            "projectId": PROJECT,
+            "displayName": "Northwind production",
+            "state": "ACTIVE"
+        }] })),
     );
     source.set(format!("{RM}/folders?parent=folders/77"), Ok(json!({})));
     source.set(
@@ -1532,6 +1543,8 @@ fn parse_gcp_setup_script_grants(
 
 fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'static str]> {
     Some(match role {
+        // Verified against https://docs.cloud.google.com/iam/docs/roles-permissions/iam
+        // (`run.services.get` is intentionally absent and unused by the connector).
         "roles/iam.securityReviewer" => &[
             "resourcemanager.projects.getIamPolicy",
             "resourcemanager.folders.getIamPolicy",
@@ -1548,6 +1561,7 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
             "run.locations.list",
             "run.services.list",
             "run.services.getIamPolicy",
+            "cloudfunctions.functions.list",
             "cloudfunctions.functions.getIamPolicy",
             "cloudkms.locations.list",
             "cloudkms.keyRings.list",
@@ -1563,7 +1577,11 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
         ],
         "roles/securitycenter.findingsViewer" => &["securitycenter.findings.list"],
         "roles/serviceusage.serviceUsageViewer" => &["serviceusage.services.list"],
-        "roles/cloudfunctions.viewer" => &["cloudfunctions.functions.list"],
+        // Verified against https://docs.cloud.google.com/iam/docs/roles-permissions/cloudfunctions
+        "roles/cloudfunctions.viewer" => &[
+            "cloudfunctions.functions.list",
+            "cloudfunctions.functions.getIamPolicy",
+        ],
         "roles/appengine.appViewer" => &["appengine.services.list", "appengine.versions.list"],
         "roles/container.clusterViewer" => &["container.clusters.list"],
         "roles/bigquery.metadataViewer" => {
@@ -2886,6 +2904,37 @@ async fn critical_run_no_public_invoker_pass_fail_warnings_unspecified_and_gaps(
 
 #[tokio::test]
 async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
+    // 313-1: FUNCTIONS_NO_PUBLIC_INVOKER declares run.locations.list and run.services.list (not
+    // run.services.get), and roles/iam.securityReviewer alone satisfies all declared permissions.
+    for perm in [
+        "cloudfunctions.functions.list",
+        "cloudfunctions.functions.getIamPolicy",
+        "run.locations.list",
+        "run.services.list",
+        "run.services.getIamPolicy",
+    ] {
+        assert!(
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER
+                .permissions
+                .contains(&perm),
+            "FUNCTIONS_NO_PUBLIC_INVOKER must declare {perm}"
+        );
+    }
+    assert!(
+        !rules::FUNCTIONS_NO_PUBLIC_INVOKER
+            .permissions
+            .contains(&"run.services.get"),
+        "FUNCTIONS_NO_PUBLIC_INVOKER must not declare run.services.get"
+    );
+    let security_reviewer =
+        documented_non_data_gcp_role_permissions("roles/iam.securityReviewer").unwrap();
+    for perm in rules::FUNCTIONS_NO_PUBLIC_INVOKER.permissions {
+        assert!(
+            security_reviewer.contains(perm),
+            "roles/iam.securityReviewer must satisfy FUNCTIONS_NO_PUBLIC_INVOKER permission {perm}"
+        );
+    }
+
     let v2_list_url = format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions");
     let v1_list_url = format!("{CLOUD_FUNCTIONS_V1}/projects/{PROJECT}/locations/-/functions");
     let gen1_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/legacy-fn");
@@ -2900,10 +2949,13 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         format!("{CLOUD_FUNCTIONS}/{gen2_name}:getIamPolicy?options.requestedPolicyVersion=3");
     let backing_policy =
         format!("{CLOUD_RUN_V2}/{backing_svc}:getIamPolicy?options.requestedPolicyVersion=3");
+    let run_locations_url = format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations");
     let run_services_url =
         format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services");
+    let backing_svc_get_url = format!("{CLOUD_RUN_V2}/{backing_svc}");
 
     // Pass for private 1st gen + 2nd gen HTTP functions and skipped event-driven function.
+    // PO Decision 2: a GEN_1 function listed by v2 reads its IAM policy via v1, never v2.
     let mut private_source = compliant();
     private_source.set(
         v2_list_url.as_str(),
@@ -2938,7 +2990,7 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         }] })),
     );
     private_source.set(
-        gen1_v2_policy.as_str(),
+        gen1_v1_policy.as_str(),
         Ok(json!({ "etag": "g1-etag", "bindings": [] })),
     );
     private_source.set(
@@ -2951,8 +3003,22 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         &run(&private_source, &Parameters::default()).await,
         rules::FUNCTIONS_NO_PUBLIC_INVOKER
     ));
+    let sent_private = private_source.sent();
+    assert!(
+        sent_private
+            .iter()
+            .any(|req| req.url() == gen1_v1_policy.as_str()),
+        "GEN_1 function listed by v2 must fetch IAM policy via v1 getIamPolicy"
+    );
+    assert!(
+        !sent_private
+            .iter()
+            .any(|req| req.url() == gen1_v2_policy.as_str()),
+        "GEN_1 function listed by v2 must not fetch IAM policy via v2 getIamPolicy"
+    );
 
-    // Fail for 1st gen HTTP function with allUsers on ALLOW_ALL and ALLOW_INTERNAL_AND_GCLB,
+    // Fail for 1st gen HTTP function with allUsers on ALLOW_ALL and ALLOW_INTERNAL_AND_GCLB
+    // (even if v2 getIamPolicy is mocked empty, proving v1 getIamPolicy is authoritative),
     // and pass when named in intentionally_public_functions.
     for ingress in ["ALLOW_ALL", "ALLOW_INTERNAL_AND_GCLB"] {
         let mut gen1_public = compliant();
@@ -2974,6 +3040,10 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         );
         gen1_public.set(
             gen1_v2_policy.as_str(),
+            Ok(json!({ "etag": "g1-v2-empty", "bindings": [] })),
+        );
+        gen1_public.set(
+            gen1_v1_policy.as_str(),
             Ok(json!({
                 "etag": "g1-pub",
                 "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
@@ -3048,6 +3118,201 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         rules::FUNCTIONS_NO_PUBLIC_INVOKER
     ));
 
+    // 313-2: 2nd gen HTTP function reporting ALLOW_INTERNAL_ONLY still fails when its backing
+    // Cloud Run service allows public ingress (INGRESS_TRAFFIC_ALL) alongside a public invoker.
+    let mut backing_ingress_exposed = compliant();
+    backing_ingress_exposed.set(
+        run_services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": backing_svc,
+            "ingress": "INGRESS_TRAFFIC_ALL",
+            "invokerIamDisabled": false
+        }] })),
+    );
+    backing_ingress_exposed.set(
+        backing_policy.as_str(),
+        Ok(json!({
+            "etag": "run-pub-backing",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    let backing_exposed_results = run(&backing_ingress_exposed, &Parameters::default()).await;
+    assert!(
+        failed(&backing_exposed_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER),
+        "ALLOW_INTERNAL_ONLY function with backing INGRESS_TRAFFIC_ALL + allUsers must fail"
+    );
+    assert!(
+        observed(&backing_exposed_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains("backingIngress=INGRESS_TRAFFIC_ALL"))
+    );
+
+    // 313-2: backing Cloud Run ingress is evaluated against cloud_run_non_public_ingress.
+    let mut backing_gclb = compliant();
+    backing_gclb.set(
+        run_services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": backing_svc,
+            "ingress": "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+            "invokerIamDisabled": false
+        }] })),
+    );
+    backing_gclb.set(
+        backing_policy.as_str(),
+        Ok(json!({
+            "etag": "run-gclb",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    assert!(failed(
+        &run(&backing_gclb, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+    let allow_gclb_run = Parameters {
+        cloud_run_non_public_ingress: vec![
+            "INGRESS_TRAFFIC_INTERNAL_ONLY".into(),
+            "INGRESS_TRAFFIC_NONE".into(),
+            "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER".into(),
+        ],
+        ..Parameters::default()
+    };
+    assert!(passed(
+        &run(&backing_gclb, &allow_gclb_run).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    // 313-2: unspecified backing Cloud Run ingress (INGRESS_TRAFFIC_UNSPECIFIED) is
+    // InsufficientEvidence rather than passing on internal function ingressSettings.
+    for with_public_invoker in [false, true] {
+        let mut backing_unspecified = compliant();
+        backing_unspecified.set(
+            run_services_url.as_str(),
+            Ok(json!({ "services": [{
+                "name": backing_svc,
+                "ingress": "INGRESS_TRAFFIC_UNSPECIFIED",
+                "invokerIamDisabled": false
+            }] })),
+        );
+        if with_public_invoker {
+            backing_unspecified.set(
+                backing_policy.as_str(),
+                Ok(json!({
+                    "etag": "run-unspec",
+                    "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+                })),
+            );
+        }
+        let unspec_results = run(&backing_unspecified, &Parameters::default()).await;
+        assert!(
+            insufficient(
+                &unspec_results,
+                rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+                CoverageReason::SourceUnavailable
+            ),
+            "backing INGRESS_TRAFFIC_UNSPECIFIED (public={with_public_invoker}) must yield InsufficientEvidence"
+        );
+        assert!(
+            observed(&unspec_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+                .iter()
+                .any(|(_, detail)| detail.contains("INGRESS_TRAFFIC_UNSPECIFIED"))
+        );
+    }
+
+    // 313-1: on a cloud_run cache miss (region omitted by Cloud Run v1 locations.list), the
+    // collector resolves the backing service via that region's run.services.list and NEVER calls
+    // run.services.get.
+    let mut cache_miss_pass = compliant();
+    cache_miss_pass.set(
+        run_locations_url.as_str(),
+        Ok(json!({ "locations": [{ "locationId": "us-central1" }] })),
+    );
+    cache_miss_pass.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/us-central1/services"),
+        Ok(json!({ "services": [] })),
+    );
+    cache_miss_pass.set(
+        backing_svc_get_url.as_str(),
+        Err(SourceError::PermissionDenied),
+    );
+    assert!(
+        passed(
+            &run(&cache_miss_pass, &Parameters::default()).await,
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER
+        ),
+        "cache-miss regional run.services.list fallback must resolve private backing service"
+    );
+    let sent_miss_pass = cache_miss_pass.sent();
+    assert!(
+        sent_miss_pass
+            .iter()
+            .any(|req| req.url() == run_services_url.as_str()),
+        "cache-miss fallback must call regional run.services.list"
+    );
+    assert!(
+        !sent_miss_pass
+            .iter()
+            .any(|req| req.url() == backing_svc_get_url.as_str()),
+        "cache-miss fallback must never call run.services.get"
+    );
+
+    // 313-1: cache-miss regional run.services.list fallback detects public backing service.
+    let mut cache_miss_fail = compliant();
+    cache_miss_fail.set(
+        run_locations_url.as_str(),
+        Ok(json!({ "locations": [{ "locationId": "us-central1" }] })),
+    );
+    cache_miss_fail.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/us-central1/services"),
+        Ok(json!({ "services": [] })),
+    );
+    cache_miss_fail.set(
+        run_services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": backing_svc,
+            "ingress": "INGRESS_TRAFFIC_ALL",
+            "invokerIamDisabled": true
+        }] })),
+    );
+    assert!(
+        failed(
+            &run(&cache_miss_fail, &Parameters::default()).await,
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER
+        ),
+        "cache-miss regional run.services.list fallback must fail public backing service"
+    );
+    assert!(
+        !cache_miss_fail
+            .sent()
+            .iter()
+            .any(|req| req.url() == backing_svc_get_url.as_str()),
+        "cache-miss fallback must never call run.services.get"
+    );
+
+    // 313-1: cache-miss where regional run.services.list returns no matching service yields
+    // InsufficientEvidence without calling run.services.get.
+    let mut cache_miss_absent = compliant();
+    cache_miss_absent.set(
+        run_locations_url.as_str(),
+        Ok(json!({ "locations": [{ "locationId": "us-central1" }] })),
+    );
+    cache_miss_absent.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/us-central1/services"),
+        Ok(json!({ "services": [] })),
+    );
+    cache_miss_absent.set(run_services_url.as_str(), Ok(json!({ "services": [] })));
+    let absent_results = run(&cache_miss_absent, &Parameters::default()).await;
+    assert!(insufficient(
+        &absent_results,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        !cache_miss_absent
+            .sent()
+            .iter()
+            .any(|req| req.url() == backing_svc_get_url.as_str())
+    );
+
     // Custom role bound to allUsers (without "invoker"/"admin"/"developer" in its name) fails
     // on both 1st gen functions and 2nd gen backing Cloud Run services.
     let mut gen1_custom_role = compliant();
@@ -3068,7 +3333,7 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         }] })),
     );
     gen1_custom_role.set(
-        gen1_v2_policy.as_str(),
+        gen1_v1_policy.as_str(),
         Ok(json!({
             "etag": "fn-custom-1",
             "bindings": [{
@@ -3198,7 +3463,7 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         }] })),
     );
     missing_from_v1.set(v1_list_url.as_str(), Ok(json!({ "functions": [] })));
-    missing_from_v1.set(gen1_v2_policy.as_str(), Ok(json!({ "bindings": [] })));
+    missing_from_v1.set(gen1_v1_policy.as_str(), Ok(json!({ "bindings": [] })));
     let mismatch_v1 = run(&missing_from_v1, &Parameters::default()).await;
     assert!(insufficient(
         &mismatch_v1,
@@ -3234,13 +3499,18 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
             .any(|(_, detail)| detail.contains(&gen1_name))
     );
 
-    // Insufficient evidence when a 2nd gen function's backing Cloud Run service cannot be read.
+    // Insufficient evidence when a 2nd gen function's backing Cloud Run service cannot be read
+    // via the regional run.services.list fallback (never calling run.services.get).
     let mut unread_backing = compliant();
-    unread_backing.set(run_services_url.as_str(), Ok(json!({ "services": [] })));
     unread_backing.set(
-        format!("{CLOUD_RUN_V2}/{backing_svc}"),
-        Err(SourceError::PermissionDenied),
+        run_locations_url.as_str(),
+        Ok(json!({ "locations": [{ "locationId": "us-central1" }] })),
     );
+    unread_backing.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/us-central1/services"),
+        Ok(json!({ "services": [] })),
+    );
+    unread_backing.set(run_services_url.as_str(), Err(SourceError::PermissionDenied));
     unread_backing.set(backing_policy.as_str(), Err(SourceError::PermissionDenied));
     let backing_results = run(&unread_backing, &Parameters::default()).await;
     assert!(insufficient(
@@ -3252,6 +3522,13 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         observed(&backing_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
             .iter()
             .any(|(_, detail)| detail.contains(&backing_svc))
+    );
+    assert!(
+        !unread_backing
+            .sent()
+            .iter()
+            .any(|req| req.url() == backing_svc_get_url.as_str()),
+        "unread backing service fallback must never call run.services.get"
     );
 
     // Insufficient evidence on PermissionDenied or RateLimited.
@@ -3667,6 +3944,286 @@ async fn critical_collectors_reject_cross_project_and_traversal_resource_names()
 }
 
 #[tokio::test]
+async fn critical_collectors_accept_project_id_and_own_project_number_and_reject_other_projects() {
+    // PO Decision 1: collect::projects reads Project.name ("projects/{number}") in both
+    // Projects and Organization scopes.
+    let proj_source = compliant();
+    let from_projects =
+        collect::projects(&proj_source, &Scope::Projects(vec![PROJECT.into()])).await;
+    assert_eq!(
+        from_projects.projects[0].number.as_deref(),
+        Some(PROJECT_NUMBER)
+    );
+    let mut org_source = compliant();
+    organization(&mut org_source);
+    let from_org = collect::projects(&org_source, &Scope::Organization("1234".into())).await;
+    assert_eq!(from_org.projects[0].number.as_deref(), Some(PROJECT_NUMBER));
+
+    // Form 1 (project ID): baseline compliant() uses projects/{PROJECT}/... across all collectors.
+    let id_results = read_project(&proj_source, &from_projects.projects[0]).await;
+    for rule in [
+        rules::RUN_NO_PUBLIC_INVOKER,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        rules::KMS_KEY_NOT_PUBLIC,
+    ] {
+        assert!(
+            passed(&id_results, rule),
+            "{} must pass with project-id resource names",
+            rule.id
+        );
+    }
+
+    // Form 2 (own project number): Cloud Run, Cloud Functions (v2 GEN_2 + backing service + mixed
+    // v2 project-number / v1 project-id GEN_1 cross-check), and Cloud KMS accept
+    // projects/{PROJECT_NUMBER}/... as read from Resource Manager in the same run.
+    let num_api_svc = format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/services/api-svc");
+    let num_fn_backing =
+        format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/services/invoice-fn");
+    let num_gen2_fn =
+        format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/functions/invoice-fn");
+    let num_gen1_fn = format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/functions/legacy-fn");
+    let id_gen1_fn = format!("projects/{PROJECT}/locations/{LOCATION}/functions/legacy-fn");
+    let num_kr = format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/keyRings/prod-ring");
+    let num_ck = format!("{num_kr}/cryptoKeys/prod-key");
+
+    let mut num_source = compliant();
+    num_source.set(
+        format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{
+            "name": format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}")
+        }] })),
+    );
+    num_source.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [
+            {
+                "name": num_api_svc,
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                "invokerIamDisabled": false
+            },
+            {
+                "name": num_fn_backing,
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                "invokerIamDisabled": false
+            }
+        ] })),
+    );
+    num_source.set(
+        format!("{CLOUD_RUN_V2}/{num_api_svc}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-run-1", "bindings": [] })),
+    );
+    num_source.set(
+        format!("{CLOUD_RUN_V2}/{num_fn_backing}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-run-2", "bindings": [] })),
+    );
+    num_source.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [
+            {
+                "name": num_gen2_fn,
+                "environment": "GEN_2",
+                "serviceConfig": {
+                    "service": num_fn_backing,
+                    "ingressSettings": "ALLOW_INTERNAL_ONLY"
+                }
+            },
+            {
+                "name": num_gen1_fn,
+                "environment": "GEN_1",
+                "serviceConfig": { "ingressSettings": "ALLOW_INTERNAL_ONLY" }
+            }
+        ] })),
+    );
+    num_source.set(
+        format!("{CLOUD_FUNCTIONS_V1}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": id_gen1_fn,
+            "httpsTrigger": { "url": "https://example.invalid/legacy-fn" },
+            "ingressSettings": "ALLOW_INTERNAL_ONLY"
+        }] })),
+    );
+    num_source.set(
+        format!("{CLOUD_FUNCTIONS}/{num_gen2_fn}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-fn-2", "bindings": [] })),
+    );
+    num_source.set(
+        format!("{CLOUD_FUNCTIONS_V1}/{num_gen1_fn}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-fn-1", "bindings": [] })),
+    );
+    num_source.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{
+            "name": format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}")
+        }] })),
+    );
+    num_source.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations/{LOCATION}/keyRings"),
+        Ok(json!({ "keyRings": [{ "name": num_kr }] })),
+    );
+    num_source.set(
+        format!("{CLOUD_KMS}/{num_kr}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-kr", "bindings": [] })),
+    );
+    num_source.set(
+        format!("{CLOUD_KMS}/{num_kr}/cryptoKeys"),
+        Ok(json!({ "cryptoKeys": [{ "name": num_ck }] })),
+    );
+    num_source.set(
+        format!("{CLOUD_KMS}/{num_ck}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "num-ck", "bindings": [] })),
+    );
+
+    let num_results = run(&num_source, &Parameters::default()).await;
+    for rule in [
+        rules::RUN_NO_PUBLIC_INVOKER,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        rules::KMS_KEY_NOT_PUBLIC,
+    ] {
+        assert!(
+            passed(&num_results, rule),
+            "{} must pass when responses use own project number {PROJECT_NUMBER}",
+            rule.id
+        );
+    }
+
+    // Public findings under own project number still fail (and allowlist with project ID matches).
+    let mut num_public = num_source;
+    num_public.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [
+            {
+                "name": num_api_svc,
+                "ingress": "INGRESS_TRAFFIC_ALL",
+                "invokerIamDisabled": false
+            },
+            {
+                "name": num_fn_backing,
+                "ingress": "INGRESS_TRAFFIC_ALL",
+                "invokerIamDisabled": false
+            }
+        ] })),
+    );
+    num_public.set(
+        format!("{CLOUD_RUN_V2}/{num_api_svc}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "num-run-pub",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    num_public.set(
+        format!("{CLOUD_RUN_V2}/{num_fn_backing}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "num-fn-pub",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    num_public.set(
+        format!("{CLOUD_KMS}/{num_ck}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "num-ck-pub",
+            "bindings": [{ "role": "roles/cloudkms.cryptoKeyDecrypter", "members": ["allUsers"] }]
+        })),
+    );
+    let num_fail = run(&num_public, &Parameters::default()).await;
+    for rule in [
+        rules::RUN_NO_PUBLIC_INVOKER,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        rules::KMS_KEY_NOT_PUBLIC,
+    ] {
+        assert!(
+            failed(&num_fail, rule),
+            "{} must fail on public resource under own project number",
+            rule.id
+        );
+    }
+    let allow_by_id = Parameters {
+        intentionally_public_services: vec![
+            format!("projects/{PROJECT}/locations/{LOCATION}/services/api-svc"),
+            format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn"),
+        ],
+        intentionally_public_functions: vec![format!(
+            "projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"
+        )],
+        ..Parameters::default()
+    };
+    let num_allowed = run(&num_public, &allow_by_id).await;
+    assert!(passed(&num_allowed, rules::RUN_NO_PUBLIC_INVOKER));
+    assert!(passed(&num_allowed, rules::FUNCTIONS_NO_PUBLIC_INVOKER));
+
+    // Foreign project (both foreign project ID and foreign project number) is always rejected
+    // without issuing any outbound request referencing the foreign project.
+    for foreign in ["other-project", "999999999999"] {
+        let mut foreign_source = compliant();
+        foreign_source.set(
+            format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+            Ok(json!({ "services": [{
+                "name": format!("projects/{foreign}/locations/{LOCATION}/services/evil"),
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"
+            }] })),
+        );
+        foreign_source.set(
+            format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+            Ok(json!({ "functions": [{
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"),
+                "environment": "GEN_2",
+                "serviceConfig": {
+                    "service": format!("projects/{foreign}/locations/{LOCATION}/services/evil"),
+                    "ingressSettings": "ALLOW_INTERNAL_ONLY"
+                }
+            }] })),
+        );
+        foreign_source.set(
+            format!("{CLOUD_KMS}/projects/{PROJECT}/locations/{LOCATION}/keyRings"),
+            Ok(json!({ "keyRings": [{
+                "name": format!("projects/{foreign}/locations/{LOCATION}/keyRings/evil")
+            }] })),
+        );
+        let foreign_results = run(&foreign_source, &Parameters::default()).await;
+        for rule in [
+            rules::RUN_NO_PUBLIC_INVOKER,
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+            rules::KMS_KEY_NOT_PUBLIC,
+        ] {
+            assert!(
+                insufficient(&foreign_results, rule, CoverageReason::SourceUnavailable),
+                "{} must reject foreign project {foreign}",
+                rule.id
+            );
+        }
+        assert!(
+            !foreign_source
+                .sent()
+                .iter()
+                .any(|req| req.url().contains(foreign)),
+            "outbound requests must never target foreign project {foreign}"
+        );
+    }
+
+    // Without a Resource Manager project number, numeric project names are rejected.
+    let mut no_number = compliant();
+    no_number.set(url("project"), Err(SourceError::PermissionDenied));
+    no_number.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [{
+            "name": num_api_svc,
+            "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"
+        }] })),
+    );
+    assert!(insufficient(
+        &run(&no_number, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        !no_number
+            .sent()
+            .iter()
+            .any(|req| req.url().contains(PROJECT_NUMBER)),
+        "numeric project name must not be queried when Resource Manager did not supply project number"
+    );
+}
+
+#[tokio::test]
 async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() {
     let pass_results = run(&compliant(), &full_parameters()).await;
     assert_eq!(pass_results.len(), RULES.len());
@@ -3938,10 +4495,20 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
             "CLOUD_RUN_NON_PUBLIC_INGRESS",
             "INGRESS_TRAFFIC_UNSPECIFIED",
         ),
+        ("CLOUD_RUN_NON_PUBLIC_INGRESS", "INGRESS_TRAFFIC_ALL"),
+        (
+            "CLOUD_RUN_NON_PUBLIC_INGRESS",
+            "INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_ALL",
+        ),
         ("CLOUD_RUN_NON_PUBLIC_INGRESS", " "),
         (
             "FUNCTIONS_NON_PUBLIC_INGRESS",
             "INGRESS_SETTINGS_UNSPECIFIED",
+        ),
+        ("FUNCTIONS_NON_PUBLIC_INGRESS", "ALLOW_ALL"),
+        (
+            "FUNCTIONS_NON_PUBLIC_INGRESS",
+            "ALLOW_INTERNAL_ONLY, ALLOW_ALL",
         ),
         ("FUNCTIONS_NON_PUBLIC_INGRESS", " "),
         ("SQL_MIN_RETAINED_BACKUPS", "0"),

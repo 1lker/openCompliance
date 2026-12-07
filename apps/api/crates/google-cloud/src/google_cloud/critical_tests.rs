@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use super::{
     Parameters,
-    collect::{InheritedPolicy, ResourceGap, ResourcePolicy, Snapshot},
+    collect::{InheritedPolicy, Project, ResourceGap, ResourcePolicy, Snapshot},
     essential_eight_constants::{
         normalize_enum_upper, normalize_list_lower, normalize_token_lower, resource_location,
     },
@@ -103,6 +103,8 @@ pub const FUNCTIONS_NO_PUBLIC_INVOKER: RuleIdentity = rule(
     &[
         "cloudfunctions.functions.list",
         "cloudfunctions.functions.getIamPolicy",
+        "run.locations.list",
+        "run.services.list",
         "run.services.getIamPolicy",
     ],
     "gcp-functions-no-public-invoker",
@@ -202,13 +204,13 @@ pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
 pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
     rule: FUNCTIONS_NO_PUBLIC_INVOKER,
     resource_scope: "1st and 2nd generation HTTP-triggered Cloud Functions, their IAM allow policies, and backing Cloud Run services in each Google Cloud project the connector reads.",
-    how_to_fix: "Remove allUsers and allAuthenticatedUsers from invoker roles on the Cloud Function and (for 2nd gen) its backing Cloud Run service, keep invoker IAM authentication enabled, or restrict ingress to ALLOW_INTERNAL_ONLY. Functions meant to be public can be listed in the intentionally public functions parameter. When evidence is insufficient, enable the Cloud Functions and Cloud Run Admin APIs and grant Security Reviewer on the project.",
+    how_to_fix: "Remove allUsers and allAuthenticatedUsers from invoker roles on the Cloud Function and (for 2nd gen) its backing Cloud Run service, keep invoker IAM authentication enabled, or restrict both the function ingress and backing Cloud Run ingress to non-public settings. Functions meant to be public can be listed in the intentionally public functions parameter. When evidence is insufficient, enable the Cloud Functions and Cloud Run Admin APIs and grant Security Reviewer (which includes cloudfunctions.functions.list, cloudfunctions.functions.getIamPolicy, run.locations.list, run.services.list, and run.services.getIamPolicy) on the project.",
     versions: &[RuleVersion {
         version: FUNCTIONS_NO_PUBLIC_INVOKER.version,
-        checks: "Lists HTTP-triggered Cloud Functions via both the v2 and v1 APIs, cross-checks 1st gen coverage between them, reads each function's IAM allow policy, and for 2nd gen functions also reads the backing Cloud Run service and its IAM policy.",
-        passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run policies were read, and no HTTP function outside the intentionally public list permits public invocation with non-internal ingress.",
-        fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while exposed to non-internal ingress.",
-        insufficient_when: "The Cloud Functions API is disabled, any listing has gaps or unreachable locations, v1 and v2 listings disagree on a 1st gen function, or a function or backing Cloud Run service or IAM policy could not be read.",
+        checks: "Lists HTTP-triggered Cloud Functions via both the v2 and v1 APIs, cross-checks 1st gen coverage between them, reads each function's IAM allow policy (via v1 for 1st gen and v2 for 2nd gen), and for 2nd gen functions also inspects the backing Cloud Run service's ingress setting, invokerIamDisabled flag, and IAM policy.",
+        passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run services and policies were read with specified backing ingress, and no HTTP function outside the intentionally public list permits public invocation while exposed by its own or its backing Cloud Run ingress.",
+        fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while either its ingressSettings or (for 2nd gen) its backing Cloud Run ingress allows public traffic.",
+        insufficient_when: "The Cloud Functions API is disabled, any listing has gaps or unreachable locations, v1 and v2 listings disagree on a 1st gen function, a backing Cloud Run service reports INGRESS_TRAFFIC_UNSPECIFIED, or a function or backing Cloud Run service or IAM policy could not be read.",
     }],
 };
 
@@ -395,6 +397,38 @@ fn find_resource_policy<'a>(
         .iter()
         .find(|entry| entry.resource.trim() == resource)
         .map(|entry| &entry.policy)
+}
+
+/// Rewrites `projects/{project.number}/...` to `projects/{project.id}/...` when the prefix
+/// matches this project's own Resource Manager project number, leaving all other names intact.
+fn canonical_project_resource(resource: &str, project: &Project) -> String {
+    let trimmed = resource.trim();
+    if let Some(number) = project.number.as_deref()
+        && let Some(rest) = trimmed.strip_prefix("projects/")
+        && let Some((proj, suffix)) = rest.split_once('/')
+        && proj == number
+    {
+        return format!("projects/{}/{suffix}", project.id);
+    }
+    trimmed.to_owned()
+}
+
+fn find_project_resource_policy<'a>(
+    policies: &'a [ResourcePolicy],
+    resource: &str,
+    project: &Project,
+) -> Option<&'a Result<Value, SourceError>> {
+    let target = canonical_project_resource(resource, project);
+    let mut first_ok: Option<&'a Result<Value, SourceError>> = None;
+    for entry in policies {
+        if canonical_project_resource(&entry.resource, project) == target {
+            if entry.policy.is_err() {
+                return Some(&entry.policy);
+            }
+            first_ok.get_or_insert(&entry.policy);
+        }
+    }
+    first_ok
 }
 
 fn matches_named_resource(
@@ -1633,8 +1667,16 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         }
         let summary = format!("Cloud Run service {name} ({}).", meta.join(", "));
 
+        let canonical_name = canonical_project_resource(name, &snapshot.project);
         if publicly_invokable && exposed {
-            if matches_named_resource(&intentionally_public, name, region.as_deref(), short_name) {
+            if matches_named_resource(&intentionally_public, name, region.as_deref(), short_name)
+                || matches_named_resource(
+                    &intentionally_public,
+                    &canonical_name,
+                    region.as_deref(),
+                    short_name,
+                )
+            {
                 facts.push(Fact {
                     key: format!("run-service-{index}"),
                     label: "Public on purpose",
@@ -1764,7 +1806,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             });
             continue;
         };
-        v2_http.insert(name.to_owned(), func);
+        v2_http.insert(canonical_project_resource(name, &snapshot.project), func);
     }
 
     let mut v1_http: BTreeMap<String, &Value> = BTreeMap::new();
@@ -1786,7 +1828,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             });
             continue;
         };
-        v1_http.insert(name.to_owned(), func);
+        v1_http.insert(canonical_project_resource(name, &snapshot.project), func);
     }
 
     let mut missing_v1_idx = 0usize;
@@ -1824,18 +1866,28 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
 
     let all_names: BTreeSet<&String> = v2_http.keys().chain(v1_http.keys()).collect();
     let non_public_ingress = normalize_list_upper(&parameters.functions_non_public_ingress);
+    let cloud_run_non_public_ingress =
+        normalize_list_upper(&parameters.cloud_run_non_public_ingress);
     let intentionally_public = normalize_list_lower(&parameters.intentionally_public_functions);
     let mut failed = false;
 
     for (index, name) in all_names.into_iter().enumerate() {
         let v2_opt = v2_http.get(name).copied();
         let v1_opt = v1_http.get(name).copied();
+        let raw_name = v2_opt
+            .or(v1_opt)
+            .and_then(|f| f["name"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(name.as_str());
         let location = resource_location(name);
         let short_name = name.rsplit('/').next().unwrap_or(name);
         let generation = match v2_opt {
             Some(v2_func) => resolve_v2_generation(v2_func, v1_opt.is_some()),
             None => "GEN_1",
         };
+        // Cloud Functions `IngressSettings` defaults unspecified/omitted values to `ALLOW_ALL`:
+        // https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions#IngressSettings
         let ingress = v2_opt
             .and_then(|f| f["serviceConfig"]["ingressSettings"].as_str())
             .and_then(normalize_enum_upper)
@@ -1852,7 +1904,11 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
         let mut public_bindings = Vec::new();
         let mut etags = Vec::new();
 
-        match find_resource_policy(&snapshot.cloud_function_policies, name) {
+        match find_project_resource_policy(
+            &snapshot.cloud_function_policies,
+            name,
+            &snapshot.project,
+        ) {
             Some(Ok(policy)) => {
                 if let Some(etag) = policy["etag"]
                     .as_str()
@@ -1889,6 +1945,8 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
         }
 
         let mut backing_invoker_iam_disabled = false;
+        let mut backing_ingress: Option<String> = None;
+        let mut backing_ingress_unspecified = false;
         let mut backing_service_name = v2_opt
             .and_then(|f| f["serviceConfig"]["service"].as_str())
             .map(str::trim)
@@ -1899,7 +1957,9 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             let backing = snapshot
                 .cloud_function_backing_services
                 .iter()
-                .find(|entry| entry.function.trim() == name.as_str());
+                .find(|entry| {
+                    canonical_project_resource(&entry.function, &snapshot.project) == *name
+                });
             match backing {
                 None => {
                     all_policies_read = false;
@@ -1927,6 +1987,30 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                         Ok(svc) => {
                             backing_invoker_iam_disabled =
                                 svc["invokerIamDisabled"] == Value::Bool(true);
+                            // 2nd gen HTTP functions enforce runtime ingress on their backing
+                            // Cloud Run v2 service; evaluate it against
+                            // `cloud_run_non_public_ingress` and fail closed on
+                            // `INGRESS_TRAFFIC_UNSPECIFIED`:
+                            // https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services#Service
+                            // https://docs.cloud.google.com/run/docs/reference/rest/v2/IngressTraffic
+                            let parsed_backing_ingress = svc["ingress"]
+                                .as_str()
+                                .and_then(normalize_enum_upper)
+                                .unwrap_or_else(|| "INGRESS_TRAFFIC_UNSPECIFIED".to_owned());
+                            if parsed_backing_ingress == "INGRESS_TRAFFIC_UNSPECIFIED" {
+                                backing_ingress_unspecified = true;
+                                all_policies_read = false;
+                                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                                facts.push(Fact {
+                                    key: format!("function-backing-ingress-unspecified-{index}"),
+                                    label: "Backing Cloud Run ingress unspecified",
+                                    detail: format!(
+                                        "Backing Cloud Run service {svc_label} of 2nd gen Cloud Function {name} reported ingress=INGRESS_TRAFFIC_UNSPECIFIED and cannot be judged."
+                                    ),
+                                    source: CLOUD_FUNCTIONS_SOURCE,
+                                });
+                            }
+                            backing_ingress = Some(parsed_backing_ingress);
                         }
                         Err(error) => {
                             all_policies_read = false;
@@ -1972,7 +2056,14 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
         }
 
         let publicly_invokable = !public_bindings.is_empty() || backing_invoker_iam_disabled;
-        let exposed = !non_public_ingress.contains(&ingress);
+        let fn_exposed = !non_public_ingress.contains(&ingress);
+        let backing_exposed = backing_ingress.as_deref().is_some_and(|value| {
+            value != "INGRESS_TRAFFIC_UNSPECIFIED"
+                && !cloud_run_non_public_ingress
+                    .iter()
+                    .any(|allowed| allowed == value)
+        });
+        let exposed = fn_exposed || backing_exposed;
 
         let mut meta = vec![
             format!("location={}", location.as_deref().unwrap_or("unknown")),
@@ -1983,6 +2074,9 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
         if generation == "GEN_2" {
             if let Some(svc_name) = &backing_service_name {
                 meta.push(format!("backingService={svc_name}"));
+            }
+            if let Some(bi) = &backing_ingress {
+                meta.push(format!("backingIngress={bi}"));
             }
             meta.push(format!("invokerIamDisabled={backing_invoker_iam_disabled}"));
         }
@@ -1999,6 +2093,12 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
 
         if publicly_invokable && exposed {
             if matches_named_resource(&intentionally_public, name, location.as_deref(), short_name)
+                || matches_named_resource(
+                    &intentionally_public,
+                    raw_name,
+                    location.as_deref(),
+                    short_name,
+                )
             {
                 facts.push(Fact {
                     key: format!("function-{index}"),
@@ -2015,7 +2115,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                     source: CLOUD_FUNCTIONS_SOURCE,
                 });
             }
-        } else if publicly_invokable {
+        } else if publicly_invokable && !backing_ingress_unspecified {
             facts.push(Fact {
                 key: format!("function-{index}"),
                 label: "Public invoker with internal ingress",
