@@ -2071,8 +2071,13 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     assert!(rev_nc_revs["revisions"][0]["internalAuditId"].is_null());
 
     // Signed handoff export for reviewer also omits `active` on every governance PersonRef.
-    let (status, handoff) =
-        get(&app, &format!("/api/audit-engagements/{eng_id}/export"), &ines).await;
+    let (status, handoff) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/export"),
+        &ines,
+        json!({ "workspaceId": workspace, "memberId": "ines" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{handoff}");
     assert_no_active_key(&handoff["internalAudits"], "handoff internal audits");
     assert_no_active_key(&handoff["managementReviews"], "handoff management reviews");
