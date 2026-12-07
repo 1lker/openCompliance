@@ -4586,21 +4586,24 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
             &super::auth::Credentials::KeyFile(key_file.clone()),
         )
         .await
-        .unwrap_err();
+        .err()
+        .expect("refused token exchange must error");
         assert_eq!(refused_err, super::auth::AuthError::Refused);
         let bad_key_err = super::auth::tokens(
             &client,
             &super::auth::Credentials::KeyFile(bad_key_file.clone()),
         )
         .await
-        .unwrap_err();
+        .err()
+        .expect("malformed key file must error");
         assert_eq!(bad_key_err, super::auth::AuthError::Unreadable);
         let missing_key_err = super::auth::tokens(
             &client,
             &super::auth::Credentials::KeyFile(missing_key_file.clone()),
         )
         .await
-        .unwrap_err();
+        .err()
+        .expect("missing key file must error");
         assert_eq!(missing_key_err, super::auth::AuthError::Unreadable);
 
         // Config refusals do not echo credential file paths.
