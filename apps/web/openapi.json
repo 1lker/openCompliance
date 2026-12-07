@@ -36015,11 +36015,11 @@
             }
           },
           "400": {
-            "description": "The value does not fit the parameter (another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed",
+            "description": "The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TestSettingInvalidError"
+                  "$ref": "#/components/schemas/TestSettingBadRequest"
                 }
               }
             }
@@ -44656,6 +44656,22 @@
           }
         }
       },
+      "AwsNotCheckedPermission": {
+        "type": "object",
+        "required": [
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this opt-in permission has not been checked yet."
+          }
+        }
+      },
       "AwsOperatorRequest": {
         "type": "object",
         "required": [
@@ -44881,6 +44897,7 @@
           "regions",
           "permissions",
           "missing",
+          "notChecked",
           "health"
         ],
         "properties": {
@@ -44898,13 +44915,21 @@
             "items": {
               "type": "string"
             },
-            "description": "Actions the role is missing; empty when every test can read."
+            "description": "Actions the role is missing; empty when every probed test can read."
+          },
+          "notChecked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsNotCheckedPermission"
+            },
+            "description": "Opt-in actions not checked yet because their workspace setting or configured resource\nis unset or unreadable; never listed in `missing`."
           },
           "permissions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AwsPermission"
-            }
+            },
+            "description": "Actions probed during this verification."
           },
           "regions": {
             "type": "array",
@@ -80739,6 +80764,17 @@
             "description": "False when the result names a version this release does not describe."
           }
         }
+      },
+      "TestSettingBadRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TestSettingInvalidError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ],
+        "description": "Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]\n(`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]\n(`invalid_request`) when the request body is malformed or rejected before validation."
       },
       "TestSettingChange": {
         "oneOf": [

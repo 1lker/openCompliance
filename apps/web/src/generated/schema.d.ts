@@ -6872,6 +6872,11 @@ export interface components {
             schedule: null | components["schemas"]["AwsSchedule"];
             tests: components["schemas"]["AwsTest"][];
         };
+        AwsNotCheckedPermission: {
+            action: string;
+            /** @description Why this opt-in permission has not been checked yet. */
+            reason: string;
+        };
         AwsOperatorRequest: {
             memberId: string;
             workspaceId: string;
@@ -6937,8 +6942,14 @@ export interface components {
             access: components["schemas"]["Member"];
             accountId: string;
             health: components["schemas"]["ConnectorHealth"];
-            /** @description Actions the role is missing; empty when every test can read. */
+            /** @description Actions the role is missing; empty when every probed test can read. */
             missing: string[];
+            /**
+             * @description Opt-in actions not checked yet because their workspace setting or configured resource
+             *     is unset or unreadable; never listed in `missing`.
+             */
+            notChecked: components["schemas"]["AwsNotCheckedPermission"][];
+            /** @description Actions probed during this verification. */
             permissions: components["schemas"]["AwsPermission"][];
             /** @description The Regions a run reads. */
             regions: string[];
@@ -17004,6 +17015,12 @@ export interface components {
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
         };
+        /**
+         * @description Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]
+         *     (`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]
+         *     (`invalid_request`) when the request body is malformed or rejected before validation.
+         */
+        TestSettingBadRequest: components["schemas"]["TestSettingInvalidError"] | components["schemas"]["ApiError"];
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
             /** @enum {string} */
@@ -46787,13 +46804,13 @@ export interface operations {
                     "application/json": components["schemas"]["TestSettings"];
                 };
             };
-            /** @description The value does not fit the parameter (another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed */
+            /** @description The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TestSettingInvalidError"];
+                    "application/json": components["schemas"]["TestSettingBadRequest"];
                 };
             };
             /** @description Sign-in required; or a current session is required */

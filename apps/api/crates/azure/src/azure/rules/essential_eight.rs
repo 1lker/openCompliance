@@ -18,6 +18,8 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{Evaluation, PRICINGS_READ, properties, rule, version};
+#[cfg(any(test, feature = "test-support"))]
+use crate::test_settings::Value as SettingValue;
 use crate::{
     azure::{
         collect::{Snapshot, resource_name},
@@ -34,8 +36,6 @@ use crate::{
     },
     test_settings::{self, Kind, Parameter, RuleParameters, Settings, State},
 };
-#[cfg(any(test, feature = "test-support"))]
-use crate::test_settings::Value as SettingValue;
 
 const ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/read";
 const SUB_ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/subAssessments/read";

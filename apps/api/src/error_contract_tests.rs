@@ -780,8 +780,8 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
         );
     }
 
-    let put_setting_400 = &contract["paths"]["/api/test-catalog/{ruleId}/settings/{parameter}"]
-        ["put"]["responses"]["400"];
+    let put_setting_400 = &contract["paths"]["/api/test-catalog/{ruleId}/settings/{parameter}"]["put"]
+        ["responses"]["400"];
     assert_eq!(
         put_setting_400["content"]["application/json"]["schema"]["$ref"].as_str(),
         Some("#/components/schemas/TestSettingBadRequest"),
