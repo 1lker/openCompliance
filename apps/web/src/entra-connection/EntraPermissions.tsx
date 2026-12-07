@@ -2,6 +2,8 @@ import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
 import { Facts, Region, Rows, TightStack } from "../ui/layout";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -30,6 +32,7 @@ export default function EntraPermissions({ permissions, description, notObserved
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
 }) {
+  const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
   return (
     <Region
@@ -52,17 +55,19 @@ export default function EntraPermissions({ permissions, description, notObserved
       <Rows aria-label="Microsoft Entra ID permissions">
         {permissions.map((item) => {
           const missed = notObserved.find((read) => read.permission === item.permission);
+          const licence = <Text type="supporting" color="secondary">{item.licence ?? "No licence needed"}</Text>;
           return (
             <ListItem
               key={item.permission}
-              label={<Code size="inherit">{item.permission}</Code>}
+              label={<Code size="inherit"><BreakAtSeparators value={item.permission} /></Code>}
               description={(
                 <TightStack>
                   <Text type="supporting" color="secondary">{item.unlocks}</Text>
                   {missed && <NotObservedState state={missed.state} />}
+                  {narrow && licence}
                 </TightStack>
               )}
-              endContent={<Text type="supporting" color="secondary">{item.licence ?? "No licence needed"}</Text>}
+              endContent={narrow ? undefined : licence}
             />
           );
         })}
