@@ -2999,3 +2999,132 @@ fn bounded_org_name_respects_migration_char_limit_utf8_and_org_id_fallback() {
     // Blank displayName falls back to org_id.
     assert_eq!(store::bounded_org_name("   \t\n ", ORG_ID), ORG_ID);
 }
+
+#[tokio::test]
+async fn observe_provider_connection_counts_administrators_endpoint_in_failure_classification() {
+    let fake = FakeJumpCloud::start().await;
+    let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
+    let config = Config::fixture(
+        WORKSPACE,
+        fake.origin.clone(),
+        fake.insights_origin.clone(),
+        key_file,
+    );
+    let api_key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+
+    let org_path = format!("/api/organizations/{ORG_ID}");
+    let admins_path = format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0");
+    let users_path = "/api/systemusers?limit=100&skip=0";
+    let insights_path = "/insights/directory/v1/events/count";
+
+    // 1. Provider tenant where org, users and insights return 503 Unavailable, while provider
+    //    administrators returns 401 Authentication: must classify as KeyRefused -> Revoked,
+    //    never masked as Failure::Unavailable -> Degraded(SourceUnavailable).
+    fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(&admins_path, Reply::status(StatusCode::UNAUTHORIZED));
+    fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    let auth_failure = schedule::observe(
+        &config,
+        ORG_ID,
+        ORG_NAME,
+        true,
+        Some(PROVIDER_ID),
+        Some(api_key.clone()),
+        None,
+        Settings::defaults(USERS_MFA_PARAMETERS.parameters),
+        Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        deadline,
+    )
+    .await;
+    assert_eq!(auth_failure.failure, Some(Failure::KeyRefused));
+    assert_eq!(
+        auth_failure.health,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        }
+    );
+    assert!(!schedule::run_complete(
+        &auth_failure.inputs,
+        auth_failure.failure
+    ));
+
+    // 2. Provider tenant where org, users and insights return 503 Unavailable, while provider
+    //    administrators succeeds with HTTP 200 and an empty roster: an error-free administrators
+    //    read counts as answered so failure stays None and providers.readonly stays granted.
+    fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        &admins_path,
+        Reply::ok(json!({ "totalCount": 0, "results": [] })),
+    );
+    fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    let empty_admins_ok = schedule::observe(
+        &config,
+        ORG_ID,
+        ORG_NAME,
+        true,
+        Some(PROVIDER_ID),
+        Some(api_key.clone()),
+        None,
+        Settings::defaults(USERS_MFA_PARAMETERS.parameters),
+        Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        deadline,
+    )
+    .await;
+    assert_eq!(empty_admins_ok.failure, None);
+    assert_eq!(
+        empty_admins_ok.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        }
+    );
+    assert!(!schedule::run_complete(
+        &empty_admins_ok.inputs,
+        empty_admins_ok.failure
+    ));
+    let grants = rules::scope_grants(&empty_admins_ok.inputs);
+    assert!(
+        grants.contains(&(PROVIDERS_SCOPE, Some(true))),
+        "expected providers.readonly to be reported granted, got {grants:?}"
+    );
+
+    // 3. Provider tenant where all four endpoints return 503 Unavailable: failure is Unavailable.
+    fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(&admins_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    let all_unavailable = schedule::observe(
+        &config,
+        ORG_ID,
+        ORG_NAME,
+        true,
+        Some(PROVIDER_ID),
+        Some(api_key),
+        None,
+        Settings::defaults(USERS_MFA_PARAMETERS.parameters),
+        Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        deadline,
+    )
+    .await;
+    assert_eq!(all_unavailable.failure, Some(Failure::Unavailable));
+    assert_eq!(
+        all_unavailable.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        }
+    );
+}

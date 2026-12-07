@@ -19,7 +19,7 @@ use super::{
     store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppState, ErrorCode, access,
+    AppError, AppState, ErrorCode, access,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -255,7 +255,9 @@ pub(crate) async fn observe(
             inputs.missing_scopes.sort();
             inputs.missing_scopes.dedup();
 
-            // Check whether every call failed with Authentication or Unavailable and read nothing.
+            // Check whether every applicable call failed with Authentication or Unavailable and
+            // read nothing. On provider (MSP) connections `list_provider_administrators` counts
+            // alongside the other three endpoints, matching `run_health` and `run_complete`.
             let observed_any = inputs.organization.is_some()
                 || !inputs.users.is_empty()
                 || inputs
@@ -263,11 +265,14 @@ pub(crate) async fn observe(
                     .as_ref()
                     .is_some_and(|list| !list.is_empty())
                 || inputs.insights_event_count.is_some();
-            let all_errors = [
+            let mut all_errors = vec![
                 inputs.organization_error,
                 inputs.users_error,
                 inputs.insights_error,
             ];
+            if provider_id.is_some() {
+                all_errors.push(inputs.administrators_error);
+            }
             if !observed_any
                 && all_errors.iter().all(Option::is_some)
                 && all_errors.contains(&Some(SourceError::Authentication))
@@ -434,7 +439,10 @@ async fn run_claimed_body(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
+                .map_err(|error| {
+                    let error = AppError::from(error);
+                    RunError::Refused(error.status(), error.code())
+                })?;
             (RunTrigger::Manual, Some(member.member_id.as_str()))
         }
     };
@@ -509,7 +517,10 @@ pub(crate) async fn run_tests(
         {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
+                .map_err(|error| {
+                    let error = AppError::from(error);
+                    RunError::Refused(error.status(), error.code())
+                })?;
         }
         let disconnected =
             connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;
