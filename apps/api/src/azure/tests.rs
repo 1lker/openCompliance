@@ -4210,11 +4210,11 @@ mod routes {
         assert_eq!(replayed.outcome, Outcome::Failed);
         assert!(
             receipt.contains(&rg_scope),
-            "receipt must include resource group scope"
+            "receipt must include resource group scope: {rg_scope}"
         );
         assert!(
             receipt.contains(&res_scope),
-            "receipt must include single resource scope"
+            "receipt must include single resource scope: {res_scope}"
         );
 
         // `azure-rbac-owner-count-max` keeps `$filter=atScope()` and remains passed.
