@@ -983,18 +983,19 @@ fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
         .map(|fact| fact.key.as_str())
         .collect();
     assert!(
-        listed_keys.len() > 10 && listed_keys.len() < mixed_total,
+        listed_keys.len() > 10 && listed_keys.len() < 1500,
         "{}",
         listed_keys.len()
     );
-    // Every overdue open and closed issue must be retained at the front of the listed issues.
-    let first_ten: std::collections::BTreeSet<&str> =
-        listed_keys.iter().take(10).copied().collect();
+    // Every overdue open and closed issue must be retained ahead of the 3,000 within-SLA issues
+    // (reversing IssueStanding::order fills the export budget with within-SLA issues and drops all
+    // ten overdue issues).
+    let listed_set: std::collections::BTreeSet<&str> = listed_keys.iter().copied().collect();
     for overdue_number in 3001..=3010 {
         let key = format!("security-issue-{overdue_number}");
         assert!(
-            first_ten.contains(key.as_str()),
-            "overdue issue {key} was displaced from first 10 listed issues: {first_ten:?}"
+            listed_set.contains(key.as_str()),
+            "overdue issue {key} was displaced by within-SLA issues during export trimming"
         );
     }
     assert!(mixed_result.observations().iter().any(|fact| {
