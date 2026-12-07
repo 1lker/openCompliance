@@ -33622,7 +33622,8 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "string"
+                "type": "array",
+                "items": {}
               }
             }
           },
@@ -34512,16 +34513,26 @@
         ],
         "responses": {
           "200": {
-            "description": "Exact stored original Prowler JSON-OCSF report bytes with X-Content-SHA256 header",
+            "description": "Exact stored original Prowler JSON-OCSF array report with X-Content-SHA256 and Content-Disposition headers",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Attachment filename for the stored original report"
+              },
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 of the stored original report bytes, prefixed by sha256:"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
+                  "items": {}
                 }
               }
             }

@@ -45344,7 +45344,7 @@ export interface operations {
         /** @description Raw Prowler AWS JSON-OCSF array report up to MAX_OBJECT_BYTES (8 MiB) */
         requestBody: {
             content: {
-                "application/json": string;
+                "application/json": unknown[];
             };
         };
         responses: {
@@ -46024,13 +46024,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exact stored original Prowler JSON-OCSF report bytes with X-Content-SHA256 header */
+            /** @description Exact stored original Prowler JSON-OCSF array report with X-Content-SHA256 and Content-Disposition headers */
             200: {
                 headers: {
+                    /** @description Attachment filename for the stored original report */
+                    "Content-Disposition"?: string;
+                    /** @description SHA-256 of the stored original report bytes, prefixed by sha256: */
+                    "X-Content-SHA256"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": number[];
+                    "application/json": unknown[];
                 };
             };
             /** @description Invalid scan import ID */
