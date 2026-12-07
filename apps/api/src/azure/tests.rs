@@ -2100,8 +2100,9 @@ mod routes {
 
     use super::{
         BACKUP_ADMIN, BACKUP_GROUP_ID, NESTED_BACKUP_GROUP_ID, NSGS, OTHER_SUBSCRIPTION,
-        OTHER_TENANT, OWNER_USER, RSV_ID, Recorded, RecordedEntraFetch, SQL, SQL_SERVER_ID,
-        STORAGE, SUBSCRIPTION, TENANT, UNAPPROVED_MEMBER, compliant, config, parameters,
+        OTHER_TENANT, OWNER_ROLE_GUID, OWNER_USER, RSV_ID, Recorded, RecordedEntraFetch, SQL,
+        SQL_SERVER_ID, STORAGE, SUBSCRIPTION, TENANT, UNAPPROVED_MEMBER, compliant, config,
+        parameters,
     };
     use crate::{
         ApiFailure, AppState,
@@ -2123,7 +2124,7 @@ mod routes {
             },
             run::{self, Lease, RunError},
             schedule::{self, Renewal},
-            source::{Fetch, SourceError},
+            source::{Fetch, RESOURCE_MANAGER, SourceError},
         },
         azure_entra_groups::resolve_groups_with_fetch,
         connector_contract::{Outcome, Provider, RuleIdentity, portable, schedule::LEASE_SECONDS},
@@ -4141,7 +4142,8 @@ mod routes {
             "/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-app/providers/Microsoft.Storage/storageAccounts/nwappstorage"
         );
         let unfiltered_url = format!(
-            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}"
+            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?api-version={}",
+            collect::PERMISSIONS_API
         );
 
         let mut recorded = compliant();
