@@ -1,7 +1,10 @@
 //! Contract tests on hand-written Google responses: pass, fail and insufficient evidence for
 //! every test, paging, permission and API-disabled cases. No test calls Google.
 
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Mutex,
+};
 
 use chrono::{Duration, TimeZone, Utc};
 use serde_json::{Value, json};
@@ -36,6 +39,11 @@ const WEB_SECURITY_SCANNER: &str = "https://websecurityscanner.googleapis.com/v1
 const SECURITY_CENTER: &str = "https://securitycenter.googleapis.com/v2";
 const LOGGING: &str = "https://logging.googleapis.com/v2";
 const CLOUD_FUNCTIONS: &str = "https://cloudfunctions.googleapis.com/v2";
+const CLOUD_FUNCTIONS_V1: &str = "https://cloudfunctions.googleapis.com/v1";
+const CLOUD_RUN_V1: &str = "https://run.googleapis.com/v1";
+const CLOUD_RUN_V2: &str = "https://run.googleapis.com/v2";
+const CLOUD_KMS: &str = "https://cloudkms.googleapis.com/v1";
+const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 const CONTAINER: &str = "https://container.googleapis.com/v1";
 const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
@@ -159,14 +167,26 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     );
     source.set(
         url("policy"),
-        Ok(json!({ "bindings": [
-            { "role": "roles/iam.securityReviewer", "members": ["serviceAccount:oc-reader@northwind-ops.iam.gserviceaccount.com"] },
-            { "role": "roles/storage.admin", "members": ["user:priya.shah@northwind.example"] },
-            { "role": "roles/backupdr.admin", "members": [
-                "group:backup-admins@northwind.example",
-                "serviceAccount:service-123456789@gcp-sa-backupdr.iam.gserviceaccount.com"
-            ] }
-        ] })),
+        Ok(json!({
+            "bindings": [
+                { "role": "roles/iam.securityReviewer", "members": ["serviceAccount:oc-reader@northwind-ops.iam.gserviceaccount.com"] },
+                { "role": "roles/storage.admin", "members": ["user:priya.shah@northwind.example"] },
+                { "role": "roles/backupdr.admin", "members": [
+                    "group:backup-admins@northwind.example",
+                    "serviceAccount:service-123456789@gcp-sa-backupdr.iam.gserviceaccount.com"
+                ] }
+            ],
+            "auditConfigs": [
+                {
+                    "service": "allServices",
+                    "auditLogConfigs": [
+                        { "logType": "ADMIN_READ" },
+                        { "logType": "DATA_READ" },
+                        { "logType": "DATA_WRITE" }
+                    ]
+                }
+            ]
+        })),
     );
     source.set(
         url("accounts"),
@@ -208,11 +228,24 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     );
     source.set(
         url("sql"),
-        Ok(
-            json!({ "items": [{ "name": "orders", "settings": { "ipConfiguration": {
-            "ipv4Enabled": true, "sslMode": "ENCRYPTED_ONLY",
-            "authorizedNetworks": [{ "value": "203.0.113.10/32" }] } } }] }),
-        ),
+        Ok(json!({ "items": [{
+            "name": "orders",
+            "settings": {
+                "ipConfiguration": {
+                    "ipv4Enabled": true,
+                    "sslMode": "ENCRYPTED_ONLY",
+                    "authorizedNetworks": [{ "value": "203.0.113.10/32" }]
+                },
+                "backupConfiguration": {
+                    "enabled": true,
+                    "startTime": "03:00",
+                    "backupRetentionSettings": {
+                        "retentionUnit": "COUNT",
+                        "retainedBackups": 7
+                    }
+                }
+            }
+        }] })),
     );
     let vault_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/prod-vault");
     let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
@@ -420,13 +453,119 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
             }
         ] })),
     );
+    let fn_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn");
+    let fn_backing_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn");
+    let api_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/api-svc");
     source.set(
         format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
         Ok(json!({ "functions": [{
-            "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"),
+            "name": fn_name,
             "state": "ACTIVE",
-            "buildConfig": { "runtime": "python312" }
+            "environment": "GEN_2",
+            "buildConfig": { "runtime": "python312" },
+            "serviceConfig": {
+                "service": fn_backing_svc,
+                "ingressSettings": "ALLOW_INTERNAL_ONLY"
+            }
         }] })),
+    );
+    source.set(
+        format!("{CLOUD_FUNCTIONS_V1}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [] })),
+    );
+    source.set(
+        format!("{CLOUD_FUNCTIONS}/{fn_name}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({ "etag": "fn-etag-1", "bindings": [] })),
+    );
+    source.set(
+        format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{ "locationId": LOCATION }] })),
+    );
+    source.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [
+            {
+                "name": api_svc,
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                "invokerIamDisabled": false,
+                "iapEnabled": false,
+                "defaultUriDisabled": false
+            },
+            {
+                "name": fn_backing_svc,
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                "invokerIamDisabled": false,
+                "iapEnabled": false,
+                "defaultUriDisabled": false
+            }
+        ] })),
+    );
+    source.set(
+        format!("{CLOUD_RUN_V2}/{api_svc}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "run-etag-1",
+            "bindings": [{
+                "role": "roles/run.invoker",
+                "members": ["serviceAccount:caller@northwind-prod-421.iam.gserviceaccount.com"]
+            }]
+        })),
+    );
+    source.set(
+        format!("{CLOUD_RUN_V2}/{fn_backing_svc}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "run-etag-2",
+            "bindings": [{
+                "role": "roles/run.invoker",
+                "members": ["serviceAccount:caller@northwind-prod-421.iam.gserviceaccount.com"]
+            }]
+        })),
+    );
+    let key_ring = format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring");
+    let crypto_key = format!("{key_ring}/cryptoKeys/prod-key");
+    source.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{ "locationId": LOCATION }] })),
+    );
+    source.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations/{LOCATION}/keyRings"),
+        Ok(json!({ "keyRings": [{ "name": key_ring }] })),
+    );
+    source.set(
+        format!("{CLOUD_KMS}/{key_ring}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "kr-etag-1",
+            "bindings": [{
+                "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter",
+                "members": ["serviceAccount:app@northwind-prod-421.iam.gserviceaccount.com"]
+            }]
+        })),
+    );
+    source.set(
+        format!("{CLOUD_KMS}/{key_ring}/cryptoKeys"),
+        Ok(json!({ "cryptoKeys": [{ "name": crypto_key }] })),
+    );
+    source.set(
+        format!("{CLOUD_KMS}/{crypto_key}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "ck-etag-1",
+            "bindings": [{
+                "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter",
+                "members": ["serviceAccount:app@northwind-prod-421.iam.gserviceaccount.com"]
+            }]
+        })),
+    );
+    source.set(
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets"),
+        Ok(json!({ "datasets": [{
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" }
+        }] })),
+    );
+    source.set(
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics"),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+            "access": [{ "role": "OWNER", "specialGroup": "projectOwners" }]
+        })),
     );
     source.set(
         format!("{APP_ENGINE}/apps/{PROJECT}/services"),
@@ -530,6 +669,10 @@ fn unreadable(source: &mut Recorded, id: &str) {
         ),
         format!("{LOGGING}/projects/{id}/sinks"),
         format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
+        format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
+        format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
+        format!("{CLOUD_KMS}/projects/{id}/locations"),
+        format!("{BIGQUERY}/projects/{id}/datasets"),
         format!("{APP_ENGINE}/apps/{id}/services"),
         format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
     ] {
@@ -1386,6 +1529,15 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
             "compute.networks.list",
             "compute.firewalls.list",
             "cloudsql.instances.list",
+            "run.locations.list",
+            "run.services.list",
+            "run.services.getIamPolicy",
+            "cloudfunctions.functions.getIamPolicy",
+            "cloudkms.locations.list",
+            "cloudkms.keyRings.list",
+            "cloudkms.cryptoKeys.list",
+            "cloudkms.keyRings.getIamPolicy",
+            "cloudkms.cryptoKeys.getIamPolicy",
         ],
         "roles/osconfig.viewer" => &[
             "osconfig.vulnerabilityReports.list",
@@ -1398,6 +1550,10 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
         "roles/cloudfunctions.viewer" => &["cloudfunctions.functions.list"],
         "roles/appengine.appViewer" => &["appengine.services.list", "appengine.versions.list"],
         "roles/container.clusterViewer" => &["container.clusters.list"],
+        "roles/bigquery.metadataViewer" => &[
+            "bigquery.datasets.get",
+            "resourcemanager.projects.list",
+        ],
         _ => return None,
     })
 }
@@ -1596,10 +1752,11 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
 fn every_rule_is_read_only_and_in_the_catalog() {
     for rule in RULES {
         assert!(
-            rule.permissions
-                .iter()
-                .all(|permission| permission.ends_with(".list")
-                    || permission.ends_with(".getIamPolicy")),
+            rule.permissions.iter().all(|permission| {
+                permission.ends_with(".list")
+                    || permission.ends_with(".getIamPolicy")
+                    || permission.ends_with(".get")
+            }),
             "{} asks for more than a read",
             rule.id
         );
@@ -1782,6 +1939,1680 @@ fn each_refusal_names_its_setting_or_reason() {
     assert!(named(&cases[9], "PUBLIC_SOURCE_RANGES"));
 }
 
+#[tokio::test]
+async fn critical_audit_logs_data_access_pass_fail_exempted_union_and_gaps() {
+    // Pass when the project policy covers all three default log types for allServices.
+    assert!(passed(
+        &run(&compliant(), &Parameters::default()).await,
+        rules::AUDIT_LOGS_DATA_ACCESS
+    ));
+
+    // Pass when coverage comes from the union of organization + folder + project in org scope.
+    let mut union_source = compliant();
+    organization(&mut union_source);
+    union_source.set(url("policy"), Ok(json!({ "bindings": [] })));
+    union_source.set(
+        format!("{RM}/organizations/1234:getIamPolicy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [
+                    { "logType": "ADMIN_READ" },
+                    { "logType": "DATA_READ" }
+                ]
+            }]
+        })),
+    );
+    union_source.set(
+        format!("{RM}/folders/77:getIamPolicy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [{ "logType": "DATA_WRITE" }]
+            }]
+        })),
+    );
+    let listed = collect::projects(&union_source, &Scope::Organization("1234".into())).await;
+    let union_results = read_project(&union_source, &listed.projects[0]).await;
+    assert!(passed(&union_results, rules::AUDIT_LOGS_DATA_ACCESS));
+
+    // Fail when a required log type (DATA_WRITE) is missing with complete coverage.
+    let mut missing_write = compliant();
+    missing_write.set(
+        url("policy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [
+                    { "logType": "ADMIN_READ" },
+                    { "logType": "DATA_READ" }
+                ]
+            }]
+        })),
+    );
+    assert!(failed(
+        &run(&missing_write, &Parameters::default()).await,
+        rules::AUDIT_LOGS_DATA_ACCESS
+    ));
+    let only_read_types = Parameters {
+        required_audit_log_types: vec!["ADMIN_READ".into(), "DATA_READ".into()],
+        ..Parameters::default()
+    };
+    assert!(passed(
+        &run(&missing_write, &only_read_types).await,
+        rules::AUDIT_LOGS_DATA_ACCESS
+    ));
+
+    // Fail when any entry lists exemptedMembers on a specific service, even if allServices passes.
+    let mut service_exempt = compliant();
+    service_exempt.set(
+        url("policy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [
+                {
+                    "service": "allServices",
+                    "auditLogConfigs": [
+                        { "logType": "ADMIN_READ" },
+                        { "logType": "DATA_READ" },
+                        { "logType": "DATA_WRITE" }
+                    ]
+                },
+                {
+                    "service": "storage.googleapis.com",
+                    "auditLogConfigs": [{
+                        "logType": "DATA_READ",
+                        "exemptedMembers": ["user:exempt@northwind.example"]
+                    }]
+                }
+            ]
+        })),
+    );
+    assert!(failed(
+        &run(&service_exempt, &Parameters::default()).await,
+        rules::AUDIT_LOGS_DATA_ACCESS
+    ));
+
+    // Fail when an ancestor folder lists exemptedMembers.
+    let mut folder_exempt = compliant();
+    organization(&mut folder_exempt);
+    folder_exempt.set(
+        format!("{RM}/folders/77:getIamPolicy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [{
+                    "logType": "DATA_READ",
+                    "exemptedMembers": [format!("serviceAccount:{ACCOUNT}")]
+                }]
+            }]
+        })),
+    );
+    let listed = collect::projects(&folder_exempt, &Scope::Organization("1234".into())).await;
+    let exempt_results = read_project(&folder_exempt, &listed.projects[0]).await;
+    assert!(failed(&exempt_results, rules::AUDIT_LOGS_DATA_ACCESS));
+    assert!(
+        observed(&exempt_results, rules::AUDIT_LOGS_DATA_ACCESS)
+            .iter()
+            .any(|(_, detail)| detail.contains("folders/77"))
+    );
+
+    // Insufficient evidence when an ancestor folder policy cannot be read, naming the resource.
+    for (error, reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut gap_source = compliant();
+        organization(&mut gap_source);
+        gap_source.set(url("policy"), Ok(json!({ "bindings": [] })));
+        gap_source.set(format!("{RM}/folders/77:getIamPolicy"), Err(error));
+        let listed = collect::projects(&gap_source, &Scope::Organization("1234".into())).await;
+        let gap_results = read_project(&gap_source, &listed.projects[0]).await;
+        assert!(insufficient(
+            &gap_results,
+            rules::AUDIT_LOGS_DATA_ACCESS,
+            reason
+        ));
+        assert!(
+            observed(&gap_results, rules::AUDIT_LOGS_DATA_ACCESS)
+                .iter()
+                .any(|(_, detail)| detail.contains("folders/77"))
+        );
+    }
+
+    // Insufficient evidence when the project policy itself cannot be read, naming the project.
+    let mut unreadable_project = compliant();
+    unreadable_project.set(url("policy"), Err(SourceError::PermissionDenied));
+    let unreadable_results = run(&unreadable_project, &Parameters::default()).await;
+    assert!(insufficient(
+        &unreadable_results,
+        rules::AUDIT_LOGS_DATA_ACCESS,
+        CoverageReason::MissingPermission
+    ));
+    assert!(
+        observed(&unreadable_results, rules::AUDIT_LOGS_DATA_ACCESS)
+            .iter()
+            .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
+    );
+}
+
+#[tokio::test]
+async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
+    // Pass when only Google-managed service agents or users hold admin roles and user-created SAs
+    // hold only non-admin roles.
+    let mut source = compliant();
+    source.set(
+        url("policy"),
+        Ok(json!({
+            "bindings": [
+                {
+                    "role": "roles/owner",
+                    "members": ["user:breakglass@northwind.example"]
+                },
+                {
+                    "role": "roles/backupdr.admin",
+                    "members": ["serviceAccount:service-123@gcp-sa-backupdr.iam.gserviceaccount.com"]
+                },
+                {
+                    "role": "roles/storage.admin",
+                    "members": [
+                        "serviceAccount:service-123@containerregistry.iam.gserviceaccount.com",
+                        "serviceAccount:service-123@security-center-api.iam.gserviceaccount.com"
+                    ]
+                },
+                {
+                    "role": "roles/iam.securityReviewer",
+                    "members": [format!("serviceAccount:{ACCOUNT}")]
+                }
+            ]
+        })),
+    );
+    assert!(passed(
+        &run(&source, &Parameters::default()).await,
+        rules::IAM_SA_NO_ADMIN_ROLES
+    ));
+
+    // Fail when a user-created SA holds Owner, Editor, or an admin role on the project.
+    for role in ["roles/owner", "roles/editor", "roles/storage.admin"] {
+        let mut failing = compliant();
+        failing.set(
+            url("policy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": role,
+                    "members": [format!("serviceAccount:{ACCOUNT}")]
+                }]
+            })),
+        );
+        let results = run(&failing, &Parameters::default()).await;
+        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES), "{role}");
+        assert!(
+            observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains(ACCOUNT) && detail.contains(role))
+        );
+    }
+
+    // Fail when a user-created service account holds an admin role on an inherited folder or org.
+    for (ancestor, role) in [
+        ("folders/77", "roles/storage.admin"),
+        ("organizations/1234", "roles/owner"),
+    ] {
+        let mut inherited = compliant();
+        organization(&mut inherited);
+        inherited.set(
+            format!("{RM}/{ancestor}:getIamPolicy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": role,
+                    "members": [format!("serviceAccount:{ACCOUNT}")]
+                }]
+            })),
+        );
+        let listed = collect::projects(&inherited, &Scope::Organization("1234".into())).await;
+        let results = read_project(&inherited, &listed.projects[0]).await;
+        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES));
+        assert!(
+            observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains(ancestor) && detail.contains(ACCOUNT))
+        );
+    }
+
+    // Insufficient evidence when serviceAccounts.list or getIamPolicy is denied or rate-limited.
+    for (error, reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut accounts_gap = compliant();
+        accounts_gap.set(url("accounts"), Err(error));
+        assert!(insufficient(
+            &run(&accounts_gap, &Parameters::default()).await,
+            rules::IAM_SA_NO_ADMIN_ROLES,
+            reason
+        ));
+
+        let mut policy_gap = compliant();
+        policy_gap.set(url("policy"), Err(error));
+        assert!(insufficient(
+            &run(&policy_gap, &Parameters::default()).await,
+            rules::IAM_SA_NO_ADMIN_ROLES,
+            reason
+        ));
+
+        let mut folder_gap = compliant();
+        organization(&mut folder_gap);
+        folder_gap.set(format!("{RM}/folders/77:getIamPolicy"), Err(error));
+        let listed = collect::projects(&folder_gap, &Scope::Organization("1234".into())).await;
+        let results = read_project(&folder_gap, &listed.projects[0]).await;
+        assert!(insufficient(&results, rules::IAM_SA_NO_ADMIN_ROLES, reason));
+        assert!(
+            observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains("folders/77"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn critical_fw_no_public_all_ports_conditions_exemptions_and_gaps() {
+    // Pass for allowed public ports/protocols, disabled rules, egress rules, private all-TCP, and
+    // non-private specific ports.
+    for fw_rule in [
+        json!({
+            "name": "allow-https",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["443"] }]
+        }),
+        json!({
+            "name": "allow-icmp",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "icmp" }]
+        }),
+        json!({
+            "name": "disabled-all",
+            "direction": "INGRESS",
+            "disabled": true,
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "all" }]
+        }),
+        json!({
+            "name": "egress-all",
+            "direction": "EGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "all" }]
+        }),
+        json!({
+            "name": "private-all-tcp",
+            "direction": "INGRESS",
+            "sourceRanges": ["10.0.0.0/8"],
+            "allowed": [{ "IPProtocol": "tcp" }]
+        }),
+        json!({
+            "name": "office-ssh",
+            "direction": "INGRESS",
+            "sourceRanges": ["203.0.113.0/24"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }]
+        }),
+    ] {
+        assert!(passed(
+            &run(&firewall(fw_rule), &Parameters::default()).await,
+            rules::FW_NO_PUBLIC_ALL_PORTS
+        ));
+    }
+
+    // Fail Condition (a): 0.0.0.0/0 allowing disallowed port, all protocols, or overlapping range.
+    for fw_rule in [
+        json!({
+            "name": "open-8080",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
+        }),
+        json!({
+            "name": "open-all",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "all" }]
+        }),
+        json!({
+            "name": "open-range",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["442-444"] }]
+        }),
+    ] {
+        assert!(failed(
+            &run(&firewall(fw_rule), &Parameters::default()).await,
+            rules::FW_NO_PUBLIC_ALL_PORTS
+        ));
+    }
+
+    // Fail Condition (b): non-private CIDR allowing all TCP ports or all UDP ports (1-65535).
+    for fw_rule in [
+        json!({
+            "name": "nonpriv-all-tcp",
+            "direction": "INGRESS",
+            "sourceRanges": ["198.51.100.0/24"],
+            "allowed": [{ "IPProtocol": "tcp" }]
+        }),
+        json!({
+            "name": "nonpriv-all-udp",
+            "direction": "INGRESS",
+            "sourceRanges": ["198.51.100.0/24"],
+            "allowed": [{ "IPProtocol": "udp", "ports": ["1-65535"] }]
+        }),
+    ] {
+        assert!(failed(
+            &run(&firewall(fw_rule), &Parameters::default()).await,
+            rules::FW_NO_PUBLIC_ALL_PORTS
+        ));
+    }
+
+    // Exempt rule passes and is recorded in observations.
+    let exempt_source = firewall(json!({
+        "name": "gke-managed-open",
+        "direction": "INGRESS",
+        "sourceRanges": ["0.0.0.0/0"],
+        "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
+    }));
+    let exempt_params = Parameters {
+        exempt_firewall_rules: vec!["gke-managed-open".into()],
+        ..Parameters::default()
+    };
+    let exempt_results = run(&exempt_source, &exempt_params).await;
+    assert!(passed(&exempt_results, rules::FW_NO_PUBLIC_ALL_PORTS));
+    assert!(
+        observed(&exempt_results, rules::FW_NO_PUBLIC_ALL_PORTS)
+            .iter()
+            .any(|(_, detail)| detail.contains("gke-managed-open"))
+    );
+
+    // Insufficient evidence when Compute API is disabled, denied, or rate-limited.
+    for (error, reason) in [
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut source = compliant();
+        source.set(url("firewalls"), Err(error));
+        assert!(insufficient(
+            &run(&source, &Parameters::default()).await,
+            rules::FW_NO_PUBLIC_ALL_PORTS,
+            reason
+        ));
+    }
+}
+
+#[tokio::test]
+async fn critical_run_no_public_invoker_pass_fail_warnings_unspecified_and_gaps() {
+    let svc_name = format!("projects/{PROJECT}/locations/{LOCATION}/services/api-svc");
+    let services_url = format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services");
+    let policy_url =
+        format!("{CLOUD_RUN_V2}/{svc_name}:getIamPolicy?options.requestedPolicyVersion=3");
+
+    // Pass for private Cloud Run service even with INGRESS_TRAFFIC_ALL.
+    let mut private_svc = compliant();
+    private_svc.set(
+        services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": svc_name,
+            "ingress": "INGRESS_TRAFFIC_ALL",
+            "invokerIamDisabled": false
+        }] })),
+    );
+    assert!(passed(
+        &run(&private_svc, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER
+    ));
+
+    // Pass with warning observation (not fail) when public invoker is behind internal ingress.
+    let mut internal_public = compliant();
+    internal_public.set(
+        services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": svc_name,
+            "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+            "invokerIamDisabled": false
+        }] })),
+    );
+    internal_public.set(
+        policy_url.as_str(),
+        Ok(json!({
+            "etag": "run-etag-warn",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    let warn_results = run(&internal_public, &Parameters::default()).await;
+    assert!(passed(&warn_results, rules::RUN_NO_PUBLIC_INVOKER));
+    assert!(
+        observed(&warn_results, rules::RUN_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains(&svc_name) && detail.contains("allUsers"))
+    );
+
+    // Fail when allUsers or allAuthenticatedUsers is bound on exposed ingress, and pass when listed
+    // in intentionally_public_services.
+    for (ingress, member) in [
+        ("INGRESS_TRAFFIC_ALL", "allUsers"),
+        (
+            "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+            "allAuthenticatedUsers",
+        ),
+    ] {
+        let mut exposed = compliant();
+        exposed.set(
+            services_url.as_str(),
+            Ok(json!({ "services": [{
+                "name": svc_name,
+                "ingress": ingress,
+                "invokerIamDisabled": false
+            }] })),
+        );
+        exposed.set(
+            policy_url.as_str(),
+            Ok(json!({
+                "etag": "run-etag-pub",
+                "bindings": [{ "role": "roles/run.invoker", "members": [member] }]
+            })),
+        );
+        assert!(failed(
+            &run(&exposed, &Parameters::default()).await,
+            rules::RUN_NO_PUBLIC_INVOKER
+        ));
+        let intended = Parameters {
+            intentionally_public_services: vec![format!("{LOCATION}/api-svc")],
+            ..Parameters::default()
+        };
+        let intended_results = run(&exposed, &intended).await;
+        assert!(passed(&intended_results, rules::RUN_NO_PUBLIC_INVOKER));
+        assert!(
+            observed(&intended_results, rules::RUN_NO_PUBLIC_INVOKER)
+                .iter()
+                .any(|(_, detail)| detail.contains(&svc_name))
+        );
+    }
+
+    // Fail when invokerIamDisabled is true with exposed ingress even if policy bindings are empty.
+    let mut iam_disabled = compliant();
+    iam_disabled.set(
+        services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": svc_name,
+            "ingress": "INGRESS_TRAFFIC_ALL",
+            "invokerIamDisabled": true
+        }] })),
+    );
+    iam_disabled.set(
+        policy_url.as_str(),
+        Ok(json!({ "etag": "e", "bindings": [] })),
+    );
+    assert!(failed(
+        &run(&iam_disabled, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER
+    ));
+
+    // Insufficient evidence when ingress is INGRESS_TRAFFIC_UNSPECIFIED.
+    let mut unspecified = compliant();
+    unspecified.set(
+        services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": svc_name,
+            "ingress": "INGRESS_TRAFFIC_UNSPECIFIED",
+            "invokerIamDisabled": false
+        }] })),
+    );
+    assert!(insufficient(
+        &run(&unspecified, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // Insufficient evidence when Cloud Run Admin API is disabled.
+    let mut api_disabled = compliant();
+    api_disabled.set(
+        format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations"),
+        Err(SourceError::ApiDisabled),
+    );
+    assert!(insufficient(
+        &run(&api_disabled, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // Insufficient evidence when a region service list fails, naming the region.
+    for (error, reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut region_gap = compliant();
+        region_gap.set(services_url.as_str(), Err(error));
+        let results = run(&region_gap, &Parameters::default()).await;
+        assert!(insufficient(&results, rules::RUN_NO_PUBLIC_INVOKER, reason));
+        assert!(
+            observed(&results, rules::RUN_NO_PUBLIC_INVOKER)
+                .iter()
+                .any(|(_, detail)| detail.contains(LOCATION))
+        );
+    }
+
+    // Insufficient evidence when service getIamPolicy fails, naming the service.
+    let mut policy_gap = compliant();
+    policy_gap.set(policy_url.as_str(), Err(SourceError::PermissionDenied));
+    let results = run(&policy_gap, &Parameters::default()).await;
+    assert!(insufficient(
+        &results,
+        rules::RUN_NO_PUBLIC_INVOKER,
+        CoverageReason::MissingPermission
+    ));
+    assert!(
+        observed(&results, rules::RUN_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains(&svc_name))
+    );
+}
+
+#[tokio::test]
+async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
+    let v2_list_url = format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions");
+    let v1_list_url = format!("{CLOUD_FUNCTIONS_V1}/projects/{PROJECT}/locations/-/functions");
+    let gen1_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/legacy-fn");
+    let gen2_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn");
+    let event_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/pubsub-fn");
+    let backing_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn");
+    let gen1_v2_policy =
+        format!("{CLOUD_FUNCTIONS}/{gen1_name}:getIamPolicy?options.requestedPolicyVersion=3");
+    let gen1_v1_policy =
+        format!("{CLOUD_FUNCTIONS_V1}/{gen1_name}:getIamPolicy?options.requestedPolicyVersion=3");
+    let gen2_policy =
+        format!("{CLOUD_FUNCTIONS}/{gen2_name}:getIamPolicy?options.requestedPolicyVersion=3");
+    let backing_policy =
+        format!("{CLOUD_RUN_V2}/{backing_svc}:getIamPolicy?options.requestedPolicyVersion=3");
+    let run_services_url =
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services");
+
+    // Pass for private 1st gen + 2nd gen HTTP functions and skipped event-driven function.
+    let mut private_source = compliant();
+    private_source.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [
+            {
+                "name": gen1_name,
+                "environment": "GEN_1",
+                "serviceConfig": { "ingressSettings": "ALLOW_ALL" }
+            },
+            {
+                "name": gen2_name,
+                "environment": "GEN_2",
+                "serviceConfig": {
+                    "service": backing_svc,
+                    "ingressSettings": "ALLOW_ALL"
+                }
+            },
+            {
+                "name": event_name,
+                "environment": "GEN_2",
+                "eventTrigger": { "eventType": "google.cloud.pubsub.topic.v1.messagePublished" },
+                "serviceConfig": { "ingressSettings": "ALLOW_ALL" }
+            }
+        ] })),
+    );
+    private_source.set(
+        v1_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen1_name,
+            "httpsTrigger": { "url": "https://example.invalid/legacy-fn" },
+            "ingressSettings": "ALLOW_ALL"
+        }] })),
+    );
+    private_source.set(
+        gen1_v2_policy.as_str(),
+        Ok(json!({ "etag": "g1-etag", "bindings": [] })),
+    );
+    private_source.set(
+        format!("{CLOUD_FUNCTIONS}/{event_name}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    assert!(passed(
+        &run(&private_source, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    // Fail for 1st gen HTTP function with allUsers on ALLOW_ALL and ALLOW_INTERNAL_AND_GCLB,
+    // and pass when named in intentionally_public_functions.
+    for ingress in ["ALLOW_ALL", "ALLOW_INTERNAL_AND_GCLB"] {
+        let mut gen1_public = compliant();
+        gen1_public.set(
+            v2_list_url.as_str(),
+            Ok(json!({ "functions": [{
+                "name": gen1_name,
+                "environment": "GEN_1",
+                "serviceConfig": { "ingressSettings": ingress }
+            }] })),
+        );
+        gen1_public.set(
+            v1_list_url.as_str(),
+            Ok(json!({ "functions": [{
+                "name": gen1_name,
+                "httpsTrigger": { "url": "https://example.invalid/legacy-fn" },
+                "ingressSettings": ingress
+            }] })),
+        );
+        gen1_public.set(
+            gen1_v2_policy.as_str(),
+            Ok(json!({
+                "etag": "g1-pub",
+                "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
+            })),
+        );
+        assert!(failed(
+            &run(&gen1_public, &Parameters::default()).await,
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER
+        ));
+        let intended = Parameters {
+            intentionally_public_functions: vec!["legacy-fn".into()],
+            ..Parameters::default()
+        };
+        assert!(passed(
+            &run(&gen1_public, &intended).await,
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER
+        ));
+    }
+
+    // Fail for 2nd gen HTTP function when its backing Cloud Run service grants allUsers or disables
+    // invoker IAM on exposed ingress.
+    let mut gen2_run_public = compliant();
+    gen2_run_public.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen2_name,
+            "state": "ACTIVE",
+            "environment": "GEN_2",
+            "buildConfig": { "runtime": "python312" },
+            "serviceConfig": {
+                "service": backing_svc,
+                "ingressSettings": "ALLOW_ALL"
+            }
+        }] })),
+    );
+    gen2_run_public.set(
+        backing_policy.as_str(),
+        Ok(json!({
+            "etag": "run-pub",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    assert!(failed(
+        &run(&gen2_run_public, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    let mut gen2_iam_off = compliant();
+    gen2_iam_off.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen2_name,
+            "state": "ACTIVE",
+            "environment": "GEN_2",
+            "buildConfig": { "runtime": "python312" },
+            "serviceConfig": {
+                "service": backing_svc,
+                "ingressSettings": "ALLOW_ALL"
+            }
+        }] })),
+    );
+    gen2_iam_off.set(
+        run_services_url.as_str(),
+        Ok(json!({ "services": [{
+            "name": backing_svc,
+            "ingress": "INGRESS_TRAFFIC_ALL",
+            "invokerIamDisabled": true
+        }] })),
+    );
+    assert!(failed(
+        &run(&gen2_iam_off, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    // Insufficient evidence when Cloud Functions API is disabled in enabled_services, while
+    // UNSUPPORTED_ONLINE_SERVICE_RUNTIMES still passes!
+    let mut api_off_via_usage = compliant();
+    api_off_via_usage.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [
+            {
+                "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/appengine.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/container.googleapis.com"),
+                "state": "ENABLED"
+            }
+        ] })),
+    );
+    let usage_results = run(&api_off_via_usage, &full_parameters()).await;
+    assert!(insufficient(
+        &usage_results,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(passed(
+        &usage_results,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
+
+    // Insufficient evidence on direct ApiDisabled error.
+    let mut direct_disabled = compliant();
+    direct_disabled.set(v2_list_url.as_str(), Err(SourceError::ApiDisabled));
+    direct_disabled.set(v1_list_url.as_str(), Err(SourceError::ApiDisabled));
+    assert!(insufficient(
+        &run(&direct_disabled, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // Insufficient evidence when a listing reports unreachable locations, naming the location.
+    let mut unreachable_loc = compliant();
+    unreachable_loc.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [], "unreachable": ["locations/europe-west9"] })),
+    );
+    let unreachable_results = run(&unreachable_loc, &Parameters::default()).await;
+    assert!(insufficient(
+        &unreachable_results,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        observed(&unreachable_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains("europe-west9"))
+    );
+
+    // Insufficient evidence on v1/v2 cross-check mismatch (1st gen missing from v1, or missing
+    // from v2).
+    let mut missing_from_v1 = compliant();
+    missing_from_v1.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen1_name,
+            "environment": "GEN_1",
+            "serviceConfig": { "ingressSettings": "ALLOW_INTERNAL_ONLY" }
+        }] })),
+    );
+    missing_from_v1.set(v1_list_url.as_str(), Ok(json!({ "functions": [] })));
+    missing_from_v1.set(gen1_v2_policy.as_str(), Ok(json!({ "bindings": [] })));
+    let mismatch_v1 = run(&missing_from_v1, &Parameters::default()).await;
+    assert!(insufficient(
+        &mismatch_v1,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        observed(&mismatch_v1, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains(&gen1_name))
+    );
+
+    let mut missing_from_v2 = compliant();
+    missing_from_v2.set(v2_list_url.as_str(), Ok(json!({ "functions": [] })));
+    missing_from_v2.set(
+        v1_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen1_name,
+            "httpsTrigger": { "url": "https://example.invalid/legacy-fn" },
+            "ingressSettings": "ALLOW_INTERNAL_ONLY"
+        }] })),
+    );
+    missing_from_v2.set(gen1_v1_policy.as_str(), Ok(json!({ "bindings": [] })));
+    let mismatch_v2 = run(&missing_from_v2, &Parameters::default()).await;
+    assert!(insufficient(
+        &mismatch_v2,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(
+        observed(&mismatch_v2, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains(&gen1_name))
+    );
+
+    // Insufficient evidence when a 2nd gen function's backing Cloud Run service cannot be read.
+    let mut unread_backing = compliant();
+    unread_backing.set(run_services_url.as_str(), Ok(json!({ "services": [] })));
+    unread_backing.set(
+        format!("{CLOUD_RUN_V2}/{backing_svc}"),
+        Err(SourceError::PermissionDenied),
+    );
+    unread_backing.set(backing_policy.as_str(), Err(SourceError::PermissionDenied));
+    let backing_results = run(&unread_backing, &Parameters::default()).await;
+    assert!(insufficient(
+        &backing_results,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::MissingPermission
+    ));
+    assert!(
+        observed(&backing_results, rules::FUNCTIONS_NO_PUBLIC_INVOKER)
+            .iter()
+            .any(|(_, detail)| detail.contains(&backing_svc))
+    );
+
+    // Insufficient evidence on PermissionDenied or RateLimited.
+    let mut fn_denied = compliant();
+    fn_denied.set(gen2_policy.as_str(), Err(SourceError::PermissionDenied));
+    assert!(insufficient(
+        &run(&fn_denied, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::MissingPermission
+    ));
+    let mut fn_limited = compliant();
+    fn_limited.set(v1_list_url.as_str(), Err(SourceError::RateLimited));
+    assert!(insufficient(
+        &run(&fn_limited, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        CoverageReason::RateLimit
+    ));
+}
+
+#[tokio::test]
+async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
+    // Pass when primary has automated backups enabled and read replica with backups off is skipped.
+    let mut with_replica = compliant();
+    with_replica.set(
+        url("sql"),
+        Ok(json!({ "items": [
+            {
+                "name": "orders",
+                "instanceType": "CLOUD_SQL_INSTANCE",
+                "settings": {
+                    "backupConfiguration": {
+                        "enabled": true,
+                        "startTime": "03:00",
+                        "backupRetentionSettings": {
+                            "retentionUnit": "COUNT",
+                            "retainedBackups": 7
+                        }
+                    }
+                }
+            },
+            {
+                "name": "orders-replica",
+                "instanceType": "READ_REPLICA_INSTANCE",
+                "settings": {
+                    "backupConfiguration": { "enabled": false }
+                }
+            }
+        ] })),
+    );
+    assert!(passed(
+        &run(&with_replica, &Parameters::default()).await,
+        rules::SQL_AUTOMATED_BACKUPS
+    ));
+
+    // Fail when a primary instance has automated backups disabled.
+    let mut backups_off = compliant();
+    backups_off.set(
+        url("sql"),
+        Ok(json!({ "items": [{
+            "name": "orders",
+            "instanceType": "CLOUD_SQL_INSTANCE",
+            "settings": { "backupConfiguration": { "enabled": false } }
+        }] })),
+    );
+    assert!(failed(
+        &run(&backups_off, &Parameters::default()).await,
+        rules::SQL_AUTOMATED_BACKUPS
+    ));
+
+    // With min_retained_sql_backups set: fail below threshold, pass at threshold, insufficient when
+    // retainedBackups is missing.
+    let require_14 = Parameters {
+        min_retained_sql_backups: Some(14),
+        ..Parameters::default()
+    };
+    assert!(failed(
+        &run(&compliant(), &require_14).await,
+        rules::SQL_AUTOMATED_BACKUPS
+    ));
+
+    let mut retains_14 = compliant();
+    retains_14.set(
+        url("sql"),
+        Ok(json!({ "items": [{
+            "name": "orders",
+            "settings": {
+                "backupConfiguration": {
+                    "enabled": true,
+                    "backupRetentionSettings": {
+                        "retentionUnit": "COUNT",
+                        "retainedBackups": 14
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(passed(
+        &run(&retains_14, &require_14).await,
+        rules::SQL_AUTOMATED_BACKUPS
+    ));
+
+    let mut missing_retention = compliant();
+    missing_retention.set(
+        url("sql"),
+        Ok(json!({ "items": [{
+            "name": "orders",
+            "settings": { "backupConfiguration": { "enabled": true } }
+        }] })),
+    );
+    assert!(insufficient(
+        &run(&missing_retention, &require_14).await,
+        rules::SQL_AUTOMATED_BACKUPS,
+        CoverageReason::SourceUnavailable
+    ));
+
+    // Insufficient evidence when Cloud SQL Admin API is disabled, denied, or rate-limited.
+    for (error, reason) in [
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut source = compliant();
+        source.set(url("sql"), Err(error));
+        assert!(insufficient(
+            &run(&source, &Parameters::default()).await,
+            rules::SQL_AUTOMATED_BACKUPS,
+            reason
+        ));
+    }
+}
+
+#[tokio::test]
+async fn critical_kms_key_not_public_pass_fail_keyring_and_gaps() {
+    let key_ring = format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring");
+    let crypto_key = format!("{key_ring}/cryptoKeys/prod-key");
+    let kr_policy =
+        format!("{CLOUD_KMS}/{key_ring}:getIamPolicy?options.requestedPolicyVersion=3");
+    let ck_policy =
+        format!("{CLOUD_KMS}/{crypto_key}:getIamPolicy?options.requestedPolicyVersion=3");
+
+    // Pass when all key rings and crypto keys have private policies.
+    assert!(passed(
+        &run(&compliant(), &Parameters::default()).await,
+        rules::KMS_KEY_NOT_PUBLIC
+    ));
+
+    // Fail when a crypto key binds allUsers.
+    let mut public_key = compliant();
+    public_key.set(
+        ck_policy.as_str(),
+        Ok(json!({
+            "bindings": [{
+                "role": "roles/cloudkms.cryptoKeyDecrypter",
+                "members": ["allUsers"]
+            }]
+        })),
+    );
+    let key_results = run(&public_key, &Parameters::default()).await;
+    assert!(failed(&key_results, rules::KMS_KEY_NOT_PUBLIC));
+    assert!(
+        observed(&key_results, rules::KMS_KEY_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains(&crypto_key))
+    );
+
+    // Fail when a key ring binds allAuthenticatedUsers.
+    let mut public_ring = compliant();
+    public_ring.set(
+        kr_policy.as_str(),
+        Ok(json!({
+            "bindings": [{
+                "role": "roles/cloudkms.viewer",
+                "members": ["allAuthenticatedUsers"]
+            }]
+        })),
+    );
+    let ring_results = run(&public_ring, &Parameters::default()).await;
+    assert!(failed(&ring_results, rules::KMS_KEY_NOT_PUBLIC));
+    assert!(
+        observed(&ring_results, rules::KMS_KEY_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains(&key_ring))
+    );
+
+    // Insufficient evidence when Cloud KMS API is disabled, denied, rate-limited, or policy read
+    // fails.
+    for (error, reason) in [
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut source = compliant();
+        source.set(
+            format!("{CLOUD_KMS}/projects/{PROJECT}/locations"),
+            Err(error),
+        );
+        assert!(insufficient(
+            &run(&source, &Parameters::default()).await,
+            rules::KMS_KEY_NOT_PUBLIC,
+            reason
+        ));
+    }
+
+    let mut kr_gap = compliant();
+    kr_gap.set(kr_policy.as_str(), Err(SourceError::PermissionDenied));
+    let kr_gap_results = run(&kr_gap, &Parameters::default()).await;
+    assert!(insufficient(
+        &kr_gap_results,
+        rules::KMS_KEY_NOT_PUBLIC,
+        CoverageReason::MissingPermission
+    ));
+    assert!(
+        observed(&kr_gap_results, rules::KMS_KEY_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains(&key_ring))
+    );
+
+    let mut ck_gap = compliant();
+    ck_gap.set(ck_policy.as_str(), Err(SourceError::RateLimited));
+    let ck_gap_results = run(&ck_gap, &Parameters::default()).await;
+    assert!(insufficient(
+        &ck_gap_results,
+        rules::KMS_KEY_NOT_PUBLIC,
+        CoverageReason::RateLimit
+    ));
+    assert!(
+        observed(&ck_gap_results, rules::KMS_KEY_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains(&crypto_key))
+    );
+}
+
+#[tokio::test]
+async fn critical_bq_dataset_not_public_pass_fail_special_group_iam_member_and_gaps() {
+    let datasets_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets");
+    let analytics_url = format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics");
+
+    // Pass when access grants only projectOwners and userByEmail.
+    let mut private_ds = compliant();
+    private_ds.set(
+        analytics_url.as_str(),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+            "access": [
+                { "role": "OWNER", "specialGroup": "projectOwners" },
+                { "role": "READER", "userByEmail": "analyst@northwind.example" }
+            ]
+        })),
+    );
+    assert!(passed(
+        &run(&private_ds, &Parameters::default()).await,
+        rules::BQ_DATASET_NOT_PUBLIC
+    ));
+
+    // Fail on public specialGroup or public iamMember.
+    for public_entry in [
+        json!({ "role": "READER", "specialGroup": "allAuthenticatedUsers" }),
+        json!({ "role": "READER", "iamMember": "allUsers" }),
+        json!({ "role": "READER", "iamMember": "allAuthenticatedUsers" }),
+    ] {
+        let mut public_ds = compliant();
+        public_ds.set(
+            analytics_url.as_str(),
+            Ok(json!({
+                "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+                "access": [
+                    { "role": "OWNER", "specialGroup": "projectOwners" },
+                    public_entry
+                ]
+            })),
+        );
+        let results = run(&public_ds, &Parameters::default()).await;
+        assert!(failed(&results, rules::BQ_DATASET_NOT_PUBLIC));
+        assert!(
+            observed(&results, rules::BQ_DATASET_NOT_PUBLIC)
+                .iter()
+                .any(|(_, detail)| detail.contains("analytics"))
+        );
+    }
+
+    // Insufficient evidence when BigQuery API is disabled, denied, rate-limited, or datasets.get
+    // fails.
+    for (error, reason) in [
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut source = compliant();
+        source.set(datasets_url.as_str(), Err(error));
+        assert!(insufficient(
+            &run(&source, &Parameters::default()).await,
+            rules::BQ_DATASET_NOT_PUBLIC,
+            reason
+        ));
+    }
+
+    for (error, reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mut get_gap = compliant();
+        get_gap.set(analytics_url.as_str(), Err(error));
+        let results = run(&get_gap, &Parameters::default()).await;
+        assert!(insufficient(&results, rules::BQ_DATASET_NOT_PUBLIC, reason));
+        assert!(
+            observed(&results, rules::BQ_DATASET_NOT_PUBLIC)
+                .iter()
+                .any(|(_, detail)| detail.contains("analytics"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() {
+    let pass_results = run(&compliant(), &full_parameters()).await;
+    assert_eq!(pass_results.len(), RULES.len());
+
+    // Build a failing fixture where all 8 critical rules fail.
+    let mut failing = compliant();
+    let api_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/api-svc");
+    let fn_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn");
+    let fn_backing_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn");
+    let crypto_key = format!(
+        "projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring/cryptoKeys/prod-key"
+    );
+    failing.set(
+        url("policy"),
+        Ok(json!({
+            "bindings": [{
+                "role": "roles/owner",
+                "members": [format!("serviceAccount:{ACCOUNT}")]
+            }],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [{ "logType": "ADMIN_READ" }]
+            }]
+        })),
+    );
+    failing.set(
+        url("firewalls"),
+        Ok(json!({ "items": [{
+            "name": "open-8080",
+            "network": "global/networks/production",
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
+        }] })),
+    );
+    failing.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [
+            {
+                "name": api_svc,
+                "ingress": "INGRESS_TRAFFIC_ALL",
+                "invokerIamDisabled": false
+            },
+            {
+                "name": fn_backing_svc,
+                "ingress": "INGRESS_TRAFFIC_ALL",
+                "invokerIamDisabled": false
+            }
+        ] })),
+    );
+    failing.set(
+        format!("{CLOUD_RUN_V2}/{api_svc}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "run-fail",
+            "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    failing.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": fn_name,
+            "state": "ACTIVE",
+            "environment": "GEN_2",
+            "buildConfig": { "runtime": "python312" },
+            "serviceConfig": {
+                "service": fn_backing_svc,
+                "ingressSettings": "ALLOW_ALL"
+            }
+        }] })),
+    );
+    failing.set(
+        format!("{CLOUD_FUNCTIONS}/{fn_name}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "etag": "fn-fail",
+            "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
+        })),
+    );
+    failing.set(
+        url("sql"),
+        Ok(json!({ "items": [{
+            "name": "orders",
+            "settings": { "backupConfiguration": { "enabled": false } }
+        }] })),
+    );
+    failing.set(
+        format!("{CLOUD_KMS}/{crypto_key}:getIamPolicy?options.requestedPolicyVersion=3"),
+        Ok(json!({
+            "bindings": [{ "role": "roles/cloudkms.cryptoKeyDecrypter", "members": ["allUsers"] }]
+        })),
+    );
+    failing.set(
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics"),
+        Ok(json!({
+            "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
+            "access": [{ "role": "READER", "specialGroup": "allAuthenticatedUsers" }]
+        })),
+    );
+    let fail_results = run(&failing, &full_parameters()).await;
+    for rule in [
+        rules::AUDIT_LOGS_DATA_ACCESS,
+        rules::IAM_SA_NO_ADMIN_ROLES,
+        rules::FW_NO_PUBLIC_ALL_PORTS,
+        rules::RUN_NO_PUBLIC_INVOKER,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        rules::SQL_AUTOMATED_BACKUPS,
+        rules::KMS_KEY_NOT_PUBLIC,
+        rules::BQ_DATASET_NOT_PUBLIC,
+    ] {
+        assert!(failed(&fail_results, rule), "{} should fail", rule.id);
+    }
+
+    let insufficient_results = run(&Recorded::default(), &Parameters::default()).await;
+    assert_eq!(insufficient_results.len(), RULES.len());
+
+    for result in pass_results
+        .iter()
+        .chain(fail_results.iter())
+        .chain(insufficient_results.iter())
+    {
+        assert!(
+            crate::connector_contract::portable::fits("northwind", result),
+            "{} export exceeded portable size limit",
+            result.collection().rule.id
+        );
+        let bundle = crate::connector_contract::portable::export("northwind", result).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let digest = open_compliance_google_workspace::portable::digest(&bytes);
+        let verified = crate::connector_contract::portable::verify(
+            bytes.as_slice(),
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
+        assert_eq!(verified.check_id, bundle.check_id);
+        assert_eq!(verified.outcome, result.outcome());
+    }
+}
+
+#[test]
+fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
+    let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("PROJECTS", "northwind-prod-421"),
+        (
+            "SERVICE_ACCOUNT",
+            "oc-reader@northwind-ops.iam.gserviceaccount.com",
+        ),
+    ];
+    let load = |pairs: &[(&str, &str)]| {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        super::Config::from_settings(&policy, true, |key| map.get(key).cloned())
+    };
+
+    // Valid values for all 8 critical settings parse and normalize as expected.
+    let mut valid_pairs = base.to_vec();
+    valid_pairs.extend_from_slice(&[
+        (
+            "REQUIRED_AUDIT_LOG_TYPES",
+            "data_write, ADMIN_READ, admin_read",
+        ),
+        (
+            "ALLOWED_PUBLIC_PROTOCOL_PORTS",
+            "ICMP, 6:443, tcp:80-81, 17:53",
+        ),
+        ("EXEMPT_FIREWALL_RULES", "GKE-Allow-LB, allow-hc, gke-allow-lb"),
+        (
+            "PUBLIC_CLOUD_RUN_SERVICES",
+            "australia-southeast1/Public-Web, status",
+        ),
+        (
+            "CLOUD_RUN_NON_PUBLIC_INGRESS",
+            "ingress_traffic_internal_only, INGRESS_TRAFFIC_NONE",
+        ),
+        (
+            "PUBLIC_FUNCTIONS",
+            "australia-southeast1/Webhook, public-ping",
+        ),
+        (
+            "FUNCTIONS_NON_PUBLIC_INGRESS",
+            "allow_internal_only, ALLOW_INTERNAL_AND_GCLB",
+        ),
+        ("SQL_MIN_RETAINED_BACKUPS", "14"),
+    ]);
+    let parsed = load(&valid_pairs).unwrap().unwrap();
+    assert_eq!(
+        parsed.parameters.required_audit_log_types,
+        ["ADMIN_READ", "DATA_WRITE"]
+    );
+    assert_eq!(
+        parsed.parameters.allowed_public_protocol_ports,
+        ["icmp", "tcp:443", "tcp:80-81", "udp:53"]
+    );
+    assert_eq!(
+        parsed.parameters.exempt_firewall_rules,
+        ["allow-hc", "gke-allow-lb"]
+    );
+    assert_eq!(
+        parsed.parameters.intentionally_public_services,
+        ["australia-southeast1/public-web", "status"]
+    );
+    assert_eq!(
+        parsed.parameters.cloud_run_non_public_ingress,
+        ["INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_NONE"]
+    );
+    assert_eq!(
+        parsed.parameters.intentionally_public_functions,
+        ["australia-southeast1/webhook", "public-ping"]
+    );
+    assert_eq!(
+        parsed.parameters.functions_non_public_ingress,
+        ["ALLOW_INTERNAL_AND_GCLB", "ALLOW_INTERNAL_ONLY"]
+    );
+    assert_eq!(parsed.parameters.min_retained_sql_backups, Some(14));
+
+    // Empty lists are accepted for optional exemption/public allowlist parameters.
+    let mut empty_lists = base.to_vec();
+    empty_lists.extend_from_slice(&[
+        ("EXEMPT_FIREWALL_RULES", " , "),
+        ("PUBLIC_CLOUD_RUN_SERVICES", ""),
+        ("PUBLIC_FUNCTIONS", "   "),
+    ]);
+    let parsed_empty = load(&empty_lists).unwrap().unwrap();
+    assert!(parsed_empty.parameters.exempt_firewall_rules.is_empty());
+    assert!(parsed_empty.parameters.intentionally_public_services.is_empty());
+    assert!(parsed_empty.parameters.intentionally_public_functions.is_empty());
+
+    // Setting any of the 8 critical settings alone without workspace/scope/credentials is refused.
+    for setting in [
+        "REQUIRED_AUDIT_LOG_TYPES",
+        "ALLOWED_PUBLIC_PROTOCOL_PORTS",
+        "EXEMPT_FIREWALL_RULES",
+        "PUBLIC_CLOUD_RUN_SERVICES",
+        "CLOUD_RUN_NON_PUBLIC_INGRESS",
+        "PUBLIC_FUNCTIONS",
+        "FUNCTIONS_NON_PUBLIC_INGRESS",
+        "SQL_MIN_RETAINED_BACKUPS",
+    ] {
+        assert!(
+            load(&[(setting, "value")]).is_err(),
+            "{setting} alone must trigger configuration validation"
+        );
+    }
+
+    // Invalid values refuse startup and name the exact OPEN_COMPLIANCE_GCP_* setting.
+    for (setting, bad_value) in [
+        ("REQUIRED_AUDIT_LOG_TYPES", "ADMIN_READ, BOGUS"),
+        ("REQUIRED_AUDIT_LOG_TYPES", " , "),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", " , "),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:99999"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:500-400"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "-bad:80"),
+        ("CLOUD_RUN_NON_PUBLIC_INGRESS", "INGRESS_TRAFFIC_UNSPECIFIED"),
+        ("CLOUD_RUN_NON_PUBLIC_INGRESS", " "),
+        ("FUNCTIONS_NON_PUBLIC_INGRESS", "INGRESS_SETTINGS_UNSPECIFIED"),
+        ("FUNCTIONS_NON_PUBLIC_INGRESS", " "),
+        ("SQL_MIN_RETAINED_BACKUPS", "0"),
+        ("SQL_MIN_RETAINED_BACKUPS", "-5"),
+        ("SQL_MIN_RETAINED_BACKUPS", "seven"),
+    ] {
+        let mut pairs = base.to_vec();
+        pairs.push((setting, bad_value));
+        let message = load(&pairs).err().unwrap().to_string();
+        assert!(
+            message.contains(&format!("OPEN_COMPLIANCE_GCP_{setting}")),
+            "refusal for {setting}={bad_value:?} did not name its setting: {message}"
+        );
+    }
+}
+
+#[test]
+fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root");
+    let script = std::fs::read_to_string(repo_root.join("deploy/gcp/setup-read-only.sh"))
+        .expect("read deploy/gcp/setup-read-only.sh");
+    let doc = std::fs::read_to_string(repo_root.join("docs/connector-setup.md"))
+        .expect("read docs/connector-setup.md");
+
+    for required in [
+        "roles/bigquery.metadataViewer",
+        "run.googleapis.com",
+        "cloudfunctions.googleapis.com",
+        "cloudkms.googleapis.com",
+        "bigquery.googleapis.com",
+    ] {
+        assert!(
+            script.contains(required),
+            "deploy/gcp/setup-read-only.sh must list {required}"
+        );
+        assert!(
+            doc.contains(required),
+            "docs/connector-setup.md must list {required}"
+        );
+    }
+
+    for setting in [
+        "OPEN_COMPLIANCE_GCP_REQUIRED_AUDIT_LOG_TYPES",
+        "OPEN_COMPLIANCE_GCP_ALLOWED_PUBLIC_PROTOCOL_PORTS",
+        "OPEN_COMPLIANCE_GCP_EXEMPT_FIREWALL_RULES",
+        "OPEN_COMPLIANCE_GCP_PUBLIC_CLOUD_RUN_SERVICES",
+        "OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS",
+        "OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS",
+        "OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS",
+        "OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS",
+    ] {
+        assert!(
+            doc.contains(setting),
+            "docs/connector-setup.md must document {setting}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
+    let source = compliant();
+    let pass_results = run(&source, &full_parameters()).await;
+    let unread_results = rules::unread(&project(), SourceError::Unauthenticated, now(), now());
+    let (verify_projects, _) = verify_with(&source, &Scope::Projects(vec![PROJECT.into()])).await;
+
+    // Outbound requests never embed credentials in URLs and always use HTTPS.
+    for request in source.sent() {
+        let parsed = url::Url::parse(request.url()).unwrap();
+        assert_eq!(parsed.scheme(), "https");
+        assert!(parsed.username().is_empty());
+        assert!(parsed.password().is_none());
+    }
+
+    let forbidden = [
+        "private_key",
+        "begin private key",
+        "begin rsa private key",
+        "client_secret",
+        "refresh_token",
+        "access_token",
+        "bearer ",
+        "ya29.",
+        "authorization",
+        "google_application_credentials",
+    ];
+    let assert_clean = |label: &str, json_text: &str| {
+        let lower = json_text.to_ascii_lowercase();
+        for needle in forbidden {
+            assert!(
+                !lower.contains(needle),
+                "{label} must not contain credential material ({needle})"
+            );
+        }
+    };
+
+    assert_clean(
+        "verify_with response",
+        &serde_json::to_string(&verify_projects).unwrap(),
+    );
+    for result in pass_results.iter().chain(unread_results.iter()) {
+        assert_clean(
+            result.collection().rule.id,
+            &serde_json::to_string(result).unwrap(),
+        );
+        let bundle = crate::connector_contract::portable::export("northwind", result).unwrap();
+        assert_clean(
+            result.collection().rule.id,
+            &serde_json::to_string(&bundle).unwrap(),
+        );
+    }
+
+    // Config refusals do not echo credential file paths.
+    let secret_path = "/run/secrets/super-secret-gcp-key.json";
+    let err = configure(
+        &[
+            ("WORKSPACE", "northwind"),
+            ("PROJECTS", PROJECT),
+            ("SERVICE_ACCOUNT", ACCOUNT),
+            ("CREDENTIALS_FILE", secret_path),
+        ],
+        true,
+        false,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(!err.contains(secret_path));
+}
+
+#[test]
+fn critical_rules_are_cataloged_replayable_mapped_and_pinned_to_starter_controls() {
+    let expected: &[(RuleIdentity, &[&str])] = &[
+        (rules::AUDIT_LOGS_DATA_ACCESS, &["logging-and-monitoring"]),
+        (rules::IAM_SA_NO_ADMIN_ROLES, &["privileged-access"]),
+        (rules::FW_NO_PUBLIC_ALL_PORTS, &["network-security"]),
+        (
+            rules::RUN_NO_PUBLIC_INVOKER,
+            &["access-control-rules", "network-security"],
+        ),
+        (
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+            &["access-control-rules", "network-security"],
+        ),
+        (rules::SQL_AUTOMATED_BACKUPS, &["backups"]),
+        (
+            rules::KMS_KEY_NOT_PUBLIC,
+            &["access-control-rules", "encryption"],
+        ),
+        (
+            rules::BQ_DATASET_NOT_PUBLIC,
+            &["access-control-rules", "data-leakage-prevention"],
+        ),
+    ];
+
+    let replayable: BTreeSet<&str> = crate::test_catalog::replayable_rules()
+        .map(|rule| rule.version)
+        .collect();
+    let library = crate::control_register::starter_controls::library::require_valid().unwrap();
+    let direct = crate::test_catalog::direct::shipped().ok().unwrap();
+
+    for &(rule, expected_controls) in expected {
+        assert!(
+            crate::test_catalog::SHIPPED
+                .iter()
+                .any(|entry| entry.rule.id == rule.id && entry.knows_version(rule.version)),
+            "{} missing from test_catalog::SHIPPED",
+            rule.id
+        );
+        assert!(
+            replayable.contains(rule.version),
+            "{} missing from replayable_rules()",
+            rule.version
+        );
+        assert!(
+            crate::control_register::starter_controls::library::SHIPPED.contains(rule.version),
+            "{} missing from starter_controls::library::SHIPPED",
+            rule.version
+        );
+        let mut actual_controls: Vec<&str> = library
+            .entries
+            .iter()
+            .filter(|entry| entry.named_rules().any(|named| named == rule.version))
+            .map(|entry| entry.id.as_str())
+            .collect();
+        actual_controls.sort_unstable();
+        assert_eq!(
+            actual_controls.as_slice(),
+            expected_controls,
+            "starter controls pinned for {}",
+            rule.id
+        );
+        let mappings = direct.of(rule.id);
+        assert!(
+            !mappings.is_empty(),
+            "{} must have reviewed direct requirement mappings",
+            rule.id
+        );
+        for framework in ["iso-iec-27001", "eu-nis2", "eu-dora"] {
+            assert!(
+                mappings
+                    .iter()
+                    .any(|supported| supported.framework == framework),
+                "{} must map to {framework}",
+                rule.id
+            );
+        }
+    }
+}
+
 mod routes {
     use std::sync::Arc;
 
@@ -1863,6 +3694,7 @@ mod routes {
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
         let tester = session(&pool, &workspace, "lena", Role::Tester).await;
+        let participant = session(&pool, &workspace, "noah", Role::Participant).await;
         let foreign = session(&pool, &other, "sam", Role::Operator).await;
         let config = Arc::new(Config {
             workspace: workspace.clone(),
@@ -1887,7 +3719,7 @@ mod routes {
             "/connectors/google-cloud/schedule",
             async {
                 // A role the routes do not admit gets the guard's refusal.
-                for refused in [&reviewer, &tester] {
+                for refused in [&reviewer, &tester, &participant] {
                     let status =
                         |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
                     assert_eq!(
@@ -2046,6 +3878,11 @@ mod routes {
                 let tests = view["projects"][0]["tests"].as_array().unwrap();
                 assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
                 assert!(tests.iter().all(|test| test["result"] == "passed"));
+                let view_json = serde_json::to_string(&view).unwrap();
+                assert!(!view_json.contains("/nonexistent/open-compliance-gcp.json"));
+                assert!(!view_json.contains("private_key"));
+                assert!(!view_json.contains("BEGIN PRIVATE KEY"));
+                assert!(!view_json.contains("Bearer "));
 
                 // A credential that cannot be read leaves every test unproven and revokes health.
                 let mut tx = pool.begin().await.unwrap();
@@ -3059,5 +4896,92 @@ mod routes {
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
         assert_held_back_by_the_unreadable_project(&seen);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_google_cloud_check_is_exported_and_replays_offline() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+            parameters: full_parameters(),
+        });
+        let summary = run::collect_and_record(&pool, &config, &compliant_now(), None)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+
+        for rule_id in [
+            crate::google_cloud::rules::AUDIT_LOGS_DATA_ACCESS.id,
+            crate::google_cloud::rules::IAM_SA_NO_ADMIN_ROLES.id,
+            crate::google_cloud::rules::FW_NO_PUBLIC_ALL_PORTS.id,
+            crate::google_cloud::rules::RUN_NO_PUBLIC_INVOKER.id,
+            crate::google_cloud::rules::FUNCTIONS_NO_PUBLIC_INVOKER.id,
+            crate::google_cloud::rules::SQL_AUTOMATED_BACKUPS.id,
+            crate::google_cloud::rules::KMS_KEY_NOT_PUBLIC.id,
+            crate::google_cloud::rules::BQ_DATASET_NOT_PUBLIC.id,
+        ] {
+            let check_id: String = sqlx::query_scalar(
+                "SELECT check_id FROM connector_check_records
+                 WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+                 ORDER BY check_id LIMIT 1",
+            )
+            .bind(&workspace)
+            .bind(rule_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let payload: crate::checks::export::ExportRequest =
+                serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+            let exported = crate::route_guard_app::serving(
+                &state.access,
+                axum::http::Method::POST,
+                "/checks/{id}/connector-record",
+                crate::connector_record::export(
+                    State(state.clone()),
+                    axum::extract::Path(check_id.clone()),
+                    operator.clone(),
+                    Ok(Json(payload)),
+                ),
+            )
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap();
+            assert_eq!(exported.status(), StatusCode::OK);
+            let digest = exported.headers()["x-content-sha256"]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let exported_text = String::from_utf8_lossy(&bytes);
+            assert!(!exported_text.contains("/nonexistent/open-compliance-gcp.json"));
+            assert!(!exported_text.contains("private_key"));
+            assert!(!exported_text.contains("BEGIN PRIVATE KEY"));
+            // The download replays offline, as `verify-connector-check` replays it.
+            let replayed = crate::connector_contract::portable::verify(
+                &bytes[..],
+                &digest,
+                crate::test_catalog::replayable_rules(),
+            )
+            .unwrap();
+            assert_eq!(replayed.check_id, check_id);
+            assert_eq!(
+                replayed.outcome,
+                crate::connector_contract::Outcome::Passed
+            );
+        }
     }
 }
