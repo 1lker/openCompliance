@@ -32,8 +32,6 @@ export type PageHeaderProps = {
 };
 
 type HeaderAreaRefs = {
-  status: Ref<HTMLDivElement>;
-  description: Ref<HTMLDivElement>;
   actions: Ref<HTMLDivElement>;
 };
 
@@ -56,7 +54,7 @@ export function PageHeader({
   headingRef,
   areaRefs,
 }: PageHeaderProps & {
-  /** The elements screens fill through `PageHeaderStatus`, `PageHeaderDescription` and `PageHeaderActions`. */
+  /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
 }) {
   const narrow = useIsNarrow();
@@ -84,10 +82,8 @@ export function PageHeader({
       <HStack gap={2} vAlign="center" wrap="wrap">
         {markedTitle}
         {status}
-        {areaRefs && <div ref={areaRefs.status} className="oc-portal-slot" />}
       </HStack>
       {description && <Text color="secondary">{description}</Text>}
-      {areaRefs && <div ref={areaRefs.description} className="oc-portal-slot" />}
     </VStack>
   );
 
@@ -111,27 +107,23 @@ export function PageHeader({
 
 type HeaderAreas = {
   headingId: string | undefined;
-  status: HTMLElement | null;
-  description: HTMLElement | null;
   actions: HTMLElement | null;
 };
 
 /** Undefined outside a `Page` or `PageWithHeader`; holds null areas inside one until its header has drawn them. */
 const HeaderAreasContext = createContext<HeaderAreas | undefined>(undefined);
-const noAreas: HeaderAreas = { headingId: undefined, status: null, description: null, actions: null };
+const noAreas: HeaderAreas = { headingId: undefined, actions: null };
 
 export function useHeaderAreasController(providedHeadingId?: string, active = true) {
   const generatedHeadingId = useId();
-  const [status, setStatus] = useState<HTMLDivElement | null>(null);
-  const [description, setDescription] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const headingId = active ? (providedHeadingId ?? generatedHeadingId) : undefined;
   const areas = useMemo(
-    () => (active ? { headingId, status, description, actions } : noAreas),
-    [active, headingId, status, description, actions],
+    () => (active ? { headingId, actions } : noAreas),
+    [active, headingId, actions],
   );
   const areaRefs = useMemo<HeaderAreaRefs>(
-    () => ({ status: setStatus, description: setDescription, actions: setActions }),
+    () => ({ actions: setActions }),
     [],
   );
   return { headingId, areas, areaRefs };
@@ -139,33 +131,16 @@ export function useHeaderAreasController(providedHeadingId?: string, active = tr
 
 export { HeaderAreasContext };
 
-type HeaderAreaSlot = "status" | "description" | "actions";
-
-function HeaderArea({ area, children }: { area: HeaderAreaSlot; children: ReactNode }) {
-  const areas = useContext(HeaderAreasContext);
-  if (!areas) return <>{children}</>;
-  const element = areas[area];
-  return element ? createPortal(children, element) : null;
-}
-
 /** The id of the `<h1>` rendered by the enclosing `Page` or `PageWithHeader`, for `aria-labelledby` (e.g. `NotSetUp`). */
 export function usePageHeadingId(): string | undefined {
   return useContext(HeaderAreasContext)?.headingId;
 }
 
-/** Draws a view's status (such as a connector's health) beside the title of its page header. */
-export function PageHeaderStatus({ children }: { children: ReactNode }) {
-  return <HeaderArea area="status">{children}</HeaderArea>;
-}
-
-/** Draws a view's one-line description under the title of its page header, wherever the screen renders it. */
-export function PageHeaderDescription({ children }: { children: string }) {
-  return <HeaderArea area="description"><Text color="secondary">{children}</Text></HeaderArea>;
-}
-
 /** Draws a view's actions in the action area of its page header, wherever the screen renders it. */
 export function PageHeaderActions({ children }: { children: ReactNode }) {
-  return <HeaderArea area="actions">{children}</HeaderArea>;
+  const areas = useContext(HeaderAreasContext);
+  if (!areas) return <>{children}</>;
+  return areas.actions ? createPortal(children, areas.actions) : null;
 }
 
 /**

@@ -110,7 +110,7 @@ export function DividerRows({
         {items.map((child, index) => (
           isValidElement(child) && child.type === DividerRow
             ? child
-            : <li key={index} className="oc-divider-row">{child}</li>
+            : <li key={isValidElement(child) && child.key != null ? child.key : index} className="oc-divider-row">{child}</li>
         ))}
       </VStack>
     </SizeProvider>

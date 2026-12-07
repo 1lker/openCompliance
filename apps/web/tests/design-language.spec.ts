@@ -354,17 +354,30 @@ test("the credit matches the license and homepage Astryx declares", () => {
   }
 });
 
-test("the shared ui stylesheet styles only classes the app renders", () => {
+test("the shared ui stylesheets style only classes the app renders, and no unapproved Astryx internals", () => {
   const src = new URL("../src/", import.meta.url);
-  const sheet = readFileSync(new URL("ui/ui.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const classes = new Set([...sheet.matchAll(/([^{}]+)\{/g)]
-    .flatMap(([, selector]) => [...selector!.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(([, name]) => name!)));
-  expect(classes.size).toBeGreaterThan(0);
+  const classNamesIn = (file: string) => {
+    const sheet = readFileSync(new URL(file, src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    return new Set([...sheet.matchAll(/([^{}]+)\{/g)]
+      .flatMap(([, selector]) => [...selector!.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(([, name]) => name!)));
+  };
+  const uiClasses = classNamesIn("ui/ui.css");
+  const shellClasses = classNamesIn("ui/shell.css");
+  expect(uiClasses.size).toBeGreaterThan(0);
+  expect(shellClasses.size).toBeGreaterThan(0);
   const code = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((path) => /\.tsx?$/.test(path))
     .map((path) => readFileSync(new URL(path, src), "utf8"))
     .join("\n");
-  expect([...classes].filter((name) => !name.startsWith("astryx-") && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
+  // DESIGN.md §4.8: ui.css never reaches into Astryx internals; shell.css keeps only the documented shell exceptions.
+  expect([...uiClasses].filter((name) => name.startsWith("astryx-"))).toEqual([]);
+  expect([...uiClasses].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
+  expect([...shellClasses].filter((name) => name.startsWith("astryx-")).sort()).toEqual([
+    "astryx-app-shell-sidenav",
+    "astryx-layout-content",
+    "astryx-mobile-nav-drawer",
+  ]);
+  expect([...shellClasses].filter((name) => !name.startsWith("astryx-") && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
 });
 
 test("no stylesheet under src pulls in another with @import, which the lint cannot see", () => {
