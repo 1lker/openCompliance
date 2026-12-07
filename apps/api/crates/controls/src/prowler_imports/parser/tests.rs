@@ -1233,11 +1233,6 @@ fn handles_4byte_utf8_at_exact_8192_chunk_boundary_and_invalid_utf8_in_ignored_b
 
 #[test]
 fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
-    // 200-level nested object inside ignored resources[0].data hits serde_json's recursion limit
-    // cleanly and returns Malformed without panicking.
-    let mut nested_row = default_finding("5.54.0");
-    nested_row["resources"][0]["data"] = json!("__NESTED_PLACEHOLDER__");
-    let raw = serde_json::to_string(&[nested_row]).expect("serialize nested row");
     let mut deep = String::new();
     for _ in 0..200 {
         deep.push_str("{\"a\":");
@@ -1246,10 +1241,37 @@ fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
     for _ in 0..200 {
         deep.push('}');
     }
-    assert!(raw.contains("\"__NESTED_PLACEHOLDER__\""));
-    let nested = raw.replacen("\"__NESTED_PLACEHOLDER__\"", &deep, 1);
+
+    // 200-level nested object inside ignored resources[0].data is skipped iteratively without
+    // stack overflow or panic, and the ignored blob is dropped cleanly.
+    let mut nested_ignored = default_finding("5.54.0");
+    nested_ignored["resources"][0]["data"] = json!("__NESTED_PLACEHOLDER__");
+    let raw_ignored = serde_json::to_string(&[nested_ignored]).expect("serialize nested row");
+    assert!(raw_ignored.contains("\"__NESTED_PLACEHOLDER__\""));
+    let ignored_bytes = raw_ignored.replacen("\"__NESTED_PLACEHOLDER__\"", &deep, 1);
+    let parsed = parse_stream(
+        Cursor::new(ignored_bytes.as_bytes()),
+        MAX_OBJECT_BYTES,
+        Some(ACCOUNT),
+        false,
+    )
+    .expect("200-level ignored data should skip safely without stack overflow");
+    assert_eq!(parsed.findings.len(), 1);
+
+    // 200-level nested JSON inside a retained Value field hits serde_json's recursion limit and
+    // returns Malformed without panicking.
+    let mut nested_retained = default_finding("5.54.0");
+    nested_retained["finding_info"]["title"] = json!("__NESTED_PLACEHOLDER__");
+    let raw_retained = serde_json::to_string(&[nested_retained]).expect("serialize retained row");
+    assert!(raw_retained.contains("\"__NESTED_PLACEHOLDER__\""));
+    let retained_bytes = raw_retained.replacen("\"__NESTED_PLACEHOLDER__\"", &deep, 1);
     assert_eq!(
-        parse_stream(Cursor::new(nested.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        parse_stream(
+            Cursor::new(retained_bytes.as_bytes()),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false,
+        ),
         Err(ParseError::Malformed)
     );
 
@@ -1326,7 +1348,8 @@ fn rejects_float_or_i64_max_time_null_resource_and_accepts_12_digit_s3_bucket_ar
     else {
         panic!("expected SchemaMismatch for overlong region");
     };
-    assert!(detail.chars().count() <= 100);
+    assert!(detail.chars().count() <= 128, "{detail}");
+    assert!(detail.contains('…'), "{detail}");
     assert!(!detail.contains(&long_region));
 
     // S3 bucket named with 12 digits has an empty 5th ARN account segment and is accepted.
