@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod collect;
 pub mod evaluate;
 pub mod manifest;
+pub mod owners;
 pub mod report;
 pub mod routes;
 pub mod rules;

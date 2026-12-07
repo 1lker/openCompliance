@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 24,
+  "version": 25,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1202,7 +1202,8 @@
         "okta.admin-mfa@1",
         "google-workspace.super-admin-count@2",
         "aws-iam-admin-users-mfa@1",
-        "aws-iam-no-full-admin-custom-policies@1"
+        "aws-iam-no-full-admin-custom-policies@1",
+        "github.org-owners-approved@1"
       ],
       "mappings": [
         {

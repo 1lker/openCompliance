@@ -287,6 +287,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[15],
     github_tests::rules::CATALOG[16],
     github_tests::rules::CATALOG[17],
+    github_tests::rules::CATALOG[18],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,

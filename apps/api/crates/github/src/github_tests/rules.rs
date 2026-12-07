@@ -1,6 +1,6 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
-use super::{alerts, visibility};
+use super::{alerts, owners, visibility};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -224,6 +224,14 @@ pub const REPOSITORY_VISIBILITY: RuleIdentity = rule(
     "Every selected repository that is public is on the operator's list of repositories approved to be public.",
 );
 
+pub const ORGANIZATION_OWNERS: RuleIdentity = rule(
+    "github.org-owners-approved",
+    "github.org-owners-approved@1",
+    &["members:read"],
+    "Organization owners approved",
+    "Only people on the operator's approved owner list hold the organization owner role.",
+);
+
 /// Rules that judge each selected repository's open alerts against the days the operator set,
 /// in the order the screen lists them, after [`REPOSITORY_RULES`].
 pub const ALERT_RULES: [RuleIdentity; 5] = [
@@ -259,17 +267,18 @@ pub const REPOSITORY_RULES: [RuleIdentity; 9] = [
 ];
 
 /// Rules that run once per installation organization, in the order the screen lists them.
-pub const ORGANIZATION_RULES: [RuleIdentity; 3] = [
+pub const ORGANIZATION_RULES: [RuleIdentity; 4] = [
     ORGANIZATION_TWO_FACTOR,
     MEMBERS_TWO_FACTOR,
     COLLABORATORS_TWO_FACTOR,
+    ORGANIZATION_OWNERS,
 ];
 
 const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or the listings disagree: a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer, or a filtered listing named an account the unfiltered listing did not, because the organization changed while it was read.";
 
 const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
 
-pub const CATALOG: [CatalogRule; 18] = [
+pub const CATALOG: [CatalogRule; 19] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -486,24 +495,27 @@ pub const CATALOG: [CatalogRule; 18] = [
             insufficient_when: "GitHub did not show the repository or its visibility, or the repository is public and the approved list is not set.",
         }],
     },
+    owners::CATALOG,
 ];
 
 /// The settings the GitHub rules judge with, by rule.
-pub const PARAMETERS: [RuleParameters; 6] = [
+pub const PARAMETERS: [RuleParameters; 7] = [
     alerts::PARAMETERS[0],
     alerts::PARAMETERS[1],
     alerts::PARAMETERS[2],
     alerts::PARAMETERS[3],
     alerts::PARAMETERS[4],
     visibility::PARAMETERS,
+    owners::PARAMETERS,
 ];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 6] = [
+pub const JUDGES: [Judge; 7] = [
     alerts::JUDGES[0],
     alerts::JUDGES[1],
     alerts::JUDGES[2],
     alerts::JUDGES[3],
     alerts::JUDGES[4],
     visibility::JUDGE,
+    owners::JUDGE,
 ];

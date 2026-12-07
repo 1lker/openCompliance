@@ -13,6 +13,7 @@ use super::{
     alerts::{self, AlertSettings},
     collect,
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
+    owners,
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
@@ -139,6 +140,7 @@ pub fn fitting(
 pub struct RunSettings {
     pub alerts: AlertSettings,
     pub visibility: Settings,
+    pub owners: Settings,
 }
 
 impl RunSettings {
@@ -147,6 +149,7 @@ impl RunSettings {
         Self {
             alerts: AlertSettings::defaults(),
             visibility: Settings::defaults(visibility::PARAMETERS.parameters),
+            owners: Settings::defaults(owners::PARAMETERS.parameters),
         }
     }
 
@@ -158,8 +161,9 @@ impl RunSettings {
     ) -> Result<Self, sqlx::Error> {
         Ok(Self {
             alerts: AlertSettings::resolve(&mut *connection, workspace).await?,
-            visibility: test_settings::resolve(connection, workspace, &visibility::PARAMETERS)
+            visibility: test_settings::resolve(&mut *connection, workspace, &visibility::PARAMETERS)
                 .await?,
+            owners: test_settings::resolve(connection, workspace, &owners::PARAMETERS).await?,
         })
     }
 }
@@ -313,6 +317,7 @@ pub(crate) async fn collect_with_status(
             transport,
             credentials,
             installation,
+            settings,
             started_at,
             PREPARE_TIMEOUT,
         )
@@ -344,6 +349,7 @@ pub async fn organization(
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    settings: &RunSettings,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> Vec<CheckResult> {
@@ -352,6 +358,7 @@ pub async fn organization(
         transport,
         credentials,
         installation,
+        settings,
         started_at,
         limit,
     )
@@ -364,6 +371,7 @@ async fn organization_with_health(
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    settings: &RunSettings,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> (RunHealth, Vec<CheckResult>) {
@@ -391,6 +399,9 @@ async fn organization_with_health(
         health.note_source(&accounts.disabled);
         health.note_source(&accounts.insecure);
     }
+    let org_owners =
+        collect::organization_owners(transport, credentials, installation, limit).await;
+    health.note_source(&org_owners);
     let accounts = account_lists.iter().map(|accounts| {
         (
             account_rule(accounts.kind),
@@ -402,7 +413,7 @@ async fn organization_with_health(
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();
-    let results = [(ORGANIZATION_TWO_FACTOR, two_factor)]
+    let mut results: Vec<CheckResult> = [(ORGANIZATION_TWO_FACTOR, two_factor)]
         .into_iter()
         .chain(accounts)
         .map(|(rule, evaluation)| {
@@ -416,6 +427,14 @@ async fn organization_with_health(
             )
         })
         .collect();
+    results.push(owners::result(
+        workspace,
+        target,
+        &org_owners,
+        &settings.owners,
+        started_at,
+        finished_at,
+    ));
     (health, results)
 }
 
