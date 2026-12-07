@@ -783,6 +783,7 @@ async fn an_org_level_install_records_the_workspace_it_read_and_its_admin_listin
     ], "response_metadata": {"next_cursor": ""}});
     // Marcus Lee is an organization admin, which users.list does not show.
     let admins_and_owners = everyone.clone();
+    let deactivated_empty = json!({"ok": true, "users": [], "response_metadata": {"next_cursor": ""}});
     let fake = FakeSlack::start(vec![
         enterprise_auth_test("T0NORTHWIND"),
         enterprise_auth_test("T0NORTHWIND"),
@@ -790,8 +791,10 @@ async fn an_org_level_install_records_the_workspace_it_read_and_its_admin_listin
         users(),
         users(),
         ("admin.users.list", 200, everyone.clone()),
+        ("admin.users.list", 200, deactivated_empty.clone()),
         ("admin.users.list", 200, admins_and_owners),
         ("admin.users.list", 200, everyone),
+        ("admin.users.list", 200, deactivated_empty),
         (
             "admin.users.list",
             200,
@@ -1523,6 +1526,12 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
         "ok": true,
         "users": [
             {"id": "U0PRIYA", "email": "priya.shah@northwind.example", "is_active": true, "has_2fa": true, "has_sso": false},
+        ],
+        "response_metadata": {"next_cursor": ""},
+    });
+    let deactivated_ok = json!({
+        "ok": true,
+        "users": [
             {"id": "U0CLEO", "email": "cleo.patel@northwind.example", "is_active": false, "deactivated_ts": 1_762_387_200, "has_2fa": false, "has_sso": false},
         ],
         "response_metadata": {"next_cursor": ""},
@@ -1540,6 +1549,7 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
         missing_email_auth,
         ("users.list", 200, page(vec![no_email_priya], "")),
         ("admin.users.list", 200, admin_ok.clone()),
+        ("admin.users.list", 200, deactivated_ok.clone()),
         ("admin.users.list", 200, admins_ok.clone()),
         // Run 2: Enterprise org install with all scopes -> passes with deactivated_ts.
         enterprise_auth.clone(),
@@ -1555,6 +1565,7 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
             ),
         ),
         ("admin.users.list", 200, admin_ok),
+        ("admin.users.list", 200, deactivated_ok.clone()),
         ("admin.users.list", 200, admins_ok.clone()),
         // Run 3: non-admin token refused by admin.users.list (`not_an_admin`).
         enterprise_auth.clone(),
@@ -1565,6 +1576,11 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
                 vec![member("U0PRIYA", "Priya Shah", "owner", Some(true)), cleo],
                 "",
             ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_admin"}),
         ),
         (
             "admin.users.list",
@@ -1592,6 +1608,7 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
             json!({"ok": false, "error": "ratelimited"}),
         ),
         ("admin.users.list", 200, admins_ok.clone()),
+        ("admin.users.list", 200, deactivated_ok),
         ("admin.users.list", 200, admins_ok),
     ])
     .await;

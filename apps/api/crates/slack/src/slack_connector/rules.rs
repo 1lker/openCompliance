@@ -162,6 +162,9 @@ pub struct Reading<'a> {
     pub listing: &'a Listing,
     /// `admin.users.list` on the Enterprise path; `None` on every other install.
     pub admin: Option<&'a AdminListing>,
+    /// `admin.users.list` with `is_active=false` on the Enterprise path, carrying
+    /// `deactivated_ts` for deactivated accounts; `None` on every other install.
+    pub deactivated_admin: Option<&'a AdminListing>,
     /// `admin.users.list` of the organization's admins and owners on the Enterprise path.
     pub admins_and_owners: Option<&'a AdminListing>,
     /// Scopes Slack reported for the token; empty when not reported.
@@ -462,7 +465,7 @@ impl Reading<'_> {
     /// connection's health names it.
     pub(crate) fn error(&self) -> Option<SlackError> {
         self.listing.error.or_else(|| {
-            [self.admin, self.admins_and_owners]
+            [self.admin, self.deactivated_admin, self.admins_and_owners]
                 .into_iter()
                 .flatten()
                 .find_map(|listing| listing.error)

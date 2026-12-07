@@ -24,6 +24,9 @@ const SLACKBOT: &str = "USLACKBOT";
 /// leaves owners out, both together return both.
 const ADMINS_AND_OWNERS: [(&str, &str); 2] =
     [("include_admins", "true"), ("include_owners", "true")];
+/// `admin.users.list` defaults `is_active` to true, so reading deactivated users and their
+/// `deactivated_ts` on Enterprise requires passing `is_active=false`.
+const DEACTIVATED_USERS: [(&str, &str); 1] = [("is_active", "false")];
 
 /// Why a Slack call gave no usable answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -582,6 +585,18 @@ impl Slack {
         deadline: Instant,
     ) -> AdminListing {
         self.admin_listing(token, team, &ADMINS_AND_OWNERS, deadline)
+            .await
+    }
+
+    /// Deactivated users of the workspace with `is_active` false and `deactivated_ts`
+    /// (`admin.users.list` with `is_active=false`, Enterprise organization installs only).
+    pub async fn deactivated_admin_users(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        deadline: Instant,
+    ) -> AdminListing {
+        self.admin_listing(token, team, &DEACTIVATED_USERS, deadline)
             .await
     }
 

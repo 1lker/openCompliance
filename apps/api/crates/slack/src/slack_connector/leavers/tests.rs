@@ -1,6 +1,6 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use ring::digest::{SHA256, digest};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use super::{
     LEAVER_GRACE_DAYS, LEAVERS_DEACTIVATED, LEAVERS_JUDGE, LEAVERS_PARAMETERS, leavers_result,
@@ -130,6 +130,7 @@ fn reading<'a>(
         plan,
         listing,
         admin,
+        deactivated_admin: None,
         admins_and_owners: None,
         granted_scopes: granted,
         sso_enforces_mfa: false,
@@ -170,11 +171,16 @@ fn replayed(result: &CheckResult) -> Outcome {
 
 fn exported(mut document: serde_json::Value) -> Bundle {
     document.sort_all_objects();
-    let digest = Sha256::digest(serde_json::to_vec(&document).unwrap());
+    let hash = digest(&SHA256, &serde_json::to_vec(&document).unwrap());
+    let hex: String = hash
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: WORKSPACE.to_owned(),
-        check_id: format!("{}-{digest:x}", LEAVERS_DEACTIVATED.check_prefix),
+        check_id: format!("{}-{hex}", LEAVERS_DEACTIVATED.check_prefix),
         record: document,
     }
 }
@@ -614,17 +620,23 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     let admin = AdminListing {
         users: vec![
             admin_user("U0PRIYA", Some("priya@northwind.example"), Some(true), None),
-            admin_user(
-                "U0CLEO",
-                Some("cleo@northwind.example"),
-                Some(false),
-                Some(1_762_387_200),
-            ),
             admin_user("U0DEV", Some("dev@northwind.example"), Some(true), None),
         ],
         error: None,
     };
-    let read = reading(&listing, Some(&admin), Some(Plan::Enterprise), &granted);
+    let deactivated_admin = AdminListing {
+        users: vec![admin_user(
+            "U0CLEO",
+            Some("cleo@northwind.example"),
+            Some(false),
+            Some(1_762_387_200),
+        )],
+        error: None,
+    };
+    let read = Reading {
+        deactivated_admin: Some(&deactivated_admin),
+        ..reading(&listing, Some(&admin), Some(Plan::Enterprise), &granted)
+    };
 
     // Cleo is deactivated on Enterprise with deactivated_ts recorded.
     let cleo_roster = roster(vec![leaver(

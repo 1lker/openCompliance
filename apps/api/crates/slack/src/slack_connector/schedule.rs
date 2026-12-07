@@ -85,10 +85,16 @@ pub(crate) async fn run_tests(
             },
             None,
             None,
+            None,
         )
     };
-    let (identity, listing, admin, admins_and_owners): (_, _, Option<AdminListing>, _) = match token
-    {
+    let (identity, listing, admin, deactivated_admin, admins_and_owners): (
+        _,
+        _,
+        Option<AdminListing>,
+        Option<AdminListing>,
+        _,
+    ) = match token {
         None => refused(SlackError::Authentication),
         Some(token) => {
             let read = async {
@@ -104,15 +110,33 @@ pub(crate) async fn run_tests(
                             != Some(identity.team_id.as_str()))
                         .then_some(identity.team_id.as_str());
                         let listing = config.slack.members(&token, team, deadline).await;
-                        let (admin, admins_and_owners) = if stored.enterprise_install {
-                            (
-                                Some(config.slack.admin_users(&token, team, deadline).await),
-                                Some(config.slack.admins_and_owners(&token, team, deadline).await),
-                            )
-                        } else {
-                            (None, None)
-                        };
-                        (Some(identity), listing, admin, admins_and_owners)
+                        let (admin, deactivated_admin, admins_and_owners) =
+                            if stored.enterprise_install {
+                                (
+                                    Some(config.slack.admin_users(&token, team, deadline).await),
+                                    Some(
+                                        config
+                                            .slack
+                                            .deactivated_admin_users(&token, team, deadline)
+                                            .await,
+                                    ),
+                                    Some(
+                                        config
+                                            .slack
+                                            .admins_and_owners(&token, team, deadline)
+                                            .await,
+                                    ),
+                                )
+                            } else {
+                                (None, None, None)
+                            };
+                        (
+                            Some(identity),
+                            listing,
+                            admin,
+                            deactivated_admin,
+                            admins_and_owners,
+                        )
                     }
                     Ok(_) => refused(SlackError::Authentication),
                     Err(error) => refused(error),
@@ -144,6 +168,7 @@ pub(crate) async fn run_tests(
         plan,
         listing: &listing,
         admin: admin.as_ref(),
+        deactivated_admin: deactivated_admin.as_ref(),
         admins_and_owners: admins_and_owners.as_ref(),
         granted_scopes,
         sso_enforces_mfa: stored.sso_enforces_mfa,

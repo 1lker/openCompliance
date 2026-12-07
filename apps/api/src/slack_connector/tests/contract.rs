@@ -218,6 +218,7 @@ fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
         plan,
         listing,
         admin: None,
+        deactivated_admin: None,
         admins_and_owners: None,
         granted_scopes: &[],
         sso_enforces_mfa: false,
@@ -850,23 +851,28 @@ async fn users_list_and_admin_users_list_parse_email_is_active_and_deactivated_t
             "admin.users.list",
             200,
             admin_page(
-                vec![
-                    json!({
-                        "id": "U0PRIYA",
-                        "email": "priya.shah@northwind.example",
-                        "is_active": true,
-                        "has_2fa": true,
-                        "has_sso": false
-                    }),
-                    json!({
-                        "id": "U0CLEO",
-                        "email": "cleo.patel@northwind.example",
-                        "is_active": false,
-                        "deactivated_ts": 1_762_387_200,
-                        "has_2fa": false,
-                        "has_sso": false
-                    }),
-                ],
+                vec![json!({
+                    "id": "U0PRIYA",
+                    "email": "priya.shah@northwind.example",
+                    "is_active": true,
+                    "has_2fa": true,
+                    "has_sso": false
+                })],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            admin_page(
+                vec![json!({
+                    "id": "U0CLEO",
+                    "email": "cleo.patel@northwind.example",
+                    "is_active": false,
+                    "deactivated_ts": 1_762_387_200,
+                    "has_2fa": false,
+                    "has_sso": false
+                })],
                 "",
             ),
         ),
@@ -885,13 +891,25 @@ async fn users_list_and_admin_users_list_parse_email_is_active_and_deactivated_t
         .slack
         .admin_users(&token(), Some("T0NORTHWIND"), deadline())
         .await;
+    let deactivated_admin = fake
+        .slack
+        .deactivated_admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
     let non_admin = fake
         .slack
         .admin_users(&token(), Some("T0NORTHWIND"), deadline())
         .await;
     assert_eq!(listing.error, None);
     assert_eq!(admin.error, None);
+    assert_eq!(deactivated_admin.error, None);
     assert_eq!(non_admin.error, Some(SlackError::MissingScope));
+    assert!(
+        fake.forms
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(method, form)| method == "admin.users.list" && form.contains("is_active=false"))
+    );
 
     let granted: Vec<String> = ENTERPRISE_SCOPES
         .iter()
@@ -920,6 +938,7 @@ async fn users_list_and_admin_users_list_parse_email_is_active_and_deactivated_t
         .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
 
     let read = Reading {
+        deactivated_admin: Some(&deactivated_admin),
         granted_scopes: &granted,
         ..enterprise_reading(&listing, &admin, true)
     };

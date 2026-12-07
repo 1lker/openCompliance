@@ -589,14 +589,22 @@ fn not_judged(
     .with_settings(settings.clone())
 }
 
-/// Merges human Slack accounts from `users.list` and, on Enterprise, `admin.users.list`,
-/// deduplicated by Slack user ID so a user seen across pages never counts as two accounts.
+/// Merges human Slack accounts from `users.list` and, on Enterprise, `admin.users.list` (active
+/// and `is_active=false`), deduplicated by Slack user ID so a user seen across pages never counts
+/// as two accounts.
 fn merge_accounts<'a>(reading: &Reading<'a>) -> Vec<SlackAccount<'a>> {
-    let mut admin_by_id: BTreeMap<&'a str, &'a AdminUser> = BTreeMap::new();
+    let mut admin_by_id: BTreeMap<&'a str, (&'a AdminUser, Option<bool>)> = BTreeMap::new();
+    if let Some(admin) = reading.deactivated_admin {
+        for user in &admin.users {
+            if user.person() {
+                admin_by_id.insert(user.id.as_str(), (user, user.is_active.or(Some(false))));
+            }
+        }
+    }
     if let Some(admin) = reading.admin {
         for user in &admin.users {
             if user.person() {
-                admin_by_id.insert(user.id.as_str(), user);
+                admin_by_id.insert(user.id.as_str(), (user, user.is_active));
             }
         }
     }
@@ -608,7 +616,7 @@ fn merge_accounts<'a>(reading: &Reading<'a>) -> Vec<SlackAccount<'a>> {
         let admin = admin_by_id.get(member.id.as_str()).copied();
         let email = member
             .email()
-            .or_else(|| admin.and_then(AdminUser::email))
+            .or_else(|| admin.and_then(|(user, _)| user.email()))
             .map(normalize_email);
         accounts.insert(
             member.id.as_str(),
@@ -617,21 +625,21 @@ fn merge_accounts<'a>(reading: &Reading<'a>) -> Vec<SlackAccount<'a>> {
                 display_name: member.display_name(),
                 email,
                 deleted: member.deleted,
-                is_active: admin.and_then(|user| user.is_active),
+                is_active: admin.and_then(|(_, is_active)| is_active),
                 deactivated_ts: admin
-                    .and_then(|user| user.deactivated_ts)
+                    .and_then(|(user, _)| user.deactivated_ts)
                     .filter(|&ts| ts > 0),
                 from_admin_only: false,
             },
         );
     }
-    for (&id, &admin) in &admin_by_id {
+    for (&id, &(admin, is_active)) in &admin_by_id {
         accounts.entry(id).or_insert_with(|| SlackAccount {
             user_id: id,
             display_name: admin.email().unwrap_or(id),
             email: admin.email().map(normalize_email),
-            deleted: admin.is_active == Some(false),
-            is_active: admin.is_active,
+            deleted: is_active == Some(false),
+            is_active,
             deactivated_ts: admin.deactivated_ts.filter(|&ts| ts > 0),
             from_admin_only: true,
         });
@@ -781,10 +789,12 @@ pub fn leavers_result(
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
-    if let Some(admin) = reading.admin
-        && let Some(error) = admin.error
-    {
-        coverage = coverage.and(!admin.users.is_empty(), reason(error));
+    let admin_error = [reading.admin, reading.deactivated_admin]
+        .into_iter()
+        .flatten()
+        .find_map(|listing| listing.error.map(|error| (!listing.users.is_empty(), error)));
+    if let Some((observed, error)) = admin_error {
+        coverage = coverage.and(observed, reason(error));
     }
     if active_without_email > 0 {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
@@ -819,9 +829,7 @@ pub fn leavers_result(
             "Open Compliance test settings".to_owned(),
         ));
     }
-    if let Some(admin) = reading.admin
-        && let Some(error) = admin.error
-    {
+    if let Some((_, error)) = admin_error {
         facts.push(observation(
             reading,
             "evidence-gap-admin".to_owned(),
