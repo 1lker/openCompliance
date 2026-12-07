@@ -2068,7 +2068,6 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         });
 
         if !has_eligible_cluster {
-            ineligible_projects = ineligible_projects.saturating_add(1);
             if has_unknown_tier {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                 facts.push_gap(
@@ -2080,7 +2079,8 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                     ),
                     "GET /api/atlas/v2/groups/{groupId}/clusters",
                 );
-            } else {
+            } else if group.clusters_error.is_none() {
+                ineligible_projects = ineligible_projects.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::OutOfLicence);
                 facts.push_gap(
                     format!("tier-ineligible-{}", slug(&group.id)),

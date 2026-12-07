@@ -1582,12 +1582,25 @@ impl EvalCtx<'_> {
             }
         }
 
+        // Deduplicate `requested_scope` up front so both the half-budget scope probe and
+        // omitted-project counts operate on the exact set `CheckResult::new` keeps.
+        collection.run.requested_scope.sort_unstable();
+        collection.run.requested_scope.dedup();
+
         if collection.run.requested_scope.len() > 1 {
             // Collapse `requested_scope` to the org target ID when project IDs alone consume
-            // more than half the portable export budget (doubled scope no longer fits), leaving
-            // room for pinned summaries and failing observations.
-            let mut doubled_scope = collection.run.requested_scope.clone();
-            doubled_scope.extend(collection.run.requested_scope.iter().cloned());
+            // more than half the portable export budget (a 2x synthetic scope no longer fits),
+            // leaving room for pinned summaries and failing observations. Synthetic entries are
+            // strictly distinct so `CheckResult::new`'s `sort_unstable` + `dedup` cannot collapse
+            // them back to 1x scope.
+            let mut doubled_scope =
+                Vec::with_capacity(collection.run.requested_scope.len().saturating_mul(2));
+            for (idx, entry) in collection.run.requested_scope.iter().enumerate() {
+                let target_len = serde_json::to_string(entry)
+                    .map_or(entry.len(), |encoded| encoded.len().saturating_sub(2));
+                doubled_scope.push(scope_probe_entry('a', idx, target_len));
+                doubled_scope.push(scope_probe_entry('b', idx, target_len));
+            }
             let mut scope_probe_col = collection.clone();
             scope_probe_col.run.requested_scope = doubled_scope;
             let scope_probe = CheckResult::new(
@@ -1623,9 +1636,9 @@ impl EvalCtx<'_> {
             removable.push((FactKind::Info, obs));
         }
 
-        let build = |kept: usize| -> CheckResult {
-            let mut obs = Vec::with_capacity(pinned.len() + kept + 1);
-            obs.extend(pinned.iter().cloned());
+        let build = |col: &Collection, pinned_obs: &[Observation], kept: usize| -> CheckResult {
+            let mut obs = Vec::with_capacity(pinned_obs.len() + kept + 1);
+            obs.extend(pinned_obs.iter().cloned());
             obs.extend(removable[..kept].iter().map(|(_, item)| item.clone()));
             let omitted = &removable[kept..];
             if !omitted.is_empty() {
@@ -1672,28 +1685,35 @@ impl EvalCtx<'_> {
                     observed_at: self.finished_at,
                 });
             }
-            CheckResult::new(collection.clone(), outcome, obs, description.clone())
+            CheckResult::new(col.clone(), outcome, obs, description.clone())
         };
 
-        let all_candidate = build(removable.len());
-        if portable::fits(EXPORT_BOUND_WORKSPACE, &all_candidate) {
-            return all_candidate;
-        }
-
-        if portable::fits(EXPORT_BOUND_WORKSPACE, &build(0)) {
+        let fit_removable = |col: &Collection, pinned_obs: &[Observation]| -> Option<CheckResult> {
+            let all_candidate = build(col, pinned_obs, removable.len());
+            if portable::fits(EXPORT_BOUND_WORKSPACE, &all_candidate) {
+                return Some(all_candidate);
+            }
+            if !portable::fits(EXPORT_BOUND_WORKSPACE, &build(col, pinned_obs, 0)) {
+                return None;
+            }
             let (mut fitting, mut over) = (0usize, removable.len());
             while over - fitting > 1 {
                 let middle = fitting + (over - fitting) / 2;
-                if portable::fits(EXPORT_BOUND_WORKSPACE, &build(middle)) {
+                if portable::fits(EXPORT_BOUND_WORKSPACE, &build(col, pinned_obs, middle)) {
                     fitting = middle;
                 } else {
                     over = middle;
                 }
             }
-            return build(fitting);
+            Some(build(col, pinned_obs, fitting))
+        };
+
+        if let Some(fitted) = fit_removable(&collection, &pinned) {
+            return fitted;
         }
 
-        // Collapse scope if not yet collapsed and retry once before dropping pinned rows.
+        // Collapse scope if not yet collapsed and re-run binary search over `removable` so
+        // failing observations are retained before dropping pinned rows.
         if collection.run.requested_scope.len() > 1 {
             let omitted_projects = collection.run.requested_scope.len().saturating_sub(1);
             collection.run.requested_scope = vec![self.inputs.target().id];
@@ -1706,32 +1726,8 @@ impl EvalCtx<'_> {
                 source: catalog::SOURCE.to_owned(),
                 observed_at: self.finished_at,
             });
-            let zero_candidate = CheckResult::new(
-                collection.clone(),
-                outcome,
-                pinned.clone(),
-                description.clone(),
-            );
-            if portable::fits(EXPORT_BOUND_WORKSPACE, &zero_candidate) {
-                let total_omitted = removable.len();
-                let mut obs = pinned;
-                if total_omitted > 0 {
-                    obs.push(Observation {
-                        key: "observations-omitted".to_owned(),
-                        label: "Observations omitted for portable export".to_owned(),
-                        detail: format!(
-                            "{total_omitted} additional observation(s) not listed here so that the check record fits in one portable export."
-                        ),
-                        source: catalog::SOURCE.to_owned(),
-                        observed_at: self.finished_at,
-                    });
-                }
-                let with_note =
-                    CheckResult::new(collection.clone(), outcome, obs, description.clone());
-                if portable::fits(EXPORT_BOUND_WORKSPACE, &with_note) {
-                    return with_note;
-                }
-                return zero_candidate;
+            if let Some(fitted) = fit_removable(&collection, &pinned) {
+                return fitted;
             }
         }
 
@@ -1751,6 +1747,17 @@ impl EvalCtx<'_> {
             description,
         )
     }
+}
+
+fn scope_probe_entry(prefix: char, idx: usize, target_len: usize) -> String {
+    let mut entry = format!("{prefix}{idx:x}");
+    if entry.len() < target_len {
+        entry.reserve(target_len - entry.len());
+        while entry.len() < target_len {
+            entry.push('_');
+        }
+    }
+    entry
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

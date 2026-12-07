@@ -2261,9 +2261,9 @@ struct WireProcessArgs {
     #[serde(default)]
     tls_cipher_config_mode: Option<String>,
     #[serde(default)]
-    custom_openssl_cipher_config_tls12: Vec<String>,
+    custom_openssl_cipher_config_tls12: Option<Vec<String>>,
     #[serde(default)]
-    custom_openssl_cipher_config_tls13: Vec<String>,
+    custom_openssl_cipher_config_tls13: Option<Vec<String>>,
     #[serde(default)]
     javascript_enabled: Option<bool>,
     #[serde(default)]
@@ -2275,8 +2275,12 @@ impl WireProcessArgs {
         ProcessArgs {
             minimum_enabled_tls_protocol: self.minimum_enabled_tls_protocol,
             tls_cipher_config_mode: self.tls_cipher_config_mode,
-            custom_openssl_cipher_config_tls12: self.custom_openssl_cipher_config_tls12,
-            custom_openssl_cipher_config_tls13: self.custom_openssl_cipher_config_tls13,
+            custom_openssl_cipher_config_tls12: self
+                .custom_openssl_cipher_config_tls12
+                .unwrap_or_default(),
+            custom_openssl_cipher_config_tls13: self
+                .custom_openssl_cipher_config_tls13
+                .unwrap_or_default(),
             javascript_enabled: self.javascript_enabled,
             no_table_scan: self.no_table_scan,
         }

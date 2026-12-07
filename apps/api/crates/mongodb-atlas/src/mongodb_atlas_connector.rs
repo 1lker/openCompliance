@@ -868,6 +868,11 @@ pub(crate) async fn run_scheduled(
         {
             return Err(RunError::Disconnected);
         }
+        // Follow the canonical lock order:
+        // `connector_inventory` -> `mongodb_atlas_connections` -> `mongodb_atlas_check_schedules`.
+        if !store::still_connected(&mut tx, config.workspace(), stored.claim_fence).await? {
+            return Err(RunError::NotConnected);
+        }
         if !store::lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }

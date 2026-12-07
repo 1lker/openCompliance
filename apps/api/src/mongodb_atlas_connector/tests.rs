@@ -1,7 +1,7 @@
 //! End-to-end router tests for the MongoDB Atlas connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeMongodbAtlas`. No test calls MongoDB Atlas.
 
-use std::sync::Arc;
+use std::{panic::AssertUnwindSafe, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -9,21 +9,24 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, Utc};
+use futures_util::FutureExt;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
+use url::Url;
 
 use super::{
     Config,
     rules::{RULES, Receipt},
     test_support::{
-        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeMongodbAtlas, GROUP_ID, ORG_ID, Page,
+        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeMongodbAtlas, GROUP_ID, ORG_ID, ORG_NAME, Page,
         claim_due, compliant_parameters, run_due_once,
     },
 };
 use crate::{
-    access::Role,
+    access::{self, Role},
     connector_contract::portable,
+    installation_identity::{self, ConfirmableInstallationMode, InstallationMode},
     test_catalog::tests::{app, database, get, sign_in},
 };
 
@@ -715,4 +718,424 @@ async fn mongodb_atlas_in_flight_verify_and_run_races_and_scheduled_collection()
     .unwrap();
     assert_eq!(trigger, "scheduled");
     assert!(complete);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn mongodb_atlas_mid_flight_connect_claim_fence_rejects_stale_run_and_verify() {
+    let pool = database().await;
+    let fake = FakeMongodbAtlas::start().await;
+    let workspace = unique_workspace("ws-atlas-fence");
+    let (router, _dir, _, _) = router_with_atlas(&pool, &workspace, &fake);
+    let operator = sign_in(&pool, &router, &workspace, "op-fence", Role::Operator).await;
+
+    let (status, _) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/connect",
+        Some(&operator),
+        json!({
+            "orgId": ORG_ID,
+            "clientId": CLIENT_ID,
+            "parameters": compliant_parameters()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. Mid-flight `/connect` during `/runs` bumps `mongodb_atlas_connections.claim_fence`:
+    // the stale run must be rejected with 409 `mongodb_atlas_not_connected`, write zero runs or
+    // check records, and release its lease.
+    let (run_entered, run_release) =
+        fake.gate_path(&format!("/api/atlas/v2/orgs/{ORG_ID}/settings"));
+    let run_task = tokio::spawn({
+        let router = router.clone();
+        let operator = operator.clone();
+        async move {
+            post(
+                &router,
+                "/api/connectors/mongodb-atlas/runs",
+                Some(&operator),
+                json!({}),
+            )
+            .await
+        }
+    });
+    run_entered.notified().await;
+
+    let (reconn_status, reconn_body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/connect",
+        Some(&operator),
+        json!({
+            "orgId": ORG_ID,
+            "clientId": CLIENT_ID,
+            "parameters": compliant_parameters()
+        }),
+    )
+    .await;
+    assert_eq!(reconn_status, StatusCode::OK, "{reconn_body}");
+    run_release.notify_one();
+
+    let (run_status, run_body) = run_task.await.unwrap();
+    assert_eq!(run_status, StatusCode::CONFLICT, "{run_body}");
+    assert_eq!(run_body["error"], "mongodb_atlas_not_connected");
+
+    let runs_written: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM mongodb_atlas_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(runs_written, 0);
+    let checks_written: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = 'mongodb_atlas'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(checks_written, 0);
+
+    let (read_status, read_body) = get(&router, "/api/connectors/mongodb-atlas", &operator).await;
+    assert_eq!(read_status, StatusCode::OK, "{read_body}");
+    assert_eq!(read_body["running"], false);
+
+    // 2. Mid-flight `/connect` during `/verify` bumps `claim_fence`: the stale verify response
+    // must neither overwrite `target_name` nor emit a stale Verified health transition.
+    let (verify_entered, verify_release) = fake.gate_path(&format!("/api/atlas/v2/orgs/{ORG_ID}"));
+    let verify_task = tokio::spawn({
+        let router = router.clone();
+        let operator = operator.clone();
+        async move {
+            post(
+                &router,
+                "/api/connectors/mongodb-atlas/verify",
+                Some(&operator),
+                json!({}),
+            )
+            .await
+        }
+    });
+    verify_entered.notified().await;
+
+    let (reconn2_status, reconn2_body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/connect",
+        Some(&operator),
+        json!({
+            "orgId": ORG_ID,
+            "clientId": CLIENT_ID,
+            "parameters": compliant_parameters()
+        }),
+    )
+    .await;
+    assert_eq!(reconn2_status, StatusCode::OK, "{reconn2_body}");
+
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}"),
+        json!({ "id": ORG_ID, "name": "Stale Org Name" }),
+    );
+    verify_release.notify_one();
+
+    let (v_status, v_body) = verify_task.await.unwrap();
+    assert_eq!(v_status, StatusCode::OK, "{v_body}");
+    let stored_name: String = sqlx::query_scalar(
+        "SELECT target_name FROM mongodb_atlas_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_name, ORG_NAME);
+    let latest_health: String = sqlx::query_scalar(
+        "SELECT state FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'mongodb_atlas'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(latest_health, "configured");
+}
+
+struct IsolatedDb {
+    pool: PgPool,
+    admin_url: String,
+    db_name: String,
+}
+
+impl IsolatedDb {
+    async fn create() -> Self {
+        let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+        let mut parsed = Url::parse(&base_url).unwrap();
+        parsed.set_path("/postgres");
+        let admin_url = parsed.to_string();
+
+        let suffix = &access::random_token().unwrap()[..16];
+        let db_name = format!("atlas_pause_{suffix}");
+        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
+            .execute(&admin_pool)
+            .await
+            .unwrap();
+        admin_pool.close().await;
+
+        let mut db_parsed = Url::parse(&base_url).unwrap();
+        db_parsed.set_path(&format!("/{db_name}"));
+        let pool = PgPoolOptions::new()
+            .max_connections(10)
+            .connect(db_parsed.as_str())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        Self {
+            pool,
+            admin_url,
+            db_name,
+        }
+    }
+
+    async fn cleanup(self) {
+        self.pool.close().await;
+        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+            let _ = sqlx::query(
+                "SELECT pg_terminate_backend(pid)
+                 FROM pg_stat_activity
+                 WHERE datname = $1 AND pid <> pg_backend_pid()",
+            )
+            .bind(&self.db_name)
+            .execute(&admin_pool)
+            .await;
+            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
+                .execute(&admin_pool)
+                .await;
+            admin_pool.close().await;
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn mongodb_atlas_claim_due_returns_none_while_restored_installation_is_paused() {
+    let db = IsolatedDb::create().await;
+    let pool = db.pool.clone();
+    let result = AssertUnwindSafe(async move {
+        let fake = FakeMongodbAtlas::start().await;
+        let workspace = unique_workspace("ws-atlas-pause");
+        let (router, _dir, config, _) = router_with_atlas(&pool, &workspace, &fake);
+        let operator = sign_in(&pool, &router, &workspace, "op-pause", Role::Operator).await;
+
+        let (status, body) = post(
+            &router,
+            "/api/connectors/mongodb-atlas/connect",
+            Some(&operator),
+            json!({
+                "orgId": ORG_ID,
+                "clientId": CLIENT_ID,
+                "parameters": compliant_parameters()
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (sched_status, sched_body) = post(
+            &router,
+            "/api/connectors/mongodb-atlas/schedule",
+            Some(&operator),
+            json!({"intervalHours": 24, "enabled": true}),
+        )
+        .await;
+        assert_eq!(sched_status, StatusCode::OK, "{sched_body}");
+
+        let past_due = Utc::now() - Duration::hours(2);
+        sqlx::query(
+            "UPDATE mongodb_atlas_check_schedules
+             SET next_due_at = $2, lease_until = NULL
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .bind(past_due)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Pause collection by marking the isolated installation as freshly restored from backup.
+        let backup_taken_at = Utc::now() - Duration::hours(1);
+        let backup_digest = "a".repeat(64);
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, backup_taken_at, Some(&backup_digest))
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let reconciled = installation_identity::reconcile_on_startup(&pool, ORIGIN)
+            .await
+            .unwrap();
+        assert_eq!(reconciled.mode, InstallationMode::Unconfirmed);
+        assert!(reconciled.collection_paused);
+
+        let hits_before = fake.hits("/api/oauth/token");
+        assert_eq!(claim_due(&pool, &workspace).await.unwrap(), None);
+        assert!(!run_due_once(&pool, &config).await.unwrap());
+        assert_eq!(fake.hits("/api/oauth/token"), hits_before);
+
+        let (stored_due, stored_lease): (DateTime<Utc>, Option<DateTime<Utc>>) = sqlx::query_as(
+            "SELECT next_due_at, lease_until
+             FROM mongodb_atlas_check_schedules
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored_due.timestamp(), past_due.timestamp());
+        assert_eq!(stored_lease, None);
+
+        let (run_status, run_body) = post(
+            &router,
+            "/api/connectors/mongodb-atlas/runs",
+            Some(&operator),
+            json!({}),
+        )
+        .await;
+        assert_eq!(run_status, StatusCode::CONFLICT, "{run_body}");
+        assert_eq!(run_body["error"], "collection_paused");
+        assert_eq!(fake.hits("/api/oauth/token"), hits_before);
+
+        // Confirming production resumes scheduled claiming and runs cleanly.
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::confirm(
+                &mut tx,
+                ConfirmableInstallationMode::Production,
+                "op-pause",
+                Some(ORIGIN),
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+        assert!(run_due_once(&pool, &config).await.unwrap());
+        let (trigger, complete): (String, bool) = sqlx::query_as(
+            "SELECT trigger, complete FROM mongodb_atlas_runs
+             WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(trigger, "scheduled");
+        assert!(complete);
+    })
+    .catch_unwind()
+    .await;
+    db.cleanup().await;
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn mongodb_atlas_concurrent_connect_disconnect_verify_and_run_do_not_deadlock() {
+    let pool = database().await;
+    let fake = FakeMongodbAtlas::start().await;
+    let workspace = unique_workspace("ws-atlas-locks");
+    let (router, _dir, _, _) = router_with_atlas(&pool, &workspace, &fake);
+    let operator = sign_in(&pool, &router, &workspace, "op-locks", Role::Operator).await;
+
+    let disconnect_paths = [
+        "/api/connectors/inventory/mongodb_atlas/disconnect",
+        "/api/connectors/mongodb-atlas/disconnect",
+        "/api/connectors/inventory/mongodb_atlas/disconnect",
+        "/api/connectors/mongodb-atlas/disconnect",
+        "/api/connectors/inventory/mongodb_atlas/disconnect",
+        "/api/connectors/mongodb-atlas/disconnect",
+        "/api/connectors/inventory/mongodb_atlas/disconnect",
+        "/api/connectors/mongodb-atlas/disconnect",
+    ];
+    for (round, disconnect_path) in disconnect_paths.into_iter().enumerate() {
+        let (conn_status, conn_body) = post(
+            &router,
+            "/api/connectors/mongodb-atlas/connect",
+            Some(&operator),
+            json!({
+                "orgId": ORG_ID,
+                "clientId": CLIENT_ID,
+                "parameters": compliant_parameters()
+            }),
+        )
+        .await;
+        assert_eq!(conn_status, StatusCode::OK, "round {round}: {conn_body}");
+
+        let (run_res, verify_res, connect_res, disconnect_res) = tokio::join!(
+            post(
+                &router,
+                "/api/connectors/mongodb-atlas/runs",
+                Some(&operator),
+                json!({}),
+            ),
+            post(
+                &router,
+                "/api/connectors/mongodb-atlas/verify",
+                Some(&operator),
+                json!({}),
+            ),
+            post(
+                &router,
+                "/api/connectors/mongodb-atlas/connect",
+                Some(&operator),
+                json!({
+                    "orgId": ORG_ID,
+                    "clientId": CLIENT_ID,
+                    "parameters": compliant_parameters()
+                }),
+            ),
+            post(&router, disconnect_path, Some(&operator), json!({})),
+        );
+
+        for (label, (status, body)) in [
+            ("runs", run_res),
+            ("verify", verify_res),
+            ("connect", connect_res),
+            ("disconnect", disconnect_res),
+        ] {
+            assert!(
+                matches!(
+                    status,
+                    StatusCode::OK | StatusCode::NOT_FOUND | StatusCode::CONFLICT
+                ),
+                "round {round} {label} returned unexpected {status}: {body}"
+            );
+        }
+    }
+
+    // Reconnect and verify a clean post-race manual run succeeds with no stuck lease.
+    let (status, body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/connect",
+        Some(&operator),
+        json!({
+            "orgId": ORG_ID,
+            "clientId": CLIENT_ID,
+            "parameters": compliant_parameters()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (run_status, run_body) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(run_status, StatusCode::OK, "{run_body}");
 }

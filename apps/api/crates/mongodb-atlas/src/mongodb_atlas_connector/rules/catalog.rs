@@ -162,7 +162,7 @@ pub(crate) const CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING: RuleIdentity = 
     permissions: &[ORG_READ_ONLY],
     check_prefix: "atlas-control-events",
     record_addressed: true,
-    title: "No recent control-plane security downgrades remain unremediated in Organization or Project Activity Feed events",
+    title: "No recent control-plane security downgrades remain unremediated in Organization Activity Feed events",
     statement: "No tracked security-weakening event in the lookback window may remain unsuperseded by its corresponding restoration event.",
 };
 
@@ -473,14 +473,14 @@ pub const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
-        resource_scope: "Organization and Project Activity Feed events within the configured lookback window.",
+        resource_scope: "Organization Activity Feed events within the configured lookback window.",
         how_to_fix: "Investigate the actor and timestamp of any security-weakening Activity Feed event and restore the disabled security setting in Organization Settings.",
         versions: &[RuleVersion {
             version: CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING.version,
-            checks: "Scans Organization and Project Activity Feed events over lookbackDays for tracked security-weakening events without a newer restoration event.",
+            checks: "Scans Organization Activity Feed events (GET /api/atlas/v2/orgs/{orgId}/events filtered to tracked event types) over lookbackDays for security-weakening events without a newer restoration event.",
             passes_when: "All Activity Feed listings succeed and every tracked weakening event in the lookback window has been superseded by its restoration event.",
             fails_when: "At least one tracked security-weakening event within lookbackDays has no newer corresponding restoration event.",
-            insufficient_when: "Organization or project events could not be read in full or lookbackDays is unset.",
+            insufficient_when: "Organization Activity Feed events could not be read in full or lookbackDays is unset.",
         }],
     },
     CatalogRule {
@@ -490,7 +490,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: IP_ACCESS_LIST_NO_WILDCARD.version,
             checks: "Reads GET /api/atlas/v2/groups/{groupId}/accessList for every project and checks CIDR prefix lengths against minAllowedCidrPrefixLength (default 1, blocking /0).",
-            passes_when: "No unapproved IP access list entry has a CIDR prefix length narrower than minAllowedCidrPrefixLength.",
+            passes_when: "No unapproved IP access list entry has a CIDR prefix length smaller than minAllowedCidrPrefixLength.",
             fails_when: "At least one project IP access list contains an unapproved /0 CIDR or a CIDR broader than minAllowedCidrPrefixLength.",
             insufficient_when: "Projects or project IP access lists could not be read in full.",
         }],

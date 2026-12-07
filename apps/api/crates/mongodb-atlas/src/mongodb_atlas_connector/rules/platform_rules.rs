@@ -306,10 +306,17 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             // Atlas OpenAPI v2 `ClusterDescriptionProcessArgs20240805.tlsCipherConfigMode`
             // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): optional (`DEFAULT`
             // or `CUSTOM`). Fail-closed 3VL: pass only on explicit `DEFAULT` with empty custom
-            // cipher lists; infer `CUSTOM` when custom cipher lists are non-empty; otherwise emit
-            // `SourceUnavailable`.
-            let has_custom_lists = !args.custom_openssl_cipher_config_tls12.is_empty()
-                || !args.custom_openssl_cipher_config_tls13.is_empty();
+            // cipher lists or `CUSTOM` with non-empty approved cipher suites; infer `CUSTOM` when
+            // custom cipher lists are non-empty; otherwise emit `SourceUnavailable`.
+            let custom_ciphers: Vec<&str> = args
+                .custom_openssl_cipher_config_tls12
+                .iter()
+                .chain(args.custom_openssl_cipher_config_tls13.iter())
+                .map(String::as_str)
+                .map(str::trim)
+                .filter(|suite| !suite.is_empty())
+                .collect();
+            let has_custom_lists = !custom_ciphers.is_empty();
             let raw_mode = args
                 .tls_cipher_config_mode
                 .as_deref()
@@ -380,6 +387,23 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                         );
                     }
                     Some(true) => {
+                        if !has_custom_lists {
+                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            facts.push_gap(
+                                format!(
+                                    "tls-cipher-empty-{}-{}",
+                                    slug(&group.id),
+                                    slug(&cluster.name)
+                                ),
+                                "Custom TLS cipher suites omitted or empty",
+                                format!(
+                                    "Cluster {} in project {} reported tlsCipherConfigMode=CUSTOM without any customOpensslCipherConfigTls12 or customOpensslCipherConfigTls13 cipher suites.",
+                                    cluster.name, group.name
+                                ),
+                                "GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/processArgs",
+                            );
+                            continue;
+                        }
                         let Some(approved) = approved_ciphers.as_ref() else {
                             undecided = undecided.saturating_add(1);
                             facts.push_gap(
@@ -397,11 +421,9 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                             );
                             continue;
                         };
-                        let bad: Vec<&str> = args
-                            .custom_openssl_cipher_config_tls12
+                        let bad: Vec<&str> = custom_ciphers
                             .iter()
-                            .chain(args.custom_openssl_cipher_config_tls13.iter())
-                            .map(String::as_str)
+                            .copied()
                             .filter(|suite| !approved.contains(suite))
                             .collect();
                         if !bad.is_empty() {
@@ -1017,7 +1039,7 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>) -> CheckResult {
             .filter(|cluster| cluster.is_dedicated())
             .count();
         if dedicated_count == 0 {
-            if unknown_tier_count == 0 {
+            if unknown_tier_count == 0 && group.clusters_error.is_none() {
                 coverage = coverage.and(true, CoverageReason::OutOfLicence);
                 facts.push_gap(
                     format!("tier-no-dedicated-{}", slug(&group.id)),
@@ -1951,6 +1973,7 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
             .clusters
             .iter()
             .any(|cluster| cluster.is_unknown_tier());
+        let mut reported_clusters_error = false;
         if let Some(error) = group.alert_configs_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
             facts.push_gap(
@@ -1967,7 +1990,22 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
             projects_evaluated = projects_evaluated.saturating_add(1);
             for event_type in required_events {
                 if is_dedicated_only_alert(event_type) && !has_dedicated {
-                    if has_unknown_tier {
+                    if let Some(error) = group.clusters_error {
+                        coverage = coverage.and(observed_any, coverage_reason(error));
+                        if !reported_clusters_error {
+                            reported_clusters_error = true;
+                            facts.push_gap(
+                                format!("gap-clusters-{}", slug(&group.id)),
+                                "Project dedicated clusters unreadable",
+                                error_detail(
+                                    error,
+                                    catalog::GROUP_READ_ONLY,
+                                    &format!("GET /api/atlas/v2/groups/{}/clusters", group.id),
+                                ),
+                                catalog::SOURCE,
+                            );
+                        }
+                    } else if has_unknown_tier {
                         coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                         facts.push_gap(
                             format!("tier-unknown-alert-{}-{}", slug(&group.id), slug(event_type)),

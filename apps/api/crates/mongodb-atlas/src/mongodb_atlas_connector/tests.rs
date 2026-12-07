@@ -2465,3 +2465,267 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
         Some(SourceError::InvalidResponse)
     );
 }
+
+#[tokio::test]
+async fn half_budget_requested_scope_collapses_and_retains_failing_observations() {
+    let base = baseline_inputs().await;
+    for project_count in [1_600usize, 2_200usize] {
+        let mut inputs = base.clone();
+        inputs.groups.clear();
+        let mut expected_scope = vec![ORG_ID.to_owned()];
+        for idx in 0..project_count {
+            let id = format!("6f00000000000000000{idx:05}");
+            expected_scope.push(id.clone());
+            let mut ip_access_list = Vec::new();
+            if idx < 100 {
+                ip_access_list.push(rules::AccessListEntry {
+                    cidr_block: Some("0.0.0.0/0".to_owned()),
+                    ..Default::default()
+                });
+            }
+            inputs.groups.push(rules::GroupData {
+                id,
+                name: format!("Project {idx}"),
+                ip_access_list,
+                ..Default::default()
+            });
+        }
+
+        // Confirm requestedScope alone sits in the 55%-95% range of the 64 KiB export cap.
+        let scope_bytes = serde_json::to_vec(&expected_scope).unwrap().len();
+        assert!(
+            (36_045..=62_259).contains(&scope_bytes),
+            "scope_bytes={scope_bytes} for {project_count} projects should sit in 55%-95% of 64 KiB"
+        );
+
+        let res = eval_single(&inputs, rules::IP_ACCESS_LIST_NO_WILDCARD.id);
+        assert_eq!(res.outcome(), Outcome::Failed);
+        assert!(
+            portable::fits(WORKSPACE, &res),
+            "result for {project_count} projects exceeded portable export cap"
+        );
+        let bundle = portable::export(WORKSPACE, &res).unwrap();
+        let verified = bundle.replay(RULES.iter().copied()).unwrap();
+        assert_eq!(verified.outcome, Outcome::Failed);
+
+        assert_eq!(
+            res.collection().run.requested_scope,
+            vec![ORG_ID],
+            "requestedScope consuming >50% of budget must collapse to org target ID"
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|obs| obs.key == "requested-scope-truncated"),
+            "expected requested-scope-truncated observation"
+        );
+        let failing_retained = res
+            .observations()
+            .iter()
+            .filter(|obs| obs.key.starts_with("broad-cidr-"))
+            .count();
+        assert_eq!(
+            failing_retained, 100,
+            "all 100 failing observations must be retained once requestedScope collapses"
+        );
+    }
+}
+
+#[tokio::test]
+async fn clusters_error_prevents_spurious_out_of_licence_in_rules_9_16_and_20() {
+    let base = baseline_inputs().await;
+
+    // 1. Single-project org where all cluster/database-user endpoints return HTTP 403:
+    // Rules 9 and 16 must report CoverageState::Unknown with [MissingPermission] only (never
+    // promoting to Partial or adding OutOfLicence).
+    let mut all_forbidden = base.clone();
+    all_forbidden.groups[0].clusters.clear();
+    all_forbidden.groups[0].flex_clusters.clear();
+    all_forbidden.groups[0].database_users.clear();
+    all_forbidden.groups[0].clusters_error = Some(SourceError::PermissionDenied);
+    all_forbidden.groups[0].flex_clusters_error = Some(SourceError::PermissionDenied);
+    all_forbidden.groups[0].database_users_error = Some(SourceError::PermissionDenied);
+
+    let r9_unknown = eval_single(&all_forbidden, rules::DATABASE_USERS_AUTH_METHOD.id);
+    assert_eq!(r9_unknown.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r9_unknown.collection().coverage.state(),
+        CoverageState::Unknown
+    );
+    assert_eq!(
+        r9_unknown.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+
+    let r16_unknown = eval_single(&all_forbidden, rules::PRIVATE_CONNECTIVITY.id);
+    assert_eq!(r16_unknown.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r16_unknown.collection().coverage.state(),
+        CoverageState::Unknown
+    );
+    assert_eq!(
+        r16_unknown.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+
+    // 2. End-to-end collection where `/clusters` returns HTTP 403 while `/alertConfigs`,
+    // `/alerts`, `/databaseUsers`, and `/flexClusters` return HTTP 200:
+    // Rules 9, 16, and 20 must report MissingPermission without spurious OutOfLicence.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        vec![Page::forbidden("Requires Project Read Only")],
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+
+    for rule_id in [
+        rules::DATABASE_USERS_AUTH_METHOD.id,
+        rules::PRIVATE_CONNECTIVITY.id,
+        rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+    ] {
+        let res = find_result(&collected.results, rule_id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "{rule_id} must be InsufficientEvidence when /clusters returns 403"
+        );
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission],
+            "{rule_id} must report MissingPermission without OutOfLicence"
+        );
+    }
+    let r20 = find_result(
+        &collected.results,
+        rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+    );
+    assert_eq!(r20.collection().coverage.state(), CoverageState::Partial);
+
+    // 3. Rule 20 when `/alertConfigs`, `/alerts`, and `/clusters` all fail -> Unknown.
+    let mut alerts_forbidden = base.clone();
+    alerts_forbidden.groups[0].clusters.clear();
+    alerts_forbidden.groups[0].alert_configs.clear();
+    alerts_forbidden.groups[0].open_alerts.clear();
+    alerts_forbidden.groups[0].clusters_error = Some(SourceError::PermissionDenied);
+    alerts_forbidden.groups[0].alert_configs_error = Some(SourceError::PermissionDenied);
+    alerts_forbidden.groups[0].open_alerts_error = Some(SourceError::PermissionDenied);
+    let r20_unknown = eval_single(
+        &alerts_forbidden,
+        rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+    );
+    assert_eq!(r20_unknown.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r20_unknown.collection().coverage.state(),
+        CoverageState::Unknown
+    );
+    assert_eq!(
+        r20_unknown.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+
+    // 4. Rule 20 with only non-dedicated required alert types still passes when `/clusters` errors.
+    let mut non_dedicated_params = compliant_parameters();
+    non_dedicated_params.required_alert_event_types = Some(vec!["HOST_EXPOSED".to_owned()]);
+    let non_ded_collected =
+        collect_with(&fake, non_dedicated_params, Some(compliant_hr_roster())).await;
+    let r20_non_ded = find_result(
+        &non_ded_collected.results,
+        rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+    );
+    assert_eq!(r20_non_ded.outcome(), Outcome::Passed);
+    assert_eq!(
+        r20_non_ded.collection().coverage.state(),
+        CoverageState::Complete
+    );
+}
+
+#[tokio::test]
+async fn rule_13_custom_cipher_mode_with_empty_arrays_is_insufficient_evidence() {
+    let mut params = compliant_parameters();
+    params.allow_custom_cipher_config = Some(true);
+    params.approved_custom_ciphers = Some(vec!["TLS_AES_256_GCM_SHA384".to_owned()]);
+
+    let path = format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/processArgs");
+
+    // 1. `tlsCipherConfigMode: "CUSTOM"` omitting both custom cipher arrays -> InsufficientEvidence.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &path,
+        json!({
+            "minimumEnabledTlsProtocol": "TLS1_2",
+            "tlsCipherConfigMode": "CUSTOM",
+            "javascriptEnabled": false,
+            "noTableScan": true
+        }),
+    );
+    let omitted = collect_with(&fake, params.clone(), Some(compliant_hr_roster())).await;
+    let res = find_result(&omitted.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(res, CoverageReason::SourceUnavailable));
+
+    // 2. Explicit empty custom cipher arrays -> InsufficientEvidence.
+    fake.set_ok(
+        &path,
+        json!({
+            "minimumEnabledTlsProtocol": "TLS1_2",
+            "tlsCipherConfigMode": "CUSTOM",
+            "customOpensslCipherConfigTls12": [],
+            "customOpensslCipherConfigTls13": [],
+            "javascriptEnabled": false,
+            "noTableScan": true
+        }),
+    );
+    let empty_arrays = collect_with(&fake, params.clone(), Some(compliant_hr_roster())).await;
+    let res = find_result(&empty_arrays.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(res, CoverageReason::SourceUnavailable));
+
+    // 3. Explicit null custom cipher arrays deserialize as absent -> InsufficientEvidence.
+    fake.set_ok(
+        &path,
+        json!({
+            "minimumEnabledTlsProtocol": "TLS1_2",
+            "tlsCipherConfigMode": "CUSTOM",
+            "customOpensslCipherConfigTls12": null,
+            "customOpensslCipherConfigTls13": null,
+            "javascriptEnabled": false,
+            "noTableScan": true
+        }),
+    );
+    let null_arrays = collect_with(&fake, params.clone(), Some(compliant_hr_roster())).await;
+    let res = find_result(&null_arrays.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(res, CoverageReason::SourceUnavailable));
+
+    // 4. Positive control: non-empty approved custom cipher suite passes; unapproved fails.
+    fake.set_ok(
+        &path,
+        json!({
+            "minimumEnabledTlsProtocol": "TLS1_2",
+            "tlsCipherConfigMode": "CUSTOM",
+            "customOpensslCipherConfigTls13": ["TLS_AES_256_GCM_SHA384"],
+            "javascriptEnabled": false,
+            "noTableScan": true
+        }),
+    );
+    let approved = collect_with(&fake, params.clone(), Some(compliant_hr_roster())).await;
+    let res = find_result(&approved.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+
+    fake.set_ok(
+        &path,
+        json!({
+            "minimumEnabledTlsProtocol": "TLS1_2",
+            "tlsCipherConfigMode": "CUSTOM",
+            "customOpensslCipherConfigTls13": ["TLS_AES_128_CCM_SHA256"],
+            "javascriptEnabled": false,
+            "noTableScan": true
+        }),
+    );
+    let unapproved = collect_with(&fake, params, Some(compliant_hr_roster())).await;
+    assert_eq!(
+        find_result(&unapproved.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id).outcome(),
+        Outcome::Failed
+    );
+}

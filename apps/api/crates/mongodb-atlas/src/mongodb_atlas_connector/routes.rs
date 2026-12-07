@@ -281,7 +281,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No MongoDB Atlas connector configured for this workspace", body = ApiError),
-        (status = 409, description = "MongoDB Atlas refused the Service Account credentials or permissions, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "MongoDB Atlas refused the Service Account credentials or permissions", body = ApiError),
         (status = 500, description = "Connection could not be saved", body = ApiError),
         (status = 502, description = "MongoDB Atlas was unavailable or rate-limited", body = ApiError)
     )
@@ -423,7 +423,7 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector is disconnected, collection is paused (collection_paused), or MongoDB Atlas refused the stored credentials or permissions", body = ApiError),
+        (status = 409, description = "Connector is disconnected, or MongoDB Atlas refused the stored credentials or permissions", body = ApiError),
         (status = 500, description = "Verification state could not be saved", body = ApiError),
         (status = 502, description = "MongoDB Atlas was unavailable or rate-limited", body = ApiError)
     )
@@ -585,7 +585,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector is disconnected, collection is paused (collection_paused), a run is already in progress, or the connection changed during the run", body = ApiError),
+        (status = 409, description = "Connector is disconnected, a run is already in progress, or the connection changed during the run", body = ApiError),
         (status = 500, description = "The run could not be recorded", body = ApiError)
     )
 )]
@@ -637,6 +637,18 @@ pub async fn run_now(
         .map_err(access::unavailable)?
         {
             return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+        // Lock `mongodb_atlas_connections` before `mongodb_atlas_check_schedules` so every write
+        // transaction follows the canonical order:
+        // `connector_inventory` -> `mongodb_atlas_connections` -> `mongodb_atlas_check_schedules`.
+        if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+            .await
+            .map_err(access::unavailable)?
+        {
+            return Err(api_error(
+                StatusCode::CONFLICT,
+                "mongodb_atlas_not_connected",
+            ));
         }
         if !store::lock_claim(&mut tx, &claim)
             .await
