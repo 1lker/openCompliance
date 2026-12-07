@@ -8,9 +8,10 @@ use utoipa::ToSchema;
 
 use super::{CollectionCoverage, Connection, CoverageWindow, connection};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, AccessPolicy, Member},
     collection_catch_up::is_behind,
+    errors,
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
 };
 
@@ -114,13 +115,17 @@ struct Snapshot {
 pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<RecordedConnectionCoverage>, ApiFailure> {
+) -> Result<Json<RecordedConnectionCoverage>, AppError> {
     let member = access::current_member(&state, &headers).await?;
     let connection =
         connection(&state).filter(|connection| connection.workspace() == member.workspace_id);
     let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "SELECT statement_timestamp() AS as_of, observation.verified_at, {RECORDED_COVERAGE_FIELDS},
@@ -138,8 +143,8 @@ pub async fn read(
     .bind(repository.as_deref())
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let configured = repository.is_some();
     let scope_status = if snapshot.verified_at.is_some() {
         RecordedScopeStatus::Recorded
@@ -189,11 +194,11 @@ pub async fn read(
     }))
 }
 
-pub(super) async fn reserve_observation_order(pool: &PgPool) -> Result<i64, ApiFailure> {
+pub(super) async fn reserve_observation_order(pool: &PgPool) -> Result<i64, AppError> {
     sqlx::query_scalar("SELECT nextval('github_scope_observation_order')")
         .fetch_one(pool)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn record_observation(
@@ -203,11 +208,10 @@ pub(super) async fn record_observation(
     connection: &Connection,
     repository_id: NonZeroU64,
     observation_order: i64,
-) -> Result<CollectionCoverage, ApiFailure> {
+) -> Result<CollectionCoverage, AppError> {
     access::require_current_sign_in(tx, policy).await?;
     let installation = connection.installation_id().to_string();
-    let repository = repository_label(connection)
-        .ok_or_else(|| crate::api_error(axum::http::StatusCode::NOT_FOUND, "not_found"))?;
+    let repository = repository_label(connection).ok_or_else(errors::not_found)?;
     sqlx::query(
         "INSERT INTO github_scope_observations
              (workspace_id,installation_id,repository,repository_id,observation_order)
@@ -224,7 +228,7 @@ pub(super) async fn record_observation(
     .bind(observation_order)
     .execute(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     // The upsert locks the scope row even when a newer successful probe won.
     let (checkpoint, last_window): (Option<DateTime<Utc>>, Option<DbJson<RecordedWindow>>) =
@@ -240,7 +244,7 @@ pub(super) async fn record_observation(
         .bind(&repository)
         .fetch_one(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(CollectionCoverage {
         checkpoint,
         last_window: last_window.map(|window| window.0.into()),
@@ -253,7 +257,7 @@ pub(super) async fn selected_coverage(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     installation: NonZeroU64,
-) -> Result<CollectionCoverage, ApiFailure> {
+) -> Result<CollectionCoverage, AppError> {
     let installation = installation.to_string();
     let (checkpoint, last_window): (Option<DateTime<Utc>>, Option<DbJson<RecordedWindow>>) =
         sqlx::query_as(
@@ -287,7 +291,7 @@ pub(super) async fn selected_coverage(
         .bind(&installation)
         .fetch_one(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(CollectionCoverage {
         checkpoint,
         last_window: last_window.map(|window| window.0.into()),

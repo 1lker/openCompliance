@@ -10,15 +10,17 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    super::{ReviewErrorBody, ReviewFailure, authorize, database_error, invalid, not_found},
+    super::{ReviewErrorBody, authorize, database_error},
     EXCEPTION_STATE, ExceptionState,
 };
 use crate::{
-    AppState,
+    AppError, AppState,
     access::{Member, Role},
     checks,
-    control_register::{PAGE_SIZE, positive_id, program_risks::acceptances::RiskAcceptanceReason},
+    control_register::{PAGE_SIZE, program_risks::acceptances::RiskAcceptanceReason},
+    errors::{invalid, not_found},
     people::{self, NamesPeople, PersonRef, person_json},
+    validation::positive_id,
 };
 
 /// The approved exception that covered a failed run when the run arrived.
@@ -157,7 +159,7 @@ pub(crate) async fn covering(
     connection: &mut PgConnection,
     member: &Member,
     check_id: &str,
-) -> Result<Option<CoveringException>, ReviewFailure> {
+) -> Result<Option<CoveringException>, AppError> {
     let reviewer = if member.is_operator() {
         None
     } else {
@@ -197,10 +199,10 @@ pub async fn list(
     Path((id, exception_id)): Path<(String, String)>,
     headers: HeaderMap,
     query: Result<Query<CoveredRunQuery>, QueryRejection>,
-) -> Result<Json<CoveredRunPage>, ReviewFailure> {
+) -> Result<Json<CoveredRunPage>, AppError> {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
-    let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
-    let exception = positive_id(&exception_id).map_err(|_| invalid("invalid_request"))?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let exception = positive_id(&exception_id)?;
     sqlx::query_scalar::<_, i64>(
         "SELECT id FROM check_exception_proposals WHERE workspace_id = $1 AND check_id = $2 AND id = $3",
     )
@@ -228,7 +230,7 @@ pub async fn list(
             .fetch_optional(&mut *tx)
             .await
             .map_err(database_error)?
-            .ok_or_else(|| invalid("invalid_request"))?,
+            .ok_or_else(invalid)?,
         ),
     };
     let mut runs = sqlx::query_as::<_, CoveredRun>(

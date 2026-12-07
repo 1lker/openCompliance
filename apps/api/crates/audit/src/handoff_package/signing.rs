@@ -182,6 +182,7 @@ pub(crate) async fn rotate(
 
 #[derive(Debug)]
 pub(crate) enum RotateError {
+    InputDatabase(sqlx::Error),
     Database(sqlx::Error),
     /// No key could be generated or sealed.
     Unavailable,
@@ -224,7 +225,14 @@ async fn create(
     .bind(operator.map(|(member, _)| member))
     .bind(operator.map(|(_, request)| request))
     .fetch_optional(connection)
-    .await?;
+    .await
+    .map_err(|error| {
+        if operator.is_some() {
+            RotateError::InputDatabase(error)
+        } else {
+            RotateError::Database(error)
+        }
+    })?;
     Ok(inserted)
 }
 

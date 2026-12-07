@@ -148,7 +148,6 @@ async fn discard_unreferenced_waits_for_concurrent_uncommitted_stage_document_on
         &mut wrote,
     )
     .await
-    .ok()
     .expect("stage_document succeeds for committed writer");
     assert!(matches!(staged, evidence_documents::Staged::Created(_)));
     assert!(wrote);
@@ -210,7 +209,6 @@ async fn discard_unreferenced_waits_for_concurrent_uncommitted_stage_document_on
         &mut wrote2,
     )
     .await
-    .ok()
     .expect("stage_document succeeds for rolled-back writer");
     assert!(wrote2);
 

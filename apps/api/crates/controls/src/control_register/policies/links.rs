@@ -18,16 +18,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{
-    PolicyLifecycleState, PolicySummary, SUMMARY_SELECT, bind_actor, conflict, require_policy,
-};
+use super::{PolicyLifecycleState, PolicySummary, SUMMARY_SELECT, bind_actor, require_policy};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
         ControlQuery, PAGE_SIZE, current_control_definitions, invalid, positive_id,
         revisions::{current_revision, require_control},
     },
+    errors,
     framework_packs::catalogue::{self, PolicyNeed},
     people::{PersonRef, person_sql},
 };
@@ -387,7 +386,7 @@ pub async fn required(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<RequiredQuery>, QueryRejection>,
-) -> Result<Json<RequiredPolicyPage>, ApiFailure> {
+) -> Result<Json<RequiredPolicyPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
@@ -398,7 +397,7 @@ pub async fn required(
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut listed: BTreeMap<&'static str, (&'static str, Vec<RequiredPolicyNeed>)> =
         BTreeMap::new();
     for (framework, edition, pack_name) in packs {
@@ -447,7 +446,7 @@ pub async fn required(
     .bind(&unconditional)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut not_adopted = Vec::new();
     if after.is_none() {
         let adopted: Vec<String> = sqlx::query_scalar(
@@ -458,7 +457,7 @@ pub async fn required(
         .bind(&entries)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         not_adopted = listed
             .iter()
             .filter(|(entry, _)| !adopted.iter().any(|id| id == *entry))
@@ -499,10 +498,10 @@ pub async fn required(
     .bind(&ids)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let standings = standings(&mut tx, &member, links.iter().map(|link| link.policy_id)).await?;
     let acknowledgements = acknowledgement_counts(&mut tx, &member, standings.values()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut linked: HashMap<i64, Vec<RequiredPolicyLink>> = HashMap::new();
     for link in links {
@@ -573,14 +572,14 @@ pub async fn for_policy(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
+) -> Result<Json<PolicyControlLinkPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
     let page = link_page(&mut tx, &member, "link.policy_id", id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }
 
@@ -600,14 +599,14 @@ pub async fn for_control(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
+) -> Result<Json<PolicyControlLinkPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let page = link_page(&mut tx, &member, "link.control_id", id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }
 
@@ -630,7 +629,7 @@ pub async fn link(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<LinkPolicyControls>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyControlLinksResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyControlLinksResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -649,10 +648,7 @@ pub async fn link(
         return Err(invalid());
     }
     if controls.len() > PAGE_SIZE {
-        return Err(crate::api_error(
-            StatusCode::BAD_REQUEST,
-            "too_many_controls",
-        ));
+        return Err(errors::invalid_code(ErrorCode::TooManyControls));
     }
     require_policy(&mut tx, &member, id, true).await?;
     let replay = sqlx::query_as::<_, LinkRow>(&format!(
@@ -663,14 +659,14 @@ pub async fn link(
     .bind(&input.request_id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !replay.is_empty() {
         let recorded: BTreeSet<i64> = replay.iter().map(|link| link.control_id).collect();
         if replay.iter().any(|link| link.policy_id != id) || recorded != controls {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         let links = assemble(&mut tx, &member, replay).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(PolicyControlLinksResponse {
@@ -695,9 +691,9 @@ pub async fn link(
     .bind(&ids)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if already {
-        return Err(conflict("control_already_linked"));
+        return Err(errors::conflict(ErrorCode::ControlAlreadyLinked));
     }
     sqlx::query(
         "INSERT INTO program_policy_control_links
@@ -714,7 +710,7 @@ pub async fn link(
     .bind(&revisions)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     for (control, revision) in ids.iter().zip(&revisions) {
         record_link_event(
             &mut tx,
@@ -733,9 +729,9 @@ pub async fn link(
     .bind(&input.request_id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let links = assemble(&mut tx, &member, created).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(PolicyControlLinksResponse {
@@ -763,7 +759,7 @@ pub async fn unlink(
     Path((id, link_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<UnlinkPolicyControl>, JsonRejection>,
-) -> Result<Json<PolicyControlLinkResponse>, ApiFailure> {
+) -> Result<Json<PolicyControlLinkResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let link_id = positive_id(&link_id)?;
@@ -786,12 +782,12 @@ pub async fn unlink(
     .bind(link_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(crate::control_register::not_found)?;
     match (ended_by, ended_request) {
         (Some(by), Some(request)) => {
             if by != member.member_id || request != input.request_id {
-                return Err(conflict("link_already_ended"));
+                return Err(errors::conflict(ErrorCode::LinkAlreadyEnded));
             }
         }
         _ => {
@@ -804,9 +800,9 @@ pub async fn unlink(
             .bind(&input.request_id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if reused {
-                return Err(conflict("request_id_reused"));
+                return Err(errors::conflict(ErrorCode::RequestIdReused));
             }
             sqlx::query(
                 "UPDATE program_policy_control_links
@@ -819,7 +815,7 @@ pub async fn unlink(
             .bind(&input.request_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             let revision = head_revision(&mut tx, &member, id).await?;
             let control_revision = current_revision(&mut tx, &member, control).await?;
             record_link_event(
@@ -837,12 +833,12 @@ pub async fn unlink(
         .bind(link_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let link = assemble(&mut tx, &member, vec![row])
         .await?
         .pop()
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyControlLinkResponse {
         access: member,
         link,
@@ -855,7 +851,7 @@ pub(crate) async fn for_requirements(
     connection: &mut PgConnection,
     member: &Member,
     pack: i64,
-) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, AppError> {
     let pairs = sqlx::query_as::<_, (i64, i64)>(
         "SELECT DISTINCT m.requirement_id, link.policy_id
          FROM framework_requirement_mappings m
@@ -871,7 +867,7 @@ pub(crate) async fn for_requirements(
     .bind(pack)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let standings = standings(connection, member, pairs.iter().map(|(_, policy)| *policy)).await?;
     let mut by_requirement: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
     for (requirement, policy) in pairs {
@@ -891,7 +887,7 @@ pub(crate) async fn for_controls(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
-) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, AppError> {
     if controls.is_empty() {
         return Ok(HashMap::new());
     }
@@ -907,7 +903,7 @@ pub(crate) async fn for_controls(
     .bind(controls)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let standings = standings(connection, member, pairs.iter().map(|(_, policy)| *policy)).await?;
     let mut by_control: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
     for (control, policy) in pairs {
@@ -944,7 +940,7 @@ pub(crate) async fn for_controls_on(
     controls: &[i64],
     day: NaiveDate,
     before: DateTime<Utc>,
-) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, AppError> {
     if controls.is_empty() {
         return Ok(HashMap::new());
     }
@@ -989,7 +985,7 @@ pub(crate) async fn for_controls_on(
     .bind(before)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
     for row in rows {
         by_control
@@ -1029,7 +1025,7 @@ async fn link_page(
     column: &'static str,
     id: i64,
     before: Option<i64>,
-) -> Result<LinkPage, ApiFailure> {
+) -> Result<LinkPage, AppError> {
     let mut rows = sqlx::query_as::<_, LinkRow>(&format!(
         "{LINK_SELECT} AND {column} = $2 AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
@@ -1040,7 +1036,7 @@ async fn link_page(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|link| link.id.to_string())
@@ -1058,7 +1054,7 @@ async fn assemble(
     connection: &mut PgConnection,
     member: &Member,
     rows: Vec<LinkRow>,
-) -> Result<Vec<PolicyControlLink>, ApiFailure> {
+) -> Result<Vec<PolicyControlLink>, AppError> {
     let controls: Vec<i64> = rows
         .iter()
         .map(|row| row.control_id)
@@ -1072,7 +1068,7 @@ async fn assemble(
             let policy = standings
                 .get(&row.policy_id)
                 .cloned()
-                .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+                .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
             Ok(PolicyControlLink {
                 id: row.id.to_string(),
                 policy,
@@ -1101,7 +1097,7 @@ async fn requirements_of(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
-) -> Result<HashMap<i64, Vec<LinkedRequirement>>, ApiFailure> {
+) -> Result<HashMap<i64, Vec<LinkedRequirement>>, AppError> {
     let rows = sqlx::query_as::<_, LinkedRequirement>(&format!(
         "SELECT m.control_id, p.framework, p.edition, p.name AS pack_name, r.identifier, r.title
          FROM framework_requirement_mappings m
@@ -1114,7 +1110,7 @@ async fn requirements_of(
     .bind(controls)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, Vec<LinkedRequirement>> = HashMap::new();
     for row in rows {
         by_control.entry(row.control_id).or_default().push(row);
@@ -1127,7 +1123,7 @@ async fn standings(
     connection: &mut PgConnection,
     member: &Member,
     policies: impl Iterator<Item = i64>,
-) -> Result<HashMap<i64, PolicyStanding>, ApiFailure> {
+) -> Result<HashMap<i64, PolicyStanding>, AppError> {
     let ids: Vec<i64> = policies.collect::<BTreeSet<_>>().into_iter().collect();
     if ids.is_empty() {
         return Ok(HashMap::new());
@@ -1138,7 +1134,7 @@ async fn standings(
             .bind(&ids)
             .fetch_all(connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     summaries
         .into_iter()
         .map(|summary| {
@@ -1155,7 +1151,7 @@ async fn record_link_event(
     (policy, policy_revision): (i64, i32),
     (control, control_revision): (i64, i32),
     kind: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events
             (workspace_id, member_id, kind, policy_id, policy_revision, control_id, control_revision)
@@ -1170,7 +1166,7 @@ async fn record_link_event(
     .bind(control_revision)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -1179,7 +1175,7 @@ async fn acknowledgement_counts(
     connection: &mut PgConnection,
     member: &Member,
     standings: impl Iterator<Item = &PolicyStanding>,
-) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, ApiFailure> {
+) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
     let mut policies = Vec::new();
     let mut revisions = Vec::new();
     for standing in standings {
@@ -1206,7 +1202,7 @@ async fn acknowledgement_counts(
     .bind(&revisions)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(rows
         .into_iter()
         .map(|(policy, revision, assigned, acknowledged)| {
@@ -1225,7 +1221,7 @@ async fn head_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     sqlx::query_scalar(
         "SELECT max(revision) FROM program_policy_revisions WHERE workspace_id = $1 AND policy_id = $2",
     )
@@ -1233,7 +1229,7 @@ async fn head_revision(
     .bind(id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[cfg(test)]

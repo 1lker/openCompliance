@@ -3,17 +3,16 @@ use sqlx::{FromRow, PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, MAX_SELECTIONS, not_found,
+    AuditEngagement, MAX_SELECTIONS,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
 use crate::{
-    ApiFailure, access,
-    control_register::{
-        positive_id,
-        prowler::{FIELDS, ProwlerEvidence},
-    },
+    AppError,
+    control_register::prowler::{FIELDS, ProwlerEvidence},
+    errors::{self, not_found},
     people::{NamesPeople, PersonRef, person_sql},
+    validation::positive_id,
 };
 
 #[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -53,7 +52,7 @@ pub(super) async fn governing(
     control_id: &str,
     control_revision: i32,
     prowler_evidence_id: &str,
-) -> Result<Option<Governing>, ApiFailure> {
+) -> Result<Option<Governing>, AppError> {
     let (Ok(control), Ok(id)) = (positive_id(control_id), positive_id(prowler_evidence_id)) else {
         return Ok(None);
     };
@@ -67,7 +66,7 @@ pub(super) async fn governing(
     .bind(control_revision)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .map(|time| Governing {
         date: time.date_naive(),
         kind: GoverningDateKind::Observed,
@@ -78,7 +77,7 @@ pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &ProwlerEvidenceSelection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let control = positive_id(&selection.control_id)?;
     let id = positive_id(&selection.prowler_evidence_id)?;
     let evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
@@ -91,7 +90,7 @@ pub(super) async fn attach(
     .bind(selection.control_revision)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let governing = Governing {
         date: evidence.observed_at.date_naive(),
@@ -113,7 +112,7 @@ pub(super) async fn attach(
     .bind(Json(evidence))
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -121,7 +120,7 @@ pub(super) async fn attach(
 pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedProwlerEvidence>, ApiFailure> {
+) -> Result<Vec<SelectedProwlerEvidence>, AppError> {
     sqlx::query_as(
         "SELECT control_id::text, evidence FROM audit_engagement_prowler_evidence s
          WHERE workspace_id=$1 AND engagement_id=$2
@@ -132,7 +131,7 @@ pub(super) async fn selected(
     .bind((MAX_SELECTIONS + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// [`selected`] with each result's submitter named, as the engagement screen shows them. The
@@ -140,7 +139,7 @@ pub(super) async fn selected(
 pub(super) async fn named(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedProwlerEvidence>, ApiFailure> {
+) -> Result<Vec<SelectedProwlerEvidence>, AppError> {
     sqlx::query_as(concat!(
         "SELECT s.control_id::text AS control_id,
                 COALESCE(jsonb_set(s.evidence, '{submittedBy}', ",
@@ -155,5 +154,5 @@ pub(super) async fn named(
     .bind((MAX_SELECTIONS + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

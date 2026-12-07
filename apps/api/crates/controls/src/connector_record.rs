@@ -1,15 +1,15 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, header},
     response::{IntoResponse, Response},
 };
 
 use crate::{
-    ApiFailure, AppState, access, api_error,
+    AppError, AppState, ErrorCode,
     checks::export::{ExportRequest, finish_export, scoped_export},
     connector_contract::portable::{self, Bundle},
-    test_catalog,
+    errors, test_catalog,
 };
 
 /// The OpenAPI tag the published contract groups this route under.
@@ -37,7 +37,7 @@ pub async fn export(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (mut tx, member, _) = scoped_export(&state, &id, &headers, payload).await?;
     let record = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
         "SELECT record.record FROM connector_check_records record
@@ -49,14 +49,9 @@ pub async fn export(
     .bind(&id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    let refused = || {
-        api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "connector_export_unavailable",
-        )
-    };
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let refused = || errors::unprocessable(ErrorCode::ConnectorExportUnavailable);
     let bundle = Bundle {
         format: portable::FORMAT.into(),
         workspace_id: member.workspace_id.clone(),

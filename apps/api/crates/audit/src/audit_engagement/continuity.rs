@@ -17,9 +17,10 @@ use utoipa::ToSchema;
 
 use super::{AuditTarget, engagement_in_scope, event};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     connector_contract::{CoverageReason, Provider},
+    errors,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
@@ -199,13 +200,13 @@ pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<EngagementContinuity>, ApiFailure> {
+) -> Result<Json<EngagementContinuity>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let now = sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let from = engagement.period_from.and_time(NaiveTime::MIN).and_utc();
     let until = engagement
         .period_until
@@ -222,7 +223,7 @@ pub async fn read(
     .bind(workspace)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         match Provider::parse(&provider) {
             Some(Provider::Github) => github_connected = connected,
@@ -289,7 +290,7 @@ pub async fn read(
         .bind(until)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         // Before its first health event GitHub was never set up: not connected.
         let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(&format!(
             "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
@@ -305,7 +306,7 @@ pub async fn read(
         .bind(from)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .into_iter()
         .map(|(at, connected)| Health { at, connected })
         .collect::<Vec<_>>();
@@ -335,7 +336,7 @@ pub async fn read(
         .bind(until)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         {
             windows.entry(repository_id).or_default().push(Window {
                 from,
@@ -367,7 +368,7 @@ pub async fn read(
         AuditTarget::Engagement(&id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(EngagementContinuity {
         access: member,
         from,
