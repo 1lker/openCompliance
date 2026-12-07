@@ -259,7 +259,11 @@ struct RawSslCurrentConfig {
 struct RawSslEnforcement {
     #[serde(default, rename = "currentConfig", alias = "current_config")]
     current_config: Option<RawSslCurrentConfig>,
-    #[serde(default, rename = "appliedSuccessfully", alias = "applied_successfully")]
+    #[serde(
+        default,
+        rename = "appliedSuccessfully",
+        alias = "applied_successfully"
+    )]
     applied_successfully: Option<bool>,
 }
 
@@ -547,22 +551,24 @@ impl Supabase {
                             };
                         }
                     };
-                    items.extend(page.data.into_iter().map(|raw| OrgMember {
-                        id: raw.id,
-                        username: raw.attributes.username,
-                        primary_email: raw.attributes.primary_email,
-                        mfa_enabled: raw.attributes.mfa_enabled,
-                        is_sso_user: raw.attributes.is_sso_user,
-                        roles: raw
-                            .attributes
-                            .roles
-                            .into_iter()
-                            .map(|role| MemberRole {
-                                name: role.name,
-                                scope: role.scope,
-                                projects: role.projects,
-                            })
-                            .collect(),
+                    items.extend(page.data.into_iter().map(|raw| {
+                        OrgMember {
+                            id: raw.id,
+                            username: raw.attributes.username,
+                            primary_email: raw.attributes.primary_email,
+                            mfa_enabled: raw.attributes.mfa_enabled,
+                            is_sso_user: raw.attributes.is_sso_user,
+                            roles: raw
+                                .attributes
+                                .roles
+                                .into_iter()
+                                .map(|role| MemberRole {
+                                    name: role.name,
+                                    scope: role.scope,
+                                    projects: role.projects,
+                                })
+                                .collect(),
+                        }
                     }));
                     let next = page
                         .links

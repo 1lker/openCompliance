@@ -299,9 +299,7 @@ fn valid_email_like(value: &str) -> bool {
     let value = value.trim();
     if value.is_empty()
         || value.len() > 254
-        || value
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control())
+        || value.chars().any(|c| c.is_whitespace() || c.is_control())
     {
         return false;
     }
@@ -579,21 +577,13 @@ impl PlanTier {
                 Self::Enterprise
             }
         } else if combined.contains("pro") {
-            if legacy {
-                Self::LegacyPro
-            } else {
-                Self::Pro
-            }
+            if legacy { Self::LegacyPro } else { Self::Pro }
         } else if combined.contains("personal") {
             Self::Personal
         } else if combined.contains("starter") {
             Self::LegacyStarter
         } else if combined.contains("free") {
-            if legacy {
-                Self::LegacyFree
-            } else {
-                Self::Free
-            }
+            if legacy { Self::LegacyFree } else { Self::Free }
         } else {
             Self::Unknown
         }
@@ -652,10 +642,9 @@ impl PlanTier {
     pub fn supports_netlify_db(self) -> Option<bool> {
         match self {
             Self::Free | Self::Personal | Self::Pro | Self::Enterprise => Some(true),
-            Self::LegacyFree
-            | Self::LegacyStarter
-            | Self::LegacyPro
-            | Self::LegacyEnterprise => Some(false),
+            Self::LegacyFree | Self::LegacyStarter | Self::LegacyPro | Self::LegacyEnterprise => {
+                Some(false)
+            }
             Self::Unknown => None,
         }
     }
@@ -1104,11 +1093,14 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 7] {
     };
     let tls_state = if inputs.site_certificates.is_empty() {
         None
-    } else if inputs
-        .site_certificates
-        .values()
-        .any(|read| matches!(read, CertificateRead::Error { error: SourceError::PermissionDenied }))
-    {
+    } else if inputs.site_certificates.values().any(|read| {
+        matches!(
+            read,
+            CertificateRead::Error {
+                error: SourceError::PermissionDenied
+            }
+        )
+    }) {
         Some(false)
     } else if inputs.site_certificates.values().any(|read| {
         matches!(
@@ -1137,11 +1129,14 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 7] {
     };
     let db_state = if inputs.site_databases.is_empty() {
         None
-    } else if inputs
-        .site_databases
-        .values()
-        .any(|read| matches!(read, DatabaseRead::Error { error: SourceError::PermissionDenied }))
-    {
+    } else if inputs.site_databases.values().any(|read| {
+        matches!(
+            read,
+            DatabaseRead::Error {
+                error: SourceError::PermissionDenied
+            }
+        )
+    }) {
         Some(false)
     } else if inputs.site_databases.values().any(|read| {
         matches!(
@@ -1321,7 +1316,13 @@ fn error_observation(
             format!("Netlify returned an unexpected payload or pagination link for {endpoint}."),
         ),
     };
-    obs(key, label, detail, format!("{SOURCE}, {endpoint}"), observed_at)
+    obs(
+        key,
+        label,
+        detail,
+        format!("{SOURCE}, {endpoint}"),
+        observed_at,
+    )
 }
 
 fn bool_text(value: Option<bool>) -> &'static str {
@@ -1681,18 +1682,21 @@ fn evaluate_owner_roster(
             observed_at,
         ));
     }
-    let member_by_id: BTreeMap<&str, &Member> =
-        members.iter().copied().map(|m| (m.id.as_str(), m)).collect();
-    let mut owner_members: Vec<&Member> = members
+    let member_by_id: BTreeMap<&str, &Member> = members
         .iter()
         .copied()
-        .filter(|m| m.is_owner())
+        .map(|m| (m.id.as_str(), m))
         .collect();
+    let mut owner_members: Vec<&Member> =
+        members.iter().copied().filter(|m| m.is_owner()).collect();
     let mut unlisted_owner_ids = Vec::new();
     if let Some(account) = &inputs.account {
         for owner_id in &account.owner_ids {
             if let Some(&member) = member_by_id.get(owner_id.as_str()) {
-                if !owner_members.iter().any(|existing| existing.id == member.id) {
+                if !owner_members
+                    .iter()
+                    .any(|existing| existing.id == member.id)
+                {
                     owner_members.push(member);
                 }
             } else {
@@ -2126,7 +2130,10 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let mut by_email: BTreeMap<String, Vec<&Member>> = BTreeMap::new();
     for &member in &members {
         if let Some(email) = given(&member.email) {
-            by_email.entry(normalize_email(email)).or_default().push(member);
+            by_email
+                .entry(normalize_email(email))
+                .or_default()
+                .push(member);
         }
     }
     let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
@@ -2338,7 +2345,9 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 ),
                 LeaverStanding::NoEndDate => (
                     "Undecided",
-                    format!("{email} is recorded as having left {left} and is still a Netlify member ({member_role})."),
+                    format!(
+                        "{email} is recorded as having left {left} and is still a Netlify member ({member_role})."
+                    ),
                 ),
                 LeaverStanding::NoWorkEmail => (
                     "Undecided",
@@ -2355,7 +2364,10 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             };
             let obs_source = match leaver.member {
                 Some(member) => {
-                    format!("{source} person {}; {SOURCE}, member {}", person.id, member.id)
+                    format!(
+                        "{source} person {}; {SOURCE}, member {}",
+                        person.id, member.id
+                    )
                 }
                 None => format!("{source} person {}", person.id),
             };
@@ -2700,10 +2712,9 @@ fn evaluate_site_https(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
                 SiteHttpsStatus::Failed,
                 "Force HTTPS redirection is disabled (force_ssl: false).",
             ),
-            (Some(true), Some(true)) if !ssl_url_ok => (
-                SiteHttpsStatus::Failed,
-                "ssl_url does not use https://.",
-            ),
+            (Some(true), Some(true)) if !ssl_url_ok => {
+                (SiteHttpsStatus::Failed, "ssl_url does not use https://.")
+            }
             (Some(true), Some(true)) => (
                 SiteHttpsStatus::Passed,
                 "HTTPS and Force HTTPS are enabled.",
@@ -2855,7 +2866,10 @@ fn judge_tls_cert(judged: &Judged<'_>) -> Option<ContractOutcome> {
     if !inputs.readable {
         return Some(ContractOutcome::InsufficientEvidence);
     }
-    let min_days = judged.settings.days(MIN_CERT_DAYS_REMAINING.key).unwrap_or(0);
+    let min_days = judged
+        .settings
+        .days(MIN_CERT_DAYS_REMAINING.key)
+        .unwrap_or(0);
     let threshold = Duration::try_days(i64::from(min_days))?;
     let expiry_failed = inputs
         .earliest_expires_at
@@ -3023,8 +3037,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                 } else if let Some(expires_at) = certificate.expires_at {
                     valid_cert_count = valid_cert_count.saturating_add(1);
                     earliest_expires_at = Some(
-                        earliest_expires_at
-                            .map_or(expires_at, |earliest| earliest.min(expires_at)),
+                        earliest_expires_at.map_or(expires_at, |earliest| earliest.min(expires_at)),
                     );
                     let remaining = expires_at - observed_at;
                     let remaining_days = remaining.num_days();
@@ -3229,7 +3242,10 @@ fn collect_env_coverage(inputs: &Inputs, facts: &mut Vec<Observation>) -> Covera
                 facts.push(error_observation(
                     &format!("error-site-env-{}", site.id),
                     PERM_ENV_READ,
-                    &format!("GET /api/v1/accounts/{{account_id}}/env?site_id={}", site.id),
+                    &format!(
+                        "GET /api/v1/accounts/{{account_id}}/env?site_id={}",
+                        site.id
+                    ),
                     *err,
                     observed_at,
                 ));
@@ -3341,7 +3357,13 @@ fn evaluate_env_marked_secret(
     fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
         for (key, label, detail) in &findings[..kept] {
-            observations.push(obs(key.clone(), label.clone(), detail.clone(), SOURCE, observed_at));
+            observations.push(obs(
+                key.clone(),
+                label.clone(),
+                detail.clone(),
+                SOURCE,
+                observed_at,
+            ));
         }
         if kept < findings.len() {
             observations.push(obs(
@@ -3388,8 +3410,15 @@ fn secret_mixes_contexts(var: &EnvVar) -> Option<String> {
             }
         }
     }
-    if prod_value_ids.intersection(&non_prod_value_ids).next().is_some() {
-        return Some("the same value entry is shared between production and non-production contexts".to_owned());
+    if prod_value_ids
+        .intersection(&non_prod_value_ids)
+        .next()
+        .is_some()
+    {
+        return Some(
+            "the same value entry is shared between production and non-production contexts"
+                .to_owned(),
+        );
     }
     None
 }
@@ -3475,7 +3504,13 @@ fn evaluate_env_production_isolated(
     fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
         for (key, label, detail) in &findings[..kept] {
-            observations.push(obs(key.clone(), label.clone(), detail.clone(), SOURCE, observed_at));
+            observations.push(obs(
+                key.clone(),
+                label.clone(),
+                detail.clone(),
+                SOURCE,
+                observed_at,
+            ));
         }
         if kept < findings.len() {
             observations.push(obs(
@@ -3648,7 +3683,13 @@ fn evaluate_secrets_scanning(
     fit_observations(workspace, findings.len(), |kept| {
         let mut observations = facts.clone();
         for (key, label, detail) in &findings[..kept] {
-            observations.push(obs(key.clone(), label.clone(), detail.clone(), SOURCE, observed_at));
+            observations.push(obs(
+                key.clone(),
+                label.clone(),
+                detail.clone(),
+                SOURCE,
+                observed_at,
+            ));
         }
         if kept < findings.len() {
             observations.push(obs(
@@ -3986,9 +4027,8 @@ fn evaluate_database_backups(
                             .max()
                     });
                 if let Some(secs) = site_retention_secs {
-                    shortest_retention_secs = Some(
-                        shortest_retention_secs.map_or(secs, |shortest| shortest.min(secs)),
-                    );
+                    shortest_retention_secs =
+                        Some(shortest_retention_secs.map_or(secs, |shortest| shortest.min(secs)));
                 } else {
                     missing_retention_info = true;
                 }

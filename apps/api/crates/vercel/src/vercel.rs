@@ -231,7 +231,12 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     .into_iter()
     .flatten()
     .chain(inputs.firewalls.iter().filter_map(|entry| entry.error))
-    .chain(inputs.project_domains.iter().filter_map(|entry| entry.error))
+    .chain(
+        inputs
+            .project_domains
+            .iter()
+            .filter_map(|entry| entry.error),
+    )
     .chain(inputs.project_envs.iter().filter_map(|entry| {
         entry.error.or_else(|| {
             (entry.hidden_production_env_count > 0).then_some(SourceError::PermissionDenied)
@@ -343,10 +348,7 @@ pub async fn observe(
                 inputs.projects = projects.items;
                 inputs.projects_error = projects.error;
 
-                let certs = config
-                    .vercel
-                    .certs(&config.team_id, &token, deadline)
-                    .await;
+                let certs = config.vercel.certs(&config.team_id, &token, deadline).await;
                 inputs.certs = certs.items;
                 inputs.certs_error = certs.error;
 

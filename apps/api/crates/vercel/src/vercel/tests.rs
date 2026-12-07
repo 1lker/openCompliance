@@ -13,10 +13,10 @@ use super::{
     rules::{
         self, AUDIT_LOG_DRAIN, DRAIN_READ, ENV_NO_READABLE_SECRETS, GIT_FORK_PROTECTION,
         IP_BLOCKING_READ, LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_CERT_DAYS_REMAINING,
-        OWNER_COUNT_RANGE, Outcome, PARAMETERS, PREVIEW_DEPLOYMENT_PROTECTION, PROJECT_DOMAIN_READ,
-        PROJECT_ENV_READ, PRODUCTION_SECRETS_SEPARATED, PUBLIC_PREVIEW_PROJECTS, Receipt,
-        RuleSettings, SAML_CONFIG_READ, SAML_SSO_ENFORCED, SHARED_ENV_READ, SourceError,
-        TEAM_OWNER_COUNT, TLS_CERTIFICATES_VALID, WAF_ENABLED,
+        OWNER_COUNT_RANGE, Outcome, PARAMETERS, PREVIEW_DEPLOYMENT_PROTECTION,
+        PRODUCTION_SECRETS_SEPARATED, PROJECT_DOMAIN_READ, PROJECT_ENV_READ,
+        PUBLIC_PREVIEW_PROJECTS, Receipt, RuleSettings, SAML_CONFIG_READ, SAML_SSO_ENFORCED,
+        SHARED_ENV_READ, SourceError, TEAM_OWNER_COUNT, TLS_CERTIFICATES_VALID, WAF_ENABLED,
     },
     test_support::{
         FakeVercel, PROJECT_API, PROJECT_WEB, Page, TEAM_ID, TOKEN, TRAP_SECRET, active_saml_json,
@@ -163,7 +163,11 @@ async fn plan_gating_on_hobby_and_pro_always_evaluates_to_insufficient_evidence_
     );
     for rule_id in [AUDIT_LOG_DRAIN.id, SAML_SSO_ENFORCED.id] {
         let check = result_for(&results, rule_id);
-        assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract(), "{rule_id}");
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{rule_id}"
+        );
         assert_eq!(
             check.collection().coverage.reasons(),
             &[CoverageReason::OutOfLicence],
@@ -189,7 +193,11 @@ async fn plan_gating_on_hobby_and_pro_always_evaluates_to_insufficient_evidence_
         AUDIT_LOG_DRAIN.id,
     ] {
         let check = result_for(&results, rule_id);
-        assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract(), "{rule_id}");
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{rule_id}"
+        );
         assert_eq!(
             check.collection().coverage.reasons(),
             &[CoverageReason::OutOfLicence],
@@ -716,7 +724,11 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
     );
     for rule_id in [ENV_NO_READABLE_SECRETS.id, PRODUCTION_SECRETS_SEPARATED.id] {
         let check = result_for(&results, rule_id);
-        assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract(), "{rule_id}");
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{rule_id}"
+        );
         assert_eq!(
             check.collection().coverage.reasons(),
             &[CoverageReason::MissingPermission],
@@ -752,7 +764,11 @@ async fn env_secret_checks_flag_readable_or_shared_prod_secrets_and_degrade_on_4
     );
     for rule_id in [ENV_NO_READABLE_SECRETS.id, PRODUCTION_SECRETS_SEPARATED.id] {
         let check = result_for(&results, rule_id);
-        assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract(), "{rule_id}");
+        assert_eq!(
+            check.outcome(),
+            Outcome::InsufficientEvidence.contract(),
+            "{rule_id}"
+        );
         assert_eq!(
             check.collection().coverage.reasons(),
             &[CoverageReason::MissingPermission],
@@ -946,7 +962,11 @@ async fn portable_replay_refuses_tampered_settings_or_judged_inputs() {
 
     // Removing judged from a parameterized rule fails replay.
     let mut missing_judged = portable::export(WORKSPACE, owner_check).unwrap();
-    missing_judged.record.as_object_mut().unwrap().remove("judged");
+    missing_judged
+        .record
+        .as_object_mut()
+        .unwrap()
+        .remove("judged");
     let mut canonical = missing_judged.record.clone();
     canonical.sort_all_objects();
     let digest = open_compliance_google_workspace::portable::digest(

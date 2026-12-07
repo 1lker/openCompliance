@@ -673,12 +673,7 @@ impl Vercel {
         })
     }
 
-    pub async fn members(
-        &self,
-        team_id: &str,
-        token: &Token,
-        deadline: Instant,
-    ) -> MembersListing {
+    pub async fn members(&self, team_id: &str, token: &Token, deadline: Instant) -> MembersListing {
         let mut members = Vec::new();
         let mut email_invites = Vec::new();
         let mut seen = BTreeSet::new();

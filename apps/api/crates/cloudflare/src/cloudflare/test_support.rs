@@ -506,7 +506,9 @@ async fn handle(
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_default();
     let path_only = uri.path().to_owned();
-    inner.requests.push((method.as_str().to_owned(), full.clone()));
+    inner
+        .requests
+        .push((method.as_str().to_owned(), full.clone()));
 
     if method != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();

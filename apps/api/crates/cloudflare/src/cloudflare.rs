@@ -328,12 +328,7 @@ pub async fn observe(
                         if rules::group_grants_admin(group) {
                             let listing = config
                                 .cloudflare
-                                .user_group_members(
-                                    &config.account_id,
-                                    &group.id,
-                                    &token,
-                                    deadline,
-                                )
+                                .user_group_members(&config.account_id, &group.id, &token, deadline)
                                 .await;
                             inputs.group_members.push(GroupMembersListing {
                                 group_id: group.id.clone(),

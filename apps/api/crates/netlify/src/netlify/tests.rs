@@ -94,7 +94,10 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
             result.outcome(),
             result.observations(),
         );
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
     }
 
     assert_eq!(
@@ -622,7 +625,9 @@ async fn developer_token_403_degrades_gracefully_and_names_missing_permissions()
         );
     }
 
-    let granted: BTreeMap<_, _> = rules::granted(&collected.receipt.inputs).into_iter().collect();
+    let granted: BTreeMap<_, _> = rules::granted(&collected.receipt.inputs)
+        .into_iter()
+        .collect();
     assert_eq!(granted[PERM_MEMBERS_READ], Some(false));
     assert_eq!(granted[PERM_AUDIT_READ], Some(false));
     assert_eq!(granted[PERM_ENV_READ], Some(false));
@@ -739,7 +744,11 @@ fn config_refuses_public_demo_missing_oidc_demo_workspace_and_invalid_slug() {
     let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
 
     // Unconfigured -> Ok(None).
-    assert!(Config::from_settings(&normal, true, |_| None).unwrap().is_none());
+    assert!(
+        Config::from_settings(&normal, true, |_| None)
+            .unwrap()
+            .is_none()
+    );
 
     let valid_env = |key: &str| match key {
         "OPEN_COMPLIANCE_NETLIFY_WORKSPACE" => Some("northwind".to_owned()),
@@ -795,10 +804,22 @@ fn token_debug_redacts_secret_and_helpers_parse_links_domains_plans_and_dates() 
         Some("https://api.netlify.com/api/v1/team/sites?page=2&per_page=100")
     );
 
-    assert!(domain_covered("app.example.com", &["*.example.com".to_owned()]));
-    assert!(!domain_covered("example.com", &["*.example.com".to_owned()]));
-    assert!(!domain_covered("a.b.example.com", &["*.example.com".to_owned()]));
-    assert!(domain_covered("APP.EXAMPLE.COM.", &["app.example.com".to_owned()]));
+    assert!(domain_covered(
+        "app.example.com",
+        &["*.example.com".to_owned()]
+    ));
+    assert!(!domain_covered(
+        "example.com",
+        &["*.example.com".to_owned()]
+    ));
+    assert!(!domain_covered(
+        "a.b.example.com",
+        &["*.example.com".to_owned()]
+    ));
+    assert!(domain_covered(
+        "APP.EXAMPLE.COM.",
+        &["app.example.com".to_owned()]
+    ));
 
     assert!(is_sensitive_key("STRIPE_API_KEY"));
     assert!(is_sensitive_key("DATABASE_URL"));
@@ -806,7 +827,10 @@ fn token_debug_redacts_secret_and_helpers_parse_links_domains_plans_and_dates() 
     assert!(!is_sensitive_key("SECRETS_SCAN_SMART_DETECTION_ENABLED"));
     assert!(!is_sensitive_key("NODE_ENV"));
 
-    assert_eq!(PlanTier::classify(Some("Free"), Some("free"), None), PlanTier::Free);
+    assert_eq!(
+        PlanTier::classify(Some("Free"), Some("free"), None),
+        PlanTier::Free
+    );
     assert_eq!(
         PlanTier::classify(Some("Starter"), Some("starter"), None),
         PlanTier::LegacyStarter
@@ -815,7 +839,10 @@ fn token_debug_redacts_secret_and_helpers_parse_links_domains_plans_and_dates() 
         PlanTier::classify(Some("Legacy Pro"), Some("legacy-pro"), None),
         PlanTier::LegacyPro
     );
-    assert_eq!(PlanTier::classify(Some("Pro"), Some("pro"), None), PlanTier::Pro);
+    assert_eq!(
+        PlanTier::classify(Some("Pro"), Some("pro"), None),
+        PlanTier::Pro
+    );
     assert_eq!(
         PlanTier::classify(Some("Enterprise"), Some("enterprise"), None),
         PlanTier::Enterprise

@@ -23,8 +23,8 @@ use super::{
     },
     test_support::{
         ACCOUNT_ID, FakeCloudflare, MEMBER_ANA, MEMBER_BEN, Page, TOKEN, ZONE_FREE_ID,
-        ZONE_PROD_ID, audit_event_json, configured_settings, envelope, member_json,
-        paged_envelope, setting_json, token_file, waf_entitlement, waf_ruleset_json, zone_json,
+        ZONE_PROD_ID, audit_event_json, configured_settings, envelope, member_json, paged_envelope,
+        setting_json, token_file, waf_entitlement, waf_ruleset_json, zone_json,
     },
     valid_account_id,
 };
@@ -387,8 +387,7 @@ async fn super_admin_count_checks_range_and_leaves_unset_as_insufficient() {
             .into_vec();
         let collected = collect_with(&fake, &settings, None).await;
         assert_eq!(
-            collected.receipt.outcomes[SUPER_ADMIN_COUNT.id],
-            expected,
+            collected.receipt.outcomes[SUPER_ADMIN_COUNT.id], expected,
             "{min}..={max}"
         );
         verify_all_portable(&collected.receipt.inputs);
@@ -575,8 +574,20 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
         vec![Page::ok(paged_envelope(
             vec![
                 zone_json(ZONE_PROD_ID, "prod.northwind.example", "pro", "Pro", false),
-                zone_json("zone-legacy", "legacy.northwind.example", "pro", "Pro", false),
-                zone_json("zone-paused", "paused.northwind.example", "pro", "Pro", true),
+                zone_json(
+                    "zone-legacy",
+                    "legacy.northwind.example",
+                    "pro",
+                    "Pro",
+                    false,
+                ),
+                zone_json(
+                    "zone-paused",
+                    "paused.northwind.example",
+                    "pro",
+                    "Pro",
+                    true,
+                ),
             ],
             1,
             50,
@@ -922,7 +933,12 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
     );
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(collected.health.reason, Some(CoverageReason::PaginationGap));
-    for rule in [ADMINS_2FA, ALL_MEMBERS_2FA, SUPER_ADMIN_COUNT, LEAVERS_REMOVED] {
+    for rule in [
+        ADMINS_2FA,
+        ALL_MEMBERS_2FA,
+        SUPER_ADMIN_COUNT,
+        LEAVERS_REMOVED,
+    ] {
         assert_eq!(
             collected.receipt.outcomes[rule.id],
             Outcome::InsufficientEvidence,
@@ -1037,7 +1053,10 @@ fn deployment_settings_validate_account_id_and_refuse_demo_or_missing_oidc() {
 #[test]
 fn retry_after_parses_seconds_and_http_dates() {
     let now = Utc::now();
-    assert_eq!(retry_after("12", now), Some(std::time::Duration::from_secs(12)));
+    assert_eq!(
+        retry_after("12", now),
+        Some(std::time::Duration::from_secs(12))
+    );
     assert_eq!(retry_after("0", now), Some(std::time::Duration::ZERO));
     assert_eq!(retry_after("not-a-date", now), None);
     let future = (now + Duration::seconds(30))
@@ -1101,7 +1120,10 @@ async fn large_zone_account_exports_within_portable_size_limit() {
         );
         fake.set(
             &format!("/client/v4/zones/{id}/settings/ssl"),
-            vec![Page::ok(setting_json("ssl", if i == 119 { "flexible" } else { "strict" }))],
+            vec![Page::ok(setting_json(
+                "ssl",
+                if i == 119 { "flexible" } else { "strict" },
+            ))],
         );
         fake.set(
             &format!("/client/v4/zones/{id}/settings/always_use_https"),
@@ -1112,7 +1134,9 @@ async fn large_zone_account_exports_within_portable_size_limit() {
             vec![Page::ok(setting_json("min_tls_version", "1.2"))],
         );
         fake.set(
-            &format!("/client/v4/zones/{id}/rulesets/phases/http_request_firewall_managed/entrypoint"),
+            &format!(
+                "/client/v4/zones/{id}/rulesets/phases/http_request_firewall_managed/entrypoint"
+            ),
             vec![Page::ok(waf_ruleset_json(
                 CLOUDFLARE_MANAGED_RULESET_ID,
                 true,

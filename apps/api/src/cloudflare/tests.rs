@@ -203,7 +203,11 @@ async fn wait_for_runs(pool: &PgPool, workspace: &str, runs: i64) {
 async fn seed_settings(pool: &PgPool, workspace: &str, member: &str) {
     let mut tx = pool.begin().await.unwrap();
     for (rule_id, parameter, change) in [
-        (ALL_MEMBERS_2FA.id, &EXCLUDED_MEMBER_EMAILS, SettingChange::None),
+        (
+            ALL_MEMBERS_2FA.id,
+            &EXCLUDED_MEMBER_EMAILS,
+            SettingChange::None,
+        ),
         (
             SUPER_ADMIN_COUNT.id,
             &SUPER_ADMIN_COUNT_RANGE,
@@ -419,9 +423,17 @@ async fn operator_runs_cloudflare_checks_replays_offline_and_never_leaks_token()
     let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
     assert_eq!(receipt.replay(), Some(receipt.outcomes.clone()));
 
-    let (_, saved) = scheduled_every(&state, &cloudflare, &operator, &workspace, "priya", 24, true)
-        .await
-        .unwrap();
+    let (_, saved) = scheduled_every(
+        &state,
+        &cloudflare,
+        &operator,
+        &workspace,
+        "priya",
+        24,
+        true,
+    )
+    .await
+    .unwrap();
     assert_eq!(saved["schedule"]["intervalHours"], 24);
     assert_eq!(
         count(
@@ -458,7 +470,10 @@ async fn operator_runs_cloudflare_checks_replays_offline_and_never_leaks_token()
     .chain(obs_text)
     .chain(record_text)
     {
-        assert!(!text.contains(TOKEN), "token leaked into stored/returned text");
+        assert!(
+            !text.contains(TOKEN),
+            "token leaked into stored/returned text"
+        );
     }
 }
 
@@ -551,25 +566,27 @@ async fn plan_gating_failures_missing_permissions_and_revoked_token_classify_cle
         .unwrap();
     assert_eq!(waf["outcome"], "insufficient_evidence");
     assert_eq!(waf["coverageReasons"], json!(["missing_permission"]));
-    let waf_obs: Vec<String> =
-        sqlx::query_scalar("SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2")
-            .bind(&workspace)
-            .bind(waf["checkId"].as_str().unwrap())
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let waf_obs: Vec<String> = sqlx::query_scalar(
+        "SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(waf["checkId"].as_str().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert!(waf_obs.iter().any(|detail| detail.contains(ZONE_WAF_READ)));
     let audit = checks
         .iter()
         .find(|c| c["ruleId"] == AUDIT_LOGS_ACTIVE.id)
         .unwrap();
-    let audit_obs: Vec<String> =
-        sqlx::query_scalar("SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2")
-            .bind(&workspace)
-            .bind(audit["checkId"].as_str().unwrap())
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let audit_obs: Vec<String> = sqlx::query_scalar(
+        "SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(audit["checkId"].as_str().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert!(
         audit_obs
             .iter()
@@ -625,7 +642,14 @@ async fn auth_and_cross_workspace_isolation_return_byte_identical_404_bodies() {
 
     // Unauthenticated requests through the full router return 401.
     let deployment = app(&pool, None).layer(Extension(config.clone()));
-    let (status, _) = raw_request(&deployment, Method::GET, "/api/connectors/cloudflare", None, None).await;
+    let (status, _) = raw_request(
+        &deployment,
+        Method::GET,
+        "/api/connectors/cloudflare",
+        None,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = raw_request(
         &deployment,

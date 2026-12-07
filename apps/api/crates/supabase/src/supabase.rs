@@ -615,8 +615,12 @@ pub async fn run(
         }
         let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
         let settings = RunSettings {
-            leavers: test_settings::resolve(&mut connection, &config.workspace, &LEAVERS_PARAMETERS)
-                .await?,
+            leavers: test_settings::resolve(
+                &mut connection,
+                &config.workspace,
+                &LEAVERS_PARAMETERS,
+            )
+            .await?,
             storage_buckets: test_settings::resolve(
                 &mut connection,
                 &config.workspace,

@@ -266,15 +266,7 @@ async fn read_connection(
     let latest = latest_run_row(tx, &workspace, config.target()).await?;
     let mut permissions = unread_permissions();
     let latest_run = latest.map(
-        |(
-            trigger,
-            started_at,
-            finished_at,
-            complete,
-            failure,
-            Stored(checks),
-            Stored(receipt),
-        )| {
+        |(trigger, started_at, finished_at, complete, failure, Stored(checks), Stored(receipt))| {
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });

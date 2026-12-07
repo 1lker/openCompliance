@@ -757,11 +757,7 @@ impl Cloudflare {
                 .into_iter()
                 .map(|member| {
                     let (user_id, user_email, two_factor_enabled) = match member.user {
-                        Some(user) => (
-                            user.id,
-                            user.email,
-                            user.two_factor_authentication_enabled,
-                        ),
+                        Some(user) => (user.id, user.email, user.two_factor_authentication_enabled),
                         None => (None, None, None),
                     };
                     Member {
@@ -825,7 +821,14 @@ impl Cloudflare {
     ) -> Listing<GroupMember> {
         let listing = self
             .list_paged::<RawGroupMember>(
-                &["accounts", account_id, "iam", "user_groups", group_id, "members"],
+                &[
+                    "accounts",
+                    account_id,
+                    "iam",
+                    "user_groups",
+                    group_id,
+                    "members",
+                ],
                 &[],
                 GROUP_PAGE_SIZE,
                 token,
@@ -906,12 +909,7 @@ impl Cloudflare {
         })
     }
 
-    pub async fn zones(
-        &self,
-        account_id: &str,
-        token: &Token,
-        deadline: Instant,
-    ) -> Listing<Zone> {
+    pub async fn zones(&self, account_id: &str, token: &Token, deadline: Instant) -> Listing<Zone> {
         let listing = self
             .list_paged::<RawZone>(
                 &["zones"],

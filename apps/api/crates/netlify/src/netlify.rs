@@ -208,10 +208,13 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
         };
     }
     let non_licence = |err: Option<SourceError>| err.filter(|e| *e != SourceError::OutOfLicence);
-    let cert_error = inputs.site_certificates.values().find_map(|read| match read {
-        CertificateRead::Error { error } if *error != SourceError::OutOfLicence => Some(*error),
-        _ => None,
-    });
+    let cert_error = inputs
+        .site_certificates
+        .values()
+        .find_map(|read| match read {
+            CertificateRead::Error { error } if *error != SourceError::OutOfLicence => Some(*error),
+            _ => None,
+        });
     let env_error = inputs
         .site_env
         .values()
@@ -334,16 +337,14 @@ async fn collect_with_token(
         .find(|account| account.slug.eq_ignore_ascii_case(&config.account_slug));
 
     match matched {
-        Some(found) => {
-            match config.netlify.account(&found.id, token, deadline).await {
-                Ok(detailed) => inputs.account = Some(detailed),
-                Err(SourceError::NotFound) => inputs.account = Some(found),
-                Err(error) => {
-                    inputs.account = Some(found);
-                    inputs.account_error = Some(error);
-                }
+        Some(found) => match config.netlify.account(&found.id, token, deadline).await {
+            Ok(detailed) => inputs.account = Some(detailed),
+            Err(SourceError::NotFound) => inputs.account = Some(found),
+            Err(error) => {
+                inputs.account = Some(found);
+                inputs.account_error = Some(error);
             }
-        }
+        },
         None if accounts.error.is_none() => {
             match config
                 .netlify
@@ -376,7 +377,11 @@ async fn collect_with_token(
     if plan.supports_audit_log() == Some(false) {
         inputs.audit_error = Some(SourceError::OutOfLicence);
     } else {
-        match config.netlify.audit_events(&account_id, token, deadline).await {
+        match config
+            .netlify
+            .audit_events(&account_id, token, deadline)
+            .await
+        {
             Ok(events) => inputs.audit_events = events,
             Err(error) => inputs.audit_error = Some(error),
         }

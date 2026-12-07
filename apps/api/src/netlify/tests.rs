@@ -278,7 +278,11 @@ async fn raw_request(
         }
         None => Body::empty(),
     };
-    let response = deployment.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    let response = deployment
+        .clone()
+        .oneshot(req.body(body).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024)
         .await
@@ -411,20 +415,18 @@ async fn operator_runs_netlify_checks_replays_offline_and_leaks_no_token_or_env_
     );
 
     // Verify zero token or secret env value leakage across responses, DB, exports, and debug.
-    let db_observations: Vec<String> = sqlx::query_scalar(
-        "SELECT detail FROM observations WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    let db_records: Vec<Value> = sqlx::query_scalar(
-        "SELECT record FROM connector_check_records WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let db_observations: Vec<String> =
+        sqlx::query_scalar("SELECT detail FROM observations WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let db_records: Vec<Value> =
+        sqlx::query_scalar("SELECT record FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
 
     let mut audit_surfaces = vec![
         before.to_string(),
@@ -494,10 +496,7 @@ async fn fail_plan_gated_missing_permission_and_token_refused_are_classified_acc
     let (_, conn) = shown(&state, &cfg, &operator).await.unwrap();
     let checks = conn["latestRun"]["checks"].as_array().unwrap();
     let outcome_of = |rule_id: &str| {
-        checks
-            .iter()
-            .find(|c| c["ruleId"] == rule_id)
-            .unwrap()["outcome"]
+        checks.iter().find(|c| c["ruleId"] == rule_id).unwrap()["outcome"]
             .as_str()
             .unwrap()
             .to_owned()

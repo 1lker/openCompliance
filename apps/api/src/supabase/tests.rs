@@ -365,10 +365,9 @@ async fn an_operator_runs_supabase_checks_and_every_check_replays_offline_withou
     }
     verify_all_recorded_checks_offline(&state, &operator, &workspace).await;
 
-    let (_, saved) =
-        scheduled_every(&state, &supabase, &operator, &workspace, "priya", 24, true)
-            .await
-            .unwrap();
+    let (_, saved) = scheduled_every(&state, &supabase, &operator, &workspace, "priya", 24, true)
+        .await
+        .unwrap();
     assert_eq!(saved["schedule"]["intervalHours"], 24);
     assert_eq!(saved["schedule"]["enabled"], true);
     assert_eq!(
@@ -609,7 +608,11 @@ async fn reviewers_testers_participants_and_unauthenticated_are_refused_every_su
             .oneshot(builder.body(body).unwrap())
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{method} {path}");
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}"
+        );
     }
 
     let supabase = Some(config);
@@ -821,10 +824,11 @@ async fn supabase_routes_refuse_in_progress_run_bad_interval_other_member_and_ot
     ));
 
     for hours in [0, 169] {
-        let (status, err) =
-            scheduled_every(&state, &supabase, &operator, &workspace, "omar", hours, true)
-                .await
-                .unwrap_err();
+        let (status, err) = scheduled_every(
+            &state, &supabase, &operator, &workspace, "omar", hours, true,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
         assert_eq!(err["error"], "invalid_schedule_interval");
     }

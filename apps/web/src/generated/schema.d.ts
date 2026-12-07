@@ -1204,6 +1204,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/cloudflare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readCloudflareConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/cloudflare/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runCloudflareChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/cloudflare/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleCloudflareChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/entra": {
         parameters: {
             query?: never;
@@ -1764,6 +1812,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/netlify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readNetlifyConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/netlify/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runNetlifyChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/netlify/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleNetlifyChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/okta": {
         parameters: {
             query?: never;
@@ -2014,6 +2110,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["verifySlackConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSupabaseConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/supabase/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readVercelConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runVercelChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/vercel/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleVercelChecks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7533,6 +7725,92 @@ export interface components {
          * @enum {string}
          */
         ClosedTimeliness: "on_time" | "late";
+        /**
+         * @description Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by
+         *     `GET /api/connectors/cloudflare`.
+         */
+        CloudflareCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["CloudflareOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        CloudflareConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Cloudflare account connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["CloudflareRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["CloudflarePermission"][];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["CloudflareSchedule"];
+            /** @description Configured Cloudflare Account ID; null when not configured. */
+            target: string | null;
+        };
+        CloudflareOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        CloudflareOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        CloudflarePermission: {
+            /**
+             * @description Whether the latest run's reads were allowed under this permission; null before the first
+             *     run, when the token was refused/unreadable, or when no endpoint using it was queried.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        CloudflareRun: {
+            checks: components["schemas"]["CloudflareCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["CloudflareRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["CloudflareRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from Cloudflare.
+         * @enum {string}
+         */
+        CloudflareRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        CloudflareRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        CloudflareSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        CloudflareScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -7770,7 +8048,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "supabase" | "vercel" | "cloudflare" | "netlify";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -12597,6 +12875,93 @@ export interface components {
             groups: components["schemas"]["AttentionGroups"];
         };
         /**
+         * @description Outcome of one evaluated Netlify rule, matching the connector contract outcomes.
+         * @enum {string}
+         */
+        NetlifyCheckOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /** @description Summary of one check recorded by a Netlify run, stored in `netlify_runs.checks`. */
+        NetlifyCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["NetlifyCheckOutcome"];
+            ruleId: string;
+            ruleVersion: string;
+            title: string;
+        };
+        NetlifyConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Netlify team configured in deployment settings. */
+            configured: boolean;
+            /** @description True when the connector is disconnected in the Connectors inventory. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["NetlifyRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is disabled or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["NetlifyPermission"][];
+            /** @description Explicit warning explaining Netlify's lack of read-only tokens and rotation expectations. */
+            readOnlyWarning: string;
+            /** @description Whether a run currently holds the workspace lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["NetlifySchedule"];
+            /** @description The configured Netlify team `account_slug`, or null when unconfigured. */
+            target: string | null;
+        };
+        NetlifyOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        NetlifyPermission: {
+            /**
+             * @description Whether the latest run's reads succeeded under this permission; null before the first run,
+             *     when the token was refused or unreadable, or when the endpoint was skipped (for example
+             *     out of licence or no sites requiring it).
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        NetlifyRun: {
+            checks: components["schemas"]["NetlifyCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["NetlifyRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["NetlifyRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from Netlify.
+         * @enum {string}
+         */
+        NetlifyRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        NetlifyRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as saved by an operator. */
+        NetlifySchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        NetlifyScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
          * @description What the operator should do next to reach a first check result.
          * @enum {string}
          */
@@ -16399,6 +16764,92 @@ export interface components {
             recordedAt: string;
             title: string;
         };
+        /** @description Summary of one recorded check in a Supabase run. */
+        SupabaseCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["SupabaseOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        SupabaseConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Supabase organization connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["SupabaseRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["SupabasePermission"][];
+            /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
+            running: boolean;
+            schedule: null | components["schemas"]["SupabaseSchedule"];
+            /** @description The configured Supabase organization slug; null when not configured for this workspace. */
+            target: string | null;
+        };
+        SupabaseOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Serializable check outcome matching the connector contract.
+         * @enum {string}
+         */
+        SupabaseOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        SupabasePermission: {
+            /**
+             * @description Whether the latest run's calls under this permission were allowed; null before the first
+             *     run, when the token was refused or unreadable, or when the permission was not exercised.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        SupabaseRun: {
+            checks: components["schemas"]["SupabaseCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["SupabaseRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["SupabaseRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        SupabaseRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        SupabaseRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        SupabaseSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        SupabaseScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
         SwitchRole: {
             memberId: string;
         };
@@ -17326,6 +17777,89 @@ export interface components {
         VendorWriteBinding: {
             memberId: string;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description One check summary stored in `vercel_runs.checks` and returned on the connection view. */
+        VercelCheckSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["VercelOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        VercelConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Vercel team configured in the deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["VercelRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["VercelPermission"][];
+            /** @description Whether a run currently holds the lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["VercelSchedule"];
+            /** @description The configured Vercel team ID; null when not configured for this workspace. */
+            target: string | null;
+        };
+        VercelOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of one Vercel rule.
+         * @enum {string}
+         */
+        VercelOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        VercelPermission: {
+            /**
+             * @description Whether the latest run was allowed under this permission; null before the first run, when
+             *     the token was refused/unreadable, or when the endpoint does not apply to the team's plan.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        VercelRun: {
+            checks: components["schemas"]["VercelCheckSummary"][];
+            complete: boolean;
+            failure: null | components["schemas"]["VercelRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["VercelRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        VercelRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        VercelRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        VercelSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        VercelScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
             workspaceId: string;
         };
         VerifiedProof: {
@@ -23963,6 +24497,209 @@ export interface operations {
             };
         };
     };
+    readCloudflareConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Cloudflare connection, read-only permissions, schedule, and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudflareConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runCloudflareChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudflareOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its results replace the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudflareConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Cloudflare account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (cloudflare_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleCloudflareChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudflareScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudflareConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Cloudflare account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getEntraConnection: {
         parameters: {
             query?: never;
@@ -25903,7 +26640,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -25953,7 +26690,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -26003,7 +26740,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -26075,7 +26812,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -26156,7 +26893,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify */
                 provider: string;
             };
             cookie?: never;
@@ -26210,6 +26947,209 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readNetlifyConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Netlify connection, read-only token warning, observed permissions, schedule, and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runNetlifyChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetlifyOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Netlify team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (netlify_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleNetlifyChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetlifyScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetlifyConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Netlify team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be enabled (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27159,6 +28099,412 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readSupabaseConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Supabase connection, its read-only permissions, schedule and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runSupabaseChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupabaseOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (supabase_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleSupabaseChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupabaseScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupabaseConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readVercelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Vercel connection, permission status and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runVercelChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VercelOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Vercel team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (vercel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleVercelChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VercelScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VercelConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Vercel team is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

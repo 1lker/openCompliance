@@ -1007,11 +1007,11 @@ fn policy_allows(policy: &Policy) -> bool {
 }
 
 pub(crate) fn group_grants_admin(group: &UserGroup) -> bool {
-    group.policies.iter().filter(|p| policy_allows(p)).any(|p| {
-        p.permission_groups
-            .iter()
-            .any(|pg| is_admin_name(&pg.name))
-    })
+    group
+        .policies
+        .iter()
+        .filter(|p| policy_allows(p))
+        .any(|p| p.permission_groups.iter().any(|pg| is_admin_name(&pg.name)))
 }
 
 fn group_grants_super_admin(group: &UserGroup) -> bool {
@@ -1164,7 +1164,9 @@ fn error_observation(
         ),
         SourceError::PermissionDenied => (
             "Permission missing",
-            format!("Cloudflare refused reading {what} (HTTP 403): the Account API Token lacks {permission}."),
+            format!(
+                "Cloudflare refused reading {what} (HTTP 403): the Account API Token lacks {permission}."
+            ),
         ),
         SourceError::OutOfLicence => (
             "Plan limitation",
@@ -1387,7 +1389,10 @@ fn check_account_2fa_enforced(inputs: &Inputs) -> CheckResult {
             vec![Observation {
                 key: "account-missing".to_owned(),
                 label: "Account missing".to_owned(),
-                detail: format!("Cloudflare returned no account record for {}.", inputs.account_id),
+                detail: format!(
+                    "Cloudflare returned no account record for {}.",
+                    inputs.account_id
+                ),
                 source: SOURCE.to_owned(),
                 observed_at,
             }],
@@ -1796,8 +1801,11 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         .chain(excluded_members.into_iter().map(|member| (member, true)))
         .collect();
     listed_items.sort_by(|a, b| {
-        (a.1, a.0.primary_email(), a.0.id.as_str())
-            .cmp(&(b.1, b.0.primary_email(), b.0.id.as_str()))
+        (a.1, a.0.primary_email(), a.0.id.as_str()).cmp(&(
+            b.1,
+            b.0.primary_email(),
+            b.0.id.as_str(),
+        ))
     });
 
     fit_observations(workspace, &listed_items, |kept| {
@@ -1917,12 +1925,10 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
         format!("account:{}:iam/user_groups", inputs.account_id),
     ];
     let (admins, coverage) = resolve_admins(inputs);
-    let super_admins: Vec<&AdminMatch<'_>> = admins
-        .iter()
-        .filter(|admin| admin.is_super_admin)
-        .collect();
-    let listed = u32::try_from(latest_by_id(&inputs.members, |m| m.id.as_str()).len())
-        .unwrap_or(u32::MAX);
+    let super_admins: Vec<&AdminMatch<'_>> =
+        admins.iter().filter(|admin| admin.is_super_admin).collect();
+    let listed =
+        u32::try_from(latest_by_id(&inputs.members, |m| m.id.as_str()).len()).unwrap_or(u32::MAX);
     let count = u32::try_from(super_admins.len()).unwrap_or(u32::MAX);
     let judged_inputs = SuperAdminCountInputs {
         complete: coverage.state() == CoverageState::Complete,
@@ -1932,14 +1938,17 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
     let evaluated = judged_inputs.outcome(&settings);
     let judged_value = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
-    let range_text = settings
-        .range(SUPER_ADMIN_COUNT_RANGE.key)
-        .map_or_else(|| "not set".to_owned(), |(min, max)| format!("{min} to {max}"));
+    let range_text = settings.range(SUPER_ADMIN_COUNT_RANGE.key).map_or_else(
+        || "not set".to_owned(),
+        |(min, max)| format!("{min} to {max}"),
+    );
 
     let mut facts = vec![Observation {
         key: "summary".to_owned(),
         label: "Super Administrators".to_owned(),
-        detail: format!("{count} active Super Administrators observed (allowed range: {range_text})."),
+        detail: format!(
+            "{count} active Super Administrators observed (allowed range: {range_text})."
+        ),
         source: SOURCE.to_owned(),
         observed_at,
     }];
@@ -2082,7 +2091,11 @@ fn leaver_due(end: NaiveDate, grace: u32, today: NaiveDate) -> bool {
         .is_some_and(|last| last < today)
 }
 
-fn still_member_standing(end: Option<NaiveDate>, grace: Option<u32>, today: NaiveDate) -> LeaverStanding {
+fn still_member_standing(
+    end: Option<NaiveDate>,
+    grace: Option<u32>,
+    today: NaiveDate,
+) -> LeaverStanding {
     match (end, grace) {
         (None, _) => LeaverStanding::NoEndDate,
         (Some(end), Some(days)) if leaver_due(end, days, today) => {
@@ -2329,11 +2342,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             let standing = match matched {
                 None => LeaverStanding::NoAccount,
                 Some(member)
-                    if holders
-                        .get(member.id.as_str())
-                        .copied()
-                        .unwrap_or_default()
-                        > 1 =>
+                    if holders.get(member.id.as_str()).copied().unwrap_or_default() > 1 =>
                 {
                     LeaverStanding::Ambiguous
                 }
@@ -2438,7 +2447,11 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     fit_observations(workspace, &leavers, |kept| {
         let mut observations = facts.clone();
         for leaver in &leavers[..kept] {
-            let email = leaver.person.work_email.as_deref().unwrap_or("no work email");
+            let email = leaver
+                .person
+                .work_email
+                .as_deref()
+                .unwrap_or("no work email");
             let left = leaver.person.end_date.map_or_else(
                 || "with no end date recorded".to_owned(),
                 |end| format!("on {}", format_day(end)),
@@ -2451,33 +2464,48 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                     "Membership still present",
                     format!(
                         "{email} left {left}. Cloudflare membership (status {member_status}) is still present {} days after the end date, past {} grace days.",
-                        leaver.person.end_date.map_or(0, |end| (today - end).num_days()),
+                        leaver
+                            .person
+                            .end_date
+                            .map_or(0, |end| (today - end).num_days()),
                         grace.unwrap_or_default(),
                     ),
                 ),
                 LeaverStanding::NoAccount => (
                     "No membership",
-                    format!("{email} left {left}. No Cloudflare account membership matches this email."),
+                    format!(
+                        "{email} left {left}. No Cloudflare account membership matches this email."
+                    ),
                 ),
                 LeaverStanding::NotDue => (
                     "Not due yet",
-                    format!("{email} left {left}. Cloudflare membership (status {member_status}) is within the grace window."),
+                    format!(
+                        "{email} left {left}. Cloudflare membership (status {member_status}) is within the grace window."
+                    ),
                 ),
                 LeaverStanding::GraceNotSet => (
                     "Undecided",
-                    format!("{email} left {left}. Cloudflare membership (status {member_status}) is still present and Leaver grace days is not set."),
+                    format!(
+                        "{email} left {left}. Cloudflare membership (status {member_status}) is still present and Leaver grace days is not set."
+                    ),
                 ),
                 LeaverStanding::NoEndDate => (
                     "Undecided",
-                    format!("{email} is recorded as having left {left} and still holds a Cloudflare membership (status {member_status})."),
+                    format!(
+                        "{email} is recorded as having left {left} and still holds a Cloudflare membership (status {member_status})."
+                    ),
                 ),
                 LeaverStanding::NoWorkEmail => (
                     "Undecided",
-                    format!("A person recorded as having left {left} has no work email in {source}, so no Cloudflare membership can be matched."),
+                    format!(
+                        "A person recorded as having left {left} has no work email in {source}, so no Cloudflare membership can be matched."
+                    ),
                 ),
                 LeaverStanding::Ambiguous => (
                     "Undecided",
-                    format!("{email} left {left}. More than one Cloudflare member matches this email or more than one roster person reaches the member."),
+                    format!(
+                        "{email} left {left}. More than one Cloudflare member matches this email or more than one roster person reaches the member."
+                    ),
                 ),
             };
             let obs_source = match leaver.member {
@@ -3007,8 +3035,11 @@ fn check_zone_setting(
             SettingStanding::Exempt => 2u8,
             SettingStanding::Compliant => 3u8,
         };
-        (rank(a.standing), &a.zone.name, &a.zone.id)
-            .cmp(&(rank(b.standing), &b.zone.name, &b.zone.id))
+        (rank(a.standing), &a.zone.name, &a.zone.id).cmp(&(
+            rank(b.standing),
+            &b.zone.name,
+            &b.zone.id,
+        ))
     });
 
     fit_observations(workspace, &evals, |kept| {
@@ -3016,10 +3047,16 @@ fn check_zone_setting(
         for eval in &evals[..kept] {
             let detail = match (eval.standing, eval.error, eval.value) {
                 (SettingStanding::Exempt, _, Some(val)) => {
-                    format!("Zone {} (id {}): {setting_key}={val} (exempt by operator setting).", eval.zone.name, eval.zone.id)
+                    format!(
+                        "Zone {} (id {}): {setting_key}={val} (exempt by operator setting).",
+                        eval.zone.name, eval.zone.id
+                    )
                 }
                 (SettingStanding::Exempt, _, None) => {
-                    format!("Zone {} (id {}): exempt by operator setting.", eval.zone.name, eval.zone.id)
+                    format!(
+                        "Zone {} (id {}): exempt by operator setting.",
+                        eval.zone.name, eval.zone.id
+                    )
                 }
                 (_, Some(SourceError::PermissionDenied), _) => format!(
                     "Zone {} (id {}): HTTP 403 reading settings/{setting_key}; token lacks {ZONE_SETTINGS_READ}.",
@@ -3421,7 +3458,8 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             ),
                         });
                     }
-                } else if enterprise && inputs.account_waf_error == Some(SourceError::PermissionDenied)
+                } else if enterprise
+                    && inputs.account_waf_error == Some(SourceError::PermissionDenied)
                 {
                     missing_account_waf_permission = true;
                     gap_reasons.push(CoverageReason::MissingPermission);
@@ -3546,8 +3584,11 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
             WafZoneStanding::OutOfLicence => 3u8,
             WafZoneStanding::Enforcing => 4u8,
         };
-        (rank(a.standing), &a.zone.name, &a.zone.id)
-            .cmp(&(rank(b.standing), &b.zone.name, &b.zone.id))
+        (rank(a.standing), &a.zone.name, &a.zone.id).cmp(&(
+            rank(b.standing),
+            &b.zone.name,
+            &b.zone.id,
+        ))
     });
 
     fit_observations(workspace, &evals, |kept| {

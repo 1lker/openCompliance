@@ -658,7 +658,9 @@ impl Netlify {
 
     /// `GET /api/v1/accounts`
     pub async fn accounts(&self, token: &Token, deadline: Instant) -> Listing<Account> {
-        let listing = self.list::<RawAccount>(&["accounts"], &[], token, deadline).await;
+        let listing = self
+            .list::<RawAccount>(&["accounts"], &[], token, deadline)
+            .await;
         Listing {
             items: listing.items.into_iter().map(Account::from).collect(),
             error: listing.error,
@@ -839,9 +841,7 @@ impl Netlify {
 
             let mut contexts = Vec::with_capacity(raw.values.len());
             for entry in raw.values {
-                let ctx_name = entry
-                    .context
-                    .unwrap_or_else(|| "all".to_owned());
+                let ctx_name = entry.context.unwrap_or_else(|| "all".to_owned());
                 if entry.value == RawFlag::False {
                     if key_upper == "SECRETS_SCAN_ENABLED" {
                         scan_disabled.insert(ctx_name.clone());

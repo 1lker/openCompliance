@@ -825,12 +825,7 @@ impl Receipt {
             return None;
         }
         let settings = self.inputs.settings.to_rule_settings();
-        let results = evaluate_all(
-            "receipt",
-            &self.inputs,
-            &settings,
-            self.inputs.observed_at,
-        );
+        let results = evaluate_all("receipt", &self.inputs, &settings, self.inputs.observed_at);
         Some(
             results
                 .into_iter()
@@ -858,10 +853,10 @@ pub fn evaluate_all(
         workspace,
         target: Target {
             id: inputs.team_id.clone(),
-            name: inputs
-                .team
-                .as_ref()
-                .map_or_else(|| format!("Vercel team {}", inputs.team_id), TeamInfo::display_name),
+            name: inputs.team.as_ref().map_or_else(
+                || format!("Vercel team {}", inputs.team_id),
+                TeamInfo::display_name,
+            ),
         },
         started_at,
         finished_at,
@@ -1218,10 +1213,7 @@ fn eval_team_owner_count(
         format!("team:{}", inputs.team_id),
         "team-members".to_owned(),
     ];
-    let description = format!(
-        "Confirmed OWNER count for Vercel team {}.",
-        inputs.team_id
-    );
+    let description = format!("Confirmed OWNER count for Vercel team {}.", inputs.team_id);
     if let Some(error) = inputs.team_error {
         let judged = OwnerCountInputs::default();
         return CheckResult::new(
@@ -1659,10 +1651,7 @@ fn eval_leavers_removed(
             by_email.entry(email).or_default().push(MatchedIdentity {
                 id: format!("invite:{}", invite.id),
                 kind: "pending invitation",
-                role: invite
-                    .role
-                    .clone()
-                    .unwrap_or_else(|| "unknown".to_owned()),
+                role: invite.role.clone().unwrap_or_else(|| "unknown".to_owned()),
             });
         }
     }
@@ -1738,9 +1727,9 @@ fn eval_leavers_removed(
     for leaver in &evaluated {
         match leaver.standing {
             LeaverStanding::Removed => judged.passed = judged.passed.saturating_add(1),
-            LeaverStanding::NoWorkEmail
-            | LeaverStanding::Ambiguous
-            | LeaverStanding::NoEndDate => judged.undecided = judged.undecided.saturating_add(1),
+            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
+                judged.undecided = judged.undecided.saturating_add(1)
+            }
             LeaverStanding::ActiveAfterGrace
             | LeaverStanding::NotDue
             | LeaverStanding::GraceNotSet => {
@@ -2246,12 +2235,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                 Coverage::interrupted(!inputs.projects.is_empty(), coverage_reason(error)),
             ),
             ContractOutcome::InsufficientEvidence,
-            vec![ctx.error_observation(
-                "evidence-gap-projects",
-                PROJECT_READ,
-                "projects",
-                error,
-            )],
+            vec![ctx.error_observation("evidence-gap-projects", PROJECT_READ, "projects", error)],
             description,
         );
     }
@@ -2512,12 +2496,7 @@ fn eval_preview_deployment_protection(
                 Coverage::interrupted(!inputs.projects.is_empty(), coverage_reason(error)),
             ),
             ContractOutcome::InsufficientEvidence,
-            vec![ctx.error_observation(
-                "evidence-gap-projects",
-                PROJECT_READ,
-                "projects",
-                error,
-            )],
+            vec![ctx.error_observation("evidence-gap-projects", PROJECT_READ, "projects", error)],
             description,
         )
         .with_judged(serde_json::to_value(PreviewProtectionInputs::default()).unwrap_or_default())
@@ -2661,12 +2640,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
                 Coverage::interrupted(!inputs.projects.is_empty(), coverage_reason(error)),
             ),
             ContractOutcome::InsufficientEvidence,
-            vec![ctx.error_observation(
-                "evidence-gap-projects",
-                PROJECT_READ,
-                "projects",
-                error,
-            )],
+            vec![ctx.error_observation("evidence-gap-projects", PROJECT_READ, "projects", error)],
             description,
         );
     }
@@ -2781,7 +2755,9 @@ fn cert_covers_domain(cn: &str, domain: &str) -> bool {
         return true;
     }
     if let Some(suffix) = cn.strip_prefix("*.")
-        && let Some(prefix) = domain.strip_suffix(suffix).and_then(|p| p.strip_suffix('.'))
+        && let Some(prefix) = domain
+            .strip_suffix(suffix)
+            .and_then(|p| p.strip_suffix('.'))
     {
         return !prefix.is_empty() && !prefix.contains('.');
     }
@@ -2957,7 +2933,11 @@ fn eval_tls_certificates_valid(
     let mut custom_domains: BTreeSet<String> = BTreeSet::new();
     for read in domains_by_project.values() {
         for domain in &read.domains {
-            let lower = domain.name.trim().trim_end_matches('.').to_ascii_lowercase();
+            let lower = domain
+                .name
+                .trim()
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
             if domain.verified && !lower.is_empty() && !lower.ends_with(".vercel.app") {
                 custom_domains.insert(lower);
             }
@@ -3010,9 +2990,8 @@ fn eval_tls_certificates_valid(
                 ));
             }
             Some(cert) => {
-                earliest_expiry = Some(
-                    earliest_expiry.map_or(cert.expires_at, |min| min.min(cert.expires_at)),
-                );
+                earliest_expiry =
+                    Some(earliest_expiry.map_or(cert.expires_at, |min| min.min(cert.expires_at)));
                 let days_left = (cert.expires_at - now).num_days();
                 let ok = cert.expires_at > threshold;
                 if !ok {
@@ -3042,7 +3021,10 @@ fn eval_tls_certificates_valid(
 
     // Also evaluate any active team certificates whose CNs are not already covered by custom domains.
     for (cn, cert) in &latest_by_cn {
-        if custom_domains.iter().any(|domain| cert_covers_domain(cn, domain)) {
+        if custom_domains
+            .iter()
+            .any(|domain| cert_covers_domain(cn, domain))
+        {
             continue;
         }
         checked_count = checked_count.saturating_add(1);
@@ -3491,14 +3473,20 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
             if secret_spans_prod_and_non_prod(env, false) {
                 shared_secret_items.push(ctx.observation(
                     format!("split-project-{}-{}", project_read.project_id, env.id),
-                    format!("Shared production secret: {}:{}", project_read.project_name, env.key),
+                    format!(
+                        "Shared production secret: {}:{}",
+                        project_read.project_name, env.key
+                    ),
                     format!(
                         "Project {} secret {} targets [{}] (spans production and non-production).",
                         project_read.project_name,
                         env.key,
                         env.targets.join(", "),
                     ),
-                    format!("{SOURCE}, project {} env {}", project_read.project_id, env.id),
+                    format!(
+                        "{SOURCE}, project {} env {}",
+                        project_read.project_id, env.id
+                    ),
                 ));
             }
         }

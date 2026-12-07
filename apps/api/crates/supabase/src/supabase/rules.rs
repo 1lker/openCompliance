@@ -811,7 +811,12 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 9] {
         ),
         (
             NETWORK_RESTRICTIONS_READ,
-            per_project(|s| (s.network_restrictions.is_some(), s.network_restrictions_error)),
+            per_project(|s| {
+                (
+                    s.network_restrictions.is_some(),
+                    s.network_restrictions_error,
+                )
+            }),
         ),
         (
             SSL_CONFIG_READ,
@@ -949,7 +954,12 @@ fn is_active_healthy(project: &Project) -> bool {
 }
 
 fn project_label(project: &Project) -> String {
-    match project.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+    match project
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
         Some(name) => format!("{name} ({})", project.ref_id),
         None => project.ref_id.clone(),
     }
@@ -1022,9 +1032,15 @@ fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
         };
         (rank(a), &a.id).cmp(&(rank(b), &b.id))
     });
-    let failed_count = admins.iter().filter(|m| m.mfa_enabled == Some(false)).count();
+    let failed_count = admins
+        .iter()
+        .filter(|m| m.mfa_enabled == Some(false))
+        .count();
     let unknown_mfa_count = admins.iter().filter(|m| m.mfa_enabled.is_none()).count();
-    let passed_count = admins.iter().filter(|m| m.mfa_enabled == Some(true)).count();
+    let passed_count = admins
+        .iter()
+        .filter(|m| m.mfa_enabled == Some(true))
+        .count();
 
     if inputs.members_error.is_none() && (members.is_empty() || admins.is_empty()) {
         coverage = coverage.and(false, CoverageReason::SourceUnavailable);
@@ -1163,10 +1179,19 @@ fn evaluate_org_members_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
         };
         (rank(a), &a.id).cmp(&(rank(b), &b.id))
     });
-    let failed_count = members.iter().filter(|m| m.mfa_enabled == Some(false)).count();
+    let failed_count = members
+        .iter()
+        .filter(|m| m.mfa_enabled == Some(false))
+        .count();
     let unknown_count = members.iter().filter(|m| m.mfa_enabled.is_none()).count();
-    let passed_count = members.iter().filter(|m| m.mfa_enabled == Some(true)).count();
-    let sso_count = members.iter().filter(|m| m.is_sso_user == Some(true)).count();
+    let passed_count = members
+        .iter()
+        .filter(|m| m.mfa_enabled == Some(true))
+        .count();
+    let sso_count = members
+        .iter()
+        .filter(|m| m.is_sso_user == Some(true))
+        .count();
     if unknown_count > 0 {
         coverage = coverage.and(
             passed_count > 0 || failed_count > 0,
@@ -1611,9 +1636,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     *judged.still_active.entry(end).or_default() += 1;
                 }
             }
-            LeaverStanding::NoWorkEmail
-            | LeaverStanding::Ambiguous
-            | LeaverStanding::NoEndDate => {
+            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
                 undecided_count = undecided_count.saturating_add(1);
                 judged.undecided = judged.undecided.saturating_add(1);
             }
@@ -1979,7 +2002,10 @@ fn evaluate_network_restrictions(workspace: &str, inputs: &Inputs) -> CheckResul
             if !applied {
                 return ProjectVerdict::Failed(format!(
                     "Network restrictions are not applied (status: {}).",
-                    nr.status.as_deref().filter(|s| !s.is_empty()).unwrap_or("unset")
+                    nr.status
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("unset")
                 ));
             }
             if !nr.has_config {

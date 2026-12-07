@@ -407,7 +407,12 @@ async fn plan_gating_missing_permissions_failures_and_token_refused_record_truth
     let fake = FakeVercel::start().await;
     let (_dir, file) = token_file();
     seed_vercel_settings(&pool, &workspace, "priya").await;
-    let vercel = Some(Config::fixture(&workspace, TEAM_ID, fake.origin.clone(), file));
+    let vercel = Some(Config::fixture(
+        &workspace,
+        TEAM_ID,
+        fake.origin.clone(),
+        file,
+    ));
 
     // Run 1: Pro without SAML -> Enterprise Audit Log Drain and SAML are out_of_licence.
     fake.pro_without_saml();
@@ -424,7 +429,11 @@ async fn plan_gating_missing_permissions_failures_and_token_refused_record_truth
             .find(|check| check["ruleId"] == rule_id)
             .unwrap();
         assert_eq!(entry["outcome"], "insufficient_evidence", "{rule_id}");
-        assert_eq!(entry["coverageReasons"], json!(["out_of_licence"]), "{rule_id}");
+        assert_eq!(
+            entry["coverageReasons"],
+            json!(["out_of_licence"]),
+            "{rule_id}"
+        );
     }
 
     // Run 2: HTTP 403 on firewall & env vars (Viewer RBAC) plus gitForkProtection=false.
@@ -466,7 +475,10 @@ async fn plan_gating_missing_permissions_failures_and_token_refused_record_truth
             .clone()
     };
     assert_eq!(find_check(GIT_FORK_PROTECTION.id)["outcome"], "failed");
-    assert_eq!(find_check(WAF_ENABLED.id)["outcome"], "insufficient_evidence");
+    assert_eq!(
+        find_check(WAF_ENABLED.id)["outcome"],
+        "insufficient_evidence"
+    );
     assert_eq!(
         find_check(WAF_ENABLED.id)["coverageReasons"],
         json!(["missing_permission"])
@@ -602,10 +614,9 @@ async fn auth_refuses_unauthenticated_non_operators_and_cross_workspace_byte_ide
     assert_eq!(run_other.1.to_string(), run_none.1.to_string());
 
     for enabled in [true, false] {
-        let sched_other =
-            scheduled_every(&state, &vercel, &other_op, &other, "omar", 24, enabled)
-                .await
-                .unwrap_err();
+        let sched_other = scheduled_every(&state, &vercel, &other_op, &other, "omar", 24, enabled)
+            .await
+            .unwrap_err();
         let sched_none = scheduled_every(&state, &None, &other_op, &other, "omar", 24, enabled)
             .await
             .unwrap_err();
@@ -725,15 +736,7 @@ async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
 
     // Scheduled run aborts with Disconnected and calls nothing on Vercel.
     let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
-    let result = run(
-        &pool,
-        &config,
-        &claim,
-        deadline(),
-        Trigger::Scheduled,
-        None,
-    )
-    .await;
+    let result = run(&pool, &config, &claim, deadline(), Trigger::Scheduled, None).await;
     assert!(matches!(result, Err(RunError::Disconnected)));
     assert_eq!(fake.hits(&format!("/v2/teams/{TEAM_ID}")), 0);
 

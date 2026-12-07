@@ -12,8 +12,8 @@ use super::{
     observe,
     rules::{
         self, ADVISORS_READ, ALL, AUTH_CONFIG_READ, AUTH_MFA_ENABLED, BACKUPS_READ,
-        DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED, INTENTIONALLY_PUBLIC_BUCKETS,
-        JUDGES, LEAVER_GRACE_DAYS, MEMBERS_READ, NETWORK_RESTRICTIONS_APPLIED, ORG_ADMINS_MFA,
+        DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED, INTENTIONALLY_PUBLIC_BUCKETS, JUDGES,
+        LEAVER_GRACE_DAYS, MEMBERS_READ, NETWORK_RESTRICTIONS_APPLIED, ORG_ADMINS_MFA,
         ORG_LEAVERS_REMOVED, ORG_MEMBERS_MFA, ORGANIZATION_PROJECTS_READ, ORGANIZATIONS_READ,
         Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_RLS_PROTECTED,
         SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC, STORAGE_READ, SourceError,
@@ -48,14 +48,13 @@ fn verify_all_portable(results: &[CheckResult]) {
         let bundle = portable::export(WORKSPACE, result).unwrap();
         let bytes = serde_json::to_vec(&bundle).unwrap();
         let digest = open_compliance_google_workspace::portable::digest(&bytes);
-        let verified = portable::verify_judged(&bytes[..], &digest, ALL, &JUDGES).unwrap_or_else(
-            |err| {
+        let verified =
+            portable::verify_judged(&bytes[..], &digest, ALL, &JUDGES).unwrap_or_else(|err| {
                 panic!(
                     "{} failed portable replay: {err}",
                     result.collection().rule.id
                 )
-            },
-        );
+            });
         assert_eq!(verified.outcome, result.outcome());
         assert_eq!(verified.check_id, bundle.check_id);
     }
@@ -96,7 +95,9 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
     assert_eq!(fake.non_get_hits(), 0);
     // Preview branch must never be queried.
     assert_eq!(
-        fake.hits(&format!("/v1/projects/{BRANCH_PROJECT}/network-restrictions")),
+        fake.hits(&format!(
+            "/v1/projects/{BRANCH_PROJECT}/network-restrictions"
+        )),
         0
     );
     assert_eq!(
@@ -112,7 +113,10 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
             result.collection().rule.id,
             result.observations()
         );
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
     }
 
     let granted = rules::granted(&collected.receipt.inputs);
@@ -352,12 +356,7 @@ async fn leavers_check_handles_duplicate_sso_accounts_ambiguous_hr_and_unset_gra
                 Some("2025-06-01"),
                 Some("dup@northwind.example"),
             ),
-            hr_person(
-                "w4",
-                HrStatus::Active,
-                None,
-                Some("DUP@northwind.example"),
-            ),
+            hr_person("w4", HrStatus::Active, None, Some("DUP@northwind.example")),
         ],
         true,
     );
@@ -446,8 +445,14 @@ async fn free_plan_gates_produce_insufficient_evidence_out_of_licence_and_never_
     // Non-plan-gated checks still pass on Free plan!
     assert_eq!(map[ORG_ADMINS_MFA.id].outcome(), Outcome::Passed);
     assert_eq!(map[ORG_MEMBERS_MFA.id].outcome(), Outcome::Passed);
-    assert_eq!(map[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(), Outcome::Passed);
-    assert_eq!(map[STORAGE_BUCKETS_NOT_PUBLIC.id].outcome(), Outcome::Passed);
+    assert_eq!(
+        map[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        map[STORAGE_BUCKETS_NOT_PUBLIC.id].outcome(),
+        Outcome::Passed
+    );
     assert_eq!(map[AUTH_MFA_ENABLED.id].outcome(), Outcome::Passed);
     verify_all_portable(&collected.results);
 }
@@ -538,11 +543,17 @@ async fn project_level_checks_evaluate_failures_and_edge_cases() {
     // With intentionally_public_buckets unset -> storage check is InsufficientEvidence.
     let unset = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
     let map = by_rule(&unset.results);
-    assert_eq!(map[NETWORK_RESTRICTIONS_APPLIED.id].outcome(), Outcome::Failed);
+    assert_eq!(
+        map[NETWORK_RESTRICTIONS_APPLIED.id].outcome(),
+        Outcome::Failed
+    );
     assert_eq!(map[SSL_ENFORCEMENT_ENABLED.id].outcome(), Outcome::Failed);
     assert_eq!(map[DATABASE_BACKUPS_ENABLED.id].outcome(), Outcome::Failed);
     assert_eq!(map[DATABASE_PITR_ENABLED.id].outcome(), Outcome::Failed);
-    assert_eq!(map[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(), Outcome::Failed);
+    assert_eq!(
+        map[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
+        Outcome::Failed
+    );
     assert_eq!(
         map[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
         Outcome::Failed
@@ -595,7 +606,10 @@ async fn project_level_checks_evaluate_failures_and_edge_cases() {
         Outcome::InsufficientEvidence
     );
     assert_eq!(
-        map[DATABASE_PITR_ENABLED.id].collection().coverage.reasons(),
+        map[DATABASE_PITR_ENABLED.id]
+            .collection()
+            .coverage
+            .reasons(),
         &[CoverageReason::OutOfLicence]
     );
     verify_all_portable(&daily_only.results);
