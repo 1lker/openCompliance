@@ -2797,3 +2797,739 @@ async fn enforces_role_and_cross_workspace_boundaries() {
     assert_eq!(legacy_list["configuredAccountId"], ACCOUNT_A);
     assert_eq!(legacy_list["evidence"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn keeps_expected_regions_and_post_scan_scope_updates_blocking_control_pass() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(15);
+
+    let ctrl_ebs = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-f2-ebs",
+        "EBS encryption across expected regions",
+        "operator",
+        Some("aws-ec2-ebs-default-encryption@1"),
+    )
+    .await;
+    let ctrl_rds = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-f2-rds",
+        "RDS encryption across expected regions",
+        "operator",
+        Some("aws-rds-encrypted@1"),
+    )
+    .await;
+
+    // F4: Synthetic non-AWS region shape like `aa-a-0` is refused on settings update.
+    let (status, bad_region) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedRegions": ["aa-a-0"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_region}");
+    assert_eq!(bad_region["error"], "invalid_request");
+
+    // F2A: expectedRegions configured WITHOUT expectedChecks; scan only covers us-east-1.
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedChecks": [],
+            "expectedRegions": ["us-east-1", "eu-west-1"],
+            "expectedServices": ["ec2"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let scan1_bytes = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "us-east-1",
+        observed,
+    )]);
+    let (status, scan1) = upload_report(&f.app, &f.operator, None, scan1_bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan1}");
+
+    let (status, ebs_f2a) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_ebs}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ebs_f2a}");
+    assert!(
+        ebs_f2a["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+        "{ebs_f2a}"
+    );
+    assert_eq!(ebs_f2a["summary"]["hasPassingEvidence"], false, "{ebs_f2a}");
+
+    // F2B: Expanding expectedChecks and expectedRegions AFTER Scan 1 immediately blocks pass
+    // on both already-scanned and newly-expected controls before Scan 2 is uploaded.
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "expectedChecks": [
+                "ec2_ebs_default_encryption",
+                "rds_instance_storage_encrypted",
+            ],
+            "expectedRegions": ["us-east-1", "eu-west-1", "ap-southeast-2"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for ctrl_id in [&ctrl_ebs, &ctrl_rds] {
+        let (status, view) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+            &f.operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert!(
+            view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+            "{view}"
+        );
+        assert_eq!(view["summary"]["hasPassingEvidence"], false, "{view}");
+    }
+
+    // F5: Importing with aws_connector::Config, then removing aws_connector::Config allows
+    // declaring the SAME account ID while refusing any different account ID.
+    let f_conn = Fixture::new(Some(ACCOUNT_B)).await;
+    let observed_b = f_conn.db_now().await - TimeDelta::minutes(10);
+    let (status, imported_b) = upload_report(
+        &f_conn.app,
+        &f_conn.operator,
+        None,
+        encode_findings(&[FindingSpec::new(
+            ACCOUNT_B,
+            "s3_account_level_public_access_blocks",
+            "s3",
+            "us-east-1",
+            observed_b,
+        )]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported_b}");
+    assert_eq!(imported_b["import"]["accountSource"], "aws_connector");
+
+    let app_without_aws = crate::app(
+        AppState {
+            pool: f_conn.pool.clone(),
+            evidence_store: Some(EvidenceStore::open(f_conn._root.path().to_path_buf()).unwrap()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let (status, wrong_decl) = send_json(
+        &app_without_aws,
+        Method::PUT,
+        SETTINGS,
+        &f_conn.operator,
+        Some(json!({ "awsAccountId": OTHER_ACCOUNT })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{wrong_decl}");
+    assert_eq!(wrong_decl["error"], "prowler_account_locked");
+
+    let (status, same_decl) = send_json(
+        &app_without_aws,
+        Method::PUT,
+        SETTINGS,
+        &f_conn.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_B })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{same_decl}");
+    assert_eq!(same_decl["settings"]["expectedAccountId"], ACCOUNT_B);
+    assert_eq!(same_decl["settings"]["accountSource"], "prowler_settings");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() {
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+
+    let ctrl_gd = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-f3-gd",
+        "GuardDuty monitoring",
+        "operator",
+        Some("aws-guardduty-enabled@1"),
+    )
+    .await;
+    let ctrl_mfa = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-f3-mfa",
+        "Root MFA enforcement",
+        "operator",
+        Some("aws-root-mfa@1"),
+    )
+    .await;
+    let ctrl_lock = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-f3-lock",
+        "Backup vault lock immutability",
+        "operator",
+        Some("aws-backup-vault-lock-immutability@1"),
+    )
+    .await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedChecks": ["guardduty_is_enabled", "backup_vaults_lock_enabled"],
+            "catalogRuleIds": ["aws-root-mfa"],
+            "expectedRegions": ["us-east-1"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Scan T1 (5.53.0 at now - 2h): GuardDuty PASS in us-east-1.
+    let t1_bytes = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "guardduty_is_enabled",
+        "guardduty",
+        "us-east-1",
+        now - TimeDelta::hours(2),
+    )]);
+    let (status, t1) = upload_report(&f.app, &f.operator, None, t1_bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{t1}");
+    let t1_id = t1["import"]["id"].as_str().unwrap().to_owned();
+
+    // Scan T2 (5.51.0 at now - 10m):
+    // - 0 findings for guardduty_is_enabled (now not_assessed!)
+    // - Only iam_root_mfa_enabled PASS (omits iam_root_hardware_mfa_enabled from aws-root-mfa)
+    // - 5.51.0 omits version-gated backup_vaults_lock_enabled (min 5.52.0)
+    let mut root_mfa_551 = FindingSpec::new(
+        ACCOUNT_A,
+        "iam_root_mfa_enabled",
+        "iam",
+        "us-east-1",
+        now - TimeDelta::minutes(10),
+    );
+    root_mfa_551.version = "5.51.0";
+    let (status, t2) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[root_mfa_551])).await;
+    assert_eq!(status, StatusCode::CREATED, "{t2}");
+
+    // F3: GuardDuty default control view has passingCount == 0, notAssessedCount >= 1,
+    // hasPassingEvidence == false, while T1's finding stays preserved under includeSuperseded=true.
+    let (status, gd_current) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_gd}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gd_current}");
+    assert_eq!(gd_current["summary"]["passingCount"], 0, "{gd_current}");
+    assert!(
+        gd_current["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+        "{gd_current}"
+    );
+    assert_eq!(gd_current["summary"]["hasPassingEvidence"], false, "{gd_current}");
+    assert_eq!(gd_current["findings"].as_array().unwrap().len(), 0, "{gd_current}");
+
+    let (status, gd_history) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_gd}/prowler-findings?includeSuperseded=true"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gd_history}");
+    let history_rows = gd_history["findings"].as_array().unwrap();
+    assert_eq!(history_rows.len(), 1, "{gd_history}");
+    assert_eq!(history_rows[0]["scanId"], t1_id);
+
+    // Multi-check catalog rule (`aws-root-mfa`): hardware MFA check is not_assessed -> no pass!
+    let (status, mfa_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_mfa}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{mfa_view}");
+    assert!(
+        mfa_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+        "{mfa_view}"
+    );
+    assert_eq!(mfa_view["summary"]["hasPassingEvidence"], false, "{mfa_view}");
+    assert!(
+        mfa_view["scopeAssessments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row["itemKind"] == "check"
+                    && row["itemKey"] == "iam_root_hardware_mfa_enabled"
+                    && row["assessmentState"] == "not_assessed"
+            }),
+        "{mfa_view}"
+    );
+
+    // Version-gated check (`backup_vaults_lock_enabled` with 5.51.0 scan) -> not_assessed!
+    let (status, lock_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_lock}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{lock_view}");
+    assert!(
+        lock_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+        "{lock_view}"
+    );
+    assert_eq!(lock_view["summary"]["hasPassingEvidence"], false, "{lock_view}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn resets_exception_coverage_after_unmuted_pass_and_enforces_muted_variants() {
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+    let approver = sign_in_as(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "approver",
+        Role::Operator,
+        &[],
+    )
+    .await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let resource_arn = format!("arn:aws:ec2:eu-west-1:{ACCOUNT_A}:volume/vol-reset");
+
+    // T1 (now - 3h): muted FAIL -> propose & approve exception, then backdate approval to now - 2h.
+    let mut t1_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_volume_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::hours(3),
+    );
+    t1_spec.resource_uid = resource_arn.clone();
+    t1_spec.finding_uid = "prowler-reset-t1".to_owned();
+    t1_spec.muted = true;
+    t1_spec.status_code = "FAIL";
+    let (status, scan1) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[t1_spec])).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan1}");
+    let scan1_id = scan1["import"]["id"].as_str().unwrap().to_owned();
+
+    let (_, s1_findings) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan1_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let check1 = s1_findings["findings"][0]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, rev) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("/api/checks/{check1}/review"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let digest = rev["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+
+    let (status, proposed) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "exc-reset-1",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "operator",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Exception before remediation pass.",
+            "expiresAt": (now + TimeDelta::days(30)).to_rfc3339(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let exc_id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, approved) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions/{exc_id}/decision"),
+        &approver,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "approver",
+            "requestId": "dec-reset-1",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Approved prior to fix.",
+            "singleOperator": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    let exc_i64 = exc_id.parse::<i64>().unwrap();
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET proposed_at = statement_timestamp() - interval '150 minutes'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(exc_i64)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE check_exception_decisions
+         SET decided_at = statement_timestamp() - interval '120 minutes'
+         WHERE workspace_id = $1 AND exception_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(exc_i64)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // T2 (now - 60m): unmuted PASS clears the exception coverage chain.
+    let mut t2_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_volume_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::minutes(60),
+    );
+    t2_spec.resource_uid = resource_arn.clone();
+    t2_spec.finding_uid = "prowler-reset-t2".to_owned();
+    t2_spec.muted = false;
+    t2_spec.status_code = "PASS";
+    let (status, scan2) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[t2_spec])).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan2}");
+
+    // T3 (now - 15m): recurring muted FAIL MUST NOT be auto-covered after the T2 PASS!
+    let mut t3_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_volume_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::minutes(15),
+    );
+    t3_spec.resource_uid = resource_arn;
+    t3_spec.finding_uid = "prowler-reset-t3".to_owned();
+    t3_spec.muted = true;
+    t3_spec.status_code = "FAIL";
+    let (status, scan3) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[t3_spec])).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan3}");
+    let scan3_id = scan3["import"]["id"].as_str().unwrap().to_owned();
+
+    let (_, s3_findings) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan3_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let f3 = &s3_findings["findings"][0];
+    assert_eq!(f3["scannerSuppressed"], true, "{f3}");
+    assert_eq!(f3["exceptionActive"], false, "{f3}");
+    assert_eq!(f3["effectiveVerdict"], "failed", "{f3}");
+    assert_eq!(f3["countsAsFailure"], true, "{f3}");
+
+    // Muted PASS, MANUAL, and MUTED (`status_id == 3`) all persist as failed with suppression note.
+    let mut variants = Vec::new();
+    for (idx, code) in ["PASS", "MANUAL", "MUTED"].into_iter().enumerate() {
+        let mut spec = FindingSpec::new(
+            ACCOUNT_A,
+            "s3_account_level_public_access_blocks",
+            "s3",
+            "us-east-1",
+            now - TimeDelta::minutes(5),
+        );
+        spec.version = "5.54.0";
+        spec.resource_uid = format!("arn:aws:s3:us-east-1:{ACCOUNT_A}:bucket/muted-{idx}");
+        spec.finding_uid = format!("prowler-muted-variant-{code}");
+        spec.muted = true;
+        spec.status_code = code;
+        variants.push(spec);
+    }
+    let (status, variant_scan) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&variants)).await;
+    assert_eq!(status, StatusCode::CREATED, "{variant_scan}");
+    assert_eq!(variant_scan["import"]["failedCount"], 3);
+    assert_eq!(variant_scan["import"]["mutedCount"], 3);
+    let variant_scan_id = variant_scan["import"]["id"].as_str().unwrap().to_owned();
+
+    let (_, variant_page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{variant_scan_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let rows = variant_page["findings"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        assert_eq!(row["reportedVerdict"], "fail", "{row}");
+        assert_eq!(row["scannerSuppressed"], true, "{row}");
+        assert!(
+            row["suppressionNote"]
+                .as_str()
+                .is_some_and(|note| !note.is_empty()),
+            "{row}"
+        );
+        assert_eq!(row["countsAsFailure"], true, "{row}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn allows_cross_workspace_identical_report_imports_and_hardens_boundaries() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(15);
+
+    let ctrl_id = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-bounds",
+        "Boundary check control",
+        "operator",
+        None,
+    )
+    .await;
+    activate_pack(&f.app, &f.workspace, &f.operator, SOC2_PACK, "act-soc2-b").await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. Exact MAX_OBJECT_BYTES (8,388,608 bytes) upload succeeds with 201 Created.
+    let mut exact_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    exact_spec.compliance = Some(json!({ "SOC2": ["cc_6_1"] }));
+    let mut exact_bytes = encode_findings(&[exact_spec]);
+    assert!(exact_bytes.len() < MAX_OBJECT_BYTES);
+    exact_bytes.resize(MAX_OBJECT_BYTES, b' ');
+    assert_eq!(exact_bytes.len(), MAX_OBJECT_BYTES);
+
+    let (status, exact_imported) = upload_report(&f.app, &f.operator, None, exact_bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{exact_imported}");
+    assert_eq!(exact_imported["import"]["sourceSizeBytes"], MAX_OBJECT_BYTES);
+    let exact_scan_id = exact_imported["import"]["id"].as_str().unwrap().to_owned();
+
+    // 2. Spoofed small Content-Length with MAX_OBJECT_BYTES + 1 streamed body returns 413.
+    let chunk_size = 64 * 1024;
+    let full_chunks = MAX_OBJECT_BYTES / chunk_size;
+    let mut chunks: Vec<Result<Bytes, std::io::Error>> = Vec::with_capacity(full_chunks + 2);
+    chunks.push(Ok(Bytes::from_static(br#"[{"pad":""#)));
+    let pad = Bytes::from(vec![b'a'; chunk_size]);
+    for _ in 0..full_chunks {
+        chunks.push(Ok(pad.clone()));
+    }
+    let spoofed = Request::builder()
+        .method(Method::POST)
+        .uri(IMPORTS)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &f.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_LENGTH, "100")
+        .body(Body::from_stream(stream::iter(chunks)))
+        .unwrap();
+    let spoofed_resp = f.app.clone().oneshot(spoofed).await.unwrap();
+    assert_eq!(spoofed_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let spoofed_body: Value =
+        serde_json::from_slice(&to_bytes(spoofed_resp.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    assert_eq!(spoofed_body["error"], "prowler_report_too_large");
+    assert_eq!(spoofed_body["maxBytes"], MAX_OBJECT_BYTES);
+
+    // 3. Cross-workspace upload of identical bytes succeeds in BOTH workspaces sharing EvidenceStore.
+    let workspace_b = access::random_token().unwrap();
+    let operator_b = sign_in_as(
+        &f.pool,
+        &f.app,
+        &workspace_b,
+        "operator",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &operator_b,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let shared_bytes = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "kms_key_not_publicly_accessible",
+        "kms",
+        "us-east-1",
+        observed - TimeDelta::minutes(1),
+    )]);
+    let (status_a, scan_a) = upload_report(&f.app, &f.operator, None, shared_bytes.clone()).await;
+    let (status_b, scan_b) = upload_report(&f.app, &operator_b, None, shared_bytes.clone()).await;
+    assert_eq!(status_a, StatusCode::CREATED, "{scan_a}");
+    assert_eq!(status_b, StatusCode::CREATED, "{scan_b}");
+    assert_eq!(scan_a["deduplicated"], false);
+    assert_eq!(scan_b["deduplicated"], false);
+
+    let scan_a_id = scan_a["import"]["id"].as_str().unwrap();
+    let scan_b_id = scan_b["import"]["id"].as_str().unwrap();
+    let (st_a, _, dl_a) = send_raw(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_a_id}/source"),
+        &f.operator,
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    let (st_b, _, dl_b) = send_raw(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_b_id}/source"),
+        &operator_b,
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st_a, StatusCode::OK);
+    assert_eq!(st_b, StatusCode::OK);
+    assert_eq!(dl_a, shared_bytes);
+    assert_eq!(dl_b, shared_bytes);
+
+    // 4. F6: Whitespace-only override strings on suggestion confirmation return 400 invalid_request.
+    let (_, suggs) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{exact_scan_id}/framework-suggestions"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let sugg_id = suggs["suggestions"][0]["id"].as_str().unwrap();
+    let dec_path = format!("{IMPORTS}/{exact_scan_id}/framework-suggestions/{sugg_id}/decision");
+    for (req_id, extra_key) in [
+        ("ws-framework", "packFramework"),
+        ("ws-edition", "packEdition"),
+        ("ws-req", "requirementIdentifier"),
+    ] {
+        let mut payload = json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": req_id,
+            "decision": "confirm",
+            "controlId": ctrl_id,
+            "expectedRevision": 1,
+        });
+        payload[extra_key] = json!("   ");
+        let (status, err) =
+            send_json(&f.app, Method::POST, &dec_path, &f.operator, Some(payload)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{extra_key}: {err}");
+        assert_eq!(err["error"], "invalid_request", "{extra_key}: {err}");
+    }
+
+    // 5. POST /api/checks/{prowler_check_id}/connector-record returns 422 connector_export_unavailable.
+    let (_, findings_a) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_a_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let prowler_check_id = findings_a["findings"][0]["checkId"].as_str().unwrap();
+    let (status, export_err) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{prowler_check_id}/connector-record"),
+        &f.operator,
+        Some(json!({ "workspaceId": f.workspace })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{export_err}");
+    assert_eq!(export_err["error"], "connector_export_unavailable");
+}

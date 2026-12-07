@@ -22,8 +22,9 @@ use crate::{
             check_id_for_finding, check_id_for_parsed,
         },
         versions::{
-            OCSF_SCHEMA_VERSION, PY_OCSF_MODELS_RELEASE_URL, SUPPORTED_RELEASES,
-            SUPPORTED_VERSION_RANGE, find_release, supported_versions, version_gte,
+            AWS_REGIONS_DOCS_URL, DOCUMENTED_AWS_REGIONS, OCSF_SCHEMA_VERSION,
+            PY_OCSF_MODELS_RELEASE_URL, SUPPORTED_RELEASES, SUPPORTED_VERSION_RANGE, find_release,
+            is_documented_aws_region, supported_versions, version_gte,
         },
     },
     test_catalog,
@@ -1170,4 +1171,221 @@ fn check_identity_bounds_ids_separates_same_resource_findings_and_is_determinist
         normalize_scope_items(["  US-East-1 ", "eu-west-1", "us-east-1", "ap-southeast-2"]),
         vec!["ap-southeast-2", "eu-west-1", "us-east-1"]
     );
+}
+
+#[test]
+fn handles_4byte_utf8_at_exact_8192_chunk_boundary_and_invalid_utf8_in_ignored_blobs() {
+    // Align a 4-byte UTF-8 scalar ("🔒", bytes F0 9F 94 92) so it starts at byte 8190
+    // (2 bytes at the end of the first 8192-byte chunk, 2 bytes at the start of the second).
+    let mut probe = default_finding("5.54.0");
+    probe["a_padding"] = json!("");
+    probe["finding_info"]["title"] = json!("boundary 🔒 check");
+    let probe_bytes = encode_report(&[probe]);
+    let emoji_bytes = "🔒".as_bytes();
+    let initial_pos = probe_bytes
+        .windows(emoji_bytes.len())
+        .position(|window| window == emoji_bytes)
+        .expect("emoji present in serialized report");
+    assert!(initial_pos < 8190);
+    let pad_len = 8190 - initial_pos;
+
+    let mut aligned = default_finding("5.54.0");
+    aligned["a_padding"] = json!("p".repeat(pad_len));
+    aligned["finding_info"]["title"] = json!("boundary 🔒 check");
+    let bytes = encode_report(&[aligned]);
+    assert_eq!(&bytes[8190..8194], emoji_bytes);
+
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("4-byte UTF-8 straddling 8192-byte chunk boundary must parse");
+    assert_eq!(parsed.finding_count(), 1);
+    assert_eq!(parsed.findings[0].check_title, "boundary 🔒 check");
+    assert_eq!(parsed.source_sha256, evidence_store::sha256(&bytes));
+
+    // Invalid UTF-8 (0xFF) inside ignored resources[0].data and unmapped.extra -> Malformed.
+    let marker = b"INVALID_UTF8_PLACEHOLDER";
+
+    let mut with_data = default_finding("5.54.0");
+    with_data["resources"][0]["data"] = json!({"blob": "INVALID_UTF8_PLACEHOLDER"});
+    let mut data_bytes = encode_report(&[with_data]);
+    let pos = data_bytes
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .expect("placeholder in resources[0].data");
+    data_bytes[pos] = 0xFF;
+    assert_eq!(
+        parse_stream(Cursor::new(&data_bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::Malformed)
+    );
+
+    let mut with_unmapped = default_finding("5.54.0");
+    with_unmapped["unmapped"]["extra"] = json!("INVALID_UTF8_PLACEHOLDER");
+    let mut unmapped_bytes = encode_report(&[with_unmapped]);
+    let pos = unmapped_bytes
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .expect("placeholder in unmapped.extra");
+    unmapped_bytes[pos] = 0xFF;
+    assert_eq!(
+        parse_stream(Cursor::new(&unmapped_bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::Malformed)
+    );
+}
+
+#[test]
+fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
+    // 200-level nested object inside ignored resources[0].data hits serde_json's recursion limit
+    // cleanly and returns Malformed without panicking.
+    let mut nested_row = default_finding("5.54.0");
+    nested_row["resources"][0]["data"] = json!("__NESTED_PLACEHOLDER__");
+    let raw = serde_json::to_string(&[nested_row]).expect("serialize nested row");
+    let mut deep = String::new();
+    for _ in 0..200 {
+        deep.push_str("{\"a\":");
+    }
+    deep.push('1');
+    for _ in 0..200 {
+        deep.push('}');
+    }
+    assert!(raw.contains("\"__NESTED_PLACEHOLDER__\""));
+    let nested = raw.replacen("\"__NESTED_PLACEHOLDER__\"", &deep, 1);
+    assert_eq!(
+        parse_stream(Cursor::new(nested.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::Malformed)
+    );
+
+    // Duplicate "version" key in metadata.product -> Malformed.
+    let base_raw = serde_json::to_string(&[default_finding("5.54.0")]).expect("serialize base");
+    let product_needle = "\"version\":\"5.54.0\"";
+    assert!(base_raw.contains(product_needle));
+    let dup = base_raw.replacen(
+        product_needle,
+        "\"version\":\"5.54.0\",\"version\":\"5.53.0\"",
+        1,
+    );
+    assert_eq!(
+        parse_stream(Cursor::new(dup.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::Malformed)
+    );
+
+    // Duplicate "uid" key in cloud.account -> Malformed.
+    let account_needle = format!("\"account\":{{\"uid\":\"{ACCOUNT}\"}}");
+    assert!(base_raw.contains(&account_needle));
+    let dup_uid = base_raw.replacen(
+        &account_needle,
+        &format!("\"account\":{{\"uid\":\"{ACCOUNT}\",\"uid\":\"{OTHER_ACCOUNT}\"}}"),
+        1,
+    );
+    assert_eq!(
+        parse_stream(Cursor::new(dup_uid.as_bytes()), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::Malformed)
+    );
+}
+
+#[test]
+fn rejects_float_or_i64_max_time_null_resource_and_accepts_12_digit_s3_bucket_arn() {
+    let mut float_time = default_finding("5.54.0");
+    float_time["time"] = json!(1_700_000_000.5_f64);
+
+    let mut max_time = default_finding("5.54.0");
+    max_time["time"] = json!(i64::MAX);
+
+    let mut null_resource = default_finding("5.54.0");
+    null_resource["resources"] = json!([null]);
+
+    let mut missing_group = default_finding("5.54.0");
+    missing_group["resources"][0]
+        .as_object_mut()
+        .expect("resource object")
+        .remove("group");
+
+    for (label, row) in [
+        ("float time", float_time),
+        ("i64::MAX time", max_time),
+        ("null resource", null_resource),
+        ("missing resources[0].group", missing_group),
+    ] {
+        let bytes = encode_report(&[row]);
+        let Err(err) = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        else {
+            panic!("expected SchemaMismatch for {label}");
+        };
+        assert!(
+            matches!(err, ParseError::SchemaMismatch { .. }),
+            "{label} returned {err:?}"
+        );
+    }
+
+    // Overlong invalid region detail is capped to 64 characters.
+    let mut overlong_region = default_finding("5.54.0");
+    let long_region = "r".repeat(500);
+    overlong_region["cloud"]["region"] = json!(&long_region);
+    overlong_region["resources"][0]["region"] = json!(&long_region);
+    let bytes = encode_report(&[overlong_region]);
+    let Err(ParseError::SchemaMismatch { detail }) =
+        parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+    else {
+        panic!("expected SchemaMismatch for overlong region");
+    };
+    assert!(detail.chars().count() <= 100);
+    assert!(!detail.contains(&long_region));
+
+    // S3 bucket named with 12 digits has an empty 5th ARN account segment and is accepted.
+    let bucket_12_digits = sample_finding(
+        "5.54.0",
+        "s3_bucket_object_lock",
+        "s3",
+        "us-east-1",
+        "arn:aws:s3:::123456789012",
+        "PASS",
+        SAMPLE_EPOCH,
+    );
+    let bytes = encode_report(&[bucket_12_digits]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("12-digit S3 bucket name with empty ARN account segment must succeed");
+    assert_eq!(parsed.findings[0].resource_id, "arn:aws:s3:::123456789012");
+
+    // Finding #299 (last entry in a 300-finding report) with wrong account -> AccountMismatch.
+    let mut rows: Vec<Value> = (0..299_usize)
+        .map(|index| {
+            sample_finding(
+                "5.54.0",
+                "ec2_ebs_default_encryption",
+                "ec2",
+                "us-east-1",
+                &format!("arn:aws:ec2:us-east-1:{ACCOUNT}:volume/vol-{index:04}"),
+                "PASS",
+                SAMPLE_EPOCH + index as i64,
+            )
+        })
+        .collect();
+    let mut last = sample_finding(
+        "5.54.0",
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "us-east-1",
+        &format!("arn:aws:ec2:us-east-1:{OTHER_ACCOUNT}:volume/vol-0299"),
+        "PASS",
+        SAMPLE_EPOCH + 299,
+    );
+    last["cloud"]["account"]["uid"] = json!(OTHER_ACCOUNT);
+    rows.push(last);
+    let bytes = encode_report(&rows);
+    assert_eq!(
+        parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::AccountMismatch {
+            report_account: OTHER_ACCOUNT.to_owned(),
+            expected_account: ACCOUNT.to_owned(),
+        })
+    );
+
+    // Documented AWS regions registry is strictly sorted and rejects synthetic regions.
+    assert!(AWS_REGIONS_DOCS_URL.starts_with("https://"));
+    assert!(DOCUMENTED_AWS_REGIONS.windows(2).all(|pair| pair[0] < pair[1]));
+    for region in DOCUMENTED_AWS_REGIONS {
+        assert!(is_documented_aws_region(region), "missing {region}");
+    }
+    assert!(is_documented_aws_region("us-east-1"));
+    assert!(is_documented_aws_region("eusc-de-east-1"));
+    assert!(!is_documented_aws_region("zz-fake-99"));
+    assert!(!is_documented_aws_region("global"));
 }
