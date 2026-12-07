@@ -4427,3 +4427,516 @@ async fn detail_read_supports_pinned_revision_and_engagement_scope_across_multip
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pinned_revision_history_is_scoped_and_redacted_per_engagement_and_role() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let op = sign_in_as(&pool, &app, &workspace, "op", Role::Operator, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "rev", Role::Reviewer, &[]).await;
+    let owner = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let other_owner = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "other-owner",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let participant = sign_in_as(&pool, &app, &workspace, "part", Role::Participant, &[]).await;
+    let today = today(&pool).await;
+
+    // Create rev 1 of IA-1, IA-2 (unselected in Eng A, selected in Eng B), MR-1, and NC-1 (linked to IA-2).
+    let (status, ia) = post(
+        &app,
+        "/api/internal-audits",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-ia-1",
+            "title": "History Audit Rev 1",
+            "scope": "Initial scope",
+            "criteria": "ISO 27001",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ia}");
+    let ia_id = ia["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, ia_src) = post(
+        &app,
+        "/api/internal-audits",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-ia-src",
+            "title": "Source Audit Only In Eng B",
+            "scope": "Secondary scope",
+            "criteria": "ISO 27001",
+            "plannedDate": today,
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ia_src}");
+    let ia_src_id = ia_src["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mr) = post(
+        &app,
+        "/api/management-reviews",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-mr-1",
+            "title": "History Review Rev 1",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "op", "name": "Op", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr}");
+    let mr_id = mr["review"]["id"].as_str().unwrap().to_owned();
+
+    let (status, nc) = post(
+        &app,
+        "/api/nonconformities",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-nc-1",
+            "sourceKind": "internal_audit",
+            "internalAuditId": ia_src_id,
+            "title": "History NC Rev 1",
+            "description": "Initial NC linked to IA-2.",
+            "severity": "medium",
+            "ownerMemberId": "owner",
+            "discoveredOn": today,
+            "dueReason": "Aligned with quarterly access review"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nc}");
+    let nc_id = nc["nonconformity"]["id"].as_str().unwrap().to_owned();
+
+    // Engagement A pins rev 1 of IA-1, MR-1, and NC-1 (NOT IA-2).
+    let (status, eng_a) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-eng-a",
+            "title": "History Engagement A",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_a}");
+    let eng_a_id = eng_a["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_a_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Advance IA-1 to rev 3, MR-1 to rev 3, and NC-1 to rev 2 after Engagement A pinned rev 1.
+    let (status, _) = post(
+        &app,
+        &format!("/api/internal-audits/{ia_id}/revisions"),
+        &op,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-ia-rev2",
+            "title": "History Audit Rev 2",
+            "scope": "Expanded scope",
+            "criteria": "ISO 27001",
+            "plannedDate": today,
+            "status": "in_progress",
+            "auditorName": "Nadia Okafor",
+            "independenceNote": "Independent."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post(
+        &app,
+        &format!("/api/internal-audits/{ia_id}/findings"),
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-ia-f1",
+            "grade": "observation",
+            "title": "Post-EngA finding",
+            "description": "Added after Engagement A pinned rev 1."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/revisions"),
+        &op,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-mr-rev2",
+            "title": "History Review Rev 2",
+            "reviewDate": today,
+            "attendees": [{ "memberId": "op", "name": "Op", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post(
+        &app,
+        &format!("/api/management-reviews/{mr_id}/actions"),
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-mr-a1",
+            "title": "Post-EngA action",
+            "ownerMemberId": "op",
+            "dueOn": days_ahead(today, 30)
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Assigned owner saves an edit while preserving the existing dueReason even though dueOn == defaultDueOn.
+    let (status, nc_rev2) = post(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions"),
+        &owner,
+        json!({
+            "expectedRevision": 1,
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "requestId": "hist-pin-nc-rev2",
+            "title": "History NC Rev 2",
+            "description": "Updated by assigned owner.",
+            "ownerMemberId": "owner",
+            "dueOn": days_ahead(today, 90),
+            "dueReason": "Aligned with quarterly access review",
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nc_rev2}");
+
+    // Engagement B pins the newer revisions AND selects IA-2 for the same reviewer.
+    let (status, eng_b) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-eng-b",
+            "title": "History Engagement B",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id, &ia_src_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_b}");
+    let eng_b_id = eng_b["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_b_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Engagement C is completed (closed) so reviewer reads scoped to it must return 404.
+    let (status, eng_c) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-eng-c",
+            "title": "Closed Engagement C",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_id],
+            "managementReviewIds": [&mr_id],
+            "nonconformityIds": [&nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_c}");
+    let eng_c_id = eng_c["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_c_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_c_id}/complete"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Engagement D is open for `rev` but pins only IA-2 (not IA-1, MR-1, or NC-1).
+    let (status, eng_d) = post(
+        &app,
+        "/api/audit-engagements",
+        &op,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "hist-pin-eng-d",
+            "title": "Unselected Engagement D",
+            "reviewerMemberId": "rev",
+            "periodFrom": days_ago(today, 10),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [],
+            "internalAuditIds": [&ia_src_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng_d}");
+    let eng_d_id = eng_d["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_d_id}/release"),
+        &op,
+        json!({ "workspaceId": workspace, "memberId": "op" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Both operator and multi-engagement reviewer see ONLY revision 1 on Engagement A's pinned history,
+    // and NC summary sources are redacted to Engagement A (hiding IA-2 even though reviewer sees IA-2 in Eng B).
+    for (label, cookie) in [("operator", &op), ("reviewer", &reviewer)] {
+        for suffix in [
+            format!("?revision=1&engagementId={eng_a_id}"),
+            format!("?engagementId={eng_a_id}"),
+        ] {
+            let (status, ia_hist) = get(
+                &app,
+                &format!("/api/internal-audits/{ia_id}/revisions{suffix}"),
+                cookie,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{label} ia {suffix}: {ia_hist}");
+            let ia_revs: Vec<i64> = ia_hist["revisions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["revision"].as_i64().unwrap())
+                .collect();
+            assert_eq!(ia_revs, vec![1], "{label} ia {suffix}: {ia_hist}");
+            if label == "reviewer" {
+                assert_no_active_key(&ia_hist, "reviewer pinned IA revisions");
+            }
+
+            let (status, mr_hist) = get(
+                &app,
+                &format!("/api/management-reviews/{mr_id}/revisions{suffix}"),
+                cookie,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{label} mr {suffix}: {mr_hist}");
+            let mr_revs: Vec<i64> = mr_hist["revisions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["revision"].as_i64().unwrap())
+                .collect();
+            assert_eq!(mr_revs, vec![1], "{label} mr {suffix}: {mr_hist}");
+            if label == "reviewer" {
+                assert_no_active_key(&mr_hist, "reviewer pinned MR revisions");
+            }
+
+            let (status, nc_hist) = get(
+                &app,
+                &format!("/api/nonconformities/{nc_id}/revisions{suffix}"),
+                cookie,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{label} nc {suffix}: {nc_hist}");
+            let nc_revs: Vec<i64> = nc_hist["revisions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["revision"].as_i64().unwrap())
+                .collect();
+            assert_eq!(nc_revs, vec![1], "{label} nc {suffix}: {nc_hist}");
+            assert!(
+                nc_hist["revisions"][0]["internalAuditId"].is_null(),
+                "{label} nc {suffix} must redact unselected IA-2 in Engagement A: {nc_hist}"
+            );
+            if label == "reviewer" {
+                assert_no_active_key(&nc_hist, "reviewer pinned NC revisions");
+            }
+        }
+
+        // Engagement B exposes both revisions AND preserves IA-2 source because Engagement B selects IA-2.
+        let (status, nc_b_hist) = get(
+            &app,
+            &format!("/api/nonconformities/{nc_id}/revisions?revision=2&engagementId={eng_b_id}"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{label} nc eng_b: {nc_b_hist}");
+        let nc_b_revs: Vec<i64> = nc_b_hist["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["revision"].as_i64().unwrap())
+            .collect();
+        assert_eq!(nc_b_revs, vec![2, 1]);
+        assert_eq!(
+            nc_b_hist["revisions"][0]["internalAuditId"].as_str(),
+            Some(ia_src_id.as_str())
+        );
+
+        // Mismatched revision against Engagement A's pin, unselected engagement, and out-of-range revision return 404.
+        for path in [
+            format!("/api/internal-audits/{ia_id}/revisions?revision=2&engagementId={eng_a_id}"),
+            format!("/api/management-reviews/{mr_id}/revisions?revision=2&engagementId={eng_a_id}"),
+            format!("/api/nonconformities/{nc_id}/revisions?revision=2&engagementId={eng_a_id}"),
+            format!("/api/internal-audits/{ia_id}/revisions?engagementId={eng_d_id}"),
+            format!("/api/management-reviews/{mr_id}/revisions?engagementId={eng_d_id}"),
+            format!("/api/nonconformities/{nc_id}/revisions?engagementId={eng_d_id}"),
+            format!("/api/internal-audits/{ia_id}/revisions?revision=99"),
+            format!("/api/management-reviews/{mr_id}/revisions?revision=99"),
+            format!("/api/nonconformities/{nc_id}/revisions?revision=99"),
+        ] {
+            let (status, body) = get(&app, &path, cookie).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{label} {path}: {body}");
+        }
+
+        // Invalid revision or engagementId returns 400.
+        let (status, _) = get(
+            &app,
+            &format!("/api/internal-audits/{ia_id}/revisions?revision=0"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Revision cap without engagementId caps history to revision <= 1.
+        let (status, capped_ia) = get(
+            &app,
+            &format!("/api/internal-audits/{ia_id}/revisions?revision=1"),
+            cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{label} capped IA: {capped_ia}");
+        assert_eq!(capped_ia["revisions"].as_array().unwrap().len(), 1);
+        assert_eq!(capped_ia["revisions"][0]["revision"], 1);
+    }
+
+    // Closed engagement returns 404 to reviewer across all three revision endpoints.
+    for path in [
+        format!("/api/internal-audits/{ia_id}/revisions?engagementId={eng_c_id}"),
+        format!("/api/management-reviews/{mr_id}/revisions?engagementId={eng_c_id}"),
+        format!("/api/nonconformities/{nc_id}/revisions?engagementId={eng_c_id}"),
+    ] {
+        let (status, body) = get(&app, &path, &reviewer).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "closed {path}: {body}");
+    }
+
+    // AssignedOwner can cap their own NC history by revision, gets 404 for engagementId or nonexistent revision,
+    // and non-owner gets 404.
+    let (status, owner_hist) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_id}/revisions?revision=1"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_hist}");
+    assert_eq!(owner_hist["revisions"].as_array().unwrap().len(), 1);
+    assert_eq!(owner_hist["revisions"][0]["revision"], 1);
+    for (cookie, path) in [
+        (
+            &owner,
+            format!("/api/nonconformities/{nc_id}/revisions?engagementId={eng_a_id}"),
+        ),
+        (
+            &owner,
+            format!("/api/nonconformities/{nc_id}/revisions?revision=99"),
+        ),
+        (
+            &other_owner,
+            format!("/api/nonconformities/{nc_id}/revisions?revision=1"),
+        ),
+    ] {
+        let (status, body) = get(&app, &path, cookie).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+    }
+
+    // Participant receives 403 role_not_allowed on all three revision endpoints.
+    for path in [
+        format!("/api/internal-audits/{ia_id}/revisions?revision=1&engagementId={eng_a_id}"),
+        format!("/api/management-reviews/{mr_id}/revisions?revision=1&engagementId={eng_a_id}"),
+        format!("/api/nonconformities/{nc_id}/revisions?revision=1&engagementId={eng_a_id}"),
+    ] {
+        let (status, body) = get(&app, &path, &participant).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
+        assert_eq!(body["error"], "role_not_allowed");
+    }
+}
