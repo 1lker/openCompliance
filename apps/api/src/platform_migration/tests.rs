@@ -461,8 +461,12 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
             item["targetEntityType"] == "framework_requirement_mapping"
                 && item["sourceCode"] == "A.5.1"
                 && item["frameworkKey"] == "iso-iec-27001"
+        }) && has_finding(preserved, |item| {
+            item["targetEntityType"] == "framework_requirement_mapping"
+                && item["sourceCode"] == "GV.OC-01"
+                && item["frameworkKey"] == "nist-csf"
         }),
-        "expected preserved CC6.1 and A.5.1 mappings with frameworkKey: {preserved:#?}"
+        "expected preserved CC6.1, A.5.1 and GV.OC-01 mappings with frameworkKey: {preserved:#?}"
     );
     for item in preserved {
         assert_clean_title(item["label"].as_str().unwrap());
@@ -474,10 +478,11 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
         "expected preserved policy-control link: {preserved:#?}"
     );
 
-    // 2. Missing links: unmapped framework, unmapped code, section requirement, dangling ID, missing attachment, owner.
+    // 2. Missing links: unmapped code, section requirement, dangling ID, missing attachment, owner.
+    // (NIST CSF 2.0 in the shared fixture now maps to the shipped `nist-csf` pack; unmapped
+    // framework handling is checked directly below with an unshipped edition.)
     let missing = body["missingLinks"].as_array().unwrap();
     for expected_reason in [
-        "unmapped_framework",
         "unmapped_requirement_code",
         "requirement_is_section",
         "unresolved_owner_email",
@@ -509,14 +514,79 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
         }) && has_finding(missing, |item| {
             item["reasonCode"] == "unmapped_requirement_code"
                 && item["frameworkKey"] == "aicpa-soc2-security"
-        }) && has_finding(missing, |item| {
-            item["reasonCode"] == "unmapped_framework" && item["frameworkKey"].is_null()
         }),
-        "expected frameworkKey on matched requirement findings and null on unmapped framework: {missing:#?}"
+        "expected frameworkKey on matched requirement findings: {missing:#?}"
     );
     for item in missing {
         assert_clean_title(item["sourceLabel"].as_str().unwrap());
     }
+
+    // An unshipped framework edition still reports `unmapped_framework` with a null frameworkKey.
+    let unmapped_objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000099",
+            "fields": { "name": "Cardholder Security Program" }
+        },
+        {
+            "model": "core.framework",
+            "pk": "30000000-0000-4000-8000-000000000099",
+            "fields": {
+                "urn": "urn:intuitem:risk:framework:pci-dss-4.0",
+                "ref_id": "PCI-DSS-4.0",
+                "name": "PCI DSS 4.0"
+            }
+        },
+        {
+            "model": "core.requirementnode",
+            "pk": "31000000-0000-4000-8000-000000000099",
+            "fields": {
+                "framework": "30000000-0000-4000-8000-000000000099",
+                "urn": "urn:intuitem:risk:req_node:pci-dss-4.0:1.2.1",
+                "ref_id": "1.2.1",
+                "name": "Network security controls",
+                "assessable": true
+            }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "PCI-01",
+                "name": "Network segmentation review",
+                "description": "Review firewall rules.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000099"
+            }
+        },
+        {
+            "model": "core.requirementassessment",
+            "pk": "71000000-0000-4000-8000-000000000099",
+            "fields": {
+                "requirement": "31000000-0000-4000-8000-000000000099",
+                "applied_controls": [CTRL_ACCESS_ID],
+                "result": "compliant"
+            }
+        }
+    ]);
+    let unmapped_gz = gzip_bytes(&serde_json::to_vec(&unmapped_objects).unwrap());
+    let unmapped_archive = build_tar_gz(&[("backup.json.gz", unmapped_gz.as_slice())]);
+    let (status, unmapped_preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        unmapped_archive,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unmapped_preview}");
+    assert!(
+        has_finding(
+            unmapped_preview["missingLinks"].as_array().unwrap(),
+            |item| { item["reasonCode"] == "unmapped_framework" && item["frameworkKey"].is_null() }
+        ),
+        "expected unmapped_framework with null frameworkKey: {unmapped_preview:#?}"
+    );
 
     // 3. Unsupported fields, files, policies, and entities.
     let unsupported = body["unsupportedItems"].as_array().unwrap();
@@ -763,10 +833,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     assert!(!policy_content.contains("<h1>") && !policy_content.contains("<p>"));
     assert!(!policy_content.contains("**") && !policy_content.contains('`'));
 
-    // Valid control<->requirement mappings persisted (CC6.1 and A.5.1).
+    // Valid control<->requirement mappings persisted (CC6.1, A.5.1 and NIST CSF 2.0 GV.OC-01).
     assert_eq!(
         count_workspace_rows(&pool, "framework_requirement_mappings", &workspace).await,
-        2
+        3
     );
 
     // NO-INFERRED-PASS: source compliant RequirementAssessments and completed TaskNodes NEVER create passing checks
@@ -833,6 +903,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
             l["targetEntityType"] == "framework_requirement_mapping"
                 && l["sourceCode"] == "A.5.1"
                 && l["frameworkKey"] == "iso-iec-27001"
+        }) && has_finding(links, |l| {
+            l["targetEntityType"] == "framework_requirement_mapping"
+                && l["sourceCode"] == "GV.OC-01"
+                && l["frameworkKey"] == "nist-csf"
         }),
         "report sourceLinks must preserve frameworkKey on requirement mappings: {links:#?}"
     );
