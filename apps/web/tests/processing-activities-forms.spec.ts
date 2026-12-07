@@ -138,6 +138,7 @@ const sampleRisk: Risk = {
   revisedBy: priya,
   exceptions: [],
   acceptance: null,
+  ownerAcceptance: null,
 };
 
 const emptyAnswers: DpiaScreeningAnswers = {
