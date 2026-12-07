@@ -18,6 +18,7 @@ use super::{
     Config,
     auth::{self, AuthError, CredentialSource},
     collect::{self, Refusal},
+    groups::GroupDirectory,
     rules, schedule,
     source::{Arm, Fetch, SourceError, list_all},
 };
@@ -625,7 +626,7 @@ pub async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Verification>, ApiFailure> {
-    verify_reading(&state, config, &headers, read_azure).await
+    verify_reading_inner(&state, config, &headers, read_azure).await
 }
 
 /// What Verify connection read: whether the credential was accepted, and each subscription.
@@ -656,7 +657,17 @@ async fn read_azure(config: &Config) -> Result<Reading, ApiFailure> {
 
 /// Verify connection with the given reads of Azure, which run only while the connector is
 /// connected, and records the health they show.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn verify_reading(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    read: impl AsyncFnOnce(&Config) -> Result<Reading, ApiFailure>,
+) -> Result<Json<Verification>, ApiFailure> {
+    verify_reading_inner(state, config, headers, read).await
+}
+
+async fn verify_reading_inner(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
@@ -745,10 +756,63 @@ pub struct RunStarted {
 pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
-    state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    run_now_inner(
+        &state,
+        config,
+        entra_groups,
+        &headers,
+        |pool, config, client, claim, groups| {
+            tokio::spawn(async move {
+                schedule::execute_logged(&pool, &config, &client, &claim, groups.as_deref()).await
+            });
+        },
+    )
+    .await
+}
+
+/// Performs the `Run now` authorization, connection and claim checks, then invokes `spawn` to
+/// execute the claimed run. Tests use this to drive the real route flow with a recorded [`Fetch`].
+#[cfg(any(test, feature = "test-support"))]
+pub async fn run_now_with<F>(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
+    headers: &HeaderMap,
+    spawn: F,
+) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+where
+    F: FnOnce(
+        sqlx::PgPool,
+        Arc<Config>,
+        reqwest::Client,
+        schedule::Claim,
+        Option<Arc<dyn GroupDirectory>>,
+    ),
+{
+    run_now_inner(state, config, entra_groups, headers, spawn).await
+}
+
+async fn run_now_inner<F>(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
+    headers: &HeaderMap,
+    spawn: F,
+) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+where
+    F: FnOnce(
+        sqlx::PgPool,
+        Arc<Config>,
+        reqwest::Client,
+        schedule::Claim,
+        Option<Arc<dyn GroupDirectory>>,
+    ),
+{
+    state.access.require_origin(headers)?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
         return Err(hidden());
     };
@@ -762,8 +826,13 @@ pub async fn run_now(
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_run_in_progress"))?;
     tx.commit().await.map_err(access::unavailable)?;
     let run_id = claim.id.to_string();
-    let pool = state.pool.clone();
-    tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, &claim).await });
+    spawn(
+        state.pool.clone(),
+        config,
+        client,
+        claim,
+        entra_groups.map(|Extension(g)| g),
+    );
     Ok((
         StatusCode::ACCEPTED,
         Json(RunStarted {

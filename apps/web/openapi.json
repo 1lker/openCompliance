@@ -72511,7 +72511,7 @@
               "string",
               "null"
             ],
-            "description": "`github` for GitHub checks; otherwise the connector; absent for findings."
+            "description": "The check's connector provider (`github` for GitHub checks); absent for self-reported\nchecks, checks without a recorded provider, and findings."
           },
           "selfVerified": {
             "type": "boolean",
@@ -78797,6 +78797,17 @@
           },
           "result": {
             "$ref": "#/components/schemas/TaskCheckResult"
+          },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+              }
+            ]
           }
         }
       },
@@ -78806,7 +78817,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "TaskObservation": {

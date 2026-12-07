@@ -763,6 +763,14 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
+| `OPEN_COMPLIANCE_GCP_REQUIRED_AUDIT_LOG_TYPES` | Optional comma-separated Data Access audit log types required for `allServices`; default `ADMIN_READ,DATA_READ,DATA_WRITE` (from Google's Security Health Analytics `AUDIT_LOGGING_DISABLED` remediation) |
+| `OPEN_COMPLIANCE_GCP_ALLOWED_PUBLIC_PROTOCOL_PORTS` | Optional comma-separated protocols or `protocol:port` entries allowed from public source ranges without failing `google-cloud.fw-no-public-all-ports`; default `icmp,sctp:22,tcp:22,tcp:443,tcp:3389,udp:3389` (Google's `OPEN_FIREWALL` first condition) |
+| `OPEN_COMPLIANCE_GCP_EXEMPT_FIREWALL_RULES` | Optional comma-separated firewall rule names accepted by the organization (for example GKE-managed rules); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_CLOUD_RUN_SERVICES` | Optional comma-separated Cloud Run services served publicly on purpose (full resource name, `<location>/<service>`, or `<service>`); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS` | Optional comma-separated restricting Cloud Run `IngressTraffic` values (`INGRESS_TRAFFIC_INTERNAL_ONLY`, `INGRESS_TRAFFIC_NONE`, `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`) treated as not reachable from the internet; `INGRESS_TRAFFIC_ALL` and `INGRESS_TRAFFIC_UNSPECIFIED` are refused; default `INGRESS_TRAFFIC_INTERNAL_ONLY,INGRESS_TRAFFIC_NONE` |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS` | Optional comma-separated HTTP Cloud Functions served publicly on purpose (full resource name, `<location>/<function>`, or `<function>`); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS` | Optional comma-separated restricting Cloud Functions `IngressSettings` values (`ALLOW_INTERNAL_ONLY`, `ALLOW_INTERNAL_AND_GCLB`) treated as not reachable from the internet; `ALLOW_ALL` and `INGRESS_SETTINGS_UNSPECIFIED` are refused; default `ALLOW_INTERNAL_ONLY` |
+| `OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS` | Optional positive integer minimum retained automated backups required on primary Cloud SQL instances; leave unset to check only that automated backups are enabled (no default) |
 | `OPEN_COMPLIANCE_GCP_APPROVED_BACKUP_ADMIN_PRINCIPALS` | Optional comma-separated IAM members approved to hold backup administration roles on Backup and DR vaults, for example `group:backup-admins@example.com` (no default) |
 | `OPEN_COMPLIANCE_GCP_APP_CONTROL_POLICY_ASSIGNMENT_IDS` | Optional comma-separated VM Manager OS Policy Assignment IDs enforcing application control (no default) |
 | `OPEN_COMPLIANCE_GCP_SUPPORTED_OS_RELEASES` | Optional comma-separated vendor-supported `<shortName>:<version>` releases, for example `debian:12,windows:2022` (no default) |
@@ -781,16 +789,17 @@ Set exactly one of the projects or the organization, and exactly one of the serv
 
 ### Access the tests need
 
-The service account receives **seven predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
+The service account receives **eight predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
 
 - **Predefined non-data viewer roles:**
-  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, and `cloudsql.instances.list`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited roles are not read, and the basic-roles result says so.
+  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, `cloudsql.instances.list`, `run.locations.list`, `run.services.list`, `run.services.getIamPolicy`, `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, `cloudkms.locations.list`, `cloudkms.keyRings.list`, `cloudkms.cryptoKeys.list`, `cloudkms.keyRings.getIamPolicy`, and `cloudkms.cryptoKeys.getIamPolicy`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited policies are not read, and the basic-roles, audit-logs, and service-account-admin results say so.
   - `roles/osconfig.viewer` — `osconfig.vulnerabilityReports.list`, `osconfig.inventories.list`, `osconfig.osPolicyAssignments.list`, and `osconfig.osPolicyAssignmentReports.list`.
   - `roles/securitycenter.findingsViewer` — `securitycenter.findings.list`.
   - `roles/serviceusage.serviceUsageViewer` — `serviceusage.services.list`.
-  - `roles/cloudfunctions.viewer` — `cloudfunctions.functions.list`.
+  - `roles/cloudfunctions.viewer` — `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, and `resourcemanager.projects.get` (`run.services.get` is not used by the connector).
   - `roles/appengine.appViewer` — `appengine.services.list` and `appengine.versions.list`.
   - `roles/container.clusterViewer` — `container.clusters.list`.
+  - `roles/bigquery.metadataViewer` — grants `bigquery.datasets.get` (and `resourcemanager.projects.list`) to inspect BigQuery dataset metadata and ACLs for `google-cloud.bq-dataset-not-public` without table data access (`roles/iam.securityReviewer` does not include `bigquery.datasets.get`).
 - **Custom role `openComplianceReadOnly` (9 exact read-only `.list` permissions where no non-data predefined viewer role fits):**
   - `backupdr.backupVaults.list`, `backupdr.backupPlans.list`, `backupdr.backupPlanAssociations.list`, `backupdr.locations.list`, `backupdr.operations.list` — `roles/backupdr.viewer` includes backup object access and is flagged as a restricted backup role by `google-cloud.backupdr-vault-iam-controls`.
   - `cloudsecurityscanner.scans.list`, `cloudsecurityscanner.scanruns.list` — Web Security Scanner has no read-only predefined viewer role (`roles/cloudsecurityscanner.runner` can start and stop scans).
@@ -798,11 +807,11 @@ The service account receives **seven predefined non-data viewer roles** plus **o
   - `logging.sinks.list` — `roles/logging.viewer` grants opt-in log-content reading and `roles/logging.configWriter` grants write access.
 - **Opt-in log-content reading (`logging.logEntries.list`, excluded from the default setup):** Reading log entry contents is opt-in and is not granted by `deploy/gcp/setup-read-only.sh`. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
 
-The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM, Cloud SQL Admin, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them (Resource Manager, Cloud Storage, Compute Engine, and BigQuery); IAM, Cloud SQL Admin, Cloud Run Admin, Cloud KMS, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [BigQuery Metadata Viewer](https://cloud.google.com/iam/docs/roles-permissions/bigquery#bigquery.metadataViewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
 
 ### Set up with the script
 
-`deploy/gcp/setup-read-only.sh` does every step below — enabling the base read APIs, creating the service account, creating or updating the narrow custom role `openComplianceReadOnly`, binding the seven predefined viewer roles plus `openComplianceReadOnly`, and granting impersonation — and prints the settings to add. Run it as someone who may change IAM and custom roles on the projects or the organization. It is safe to run again.
+`deploy/gcp/setup-read-only.sh` does every step below — enabling the base read APIs, creating the service account, creating or updating the narrow custom role `openComplianceReadOnly`, binding the eight predefined viewer roles plus `openComplianceReadOnly`, and granting impersonation — and prints the settings to add. Run it as someone who may change IAM and custom roles on the projects or the organization. It is safe to run again.
 
 ```sh
 deploy/gcp/setup-read-only.sh --projects my-project --operator you@example.com \
@@ -816,8 +825,17 @@ With `--organization`, the script enables the base APIs only in the host project
 
 ```sh
 gcloud services enable serviceusage.googleapis.com storage.googleapis.com \
-  sqladmin.googleapis.com logging.googleapis.com --project OTHER_PROJECT
+  sqladmin.googleapis.com logging.googleapis.com run.googleapis.com \
+  cloudfunctions.googleapis.com cloudkms.googleapis.com \
+  bigquery.googleapis.com --project OTHER_PROJECT
 ```
+
+In addition to the core project APIs (`serviceusage.googleapis.com`, `storage.googleapis.com`, `sqladmin.googleapis.com`, and `logging.googleapis.com`), every project read needs these four APIs enabled so the critical exposure tests do not report insufficient evidence:
+
+- `run.googleapis.com` (Cloud Run Admin API) — needed by `google-cloud.run-no-public-invoker` and to inspect the backing Cloud Run services of 2nd gen Cloud Functions for `google-cloud.functions-no-public-invoker`.
+- `cloudfunctions.googleapis.com` (Cloud Functions API) — needed by `google-cloud.functions-no-public-invoker` (and `google-cloud.unsupported-online-service-runtimes`).
+- `cloudkms.googleapis.com` (Cloud KMS API) — needed by `google-cloud.kms-key-not-public` to inspect key ring and key IAM policies.
+- `bigquery.googleapis.com` (BigQuery API) — needed by `google-cloud.bq-dataset-not-public` to list datasets and read dataset ACLs.
 
 ### The same steps with gcloud
 
@@ -829,7 +847,9 @@ CUSTOM_PERMS="backupdr.backupVaults.list,backupdr.backupPlans.list,backupdr.back
 
 gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
-  storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com --project "$HOST"
+  storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com \
+  run.googleapis.com cloudfunctions.googleapis.com \
+  cloudkms.googleapis.com bigquery.googleapis.com --project "$HOST"
 gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
   --display-name "Open Compliance read-only"
 
@@ -849,6 +869,7 @@ for role in \
   roles/cloudfunctions.viewer \
   roles/appengine.appViewer \
   roles/container.clusterViewer \
+  roles/bigquery.metadataViewer \
   "projects/my-project/roles/$CUSTOM_ROLE"
 do
   gcloud projects add-iam-policy-binding my-project \
@@ -859,7 +880,7 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
   --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
 ```
 
-The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, Cloud Functions, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Where an optional runtime API (Cloud Functions, App Engine, or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
+The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Cloud Run Admin (`run.googleapis.com`), Cloud Functions (`cloudfunctions.googleapis.com`), Cloud KMS (`cloudkms.googleapis.com`), and BigQuery (`bigquery.googleapis.com`) must be enabled in every project read, or their tests report insufficient evidence rather than passing. Where an optional runtime API (App Engine or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
 
 ### Connect the server
 
@@ -884,7 +905,7 @@ docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yam
 Start from an installation with shared OIDC sign-in configured and the settings above in place.
 
 1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
-2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles test reads those policies.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
 3. Choose **Run now**. It reads every project once.
 4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
 5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.
@@ -1021,18 +1042,18 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## Azure setup
 
-The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without it and in the public demo, with an error that names the reason. Any other setting it refuses is named in that error too, and the setup check reports the Azure configuration as invalid. The identity needs only the built-in **Reader** role on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
+The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without it and in the public demo, with an error that names the reason. Any other setting it refuses is named in that error too, and the setup check reports the Azure configuration as invalid. The identity needs the built-in **Reader** role on each subscription for Azure Resource Manager reads, plus the read-only Microsoft Graph application permission **`User.Read.All`** (with tenant admin consent) for the two RBAC user checks (`azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and it grants no write permissions. Without `User.Read.All` consent, those two checks report insufficient evidence naming `User.Read.All` while all ARM tests continue to run. When the Microsoft Entra ID connector is connected for the same workspace and tenant, **Backup vault RBAC access controls** also resolves group-assigned vault roles to their transitive members through the Entra ID connector's existing `GroupMember.ReadBasic.All` access.
 
 ### Create the read-only identity
 
-Sign in with the Azure CLI as someone who may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator), then run the script with the subscription IDs:
+Sign in with the Azure CLI as someone who may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator) — and, to grant tenant admin consent for Microsoft Graph `User.Read.All` in the same run, a Privileged Role Administrator or Global Administrator — then run the script with the subscription IDs:
 
 ```sh
 az login
 deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
 ```
 
-It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant, never overwrites an existing secret file and leaves no secret file when Azure refuses to create the secret. It reuses an app registration of that name only when there is exactly one and you own it; otherwise it asks for another `--name`. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
+It creates the app registration `open-compliance-read-only` and its service principal, assigns **Reader** on each subscription (for Azure Resource Manager reads), adds the read-only Microsoft Graph application permission **`User.Read.All`** if not already declared (the least-privileged Microsoft Graph application permission for `GET /v1.0/users/{id}`, needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts` to read `userType`, `userPrincipalName`, `externalUserState`, `creationType`, `identities`, and `accountEnabled` on user principals holding Azure RBAC roles) and attempts tenant admin consent only when the service principal does not already hold that app role, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. When `User.Read.All` is already declared or already consented, re-running the script (for example to rotate a secret or add subscriptions) skips those steps and says so. If your account cannot grant tenant admin consent on first setup, the script still finishes setting up the ARM identity and prints the exact `az ad app permission admin-consent` command for a tenant administrator. It refuses a subscription of another tenant, never overwrites an existing secret file and leaves no secret file when Azure refuses to create the secret. It reuses an app registration of that name only when there is exactly one and you own it; otherwise it asks for another `--name`. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
 
 The same steps as plain commands:
 
@@ -1040,15 +1061,23 @@ The same steps as plain commands:
 tenant=$(az account show --query tenantId --output tsv)
 app_id=$(az ad app create --display-name open-compliance-read-only --sign-in-audience AzureADMyOrg --query appId --output tsv)
 principal=$(az ad sp create --id "$app_id" --query id --output tsv)
+# Built-in Reader on each subscription for Azure Resource Manager reads
 for subscription in <subscription-id> ...; do
   az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
     --role "Reader" --scope "/subscriptions/$subscription"
 done
+# Microsoft Graph User.Read.All (application permission) for azure-rbac-no-guest-owners
+# and azure-rbac-no-disabled-accounts to read user profile fields via GET /v1.0/users/{id}
+az ad app permission add --id "$app_id" \
+  --api 00000003-0000-0000-c000-000000000000 \
+  --api-permissions df021288-bdef-4463-88db-98f22de89214=Role
+# Tenant admin consent (requires Privileged Role Administrator or Global Administrator)
+az ad app permission admin-consent --id "$app_id"
 (umask 077; az ad app credential reset --id "$app_id" --append --display-name open-compliance \
   --query password --output tsv > open-compliance-azure-client-secret)
 ```
 
-To use a certificate instead of a secret, create one with `az ad app credential reset --id "$app_id" --append --create-cert --keyvault <vault> --cert <name>`, or upload your own with `--cert @certificate.pem`, and give the server a PEM file that holds the certificate and its RSA private key. [Register an application](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app) · [Assign Azure roles with the CLI](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-cli) · [Certificate credentials](https://learn.microsoft.com/entra/identity-platform/certificate-credentials)
+To use a certificate instead of a secret, create one with `az ad app credential reset --id "$app_id" --append --create-cert --keyvault <vault> --cert <name>`, or upload your own with `--cert @certificate.pem`, and give the server a PEM file that holds the certificate and its RSA private key. [Register an application](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app) · [Assign Azure roles with the CLI](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-cli) · [Grant tenant-wide admin consent](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent) · [Certificate credentials](https://learn.microsoft.com/entra/identity-platform/certificate-credentials)
 
 ### Settings
 
@@ -1060,9 +1089,9 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Leave it out to use the Azure CLI login on the server host |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. The file is read when a token is needed and is never stored or logged |
 
-Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
+Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) — and, for the two RBAC user checks, a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) — with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
 
-**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions.
+**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions (and Microsoft Graph `User.Read.All` directory read access for the two RBAC user checks).
 
 ### Test parameters
 
@@ -1074,7 +1103,7 @@ Thresholds come from the audited research or from the provider document linked i
 | `OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES` | Defender alert notifications | `High` (any of `High`, `Medium`, `Low`). A contact's minimal severity is a threshold: the contact is sent every alert at or above it, so it passes when it is at or below the most severe accepted value. With `High`, a minimal severity of `Low`, `Medium` or `High` passes; with `Medium`, `Low` and `Medium` pass |
 | `OPEN_COMPLIANCE_AZURE_ALERT_ROLES` | Defender alert notifications | `Owner` |
 | `OPEN_COMPLIANCE_AZURE_MIN_TLS_VERSION` | Storage minimum TLS version | `TLS1_2` |
-| `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP or SSH from the Internet | `*,Internet,0.0.0.0/0`, compared without case. `*` matches every source and `Internet` is the service tag for the public internet ([security rules reference](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get), [service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview)); `0.0.0.0/0` is every IPv4 address |
+| `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP from the Internet, No SSH from the Internet, No all-ports access from the Internet | `*,Internet,0.0.0.0/0`, compared without case. `*` matches every source and `Internet` is the service tag for the public internet ([security rules reference](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get), [service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview)); `0.0.0.0/0` is every IPv4 address |
 | `OPEN_COMPLIANCE_AZURE_RDP_PORTS` | No RDP from the Internet | `3389` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
 | `OPEN_COMPLIANCE_AZURE_SSH_PORTS` | No SSH from the Internet | `22` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
 | `OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS` | SQL servers not open to the Internet | Empty. SQL server names or resource IDs on which the allow-Azure-services rule is accepted. A server with that rule and not on this list fails ([the rule admits every Azure service, including other customers'](https://learn.microsoft.com/en-us/azure/azure-sql/database/firewall-configure)) |
@@ -1091,6 +1120,7 @@ Thresholds come from the audited research or from the provider document linked i
 | `OPEN_COMPLIANCE_AZURE_BACKUP_SOFT_DELETE_MIN_DAYS` | Backup vault security and resilience | Unset (`InsufficientEvidence` until configured). Positive integer minimum soft-delete retention days |
 | `OPEN_COMPLIANCE_AZURE_REQUIRE_BACKUP_MUA` | Backup vault immutability lock | `false`. Set to `true` to also require an active Resource Guard proxy for Multi-User Authorization |
 | `OPEN_COMPLIANCE_AZURE_SUPPORTED_ONLINE_RUNTIMES` | Supported online service runtimes | Unset (`InsufficientEvidence` until configured). Comma-separated supported App Service runtime stacks and AKS Kubernetes minor versions |
+| `OPEN_COMPLIANCE_AZURE_MAX_SUBSCRIPTION_OWNERS` | Subscription Owner count within limit | `3` ([Microsoft Defender for Cloud identity and access recommendations](https://learn.microsoft.com/en-us/azure/defender-for-cloud/recommendations-reference-identity-access)). Positive integer maximum distinct principals holding the Owner role at or above each subscription |
 
 The app refuses to start when a setting is malformed, and the error names the setting.
 
@@ -1106,7 +1136,7 @@ The app refuses to start when a setting is malformed, and the error names the se
 | Key vaults recoverable | Key vaults | `Microsoft.KeyVault/vaults/read` |
 | Activity Log exported | Subscription diagnostic settings | `Microsoft.Insights/DiagnosticSettings/Read` |
 | Defender vulnerability remediation SLA | Defender pricings, assessments, sub-assessments, Resource Graph pending patches and patch assessments, VMs, NICs, public IPs, Load Balancers and Application Gateways | `Microsoft.Security/pricings/read`, `Microsoft.Security/assessments/read`, `Microsoft.Security/assessments/subAssessments/read`, `Microsoft.ResourceGraph/resources/read`, `Microsoft.Compute/virtualMachines/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/softwarePatches/read`, `Microsoft.Network/networkInterfaces/read`, `Microsoft.Network/publicIPAddresses/read`, `Microsoft.Network/loadBalancers/read`, `Microsoft.Network/applicationGateways/read` |
-| Backup vault RBAC access controls | Recovery Services and Data Protection vaults, role assignments and role definitions | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.Authorization/roleAssignments/read`, `Microsoft.Authorization/roleDefinitions/read` |
+| Backup vault RBAC access controls | Recovery Services and Data Protection vaults, role assignments and role definitions; group-assigned roles are resolved to their transitive members via the workspace's connected Microsoft Entra ID connector | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.Authorization/roleAssignments/read`, `Microsoft.Authorization/roleDefinitions/read`, plus Microsoft Graph `GroupMember.ReadBasic.All` via the workspace's connected Microsoft Entra ID connector |
 | Machine Configuration hardening compliance | Guest Configuration assignments and Windows VMs | `Microsoft.GuestConfiguration/guestConfigurationAssignments/read`, `Microsoft.Compute/virtualMachines/read` |
 | Defender vulnerability scanning coverage | Defender pricings, assessments, Resource Graph patch assessment history, VMs, NICs, public IPs, Load Balancers and Application Gateways | `Microsoft.Security/pricings/read`, `Microsoft.Security/assessments/read`, `Microsoft.ResourceGraph/resources/read`, `Microsoft.Compute/virtualMachines/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/read`, `Microsoft.Network/networkInterfaces/read`, `Microsoft.Network/publicIPAddresses/read`, `Microsoft.Network/loadBalancers/read`, `Microsoft.Network/applicationGateways/read` |
 | Azure Monitor DCR Windows security logging | Data Collection Rules (local and cross-subscription when associated), associations and Windows VMs | `Microsoft.Insights/dataCollectionRules/read` (also required on the host subscription or DCR resource for cross-subscription DCRs), `Microsoft.Insights/dataCollectionRuleAssociations/read`, `Microsoft.Compute/virtualMachines/read` |
@@ -1116,13 +1146,21 @@ The app refuses to start when a setting is malformed, and the error names the se
 | Backup vault immutability lock | Recovery Services and Data Protection vaults and Resource Guard proxies | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupResourceGuardProxies/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read` |
 | Backup vault security and resilience | Recovery Services and Data Protection vaults and backup storage config | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupstorageconfig/read`, `Microsoft.DataProtection/backupVaults/read` |
 | Supported online service runtimes | App Service sites and site configs, AKS clusters and Defender assessments | `Microsoft.Web/sites/read`, `Microsoft.Web/sites/config/read`, `Microsoft.ContainerService/managedClusters/read`, `Microsoft.Security/assessments/read` |
+| Subscription Owner count within limit | Subscription role assignments (including inherited management-group assignments) and role definitions | `Microsoft.Authorization/roleAssignments/read`, `Microsoft.Authorization/roleDefinitions/read` |
+| No guest holds Owner | All role assignments applying to the subscription (at, above, and inside the subscription, including resource groups and individual resources), role definitions, and Microsoft Graph user profiles (`userType`, `userPrincipalName`, `externalUserState`, `creationType`, `identities`) for user principals holding Owner; fails on `userType` `Guest` and on external B2B accounts with `userType` `Member` identified by `#EXT#` in `userPrincipalName`, `externalUserState`, `creationType` (`Invitation` or `SelfServiceSignUp`), or external B2B `identities` issuers ([B2B user properties](https://learn.microsoft.com/en-us/entra/external-id/user-properties)) | `Microsoft.Authorization/roleAssignments/read`, `Microsoft.Authorization/roleDefinitions/read`, Microsoft Graph application permission `User.Read.All` |
+| No disabled account holds a role | All role assignments applying to the subscription (at, above, and inside the subscription, including resource groups and individual resources) and Microsoft Graph user profiles (`accountEnabled`) for user principals holding an Azure RBAC role | `Microsoft.Authorization/roleAssignments/read`, Microsoft Graph application permission `User.Read.All` |
+| No all-ports access from the Internet | Network security groups | `Microsoft.Network/networkSecurityGroups/read` |
+| SQL server auditing enabled | SQL servers and server auditing settings | `Microsoft.Sql/servers/read`, `Microsoft.Sql/servers/auditingSettings/read` |
+| SQL database encryption enabled | SQL servers, user SQL databases and transparent data encryption settings | `Microsoft.Sql/servers/read`, `Microsoft.Sql/servers/databases/read`, `Microsoft.Sql/servers/databases/transparentDataEncryption/read` |
 
 Every run also reads the subscription itself (`Microsoft.Resources/subscriptions/read`) to confirm its tenant and that it is Enabled. A subscription that cannot be read, belongs to another tenant or is not Enabled, a refused listing, a rate limit or a listing that stops before its last page records insufficient evidence and names the reason; it never passes. A failure seen in the part that was read stays a failure. Health, coverage and outcome are recorded separately.
+
+**Serverless Azure SQL databases:** Reading the transparent data encryption setting (`azure-sql-tde-enabled`) resumes an auto-paused serverless Azure SQL database ([serverless compute tier overview](https://learn.microsoft.com/en-us/azure/azure-sql/database/serverless-tier-overview)).
 
 ### Check it works
 
 1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
-2. Choose **Verify connection**. It gets a token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each permission the tests need that is missing. The **Setup check** reports the same as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Verify connection refuses a connector disconnected on **Connectors**.
+2. Choose **Verify connection**. It checks only the Azure Resource Manager token and subscription permissions: it gets an ARM token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each ARM permission the tests need that is missing. The **Setup check** reports the same ARM check as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Microsoft Graph `User.Read.All` consent (needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`) and Microsoft Entra ID `GroupMember.ReadBasic.All` (needed to resolve group-assigned roles in `azure-backup-vault-rbac-controls`) are checked when the tests run (**Run now** and scheduled runs), not during **Verify connection** or **Setup check**. Verify connection refuses a connector disconnected on **Connectors**.
 3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
 4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
 5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.

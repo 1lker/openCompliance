@@ -243,7 +243,7 @@ pub(crate) fn eligible_url() -> String {
     format!("{GRAPH}/roleManagement/directory/roleEligibilityScheduleInstances?$expand=principal")
 }
 
-pub(crate) fn members_url(group: &str) -> String {
+pub fn members_url(group: &str) -> String {
     format!("{GRAPH}/groups/{group}/transitiveMembers?$select=id,displayName")
 }
 

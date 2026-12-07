@@ -12,6 +12,7 @@ use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
 use super::{
     Config,
+    groups::GroupDirectory,
     run::{self, RunError},
 };
 use crate::connector_contract::{
@@ -254,8 +255,9 @@ pub(crate) async fn execute_logged(
     config: &Config,
     client: &reqwest::Client,
     claim: &Claim,
+    entra_groups: Option<&dyn GroupDirectory>,
 ) {
-    match run::execute(pool, config, client, claim).await {
+    match run::execute_with_groups(pool, config, client, claim, entra_groups).await {
         Ok(summary) if summary.disconnected => {
             tracing::info!("Azure run stored nothing: the connector was disconnected during it");
         }
@@ -278,7 +280,7 @@ pub(crate) async fn execute_logged(
     }
 }
 
-pub async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>, entra_groups: Option<Arc<dyn GroupDirectory>>) {
     let client = match client() {
         Ok(client) => client,
         Err(_) => {
@@ -290,7 +292,9 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
     loop {
         ticker.tick().await;
         match claim_due(&pool, &config).await {
-            Ok(Some(claim)) => execute_logged(&pool, &config, &client, &claim).await,
+            Ok(Some(claim)) => {
+                execute_logged(&pool, &config, &client, &claim, entra_groups.as_deref()).await
+            }
             Ok(None) => {}
             Err(_) => tracing::warn!("Azure schedule could not read its last run"),
         }
