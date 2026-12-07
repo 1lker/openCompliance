@@ -48,6 +48,18 @@ fn writers() -> [Writer; 37] {
             event: None,
         },
         Writer {
+            name: "send a remediation fix back",
+            method: Method::POST,
+            path: "/api/remediations/1/send-back",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "reason": "Upload the updated configuration export.",
+                })
+            },
+            event: None,
+        },
+        Writer {
             name: "capture one change",
             method: Method::POST,
             path: "/api/connectors/github/capture",

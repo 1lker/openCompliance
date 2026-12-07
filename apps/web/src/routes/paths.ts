@@ -39,6 +39,7 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  "data-subject-requests": "/data-subject-requests",
   "trust-center": "/trust-center",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 

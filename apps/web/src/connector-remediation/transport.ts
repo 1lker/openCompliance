@@ -21,9 +21,11 @@ export type Severity = "critical" | "high" | "medium" | "low";
 
 export const severities: readonly Severity[] = ["critical", "high", "medium", "low"];
 
+export type FixDocument = { id: string; version: number; title: string; uploadedThrough?: string };
+
 export type RemediationHistoryEntry = {
-  /** "fixed": the assignee recorded the fix document; "verified": the task closed. */
-  kind: "assigned" | "fixed" | "verified";
+  /** "fixed": the assignee recorded the fix document; "returned": program management sent it back; "verified": the task closed. */
+  kind: "assigned" | "fixed" | "returned" | "verified";
   actor: PersonRecord | null;
   owner: PersonRecord | null;
   recordedAt: string;
@@ -32,7 +34,9 @@ export type RemediationHistoryEntry = {
   defaultDueOn?: string;
   dueOn?: string;
   dueReason?: string;
-  /** On a closure by decision: the note recorded with it. */
+  /** On a recorded, returned, or verified fix: the evidence document named on that step. */
+  fixDocument?: FixDocument | null;
+  /** On a returned fix or a closure by decision: the reason or note recorded with it. */
   note?: string;
 };
 
@@ -75,7 +79,7 @@ export type RemediationTask = {
   closedBy: "run" | "evidence" | "decision" | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
-  fixDocument: { id: string; version: number; title: string; uploadedThrough?: string } | null;
+  fixDocument: FixDocument | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
   /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
@@ -112,11 +116,44 @@ function isOptionalPerson(value: unknown): value is PersonRecord | null | undefi
   return value == null || isPerson(value);
 }
 
-function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
-  return isRecord(value) && (value.kind === "assigned" || value.kind === "fixed" || value.kind === "verified")
-    && isOptionalPerson(value.actor) && isOptionalPerson(value.owner) && typeof value.recordedAt === "string"
-    && (value.severity === undefined || isSeverity(value.severity))
-    && (value.note === undefined || typeof value.note === "string");
+function decodeFixDocument(value: unknown): FixDocument | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value) || typeof value.id !== "string"
+    || typeof value.version !== "number" || typeof value.title !== "string") {
+    throw new RemediationApiError(500);
+  }
+  const { uploadedThrough } = value;
+  if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
+    throw new RemediationApiError(500);
+  }
+  return {
+    id: value.id,
+    version: value.version,
+    title: value.title,
+    ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+  };
+}
+
+function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
+  if (!isRecord(value)
+    || (value.kind !== "assigned" && value.kind !== "fixed" && value.kind !== "returned" && value.kind !== "verified")
+    || !isOptionalPerson(value.actor) || !isOptionalPerson(value.owner) || typeof value.recordedAt !== "string"
+    || (value.severity !== undefined && !isSeverity(value.severity))
+    || (value.note !== undefined && value.note !== null && typeof value.note !== "string")) {
+    throw new RemediationApiError(500);
+  }
+  return {
+    kind: value.kind,
+    actor: value.actor ?? null,
+    owner: value.owner ?? null,
+    recordedAt: value.recordedAt,
+    ...(value.severity !== undefined ? { severity: value.severity } : {}),
+    ...(typeof value.defaultDueOn === "string" ? { defaultDueOn: value.defaultDueOn } : {}),
+    ...(typeof value.dueOn === "string" ? { dueOn: value.dueOn } : {}),
+    ...(typeof value.dueReason === "string" ? { dueReason: value.dueReason } : {}),
+    ...(value.fixDocument !== undefined ? { fixDocument: decodeFixDocument(value.fixDocument) } : {}),
+    ...(typeof value.note === "string" ? { note: value.note } : {}),
+  };
 }
 
 function isVendorSource(value: unknown): value is VendorSource {
@@ -133,26 +170,9 @@ function decodeTask(value: unknown): RemediationTask {
     || !isOptionalPerson(value.verifiedBy) || !isOptionalPerson(value.fixedBy) || (value.history != null && !Array.isArray(value.history))) {
     throw new RemediationApiError(500);
   }
-  const history = (value.history ?? []) as unknown[];
-  if (!history.every(isHistoryEntry)) throw new RemediationApiError(500);
+  const history = ((value.history ?? []) as unknown[]).map(decodeHistoryEntry);
   const text = (field: unknown) => (typeof field === "string" ? field : null);
-  const fixDocument = (() => {
-    if (value.fixDocument === null || value.fixDocument === undefined) return null;
-    if (!isRecord(value.fixDocument) || typeof value.fixDocument.id !== "string"
-      || typeof value.fixDocument.version !== "number" || typeof value.fixDocument.title !== "string") {
-      throw new RemediationApiError(500);
-    }
-    const { uploadedThrough } = value.fixDocument;
-    if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
-      throw new RemediationApiError(500);
-    }
-    return {
-      id: value.fixDocument.id,
-      version: value.fixDocument.version,
-      title: value.fixDocument.title,
-      ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
-    };
-  })();
+  const fixDocument = decodeFixDocument(value.fixDocument);
   return {
     id: value.id,
     sourceKind: value.sourceKind as RemediationSourceKind,
@@ -277,6 +297,21 @@ export function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal?: 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+      signal: fetchSignal,
+    }));
+    return decodeTask(body);
+  });
+}
+
+/** Sends a recorded fix back to its assignee with a required reason; the task reopens and keeps the returned fix in history. */
+export function sendBackTaskFix(
+  access: WorkspaceAccess, taskId: string, reason: string, signal?: AbortSignal,
+): Promise<RemediationTask> {
+  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/send-back`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, reason }),
       signal: fetchSignal,
     }));
     return decodeTask(body);
