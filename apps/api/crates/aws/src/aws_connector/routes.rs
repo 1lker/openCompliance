@@ -421,7 +421,9 @@ impl PermissionProbe for SessionProbe<'_> {
     }
 
     async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
-        self.session.probe_ssm_parameter(self.region, parameter).await
+        self.session
+            .probe_ssm_parameter(self.region, parameter)
+            .await
     }
 
     async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {

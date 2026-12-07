@@ -6016,7 +6016,10 @@ async fn osconfig_app_control_multiple_policies_in_one_report_use_unique_keys_an
         .iter()
         .find(|obs| obs.detail.contains("applocker-enforce"))
         .expect("applocker-enforce non-compliant observation must be recorded");
-    assert_ne!(wdac.key, applocker.key, "distinct observation keys required");
+    assert_ne!(
+        wdac.key, applocker.key,
+        "distinct observation keys required"
+    );
     let verified = verify_exported_bundle(result);
     assert_eq!(verified.outcome, Outcome::Failed);
 
@@ -6067,15 +6070,17 @@ async fn osconfig_app_control_multiple_policies_in_one_report_use_unique_keys_an
         .iter()
         .find(|obs| obs.detail.contains("applocker-audit"))
         .expect("applocker-audit unknown-state observation must be recorded");
-    assert_ne!(wdac_unknown.key, applocker_unknown.key, "distinct keys required");
+    assert_ne!(
+        wdac_unknown.key, applocker_unknown.key,
+        "distinct keys required"
+    );
     let verified_unknown = verify_exported_bundle(unknown_result);
     assert_eq!(verified_unknown.outcome, Outcome::InsufficientEvidence);
 }
 
 #[tokio::test]
 async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_is_insufficient() {
-    let pro_license =
-        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
+    let pro_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
     let in_2028 = Utc.with_ymd_and_hms(2028, 1, 1, 0, 0, 0).unwrap();
     let defaults = EssentialEightSettings::defaults();
     let with_license_override = EssentialEightSettings::defaults()
@@ -6156,7 +6161,10 @@ async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_
     }
 
     // Offline replay judge rejects a tampered judged VM item carrying an empty version.
-    let valid_pro = make_source(json!({ "shortName": "ubuntu", "version": "22.04" }), pro_license);
+    let valid_pro = make_source(
+        json!({ "shortName": "ubuntu", "version": "22.04" }),
+        pro_license,
+    );
     let valid_results = run_with_times(&valid_pro, project(), &defaults, in_2028, in_2028).await;
     let valid_res = result_of(&valid_results, VM_OS_VERSION_AND_EOL);
     assert_eq!(valid_res.outcome(), Outcome::Passed);

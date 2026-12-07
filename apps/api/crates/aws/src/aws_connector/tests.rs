@@ -5492,7 +5492,10 @@ async fn aws_verify_probes_configured_parameter_and_log_groups_and_marks_unset_n
             .find(|item| item.action == action)
             .unwrap_or_else(|| panic!("{action} must be in not_checked when unset"));
         assert!(
-            entry.reason.to_ascii_lowercase().contains("not checked yet"),
+            entry
+                .reason
+                .to_ascii_lowercase()
+                .contains("not checked yet"),
             "{action} reason must say not checked yet: {}",
             entry.reason
         );
