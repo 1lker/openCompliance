@@ -17,15 +17,19 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
+    cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
+    netlify::rules as netlify,
     okta_connector, rippling,
     slack_connector::rules as slack,
+    supabase::rules as supabase,
     test_settings::RuleParameters,
+    vercel::rules as vercel,
 };
 
 /// A requirement code a starter library entry maps to, as startup errors name it.
@@ -350,6 +354,47 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    supabase::CATALOG[0],
+    supabase::CATALOG[1],
+    supabase::CATALOG[2],
+    supabase::CATALOG[3],
+    supabase::CATALOG[4],
+    supabase::CATALOG[5],
+    supabase::CATALOG[6],
+    supabase::CATALOG[7],
+    supabase::CATALOG[8],
+    supabase::CATALOG[9],
+    supabase::CATALOG[10],
+    vercel::CATALOG[0],
+    vercel::CATALOG[1],
+    vercel::CATALOG[2],
+    vercel::CATALOG[3],
+    vercel::CATALOG[4],
+    vercel::CATALOG[5],
+    vercel::CATALOG[6],
+    vercel::CATALOG[7],
+    vercel::CATALOG[8],
+    vercel::CATALOG[9],
+    cloudflare::CATALOG[0],
+    cloudflare::CATALOG[1],
+    cloudflare::CATALOG[2],
+    cloudflare::CATALOG[3],
+    cloudflare::CATALOG[4],
+    cloudflare::CATALOG[5],
+    cloudflare::CATALOG[6],
+    cloudflare::CATALOG[7],
+    cloudflare::CATALOG[8],
+    cloudflare::CATALOG[9],
+    netlify::CATALOG[0],
+    netlify::CATALOG[1],
+    netlify::CATALOG[2],
+    netlify::CATALOG[3],
+    netlify::CATALOG[4],
+    netlify::CATALOG[5],
+    netlify::CATALOG[6],
+    netlify::CATALOG[7],
+    netlify::CATALOG[8],
+    netlify::CATALOG[9],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -381,6 +426,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
+    .chain(supabase::ALL)
+    .chain(vercel::ALL)
+    .chain(cloudflare::RULES)
+    .chain(netlify::ALL)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -394,6 +443,10 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(supabase::PARAMETERS)
+        .chain(vercel::PARAMETERS)
+        .chain(cloudflare::PARAMETERS)
+        .chain(netlify::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -412,6 +465,10 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(supabase::JUDGES)
+        .chain(vercel::JUDGES)
+        .chain(cloudflare::JUDGES)
+        .chain(netlify::JUDGES)
         .collect()
 }
 

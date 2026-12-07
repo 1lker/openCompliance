@@ -295,10 +295,67 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM rippling_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Supabase => {
+            "SELECT
+                (SELECT max(finished_at) FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM supabase_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM supabase_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Vercel => {
+            "SELECT
+                (SELECT max(finished_at) FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM vercel_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM vercel_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Cloudflare => {
+            "SELECT
+                (SELECT max(finished_at) FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM cloudflare_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM cloudflare_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Netlify => {
+            "SELECT
+                (SELECT max(finished_at) FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM netlify_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM netlify_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
-        Provider::Entra | Provider::Okta => query.bind(resources),
+        Provider::Entra
+        | Provider::Okta
+        | Provider::Supabase
+        | Provider::Vercel
+        | Provider::Cloudflare
+        | Provider::Netlify => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

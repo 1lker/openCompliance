@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, aws_connector, azure,
+    api_error, aws_connector, azure, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
@@ -25,7 +25,9 @@ use crate::{
     entra,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, okta_connector, rippling,
+    google_routes, netlify, okta_connector, rippling, supabase,
+    test_catalog_routes::PlatformConfigs,
+    vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -130,6 +132,7 @@ fn bootstraps(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    platforms: &PlatformConfigs,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -229,6 +232,54 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(config) = supabase::routes::configured_for(&platforms.supabase, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Supabase,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = vercel::routes::configured_for(&platforms.vercel, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Vercel,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = cloudflare::routes::configured_for(&platforms.cloudflare, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Cloudflare,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = netlify::routes::configured_for(&platforms.netlify, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Netlify,
+            resources: vec![config.target().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -245,6 +296,10 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "entra" => Ok(Provider::Entra),
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
+        "supabase" => Ok(Provider::Supabase),
+        "vercel" => Ok(Provider::Vercel),
+        "cloudflare" => Ok(Provider::Cloudflare),
+        "netlify" => Ok(Provider::Netlify),
         _ => Err(not_found()),
     }
 }
@@ -259,12 +314,13 @@ async fn bootstrap_for(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    platforms: &PlatformConfigs,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
-        state, google, azure, aws, entra, okta, rippling, workspace, selected,
+        state, google, azure, aws, entra, okta, rippling, platforms, workspace, selected,
     )
     .into_iter()
     .find(|item| item.provider == provider)
@@ -333,6 +389,7 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
@@ -346,6 +403,7 @@ pub async fn list(
         &entra,
         &okta,
         &rippling,
+        &platforms,
         &member.workspace_id,
         selected,
     ) {
@@ -384,7 +442,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -403,6 +461,7 @@ pub async fn validate(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -426,6 +485,7 @@ pub async fn validate(
         &entra,
         &okta,
         &rippling,
+        &platforms,
         &member.workspace_id,
         provider,
     )
@@ -489,7 +549,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -509,6 +569,7 @@ pub async fn change_scope(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -523,6 +584,7 @@ pub async fn change_scope(
         &entra,
         &okta,
         &rippling,
+        &platforms,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -586,7 +648,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -607,6 +669,7 @@ pub async fn rotate_secret_reference(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -622,6 +685,7 @@ pub async fn rotate_secret_reference(
         &entra,
         &okta,
         &rippling,
+        &platforms,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -720,6 +784,7 @@ async fn set_connected(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -738,6 +803,7 @@ async fn set_connected(
             &entra,
             &okta,
             &rippling,
+            &platforms,
             &first.workspace_id,
             provider,
         )
@@ -772,6 +838,7 @@ async fn set_connected(
         &entra,
         &okta,
         &rippling,
+        &platforms,
         &member.workspace_id,
         provider,
     )
@@ -849,7 +916,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -866,6 +933,7 @@ pub async fn disconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -877,6 +945,7 @@ pub async fn disconnect(
         entra,
         okta,
         rippling,
+        platforms,
         provider_name,
         headers,
         false,
@@ -889,7 +958,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -906,6 +975,7 @@ pub async fn reconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    platforms: PlatformConfigs,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -917,6 +987,7 @@ pub async fn reconnect(
         entra,
         okta,
         rippling,
+        platforms,
         provider_name,
         headers,
         true,

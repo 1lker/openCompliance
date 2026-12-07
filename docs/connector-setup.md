@@ -1204,3 +1204,318 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
 5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
 6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+
+## Supabase setup
+
+The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 11 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, and **Project Auth MFA enabled**.
+
+It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Authorization` header cannot leak across origins), and writes nothing to Supabase. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without shared OIDC sign-in or in public demo mode, and refuses invalid settings with an error naming the setting.
+
+### Create a read-only Scoped Personal Access Token
+
+Use a **Scoped Personal Access Token** (`sbp_fc...`), which is strictly narrower than both Legacy PATs and OAuth 2.0 apps because it separates metadata reads from secret reads. **Never use a Legacy (classic) full-access PAT.**
+
+1. Sign in to the Supabase Dashboard as an organization member whose role covers the enabled checks:
+   - On **Team** and **Enterprise** plans, a **Read-Only** member role covers all 11 checks.
+   - On **Free** and **Pro** plans (where `Read-Only` is not available), use a **Developer**, **Administrator**, or **Owner** account.
+   - Note that a Personal Access Token inherits the creating member's effective access and stops working if that member is removed from the organization.
+2. Open **Account Preferences** -> **Access Tokens** (`https://supabase.com/dashboard/account/tokens`) and choose **Generate new token** (Scoped token, `sbp_fc...`).
+3. Set an explicit expiry, scope the token to the target organization (and its in-scope projects), and grant **only** the Read-only permissions in [Supabase permissions](#supabase-permissions). Do **not** grant any `Read and write` permission, `API key secrets (Read only)`, or `Data API JWT secret (Read only)`.
+4. Save the token to a server-side file outside the checkout readable only by the application user (for example `/secure/open-compliance/supabase-pat` with mode `0400`). The file is read when each run starts so rotating the token requires no server restart; the token stays in memory only and is never stored in the database, logged, or included in responses, receipts, or exports.
+
+[Supabase Personal Access Tokens](https://supabase.com/docs/guides/platform/personal-access-tokens) · [Supabase Access Control](https://supabase.com/docs/guides/platform/access-control)
+
+### Supabase settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | The workspace that owns the connector and receives its checks (cannot be `demo`) |
+| `OPEN_COMPLIANCE_SUPABASE_ORG_SLUG` | The target Supabase organization slug (1–128 ASCII letters, digits, `-`, or `_`) |
+| `OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE` | Path to the server-side file holding the read-only Scoped PAT (`sbp_fc...`) |
+
+### Supabase permissions
+
+Every permission granted to the Scoped PAT is strictly read-only. In Supabase's OpenAPI specification, `GET /v1/organizations/{slug}` is authorized under **Organization settings (Read only)** (`organization_admin_read`) while `GET /v1/organizations` uses **Organizations (Read only)** (`organizations_read`); grant both organization read permissions on the token. If any permission is missing, the affected checks record `insufficient_evidence` with `missing_permission` naming the exact permission rather than failing.
+
+| Permission (`x-fga-permissions`) | Dashboard label | Exact reason / checks unlocked |
+| --- | --- | --- |
+| `members_read` | Organization members (Read only) | Lists organization members (`GET /v2/organizations/{slug}/members` with v1 fallback) with their roles and `mfa_enabled` status for **Organization Owners and Administrators MFA**, **Organization members MFA**, and **Organization leavers removed**. |
+| `organizations_read` (and `organization_admin_read`) | Organizations (Read only) / Organization settings (Read only) | Reads organization name and billing plan (`GET /v1/organizations/{slug}`) so Free-plan and unlicensed features degrade cleanly to `insufficient_evidence` (`out_of_licence`) for **Automated database backups enabled**, **Point-in-Time Recovery (PITR) enabled**, and **Security Advisor no critical findings**. |
+| `organization_projects_read` | Organization projects (Read only) | Enumerates organization projects via `GET /v1/organizations/{slug}/projects` (preserving `is_branch` so preview branches are skipped) for all project-scoped checks. |
+| `database_network_restrictions_read` | Network restrictions (Read only) | Reads `GET /v1/projects/{ref}/network-restrictions` to check entitlement, applied status, and IPv4/IPv6 CIDR allowlists for **Database network restrictions applied**. |
+| `database_ssl_config_read` | SSL enforcement (Read only) | Reads `GET /v1/projects/{ref}/ssl-enforcement` to verify `currentConfig.database` and `appliedSuccessfully` for **Postgres SSL/TLS enforcement enabled**. |
+| `backups_read` | Backups (Read only) | Reads `GET /v1/projects/{ref}/database/backups` to verify completed daily backups, WAL-G status, and PITR physical backup timestamps for **Automated database backups enabled** and **Point-in-Time Recovery (PITR) enabled**. |
+| `advisors_read` | Advisors (Read only) | Reads `GET /v1/projects/{ref}/advisors/security` to detect ERROR-level RLS/Data API exposure lints and unresolved ERROR-level security findings. |
+| `storage_read` | Storage (Read only) | Lists Storage bucket metadata (`GET /v1/projects/{ref}/storage/buckets`) to check each bucket's `public` flag for **Storage buckets not public**. |
+| `auth_config_read` | Auth config (Read only) | Reads non-secret MFA enrollment/verification flags from `GET /v1/projects/{ref}/config/auth` for **Project Auth MFA enabled**; secret fields are never decoded or stored. |
+
+### Excluded endpoints and read-only guarantees
+
+To guarantee strictly read-only, zero-secret, zero-customer-PII operation, the connector explicitly excludes:
+
+- `GET /v1/projects/{ref}/pgsodium` (requires write permission `project_admin_write` and returns the plaintext Vault `root_key`)
+- `GET /v1/projects/{ref}/database/jit/list` (requires write permission `database_jit_write`)
+- `POST /v1/projects/{ref}/database/query/read-only` (executes SQL with `pg_read_all_data`, which can expose customer table PII/PHI)
+- All API key secret endpoints (`GET /v1/projects/{ref}/api-keys?reveal=true`, signing keys, Edge Function secrets) and internal `x-internal: true` endpoints
+- All write HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`)
+
+Preview branches (`is_branch: true`) are skipped during project enumeration, and non-`ACTIVE_HEALTHY` (for example paused) projects record `insufficient_evidence` rather than failing.
+
+### Plan requirements and add-on gates
+
+Supabase's plans are **Free**, **Pro**, **Team**, and **Enterprise**. Whenever an endpoint or feature is unavailable on the workspace's plan, add-on, or project tier, the check evaluates to `insufficient_evidence` with coverage reason `out_of_licence` — **never `failed`** — and does not degrade connection health:
+
+- **All plans (Free, Pro, Team, Enterprise):** Organization member MFA checks (`supabase-org-admins-mfa`, `supabase-org-members-mfa`, `supabase-org-leavers-removed`), Security Advisor RLS protection (`supabase-security-advisor-rls-protected`), Storage bucket public access (`supabase-storage-buckets-not-public`), and Project Auth TOTP MFA (`supabase-auth-mfa-enabled`).
+- **Pro, Team, and Enterprise:** Automated daily database backups (`supabase-database-backups-enabled`; Free plan returns `out_of_licence`), Network Restrictions (`entitlement: "disallowed"`, HTTP `400`, or High Availability projects return `out_of_licence`), SSL Enforcement (HTTP `400` or High Availability projects where SSL is always enforced return `out_of_licence`), and paid Security Advisor lints (for example `auth_leaked_password_protection` and `pitr_not_enabled` on Free plan return `out_of_licence`).
+- **Paid PITR add-on (Pro, Team, Enterprise):** Point-in-Time Recovery (`supabase-database-pitr-enabled`). Free plans and projects without the PITR add-on provisioned return `out_of_licence`.
+- **Note on SSO and MFA:** Per policy, organization SSO accounts (`is_sso_user: true`) still require Supabase account-level `mfa_enabled: true` in `supabase-org-admins-mfa` and `supabase-org-members-mfa`. Organization-level leaver checks (`supabase-org-leavers-removed`) join against the shared HR people roster in `hr_rosters` and treat duplicate SSO + non-SSO accounts sharing a leaver's email as unremoved access.
+
+### Rate limits and pagination
+
+- **Management API rate limit:** `120 requests per minute` on `https://api.supabase.com`, isolated per identifier (PAT User ID / OAuth App ID / IP), per scope (organization or project), and per endpoint.
+- **429 handling:** When Supabase returns `429 Too Many Requests`, the client honors `Retry-After` (delay-seconds or HTTP-date) or `X-RateLimit-Reset` within the run's lease budget; without a valid wait header or if the budget would be exceeded, the affected check records `insufficient_evidence` with coverage reason `rate_limit`.
+- **Pagination integrity:** Organization members follow `links.next` cursor pagination on Management API v2 (same-origin checked, loop-guarded, falling back to v1 on 404/405/410/501), and projects use v1 `offset`/`limit` (page size 100). Any mid-pagination failure records `insufficient_evidence` with `pagination_gap` and never passes on partial data.
+
+### Test settings, runs, and disconnection
+
+Two checks carry organization-specific operator settings on their **Tests** pages with no invented defaults:
+
+- **Leaver grace days** (`leaver_grace_days` on `supabase-org-leavers-removed`): whole days after an HR leaver's `end_date` before remaining Supabase membership fails (`0` means the day after `end_date`). Starts unset.
+- **Intentionally public buckets** (`intentionally_public_buckets` on `supabase-storage-buckets-not-public`): normalized list of `project_ref/bucket_name` (or `bucket_name`) entries approved to be public, or confirmed **none**. Starts unset; when no bucket is public the test passes even while unset.
+
+Each recorded check carries its recorded settings and replays offline via `Receipt::replay` and `POST /api/checks/{id}/connector-record`. Operators can run checks on demand (`POST /api/connectors/supabase/runs`), enable a schedule between 1 and 168 hours (`POST /api/connectors/supabase/schedule`), and disconnect or reconnect Supabase under **Connectors** without losing historical checks or receipts.
+
+## Vercel setup
+
+The Vercel connector reads one Vercel team through a read-only Team-scoped Access Token and records ten security checks: **Vercel team Owner count within allowed range**, **People who left are removed from the Vercel team**, **SAML Single Sign-On enforced on the Vercel team**, **Enterprise Audit Log Drain enabled and healthy**, **Vercel Web Application Firewall enabled on every project**, **Preview deployments protected on every non-exempt project**, **Git Fork Protection enabled on every Git-connected project**, **Active TLS certificates valid for custom domains**, **No secret environment variable stored readable or plaintext**, and **Production secrets separated from preview and development**. It issues only HTTP `GET` requests to `https://api.vercel.com`, disables redirects so credentials never cross origins, always passes `decrypt=false` on project environment variable reads, and discards raw environment variable values and drain delivery secrets during decoding. Like the other server-side connectors, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is unavailable in public demo mode.
+
+### Create a dedicated Viewer service account and Team-scoped token
+
+1. Create a dedicated Vercel service account rather than tying collection to an employee's account (removing a team member immediately invalidates their tokens). On Enterprise Managed Users (EMU) teams, provision the service account in your identity provider on a verified domain and sign in once via SAML SSO.
+2. Assign the least-privileged Viewer role for your plan under **Team Settings > Members**:
+   - **Enterprise:** assign **Enterprise Viewer** (`VIEWER`).
+   - **Pro:** assign **Pro Viewer** (`VIEWER_FOR_PLUS`, unlimited free Viewer seats).
+   - **Hobby:** single-user personal account only (no multi-member RBAC).
+3. Enable Two-Factor Authentication (TOTP authenticator app) on the service account. Teams with Two-Factor Authentication Enforcement reject tokens whose owner lacks 2FA, and Vercel mandates TOTP across all accounts by January 20, 2027.
+4. Open **Account Settings > Tokens** (`https://vercel.com/account/tokens`) as the service account, choose **Create**, select the target team and **All Projects** (**Team-scoped Access Token**), and set a finite expiration date. Do not use a **Project-scoped** token (refused on team endpoints) or a **Full Account** token (spans every team and conflicts with SAML-enforced teams).
+5. Copy the Team ID from **Team Settings > General** (`team_...`). Save the token value alone in a server-side file outside the checkout, owned by the app user with mode `0400` (for example `/secure/open-compliance/vercel-token`). Rotating the token replaces the file on disk and applies on the next run without restarting the server.
+
+[Vercel Access Tokens](https://vercel.com/docs/accounts/access-tokens) · [Vercel Access Roles](https://vercel.com/docs/rbac/access-roles) · [Team-Level Roles](https://vercel.com/docs/rbac/access-roles/team-level-roles)
+
+### Vercel settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
+| `OPEN_COMPLIANCE_VERCEL_TEAM_ID` | The Vercel Team ID (`ASCII` letters, digits, `-` or `_`, up to 128 characters) |
+| `OPEN_COMPLIANCE_VERCEL_TOKEN_FILE` | Path to a server-side file holding the Team-scoped Access Token. Read in memory per run and never stored, logged or returned |
+
+Configure operator parameters for the four parameterized tests (**Allowed team Owners** on `vercel-team-owner-count`, **Leaver grace days** on `vercel-leavers-removed`, **Public preview projects** on `vercel-preview-deployment-protection`, and **Minimum certificate days remaining** on `vercel-tls-certificates-valid`) on each test's **Settings** page under **Tests**. None carries an invented default: unset parameters stay `insufficient_evidence` whenever the verdict depends on them. To evaluate `vercel-leavers-removed`, connect at least one HR connector so the shared people roster (`hr_rosters`) is populated.
+
+### Permissions and Viewer RBAC caveats
+
+GA Vercel Access Tokens inherit the creating user's RBAC role and carry no per-token read-only toggle (`VIEWER` and `VIEWER_FOR_PLUS` hold zero write permissions across infrastructure, team settings, firewall, domains, drains, environment variables and billing). Where a Viewer role lacks access to a specific endpoint, the affected check degrades cleanly to `insufficient_evidence` (`missing_permission`) naming the exact Vercel permission rather than requiring a write-capable `SECURITY`, `MEMBER` or `OWNER` token.
+
+| Permission | Purpose | Enterprise `VIEWER` | Pro `VIEWER_FOR_PLUS` |
+| --- | --- | --- | --- |
+| `team:read` | Team plan, deployment protection defaults and production secret policy (`GET /v2/teams/{teamId}`) | Granted | Granted |
+| `teamFellowMembership:list` | Confirmed team members, OWNER counts and pending invitations (`GET /v3/teams/{teamId}/members`) | Granted | Granted |
+| `samlConfig:read` | SAML SSO connection state and `saml.enforced` flag on `GET /v2/teams/{teamId}` | Omitted in Vercel's RBAC matrix (`OWNER`/`SECURITY`); if `saml` is hidden, check stays `insufficient_evidence` | Same (SAML SSO is also a paid add-on on Pro) |
+| `drain:list,read` | Enterprise Audit Log Drains and delivery health (`GET /v1/drains?includeDeliveryStats=true`) | Granted | Omitted (Audit Log Drains are Enterprise-only; degrades to `out_of_licence`) |
+| `project:list,read` | Project list, Git Fork Protection and Deployment Protection (`GET /v10/projects`) | Granted | Granted |
+| `ipBlocking:list,read` | Active Vercel WAF firewall configuration (`GET /v1/security/firewall/config/active`) | Granted | Omitted in Vercel's RBAC matrix (`403` degrades `vercel-waf-enabled` to `insufficient_evidence` naming `ipBlocking:list,read`) |
+| `defaultDeploymentProtection:read` | Team default Deployment Protection settings | Granted | Granted |
+| `domainCertificate:list,read` | Active TLS certificates and expiration dates (`GET /v8/certs`) | Granted | Granted |
+| `projectDomain:list,read` | Verified custom project domains (`GET /v9/projects/{idOrName}/domains`) | Granted | Granted |
+| `projectEnvVars:list,read` | Project environment variable metadata only (`GET /v10/projects/{idOrName}/env?decrypt=false`, never values) | Omitted in `/api/v5/user/all-permissions` (`403` or `hiddenProductionEnvCount > 0` degrades cleanly to `insufficient_evidence`) | Same |
+| `sharedEnvVars:list,read` | Team shared environment variable metadata only (`GET /v1/env`, never values) | Omitted in `/api/v5/user/all-permissions` (`403` degrades cleanly to `insufficient_evidence`) | Same |
+
+### Plan limits
+
+Features unavailable on the team's Vercel plan always evaluate to `insufficient_evidence` with reason `out_of_licence`, never `failed`:
+
+- **Hobby:** Single personal seat with no team RBAC, SAML SSO or Audit Log Drains. `vercel-team-owner-count`, `vercel-leavers-removed`, `vercel-saml-sso-enforced` and `vercel-audit-log-drain-enabled-and-healthy` report `out_of_licence`. Project, WAF, Deployment Protection, Git Fork Protection, TLS certificate and environment variable metadata checks apply across all plans.
+- **Pro:** Includes team RBAC (`VIEWER_FOR_PLUS` free seats). SAML SSO is a $300/month paid add-on: when `saml` is absent on Pro, `vercel-saml-sso-enforced` reports `out_of_licence`. Audit Log Drains are Enterprise-only, so `vercel-audit-log-drain-enabled-and-healthy` always reports `out_of_licence` on Pro without degrading connection health.
+- **Enterprise:** Includes `VIEWER`, SAML SSO, Directory Sync (SCIM), Audit Logs and Audit Log Drains (`schemas.audit_log`).
+
+### Rate limits
+
+Vercel enforces isolated per-endpoint rate limits (`GET /v2/teams/{teamId}`: 600/60s, `GET /v3/teams/{teamId}/members`: 120/60s, `GET /v1/drains`: 100/60s, `GET /v8/certs`: 500/60s, `GET /v9/projects/{idOrName}/domains`: 500/60s, `GET /v10/projects/{idOrName}/env`: 500/60s). On HTTP `429`, the connector honors `Retry-After` (or `X-RateLimit-Reset`) within the run's lease budget and otherwise records `insufficient_evidence` with `rate_limit` rather than passing on partial data.
+
+### Manual evidence items
+
+Vercel's public REST API omits current-state read endpoints for several security controls; track these through manual evidence uploads:
+
+- **Team 2FA enforcement and per-member MFA (`vercel-team-2fa-enforcement-and-member-mfa`):** Neither `GET /v2/teams/{teamId}` nor `GET /v3/teams/{teamId}/members` returns team 2FA enforcement status or per-member 2FA enrollment. Capture screenshots of **Team Settings > Security & Privacy > Two-Factor Authentication Enforcement** and **Team Settings > Members** filtered by disabled 2FA (or export **Security Dashboard > Export CSV** for `members-no-mfa`), or rely on enforced SAML SSO paired with a connected identity provider's MFA check while reviewing any non-SSO service accounts.
+- **Enterprise Audit Log CSV exports:** Vercel provides no public REST endpoint to pull Enterprise Audit Logs, and dashboard CSV exports under **Team Settings > Security & Privacy > Audit Log** cover only the trailing 90 days. Teams without an active Audit Log Drain exporting to external storage or a SIEM should export CSV logs at least every 90 days and attach them as manual evidence.
+- **Team-wide Personal Access Token (PAT) inventory:** `GET /v6/user/tokens` returns only the authenticated caller's own tokens. Use **Security Dashboard > Export CSV** (`Personal access tokens that never expire`) to review non-expiring member tokens.
+
+### Check it works
+
+1. Start Open Compliance with the settings above and sign in as a workspace operator.
+2. Open **Vercel** (`GET /api/connectors/vercel`). Before the first run it shows the configured Team ID and all permissions with `granted: null`.
+3. Choose **Run now** (`POST /api/connectors/vercel/runs`). All ten checks are recorded under **Tests** and **Evidence**, each with an offline-verifiable portable check record.
+4. Choose **Enable schedule** (`POST /api/connectors/vercel/schedule` with an interval of 1 to 168 hours) to keep running on a UTC schedule. Disconnecting Vercel on **Connectors** stops manual runs, schedule enablement and scheduled runs until reconnected.
+
+## Cloudflare setup
+
+The Cloudflare connector reads one Cloudflare account through a custom read-only **Account API Token** (`cfat_...`) and records ten security checks: **Cloudflare account enforces two-factor authentication**, **Cloudflare administrators have two-factor authentication enabled**, **Every active Cloudflare member has two-factor authentication enabled**, **Cloudflare Super Administrator count within allowed range**, **Departed personnel are removed from the Cloudflare account**, **Cloudflare account Audit Logs v2 are active and readable**, **Active Cloudflare zones enforce Full (strict) SSL/TLS mode**, **Active Cloudflare zones enable Always Use HTTPS**, **Active Cloudflare zones enforce Minimum TLS 1.2 or 1.3**, and **Cloudflare WAF Managed Rulesets are deployed and enforcing**. It issues only HTTP `GET` requests to `https://api.cloudflare.com`, disables redirects so the `Authorization` header never crosses origins, and keeps the token in memory for the duration of a run. Like the other server-side connectors, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start in public demo mode or for the `demo` workspace.
+
+### Create a custom Account API Token
+
+Use an **Account API Token** (owned by the Cloudflare account, `cfat_...` prefix) rather than a personal User API Token or the legacy Global API Key. Account API Tokens survive employee offboarding, enforce strict least-privilege read permissions, and are available on every Cloudflare plan.
+
+1. Sign in to the Cloudflare dashboard as a member holding **Super Administrator - All Privileges** or the **API Token Provisioning** role, and select the target account.
+2. Copy the 32-character hexadecimal **Account ID** from **Manage Account > Configurations** (or from the dashboard URL `https://dash.cloudflare.com/<account_id>`).
+3. Open **Manage Account > Account API Tokens** and choose **Create Token > Create Custom Token**.
+4. Give the token a descriptive name such as `open-compliance-read-only` and grant only the four read-only permissions in the table below (add **Account WAF: Read** on Enterprise accounts that deploy WAF managed rulesets at the account level instead of per zone):
+   - **Account > Account Settings > Read**
+   - **Zone > Zone > Read**
+   - **Zone > Zone Settings > Read**
+   - **Zone > Zone WAF > Read**
+   - *(Optional, Enterprise account-level WAF only)* **Account > Account WAF > Read**
+5. Under **Account Resources**, select **Include > Specific account** and choose only the target account. Under **Zone Resources**, select **Include > All zones from an account** and choose that same account.
+6. *(Recommended)* Restrict **Client IP Address Filtering** to the egress CIDR of your Open Compliance server and set a finite **TTL** (`Start Date` / `End Date`) aligned with your credential rotation schedule.
+7. Choose **Continue to summary > Create Token**. Verify the token before saving if desired (`GET https://api.cloudflare.com/client/v4/accounts/<account_id>/tokens/verify`).
+8. Save only the token value in a server-side file outside the checkout, owned by the app user with mode `0400` (for example `/secure/open-compliance/cloudflare-token`). Replacing the file on disk rotates the token on the next run without restarting the server.
+
+[Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) · [API token permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)
+
+### Cloudflare settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
+| `OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID` | The Cloudflare Account ID (32-character hex ID, or ASCII letters, digits, `-` and `_`, up to 64 characters) |
+| `OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE` | Path to a server-side file holding the custom Account API Token (`cfat_...`). Read in memory per run and never stored, logged or returned |
+
+Configure operator parameters for the seven parameterized tests on each test's **Settings** page under **Tests**:
+
+- **Excluded member emails** (`excluded_member_emails`) on `cloudflare-all-members-2fa`
+- **Super Administrators allowed** (`super_admin_count_range`) on `cloudflare-super-admin-count`
+- **Leaver grace days** (`leaver_grace_days`) on `cloudflare-leavers-removed`
+- **Require audit events within days** (`require_events_in_days`) on `cloudflare-audit-logs-active`
+- **Exempt zones** (`exempt_zones`) on `cloudflare-ssl-mode-full-strict`, `cloudflare-always-use-https`, and `cloudflare-min-tls-version`
+
+None of these parameters carries an invented default: whenever a verdict depends on an unset parameter, the check evaluates to `insufficient_evidence` until an operator sets the parameter (or confirms an empty list where applicable). To evaluate `cloudflare-leavers-removed`, connect at least one HR connector (such as Rippling) so the shared people roster (`hr_rosters`) is populated.
+
+### Permissions
+
+Every permission requested by the connector is strictly read-only. If the token lacks one of these permissions, Cloudflare returns HTTP `403` and only the checks that depend on that permission record `insufficient_evidence` (`missing_permission`) naming the exact permission; all other checks still run. HTTP `401` is classified separately as an authentication failure (`token_refused`).
+
+| Permission | Scope | Purpose | Tests using it |
+| --- | --- | --- | --- |
+| `Account Settings Read` | Account | Reads account settings (`enforce_twofactor`), account members, IAM User Groups and their memberships, and Account Audit Logs v2 | `cloudflare-account-2fa-enforced`, `cloudflare-admins-2fa`, `cloudflare-all-members-2fa`, `cloudflare-super-admin-count`, `cloudflare-leavers-removed`, `cloudflare-audit-logs-active` |
+| `Zone Read` | Zone | Lists active zones in the account and reads each zone's plan and entitlements | `cloudflare-ssl-mode-full-strict`, `cloudflare-always-use-https`, `cloudflare-min-tls-version`, `cloudflare-waf-managed-rules-enabled` |
+| `Zone Settings Read` | Zone | Reads individual zone TLS settings (`settings/ssl`, `settings/always_use_https`, `settings/min_tls_version`) | `cloudflare-ssl-mode-full-strict`, `cloudflare-always-use-https`, `cloudflare-min-tls-version` |
+| `Zone WAF Read` | Zone | Reads the zone Ruleset Engine `http_request_firewall_managed` entrypoint to verify enforcing WAF managed rulesets | `cloudflare-waf-managed-rules-enabled` |
+| `Account WAF Read` *(optional, Enterprise)* | Account | Reads the Enterprise account-level `http_request_firewall_managed` entrypoint when WAF managed rulesets are deployed at the account scope rather than per zone | `cloudflare-waf-managed-rules-enabled` *(Enterprise fallback)* |
+
+### Strictly read-only boundary and excluded endpoints
+
+Open Compliance never requests write permissions and never calls deprecated Cloudflare APIs:
+
+- **Logpush is excluded from API collection.** Reading Cloudflare Logpush jobs requires the `Logs Write` permission (`GET /accounts/{account_id}/logpush/jobs` has no read-only scope). Because the connector stays strictly read-only, Logpush SIEM forwarding and external log-retention controls are tracked as manual evidence. Account Audit Logs v2 retain 18 months of events via API on all plans with `Account Settings Read`.
+- **Deprecated endpoints are never called.** The connector reads each zone TLS setting individually (`GET /client/v4/zones/{zone_id}/settings/{setting_id}`) rather than the deprecated bulk `GET /zones/{zone_id}/settings` endpoint, and inspects WAF managed rulesets exclusively through the Ruleset Engine (`GET /client/v4/zones/{zone_id}/rulesets/phases/http_request_firewall_managed/entrypoint`) rather than retired `/firewall/rules` or `/firewall/waf/packages` endpoints.
+
+### Plan limits
+
+Features unavailable on a zone's Cloudflare plan always evaluate to `insufficient_evidence` with coverage reason `out_of_licence`, never `failed`:
+
+- **Free plan:** All nine account, audit log, and zone TLS checks (`cloudflare-account-2fa-enforced`, `cloudflare-admins-2fa`, `cloudflare-all-members-2fa`, `cloudflare-super-admin-count`, `cloudflare-leavers-removed`, `cloudflare-audit-logs-active`, `cloudflare-ssl-mode-full-strict`, `cloudflare-always-use-https`, `cloudflare-min-tls-version`) run in full on Free accounts. Note that Cloudflare defaults new zones to **Minimum TLS Version 1.0**, so `cloudflare-min-tls-version` often catches real misconfigurations immediately. Paid WAF managed rulesets (Cloudflare Managed Ruleset and Cloudflare OWASP Core Ruleset) are unavailable on Free zones (the built-in Cloudflare Free Managed Ruleset only covers emergency zero-day patches), so `cloudflare-waf-managed-rules-enabled` records `insufficient_evidence` (`out_of_licence`) for Free zones rather than failing.
+- **Pro and Business plans:** Include paid zone-level WAF managed rulesets. `cloudflare-waf-managed-rules-enabled` passes when every active, unpaused zone deploys and enforces Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset without disabling it or overriding its action to `log` or `skip`.
+- **Enterprise plan:** Supports both zone-level and account-level WAF managed rulesets. When an Enterprise zone does not deploy managed rulesets at the zone entrypoint, the connector checks the account-level `http_request_firewall_managed` entrypoint (requires optional `Account WAF Read`; if omitted, records `insufficient_evidence` naming `Account WAF Read`).
+
+### Two-factor authentication caveat (Email 2FA)
+
+Cloudflare's `settings.enforce_twofactor` and `user.two_factor_authentication_enabled` flags apply to **dashboard logins only** (not API token authentication), do not expose factor strength (WebAuthn hardware key vs TOTP vs Email 2FA), and are satisfied by Cloudflare's **Email 2FA** fallback. Every recorded observation for `cloudflare-account-2fa-enforced`, `cloudflare-admins-2fa`, and `cloudflare-all-members-2fa` states this caveat explicitly. For phishing-resistant MFA assurance, enforce SSO with a phishing-resistant identity provider (such as Okta or Microsoft Entra ID) alongside Cloudflare dashboard 2FA.
+
+### Rate limits
+
+Cloudflare enforces a global API limit of **1,200 requests per 5 minutes** per user/token and **200 requests per second** per client IP across `/client/v4/*` endpoints. On HTTP `429`, the connector honors `Retry-After` (or the `t=` wait in Cloudflare's `Ratelimit` header) when it fits within the run's 180-second lease budget, and otherwise stops cleanly and records `insufficient_evidence` (`rate_limit`). Truncated pagination records `insufficient_evidence` (`pagination_gap`) so partial data never produces a passing verdict.
+
+### Check it works
+
+1. Start Open Compliance with the settings above and sign in as a workspace operator.
+2. Open **Cloudflare** (`GET /api/connectors/cloudflare`). Before the first run it shows the configured Account ID and the four read-only permissions with `granted: null`.
+3. Choose **Run now** (`POST /api/connectors/cloudflare/runs`). All ten checks are recorded under **Tests** and **Evidence**, each with an offline-verifiable portable check record.
+4. Choose **Enable schedule** (`POST /api/connectors/cloudflare/schedule` with an interval of 1 to 168 hours) to keep running on a UTC schedule. Disconnecting Cloudflare on **Connectors** stops manual runs, schedule enablement, and scheduled runs until reconnected.
+
+## Netlify setup
+
+The Netlify connector reads one Netlify team (`account_slug`) over the public Netlify REST API (Swagger v2.65.0) using strictly read-only `GET` requests and records ten security posture checks: **Netlify team Owner count within allowed range**, **Only approved accounts hold the Netlify Owner role**, **People who left are removed from Netlify teams**, **Netlify team audit log is active**, **Every active Netlify site enforces HTTPS**, **Every Netlify custom-domain site has a valid TLS certificate**, **Sensitive Netlify environment variables are marked secret**, **Production Netlify secrets are isolated from non-production contexts**, **Netlify build-time secret scanning is not disabled**, and **Netlify Database backups are current**. Like the other connectors holding provider credentials, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start in public demo mode or without shared OIDC sign-in.
+
+> **High-privilege token warning:** Netlify does **not** offer read-only tokens, scoped Personal Access Tokens, OAuth2 scopes, service accounts, or a read-only admin role. Any Netlify Personal Access Token (`nfp_...`) inherits the creating user's full UI privileges across all accessible sites and teams. Open Compliance issues only read-only `GET` requests and disables HTTP redirects so the `Authorization` header never leaves `api.netlify.com`, **but the token itself can perform write and administrative actions**. Store the token file with mode `0400` outside the repository, always configure an explicit **Expiration** date when creating the token, and establish a regular rotation schedule. Because the connector reads the token file when each run starts, replacing the file rotates the credential without restarting the server.
+
+### Create a Netlify Personal Access Token
+
+1. Sign in to Netlify as a dedicated compliance or service account holding the **Team Owner** role on the target team (or a **Developer** assigned to all sites if you accept graceful degradation on Owner-only checks; see the role table below).
+2. If the team enforces **SAML SSO** (`Only SSO allowed`), sign in through SAML SSO first and check **Allow access to my SAML-based Netlify team** when creating the token. Netlify restricts each SSO-granted token to **one SSO-enforced team**—configure one token per `account_slug`. Note that resetting the user's Netlify password or toggling/deleting Organization SSO invalidates previously created tokens.
+3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, and copy the `nfp_...` token once.
+4. Save only the raw token value to a server-only file readable by the Open Compliance process (for example `/secure/open-compliance/netlify-token`, mode `0400`). Find the team's `account_slug` under **Team settings > General > Team details > Team information** (or in the dashboard URL).
+
+[Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/accounts-and-billing/team-management/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/security/secure-netlify-access/configure-team-saml-sso/)
+
+### Netlify settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | The workspace ID that owns the connector (cannot be `demo`) |
+| `OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG` | The target Netlify team slug (1–128 ASCII letters, digits, `-`, or `_`; configure one token per `account_slug`) |
+| `OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE` | Path to the server-side file holding the Netlify Personal Access Token (`nfp_...`); read at run time, never stored in PostgreSQL, logged, or returned in responses |
+
+### Roles, permissions, and graceful degradation
+
+Netlify has no granular API scopes; every API call inherits the creating user's role. The connection screen (`GET /api/connectors/netlify`) surfaces the explicit high-privilege warning (`readOnlyWarning`) and reports whether each required read succeeded on the latest run.
+
+| Role / Permission Label | Endpoints Read | Used By | Graceful Degradation |
+| --- | --- | --- | --- |
+| `Team Owner or Developer role (account read)` | `GET /api/v1/accounts`, `GET /api/v1/accounts/{account_id}` | Plan tier detection, Owner ID cross-checks | HTTP 401 records `token_refused` and marks connection health `revoked` |
+| `Team Owner role (members read)` | `GET /api/v1/{account_slug}/members` | Owner count, approved Owner roster, leaver removal | HTTP 403 (for example on a Developer token) records `insufficient_evidence` (`missing_permission`) naming this role without failing site checks |
+| `Team Owner role (audit log read)` | `GET /api/v1/accounts/{account_id}/audit` | Team audit log active (Pro and Enterprise) | HTTP 403 records `insufficient_evidence` (`missing_permission`) naming this role; Free, Personal, and Legacy Starter evaluate to `out_of_licence` |
+| `Team Owner or Developer role (sites read)` | `GET /api/v1/{account_slug}/sites` | Site HTTPS enforced, custom-domain discovery, legacy `build_settings.env` key-name scan | Succeeds with Team Owner or a Developer granted access to all in-scope sites |
+| `Team Owner or Developer role (TLS certificates read)` | `GET /api/v1/sites/{site_id}/ssl` | Custom-domain TLS certificate validity | Succeeds with Team Owner or Developer on assigned sites |
+| `Team Owner role (env vars read)` | `GET /api/v1/accounts/{account_id}/env`, `GET /api/v1/accounts/{account_id}/env?site_id={site_id}` | Sensitive vars marked secret, production secret isolation, secret scanning flags | Team Owner is required to include team-level shared env vars; HTTP 403 records `insufficient_evidence` (`missing_permission`) naming this role |
+| `Team Owner or Developer role (database snapshots read)` | `GET /api/v1/sites/{site_id}/database/snapshots` | Netlify Database backups current (Credit-based plans) | HTTP 404 on a site means no Netlify Database is provisioned (`not_applicable` if no site uses Netlify DB); Legacy plans evaluate to `out_of_licence` |
+
+### Secret exclusion and endpoint scope
+
+- **No arbitrary environment variable values:** During JSON parsing, the connector discards `values[].value` for every environment variable and discards all values in legacy `build_settings.env` (retaining only key names, `is_secret`, `scopes`, `values[].context`, and the boolean disabled state of the two exact control keys `SECRETS_SCAN_ENABLED` and `SECRETS_SCAN_SMART_DETECTION_ENABLED`). Secret values never enter receipts, check records, observations, logs, or API responses.
+- **No database credentials:** The connector calls only `GET /api/v1/sites/{site_id}/database/snapshots` and never calls `GET /api/v1/sites/{site_id}/database` or `/database/branches`, which return plaintext Postgres `connection_string` credentials.
+- **Pure public Swagger v2.65.0 only:** Undocumented internal UI endpoints and Terraform-provider-only endpoints (Firewall Traffic Rules, Managed WAF, Log Drains, and extra site preview/SSO fields) are intentionally excluded. Team 2FA enforcement and SAML SSO enforcement have no public API endpoint and remain manual evidence.
+
+### Plan limits and out-of-licence handling
+
+Features unavailable on the team's Netlify plan always evaluate to `insufficient_evidence` with reason `out_of_licence`, never `failed`, and do not degrade connection health:
+
+| Plan Tier | Included Checks & Limits | Plan-Gated Behavior |
+| --- | --- | --- |
+| **Free (Credit-based)** | HTTPS, TLS certificates, Secrets Controller (`is_secret`), `SECRETS_SCAN_ENABLED`, single Owner, Netlify DB snapshots (3-day retention) | Team Audit Log -> `out_of_licence`; smart secret detection skipped (never fails Free); `minOwners > 1` -> `out_of_licence`; `min_snapshot_retention_days > 3` -> `out_of_licence` |
+| **Personal (Credit-based)** | Everything on Free plus smart secret detection (`SECRETS_SCAN_SMART_DETECTION_ENABLED`) and Netlify DB 7-day retention | Team Audit Log -> `out_of_licence`; `minOwners > 1` -> `out_of_licence`; `min_snapshot_retention_days > 7` -> `out_of_licence` |
+| **Pro (Credit-based)** | All 10 automated checks: multi-member teams, multiple Owners, shared env vars, Team Audit Log (7-day history), Netlify DB 30-day retention | Retention above 30 days -> `out_of_licence` |
+| **Enterprise (Credit-based)** | All 10 automated checks with full-history Team Audit Logs and Netlify DB 30-day retention | Full automated coverage |
+| **Legacy plans (pre-2025-09-04: Free, Starter, Pro, Enterprise)** | Legacy Pro and Enterprise include Team Audit Logs, shared env vars, multiple Owners, and smart detection; Legacy Free and Starter are single-Owner without audit logs or smart detection | Netlify Database is unavailable on all Legacy plans -> `netlify-database-backups-current` evaluates to `out_of_licence`, never `failed` |
+
+### Rate limits and pagination
+
+- Netlify's general REST API rate limit is **500 requests per minute** (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`) with a 30-second server request timeout. On HTTP `429`, the connector honours `Retry-After` or `X-RateLimit-Reset` within the run lease budget with bounded exponential backoff, and classifies exhaustion as `rate_limit` (`insufficient_evidence`).
+- List endpoints request `per_page=100` (1-indexed `page`) and follow same-origin RFC 5988 `Link` `rel="next"` headers with loop and page-count guards. Any error after page 1 records `pagination_gap` so partial listings can never pass.
+
+### Test settings and leaver join
+
+Configure operator parameters on each test's **Settings** page under **Tests**:
+
+- `netlify-owner-count`: **Allowed Owner count range** (`owner_count_range`, unset by default).
+- `netlify-owner-roster-approved`: **Approved Owner emails** (`approved_owner_emails`, unset by default).
+- `netlify-leavers-removed`: **Leaver grace days** (`leaver_grace_days`, unset by default); joins against the workspace's latest complete shared HR roster (`hr_rosters`, for example from Rippling).
+- `netlify-account-audit-log-active`: **Maximum silent days** (`max_silent_days`, optional; leave unset to verify active event recording only).
+- `netlify-site-https-enforced`: **Excluded site IDs** (`excluded_site_ids`, optional).
+- `netlify-site-tls-certificate-valid`: **Minimum certificate days remaining** (`min_cert_days_remaining`, optional; leave unset to fail expired/invalid certificates).
+- `netlify-database-backups-current`: **Maximum snapshot age** (`max_snapshot_age_days`, default 1 day per Netlify's daily scheduled backup documentation) and **Minimum snapshot retention** (`min_snapshot_retention_days`, optional).
+
+### Runs and schedule
+
+- `GET /api/connectors/netlify` reads connection status, `readOnlyWarning`, observed permission status, schedule, and the latest run's ten check summaries.
+- `POST /api/connectors/netlify/runs` starts a manual run (`202 Accepted`; refuses concurrent runs with `409 netlify_run_in_progress` and disconnected connectors with `409 connector_disconnected`).
+- `POST /api/connectors/netlify/schedule` configures an interval of `1` to `168` hours (`enabled: true` is refused with `409 connector_disconnected` while disconnected).
+- Disconnecting Netlify on **Connectors** stops manual runs, schedule enablement, and scheduled ticks immediately without deleting historical runs or checks; reconnecting resumes collection.

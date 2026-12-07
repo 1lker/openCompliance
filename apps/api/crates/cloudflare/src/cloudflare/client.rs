@@ -1,0 +1,1072 @@
+//! Read-only calls to the Cloudflare Client API v4: strictly HTTP GET requests using a custom
+//! Account API Token that stays in memory and never prints, logs or persists.
+
+use std::{collections::BTreeSet, fmt, time::Duration};
+
+use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use reqwest::{Client, StatusCode, header, redirect::Policy};
+use serde::{Deserialize, de::DeserializeOwned};
+use tokio::time::Instant;
+use url::Url;
+
+use super::rules::{
+    Account, AuditLogsSummary, GroupMember, Member, MemberRole, PermissionGroup, Policy,
+    SourceError, UserGroup, WafRule, WafRuleset, Zone, ZoneEntitlement, ZoneSettingValue,
+};
+
+/// The production Cloudflare Client API origin.
+pub const API_ORIGIN: &str = "https://api.cloudflare.com";
+/// Largest page size documented for `/members` and `/zones` (`per_page` 5..=50).
+const STANDARD_PAGE_SIZE: u32 = 50;
+/// Largest page size documented for `/iam/user_groups` and group `/members` (`per_page` 1..=500).
+const GROUP_PAGE_SIZE: u32 = 500;
+/// Sample size queried from Audit Logs v2 (`limit` 1..=1000).
+const AUDIT_LOGS_LIMIT: &str = "100";
+/// Safety cap on pages per listing to prevent runaway loops; hitting it records a pagination gap.
+const MAX_PAGES: u32 = 200;
+/// Maximum distinct `actor.context` values retained per Audit Logs v2 summary.
+const MAX_ACTOR_CONTEXTS: usize = 20;
+
+/// The Account API Token. Its value never prints or serializes.
+pub struct Token(header::HeaderValue);
+
+impl fmt::Debug for Token {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Token(..)")
+    }
+}
+
+impl Token {
+    /// Reads the token as stored in its secret file, trimming surrounding white space.
+    /// `None` when empty or unsuitable for an HTTP header.
+    pub fn new(value: &str) -> Option<Self> {
+        let value = value.trim();
+        if value.is_empty() {
+            return None;
+        }
+        let mut header = header::HeaderValue::from_str(&format!("Bearer {value}")).ok()?;
+        header.set_sensitive(true);
+        Some(Self(header))
+    }
+}
+
+/// One paged listing as far as it was read: the items, and any error that stopped it early.
+#[derive(Debug)]
+pub struct Listing<T> {
+    pub items: Vec<T>,
+    pub error: Option<SourceError>,
+}
+
+#[derive(Deserialize)]
+struct ApiErrorItem {
+    #[serde(default)]
+    code: Option<i64>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ErrorEnvelope {
+    #[serde(default)]
+    errors: Vec<ApiErrorItem>,
+}
+
+#[derive(Deserialize)]
+struct SuccessProbe {
+    success: bool,
+    #[serde(default)]
+    errors: Vec<ApiErrorItem>,
+}
+
+#[derive(Deserialize)]
+struct ResultInfo {
+    #[serde(default)]
+    total_count: Option<u64>,
+    #[serde(default)]
+    total_pages: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct Envelope<T> {
+    #[serde(default)]
+    result: Option<T>,
+    #[serde(default)]
+    result_info: Option<ResultInfo>,
+}
+
+fn is_plan_gate_error(errors: &[ApiErrorItem]) -> bool {
+    errors.iter().any(|item| {
+        if matches!(item.code, Some(20001 | 1207)) {
+            return true;
+        }
+        item.message.as_deref().is_some_and(|message| {
+            let lower = message.to_ascii_lowercase();
+            lower.contains("not entitled")
+                || lower.contains("entitlement")
+                || lower.contains("upgrade your plan")
+                || lower.contains("plan does not include")
+                || lower.contains("requires a paid")
+                || lower.contains("only available on enterprise")
+                || lower.contains("only available for pro")
+        })
+    })
+}
+
+fn is_permission_error_code(errors: &[ApiErrorItem]) -> bool {
+    errors
+        .iter()
+        .any(|item| matches!(item.code, Some(9109 | 10000)))
+}
+
+fn decode_errors(bytes: &[u8]) -> Vec<ApiErrorItem> {
+    serde_json::from_slice::<ErrorEnvelope>(bytes)
+        .map(|envelope| envelope.errors)
+        .unwrap_or_default()
+}
+
+fn decode_envelope<T: DeserializeOwned>(bytes: &[u8]) -> Result<Envelope<T>, SourceError> {
+    let probe: SuccessProbe =
+        serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)?;
+    if !probe.success {
+        if is_plan_gate_error(&probe.errors) {
+            return Err(SourceError::OutOfLicence);
+        }
+        if is_permission_error_code(&probe.errors) {
+            return Err(SourceError::PermissionDenied);
+        }
+        return Err(SourceError::InvalidResponse);
+    }
+    serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)
+}
+
+/// How long a `Retry-After` header asks to wait: delay-seconds or an HTTP-date (RFC 9110:
+/// IMF-fixdate, RFC 850, or asctime). A date already in the past asks for zero wait.
+pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+/// Parses the reset duration `t=<seconds>` from Cloudflare's `Ratelimit` header, e.g. `r=0, t=5`.
+fn ratelimit_reset(value: &str) -> Option<Duration> {
+    for part in value.split([',', ';']) {
+        let part = part.trim();
+        if let Some(rest) = part.strip_prefix("t=") {
+            let digits = rest.trim();
+            if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return digits.parse::<u64>().ok().map(Duration::from_secs);
+            }
+        }
+    }
+    None
+}
+
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
+    if year > now.year() + 50 {
+        year -= 100;
+    }
+    at.with_year(year).map(|at| at.and_utc())
+}
+
+enum FetchOutcome {
+    Ok(Vec<u8>),
+    NotFound(Vec<u8>),
+}
+
+#[derive(Deserialize)]
+struct RawAccount {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, rename = "type")]
+    account_type: Option<String>,
+    #[serde(default)]
+    settings: Option<RawAccountSettings>,
+}
+
+#[derive(Deserialize)]
+struct RawAccountSettings {
+    #[serde(default)]
+    enforce_twofactor: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct RawMember {
+    id: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    user: Option<RawMemberUser>,
+    #[serde(default)]
+    roles: Vec<RawMemberRole>,
+    #[serde(default)]
+    policies: Vec<RawPolicy>,
+}
+
+#[derive(Deserialize)]
+struct RawMemberUser {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    two_factor_authentication_enabled: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct RawMemberRole {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawPolicy {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    access: Option<String>,
+    #[serde(default)]
+    permission_groups: Vec<RawPermissionGroup>,
+}
+
+#[derive(Deserialize)]
+struct RawPermissionGroup {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawUserGroup {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    policies: Vec<RawPolicy>,
+}
+
+#[derive(Deserialize)]
+struct RawGroupMember {
+    id: String,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawAuditLog {
+    #[serde(default)]
+    action: Option<RawAuditAction>,
+    #[serde(default)]
+    actor: Option<RawAuditActor>,
+}
+
+#[derive(Deserialize)]
+struct RawAuditAction {
+    #[serde(default)]
+    time: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct RawAuditActor {
+    #[serde(default)]
+    context: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawZone {
+    id: String,
+    name: String,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    paused: bool,
+    #[serde(default, rename = "type")]
+    zone_type: Option<String>,
+    #[serde(default)]
+    plan: Option<RawZonePlan>,
+}
+
+#[derive(Deserialize)]
+struct RawZonePlan {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    legacy_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawZoneEntitlement {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    feature: Option<RawEntitlementFeature>,
+    #[serde(default)]
+    allocation: Option<RawEntitlementAllocation>,
+}
+
+#[derive(Deserialize)]
+struct RawEntitlementFeature {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    key: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawEntitlementAllocation {
+    #[serde(default)]
+    value: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct RawZoneSetting {
+    #[serde(default)]
+    value: Option<serde_json::Value>,
+    #[serde(default)]
+    editable: Option<bool>,
+    #[serde(default)]
+    modified_on: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct RawWafRuleset {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    last_updated: Option<DateTime<Utc>>,
+    #[serde(default)]
+    rules: Vec<RawWafRule>,
+}
+
+#[derive(Deserialize)]
+struct RawWafRule {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    expression: Option<String>,
+    #[serde(default)]
+    action_parameters: Option<RawWafActionParameters>,
+}
+
+#[derive(Deserialize)]
+struct RawWafActionParameters {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    overrides: Option<RawWafOverrides>,
+}
+
+#[derive(Deserialize)]
+struct RawWafOverrides {
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    action: Option<String>,
+}
+
+fn convert_policies(raw: Vec<RawPolicy>) -> Vec<Policy> {
+    raw.into_iter()
+        .map(|policy| Policy {
+            id: policy.id,
+            access: policy.access,
+            permission_groups: policy
+                .permission_groups
+                .into_iter()
+                .map(|group| PermissionGroup {
+                    id: group.id,
+                    name: group.name,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn convert_waf_ruleset(raw: RawWafRuleset) -> WafRuleset {
+    WafRuleset {
+        id: raw.id,
+        version: raw.version,
+        last_updated: raw.last_updated,
+        rules: raw
+            .rules
+            .into_iter()
+            .map(|rule| {
+                let (ruleset_id, override_enabled, override_action) = match rule.action_parameters {
+                    Some(params) => {
+                        let (override_enabled, override_action) = match params.overrides {
+                            Some(overrides) => (overrides.enabled, overrides.action),
+                            None => (None, None),
+                        };
+                        (params.id, override_enabled, override_action)
+                    }
+                    None => (None, None, None),
+                };
+                WafRule {
+                    id: rule.id,
+                    action: rule.action,
+                    enabled: rule.enabled,
+                    expression: rule.expression,
+                    ruleset_id,
+                    override_enabled,
+                    override_action,
+                }
+            })
+            .collect(),
+    }
+}
+
+/// The Cloudflare Client API v4 at one origin.
+pub struct Cloudflare {
+    client: Client,
+    origin: Url,
+    backoff_unit: Duration,
+}
+
+impl fmt::Debug for Cloudflare {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Cloudflare")
+            .field("origin", &self.origin.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Cloudflare {
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = Client::builder()
+            .https_only(origin.scheme() == "https")
+            .redirect(Policy::none())
+            .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+            .user_agent("Open Compliance")
+            .build()
+            .map_err(|_| SourceError::Unavailable)?;
+        Ok(Self {
+            client,
+            origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    /// Overrides the backoff unit for retry-after=0 tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
+    }
+
+    fn url(&self, segments: &[&str]) -> Result<Url, SourceError> {
+        let mut url = self.origin.clone();
+        url.set_path("");
+        url.set_query(None);
+        url.set_fragment(None);
+        {
+            let mut path = url
+                .path_segments_mut()
+                .map_err(|()| SourceError::Unavailable)?;
+            path.push("client");
+            path.push("v4");
+            for segment in segments {
+                path.push(segment);
+            }
+        }
+        Ok(url)
+    }
+
+    /// Issues one read-only HTTP GET request. Handles HTTP 429 rate limits by waiting for
+    /// `Retry-After` (or Cloudflare's `Ratelimit` reset `t=...`) while within `deadline`.
+    async fn fetch(
+        &self,
+        url: Url,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<FetchOutcome, SourceError> {
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        loop {
+            let request = self
+                .client
+                .get(url.clone())
+                .header(header::ACCEPT, "application/json")
+                .header(header::AUTHORIZATION, token.0.clone());
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                Err(_) => return Err(SourceError::Unavailable),
+            };
+            match response.status() {
+                StatusCode::OK => {
+                    let bytes = response
+                        .bytes()
+                        .await
+                        .map(|bytes| bytes.to_vec())
+                        .map_err(|_| SourceError::Unavailable)?;
+                    return Ok(FetchOutcome::Ok(bytes));
+                }
+                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::PAYMENT_REQUIRED => return Err(SourceError::OutOfLicence),
+                StatusCode::FORBIDDEN => {
+                    let bytes = response.bytes().await.unwrap_or_default();
+                    let errors = decode_errors(&bytes);
+                    if is_plan_gate_error(&errors) {
+                        return Err(SourceError::OutOfLicence);
+                    }
+                    return Err(SourceError::PermissionDenied);
+                }
+                StatusCode::BAD_REQUEST => {
+                    let bytes = response.bytes().await.unwrap_or_default();
+                    let errors = decode_errors(&bytes);
+                    if is_plan_gate_error(&errors) {
+                        return Err(SourceError::OutOfLicence);
+                    }
+                    return Err(SourceError::InvalidResponse);
+                }
+                StatusCode::NOT_FOUND => {
+                    let bytes = response.bytes().await.unwrap_or_default().to_vec();
+                    return Ok(FetchOutcome::NotFound(bytes));
+                }
+                StatusCode::TOO_MANY_REQUESTS => {
+                    rate_limited = true;
+                    let named = response
+                        .headers()
+                        .get(header::RETRY_AFTER)
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| retry_after(value, Utc::now()))
+                        .or_else(|| {
+                            response
+                                .headers()
+                                .get("ratelimit")
+                                .and_then(|value| value.to_str().ok())
+                                .and_then(ratelimit_reset)
+                        })
+                        .ok_or(SourceError::RateLimited)?;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = if named.is_zero() {
+                        self.backoff_unit * 2u32.pow(retries)
+                    } else {
+                        named
+                    };
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
+                }
+                _ => return Err(SourceError::Unavailable),
+            }
+        }
+    }
+
+    async fn fetch_json<T: DeserializeOwned>(
+        &self,
+        url: Url,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<T, SourceError> {
+        match self.fetch(url, token, deadline).await? {
+            FetchOutcome::Ok(bytes) => {
+                let envelope = decode_envelope::<T>(&bytes)?;
+                envelope.result.ok_or(SourceError::InvalidResponse)
+            }
+            FetchOutcome::NotFound(bytes) => {
+                let errors = decode_errors(&bytes);
+                if is_plan_gate_error(&errors) {
+                    Err(SourceError::OutOfLicence)
+                } else {
+                    Err(SourceError::NotFound)
+                }
+            }
+        }
+    }
+
+    /// Reads every page of a Cloudflare page-numbered collection (`page=1..=total_pages`).
+    /// Any error after page 1 keeps earlier items and records `PaginationGap` (or `RateLimited` /
+    /// `PermissionDenied`) so partial listings never silently pass.
+    async fn list_paged<T: DeserializeOwned>(
+        &self,
+        segments: &[&str],
+        extra_query: &[(&str, &str)],
+        per_page: u32,
+        token: &Token,
+        deadline: Instant,
+    ) -> Listing<T> {
+        let mut page = 1u32;
+        let mut items = Vec::new();
+        let per_page_text = per_page.to_string();
+        loop {
+            let mut url = match self.url(segments) {
+                Ok(url) => url,
+                Err(error) => {
+                    return Listing {
+                        items,
+                        error: Some(error),
+                    };
+                }
+            };
+            {
+                let mut pairs = url.query_pairs_mut();
+                for (key, value) in extra_query {
+                    pairs.append_pair(key, value);
+                }
+                pairs.append_pair("page", &page.to_string());
+                pairs.append_pair("per_page", &per_page_text);
+            }
+            let first = page == 1;
+            let error = match self.fetch(url, token, deadline).await {
+                Ok(FetchOutcome::Ok(bytes)) => match decode_envelope::<Vec<T>>(&bytes) {
+                    Ok(envelope) => {
+                        let Some(page_items) = envelope.result else {
+                            return Listing {
+                                items,
+                                error: Some(SourceError::InvalidResponse),
+                            };
+                        };
+                        let page_empty = page_items.is_empty();
+                        items.extend(page_items);
+                        let done = match envelope.result_info {
+                            Some(ResultInfo {
+                                total_pages: Some(total_pages),
+                                ..
+                            }) => {
+                                if total_pages == 0 || page >= total_pages {
+                                    true
+                                } else if page_empty {
+                                    return Listing {
+                                        items,
+                                        error: Some(SourceError::PaginationGap),
+                                    };
+                                } else {
+                                    false
+                                }
+                            }
+                            Some(ResultInfo {
+                                total_count: Some(total_count),
+                                ..
+                            }) => {
+                                if u64::try_from(items.len()).unwrap_or(u64::MAX) >= total_count {
+                                    true
+                                } else if page_empty {
+                                    return Listing {
+                                        items,
+                                        error: Some(SourceError::PaginationGap),
+                                    };
+                                } else {
+                                    false
+                                }
+                            }
+                            _ => true,
+                        };
+                        if done {
+                            return Listing { items, error: None };
+                        }
+                        if page >= MAX_PAGES {
+                            SourceError::PaginationGap
+                        } else {
+                            page += 1;
+                            continue;
+                        }
+                    }
+                    Err(error) => error,
+                },
+                Ok(FetchOutcome::NotFound(bytes)) => {
+                    let errors = decode_errors(&bytes);
+                    if is_plan_gate_error(&errors) {
+                        SourceError::OutOfLicence
+                    } else if first {
+                        SourceError::NotFound
+                    } else {
+                        SourceError::PaginationGap
+                    }
+                }
+                Err(error) if first => error,
+                Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::PermissionDenied) => SourceError::PermissionDenied,
+                Err(SourceError::OutOfLicence) => SourceError::OutOfLicence,
+                Err(_) => SourceError::PaginationGap,
+            };
+            return Listing {
+                items,
+                error: Some(error),
+            };
+        }
+    }
+
+    pub async fn account(
+        &self,
+        account_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<Account, SourceError> {
+        let url = self.url(&["accounts", account_id])?;
+        let raw: RawAccount = self.fetch_json(url, token, deadline).await?;
+        Ok(Account {
+            id: raw.id,
+            name: raw.name,
+            account_type: raw.account_type,
+            enforce_twofactor: raw.settings.and_then(|settings| settings.enforce_twofactor),
+        })
+    }
+
+    pub async fn members(
+        &self,
+        account_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Listing<Member> {
+        let listing = self
+            .list_paged::<RawMember>(
+                &["accounts", account_id, "members"],
+                &[],
+                STANDARD_PAGE_SIZE,
+                token,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: listing
+                .items
+                .into_iter()
+                .map(|member| {
+                    let (user_id, user_email, two_factor_enabled) = match member.user {
+                        Some(user) => (
+                            user.id,
+                            user.email,
+                            user.two_factor_authentication_enabled,
+                        ),
+                        None => (None, None, None),
+                    };
+                    Member {
+                        id: member.id,
+                        status: member.status,
+                        email: member.email,
+                        user_id,
+                        user_email,
+                        two_factor_enabled,
+                        roles: member
+                            .roles
+                            .into_iter()
+                            .map(|item| MemberRole {
+                                id: item.id,
+                                name: item.name,
+                            })
+                            .collect(),
+                        policies: convert_policies(member.policies),
+                    }
+                })
+                .collect(),
+            error: listing.error,
+        }
+    }
+
+    pub async fn user_groups(
+        &self,
+        account_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Listing<UserGroup> {
+        let listing = self
+            .list_paged::<RawUserGroup>(
+                &["accounts", account_id, "iam", "user_groups"],
+                &[],
+                GROUP_PAGE_SIZE,
+                token,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: listing
+                .items
+                .into_iter()
+                .map(|group| UserGroup {
+                    id: group.id,
+                    name: group.name,
+                    policies: convert_policies(group.policies),
+                })
+                .collect(),
+            error: listing.error,
+        }
+    }
+
+    pub async fn user_group_members(
+        &self,
+        account_id: &str,
+        group_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Listing<GroupMember> {
+        let listing = self
+            .list_paged::<RawGroupMember>(
+                &["accounts", account_id, "iam", "user_groups", group_id, "members"],
+                &[],
+                GROUP_PAGE_SIZE,
+                token,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: listing
+                .items
+                .into_iter()
+                .map(|member| GroupMember {
+                    id: member.id,
+                    email: member.email,
+                    status: member.status,
+                })
+                .collect(),
+            error: listing.error,
+        }
+    }
+
+    pub async fn audit_logs(
+        &self,
+        account_id: &str,
+        since: DateTime<Utc>,
+        before: DateTime<Utc>,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<AuditLogsSummary, SourceError> {
+        let mut url = self.url(&["accounts", account_id, "logs", "audit"])?;
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("since", &since.to_rfc3339_opts(SecondsFormat::Secs, true));
+            pairs.append_pair("before", &before.to_rfc3339_opts(SecondsFormat::Secs, true));
+            pairs.append_pair("limit", AUDIT_LOGS_LIMIT);
+        }
+        let entries = match self.fetch(url, token, deadline).await? {
+            FetchOutcome::Ok(bytes) => {
+                let envelope = decode_envelope::<Vec<RawAuditLog>>(&bytes)?;
+                envelope.result.unwrap_or_default()
+            }
+            FetchOutcome::NotFound(bytes) => {
+                let errors = decode_errors(&bytes);
+                return Err(if is_plan_gate_error(&errors) {
+                    SourceError::OutOfLicence
+                } else {
+                    SourceError::NotFound
+                });
+            }
+        };
+        let sample_count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+        let mut newest_action_time: Option<DateTime<Utc>> = None;
+        let mut oldest_action_time: Option<DateTime<Utc>> = None;
+        let mut contexts = BTreeSet::new();
+        for entry in entries {
+            if let Some(time) = entry.action.and_then(|action| action.time) {
+                newest_action_time =
+                    Some(newest_action_time.map_or(time, |newest| newest.max(time)));
+                oldest_action_time =
+                    Some(oldest_action_time.map_or(time, |oldest| oldest.min(time)));
+            }
+            if let Some(context) = entry
+                .actor
+                .and_then(|actor| actor.context)
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+                && contexts.len() < MAX_ACTOR_CONTEXTS
+            {
+                contexts.insert(context);
+            }
+        }
+        Ok(AuditLogsSummary {
+            window_since: since,
+            window_before: before,
+            sample_count,
+            newest_action_time,
+            oldest_action_time,
+            actor_contexts: contexts.into_iter().collect(),
+        })
+    }
+
+    pub async fn zones(
+        &self,
+        account_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Listing<Zone> {
+        let listing = self
+            .list_paged::<RawZone>(
+                &["zones"],
+                &[("account.id", account_id), ("status", "active")],
+                STANDARD_PAGE_SIZE,
+                token,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: listing
+                .items
+                .into_iter()
+                .map(|zone| {
+                    let (plan_id, plan_legacy_id, plan_name) = match zone.plan {
+                        Some(plan) => (plan.id, plan.legacy_id, plan.name),
+                        None => (None, None, None),
+                    };
+                    Zone {
+                        id: zone.id,
+                        name: zone.name,
+                        status: zone.status,
+                        paused: zone.paused,
+                        zone_type: zone.zone_type,
+                        plan_id,
+                        plan_legacy_id,
+                        plan_name,
+                    }
+                })
+                .collect(),
+            error: listing.error,
+        }
+    }
+
+    pub async fn zone_entitlements(
+        &self,
+        zone_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<Vec<ZoneEntitlement>, SourceError> {
+        let url = self.url(&["zones", zone_id, "entitlements"])?;
+        let raw: Vec<RawZoneEntitlement> = self.fetch_json(url, token, deadline).await?;
+        Ok(raw
+            .into_iter()
+            .map(|entry| {
+                let (feature_id, feature_key, feature_name) = match entry.feature {
+                    Some(feature) => (feature.id, feature.key, feature.name),
+                    None => (None, None, None),
+                };
+                let allocated = entry
+                    .allocation
+                    .and_then(|allocation| allocation.value)
+                    .and_then(|value| match value {
+                        serde_json::Value::Bool(enabled) => Some(enabled),
+                        serde_json::Value::Number(number) => number
+                            .as_u64()
+                            .map(|count| count > 0)
+                            .or_else(|| number.as_i64().map(|count| count > 0)),
+                        _ => None,
+                    });
+                ZoneEntitlement {
+                    id: entry.id,
+                    feature_id,
+                    feature_key,
+                    feature_name,
+                    allocated,
+                }
+            })
+            .collect())
+    }
+
+    pub async fn zone_setting(
+        &self,
+        zone_id: &str,
+        setting_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<ZoneSettingValue, SourceError> {
+        let url = self.url(&["zones", zone_id, "settings", setting_id])?;
+        let raw: RawZoneSetting = self.fetch_json(url, token, deadline).await?;
+        let value = raw.value.and_then(|value| match value {
+            serde_json::Value::String(text) => Some(text),
+            _ => None,
+        });
+        Ok(ZoneSettingValue {
+            value,
+            editable: raw.editable,
+            modified_on: raw.modified_on,
+        })
+    }
+
+    async fn waf_entrypoint(
+        &self,
+        segments: &[&str],
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<Option<WafRuleset>, SourceError> {
+        let url = self.url(segments)?;
+        match self.fetch(url, token, deadline).await? {
+            FetchOutcome::Ok(bytes) => {
+                let envelope = decode_envelope::<RawWafRuleset>(&bytes)?;
+                let ruleset = envelope.result.ok_or(SourceError::InvalidResponse)?;
+                Ok(Some(convert_waf_ruleset(ruleset)))
+            }
+            FetchOutcome::NotFound(bytes) => {
+                let errors = decode_errors(&bytes);
+                if is_plan_gate_error(&errors) {
+                    Err(SourceError::OutOfLicence)
+                } else {
+                    Ok(None)
+                }
+            }
+        }
+    }
+
+    pub async fn zone_waf_entrypoint(
+        &self,
+        zone_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<Option<WafRuleset>, SourceError> {
+        self.waf_entrypoint(
+            &[
+                "zones",
+                zone_id,
+                "rulesets",
+                "phases",
+                "http_request_firewall_managed",
+                "entrypoint",
+            ],
+            token,
+            deadline,
+        )
+        .await
+    }
+
+    pub async fn account_waf_entrypoint(
+        &self,
+        account_id: &str,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<Option<WafRuleset>, SourceError> {
+        self.waf_entrypoint(
+            &[
+                "accounts",
+                account_id,
+                "rulesets",
+                "phases",
+                "http_request_firewall_managed",
+                "entrypoint",
+            ],
+            token,
+            deadline,
+        )
+        .await
+    }
+}

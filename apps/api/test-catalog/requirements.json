@@ -4019,6 +4019,674 @@
       ]
     },
     {
+      "rule": "cloudflare-account-2fa-enforced",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-account-2fa-enforced"
+      },
+      "review": "Evidences that the Cloudflare account requires two-factor authentication for account membership (settings.enforce_twofactor == true; dashboard logins only, accepting Email 2FA alongside TOTP and WebAuthn, so phishing-resistant Essential Eight controls are excluded). For the EU and UK packs, account-wide MFA enforcement directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-admins-2fa",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-admins-2fa"
+      },
+      "review": "Evidences that every active Cloudflare Super Administrator and Administrator (assigned directly or through IAM User Groups) has two-factor authentication enabled for dashboard sign-in. For the EU and UK packs, privileged-account MFA directly evidences NIS2 privileged account and MFA controls (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA access control and authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.3.2",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-all-members-2fa",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-all-members-2fa"
+      },
+      "review": "Evidences that every active non-excluded Cloudflare account member has two-factor authentication enabled for dashboard sign-in. Following the single direct-evidence rule across all shipped MFA checks, it carries EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-always-use-https",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-always-use-https"
+      },
+      "review": "Evidences that every active, unpaused non-exempt Cloudflare zone redirects plain HTTP requests to encrypted HTTPS (always_use_https == 'on'). For the EU and UK packs, enforcing encrypted HTTPS transport directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and network transmission security (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.11.1",
+            "4.3.1.3",
+            "5.3.1.12"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-audit-logs-active",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-audit-logs-active"
+      },
+      "review": "Evidences that Cloudflare Account Audit Logs v2 are active, readable through the API (18-month retention on all plans) and, when configured, recording account activity within the operator's freshness window. For the EU and UK packs, cloud administrative audit logging directly evidences NIS2 monitoring and logging (CIR-3.2.1), DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-leavers-removed",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-leavers-removed"
+      },
+      "review": "Evidences that every departed person in the shared HR people roster has no active or pending Cloudflare account membership once the operator's grace days after their end date have passed. For the EU and UK packs, timely revocation of leaver memberships directly evidences NIS2 access revocation and account deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access control (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials leaver deactivation (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-min-tls-version",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-min-tls-version"
+      },
+      "review": "Evidences that every active, unpaused non-exempt Cloudflare zone requires Minimum TLS Version 1.2 or 1.3 and rejects legacy TLS 1.0 and 1.1 connections. For the EU and UK packs, enforcing modern TLS transport cryptography directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and transmission security (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.1",
+            "4.3.1.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-ssl-mode-full-strict",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-ssl-mode-full-strict"
+      },
+      "review": "Evidences that every active, unpaused non-exempt Cloudflare zone enforces Full (strict) SSL/TLS mode, encrypting traffic end-to-end and validating origin certificates. For the EU and UK packs, verified end-to-end TLS transport encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and transmission security (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.5.11",
+            "3.2.9.1",
+            "3.2.9.2",
+            "4.3.1.3",
+            "5.3.1.11"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-super-admin-count",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-super-admin-count"
+      },
+      "review": "Evidences that the count of active Cloudflare Super Administrators (direct and via IAM User Groups) stays within the operator's allowed inclusive range. For the EU and UK packs, bounding unrestricted privileged accounts directly evidences NIS2 privileged account controls (CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33); admin counts alone do not carry GDPR Article 32 or KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "cloudflare-waf-managed-rules-enabled",
+      "source": {
+        "file": "tests-cloudflare.json",
+        "test": "cloudflare-waf-managed-rules-enabled"
+      },
+      "review": "Evidences that every active, unpaused Cloudflare zone entitled to paid WAF managed rulesets actively deploys and enforces Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset in the http_request_firewall_managed phase. For the EU and UK packs, enforcing application-layer WAF filtering against web attacks directly evidences NIS2 network security (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.20"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "email-domain-dkim-key-published",
       "source": {
         "file": "tests-email-domain.json",
@@ -6981,6 +7649,629 @@
       ]
     },
     {
+      "rule": "netlify-account-audit-log-active",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-account-audit-log-active"
+      },
+      "review": "Evidences that the Netlify Team Audit Log is active on Pro or Enterprise plans and recording well-formed account and project events within the configured freshness window. For the EU and UK packs, active cloud audit logging directly evidences NIS2 monitoring and logging (CIR-3.2.1), DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-database-backups-current",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-database-backups-current"
+      },
+      "review": "Evidences that every site with a provisioned Netlify Database on a Credit-based plan has recent completed unexpired production snapshots meeting configured age and plan-supported retention requirements. Active database backup coverage directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-env-production-secrets-isolated",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-env-production-secrets-isolated"
+      },
+      "review": "Evidences that no Netlify secret or sensitive environment variable is shared team-wide across sites or shares a single value across production and non-production deploy contexts. For the EU and UK packs, isolating production credentials from preview and development contexts directly evidences NIS2 confidential credential protection (CIR-11.6.2), DORA data-leakage and system protection (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.31"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-env-sensitive-vars-marked-secret",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-env-sensitive-vars-marked-secret"
+      },
+      "review": "Evidences that sensitive Netlify environment variables are marked secret via Secrets Controller (write-only masking) and that no active site stores variables in deprecated legacy build_settings.env. For the EU and UK packs, masking stored credentials and enabling secret handling directly evidences NIS2 credential protection (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-leavers-removed",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-leavers-removed"
+      },
+      "review": "Evidences that every person the shared HR people roster records as having left is removed from the Netlify team once the grace days after their end date have passed. For the EU and UK packs, removing departed personnel promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials removing unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8",
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-owner-count",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-owner-count"
+      },
+      "review": "Evidences that the number of Netlify team members holding the highest-privilege Owner role stays within the operator's allowed range. For the EU and UK packs, bounding privileged administrator accounts directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-owner-roster-approved",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-owner-roster-approved"
+      },
+      "review": "Evidences that only operator-approved accounts hold the Netlify Owner role on the team. For the EU and UK packs, restricting privileged Owner accounts to an approved roster directly evidences NIS2 access-rights review and privileged-account control (CIR-11.2.2, CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18",
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-secrets-scanning-not-disabled",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-secrets-scanning-not-disabled"
+      },
+      "review": "Evidences that Netlify build-time secret scanning (and smart secret detection on plans that include it) has not been disabled via SECRETS_SCAN_* environment variables. For the EU and UK packs, preventing credential leakage during builds directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-site-https-enforced",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-site-https-enforced"
+      },
+      "review": "Evidences that every active in-scope Netlify site has SSL/TLS enabled and HTTP-to-HTTPS redirection enforced, protecting web traffic in transit. For the EU and UK packs, enforcing encrypted TLS transport directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.3",
+            "5.3.1.11",
+            "5.3.1.12"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "netlify-site-tls-certificate-valid",
+      "source": {
+        "file": "tests-netlify.json",
+        "test": "netlify-site-tls-certificate-valid"
+      },
+      "review": "Evidences that every active Netlify site with custom domains holds a provisioned, unexpired TLS certificate covering all configured custom domains and aliases. For the EU and UK packs, valid unexpired TLS certificates protecting hosted endpoints directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.2",
+            "3.2.9.4",
+            "4.3.1.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "okta.admin-mfa",
       "source": {
         "file": "tests-okta.json",
@@ -7318,6 +8609,1414 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-auth-mfa-enabled",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-auth-mfa-enabled"
+      },
+      "review": "Evidences that each active Supabase project enables multi-factor authentication enrollment and verification for at least one factor in Supabase Auth with at least one enrolled factor permitted. Enabling MFA for authentication to cloud application services directly evidences EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA strong authentication and access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-database-backups-enabled",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-database-backups-enabled"
+      },
+      "review": "Evidences that every active non-branch Supabase project on a paid plan has healthy PITR physical backups or completed automated daily database backups without a failed latest backup. Active automated database backup coverage directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres database backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-database-pitr-enabled",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-database-pitr-enabled"
+      },
+      "review": "Evidences that every active non-branch Supabase project with the Point-in-Time Recovery add-on provisioned has PITR and WAL-G continuous physical archiving active with valid backup timestamps. Continuous PITR backup availability directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres PITR backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup systems (DORA-ART-12(1)-(3)).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-network-restrictions-applied",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-network-restrictions-applied"
+      },
+      "review": "Evidences that every entitled active non-branch Supabase project enforces applied database network restrictions without permitting 0.0.0.0/0 or ::/0. Restricting inbound internet access to managed Postgres endpoints directly evidences SOC 2 CC6.6, ISO/IEC 27001 A.8.20, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database network controls (3.1.6.8, 3.2.7.11, 5.2.1.5), NIS2 network boundary controls (CIR-6.7.2) and DORA network security (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-org-admins-mfa",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-org-admins-mfa"
+      },
+      "review": "Evidences that every Supabase organization Owner and Administrator account has multi-factor authentication enabled. Privileged dashboard MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.2 and A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide administrator account operation (3.1.12.11), Essential Eight privileged MFA (ISM-1173), NIS2 MFA and privileged account protection (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.3.2",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-org-leavers-removed",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-org-leavers-removed"
+      },
+      "review": "Evidences that every person recorded as having left in the workspace's HR roster has no remaining Supabase organization membership past the operator's grace days. Timely leaver access removal directly evidences SOC 2 CC6.2 and CC6.3, ISO/IEC 27001 A.5.18, Turkish guide access rights updates (3.1.12.8), NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access control (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials account removal (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-org-members-mfa",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-org-members-mfa"
+      },
+      "review": "Evidences that every member of the Supabase organization has multi-factor authentication enabled. Organization-wide member MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide MFA enrolment (3.1.12.15), Essential Eight online-service user MFA (ISM-1679), NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.15"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-security-advisor-no-critical-findings",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-security-advisor-no-critical-findings"
+      },
+      "review": "Evidences that Supabase Security Advisor reports zero unresolved non-plan-gated ERROR-level security vulnerabilities or misconfigurations across active non-branch projects. Automated detection and remediation of critical platform and database security findings directly evidences SOC 2 CC7.1, ISO/IEC 27001 A.8.8 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database parameter hardening (5.2.1.2), NIS2 configuration monitoring and vulnerability management (CIR-6.3.1, CIR-6.10.1) and DORA vulnerability and system-configuration security (RTS-1774-ART-10, RTS-1774-ART-11, RTS-1774-ART-34, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8",
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.2.1.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1",
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-34",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-security-advisor-rls-protected",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-security-advisor-rls-protected"
+      },
+      "review": "Evidences that active non-branch Supabase projects have zero ERROR-level Security Advisor findings for disabled Row Level Security or exposed Data API tables, views, functions or auth.users. Blocking unauthenticated Data API exposure via RLS directly evidences SOC 2 CC6.1 and CC7.1, ISO/IEC 27001 A.8.3 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database access and object-level authorisation (3.2.7.3, 5.2.1.16), NIS2 security configuration and access restriction (CIR-6.3.1, CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials authenticated access to data services (CE-2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3",
+            "5.2.1.16"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1",
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-ssl-enforcement-enabled",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-ssl-enforcement-enabled"
+      },
+      "review": "Evidences that every eligible active non-branch Supabase project enforces SSL/TLS on incoming Postgres and pooler connections and has the setting applied. Mandatory TLS encryption in transit for database traffic directly evidences SOC 2 CC6.7, ISO/IEC 27001 A.8.24, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide cloud database transmission encryption (4.3.1.3, 5.2.1.21), NIS2 cryptography (CIR-9.2) and DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.3",
+            "5.2.1.21"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "supabase-storage-buckets-not-public",
+      "source": {
+        "file": "tests-supabase.json",
+        "test": "supabase-storage-buckets-not-public"
+      },
+      "review": "Evidences that no Supabase Storage bucket across active non-branch projects is publicly accessible unless explicitly approved in Intentionally public buckets. Blocking unauthenticated public object storage downloads directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.3 and A.8.12, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide data-store access restriction (3.2.7.3), NIS2 access restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35) and UK Cyber Essentials authenticated access to cloud stores (CE-2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-audit-log-drain-enabled-and-healthy",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-audit-log-drain-enabled-and-healthy"
+      },
+      "review": "Evidences that an Enterprise Vercel team continuously exports audit_log events to external storage or a SIEM through an enabled, healthy Audit Log Drain. For the EU and UK packs, cloud audit log export directly evidences NIS2 monitoring and logging (CIR-3.2.1), DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "3.1.8.6",
+            "4.3.1.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-env-no-readable-secrets",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-env-no-readable-secrets"
+      },
+      "review": "Evidences from environment variable metadata (read with decrypt=false, never reading values) that no non-system project or shared variable is stored as plaintext or leaves credential-named secrets readable instead of write-only sensitive. For the EU and UK packs, protecting credentials against read-back and leakage directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.16",
+            "3.2.1.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-git-fork-protection",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-git-fork-protection"
+      },
+      "review": "Evidences that every Git-connected Vercel project enables Git Fork Protection, requiring team authorization before deploying forked pull requests and preventing untrusted fork builds from exposing secrets. For the EU and UK packs, gating external fork deployments and preventing build-time secret disclosure directly evidences NIS2 change management (CIR-6.4.1), DORA system data-leakage prevention and change management (RTS-1774-ART-11, RTS-1774-ART-17, RTS-1774-ART-35, RTS-1774-ART-38) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.12",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-35",
+            "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-leavers-removed",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-leavers-removed"
+      },
+      "review": "Evidences that every person recorded on the HR people roster as having left has no active Vercel team membership or unexpired email invitation once the grace days after their end date have passed. For the EU and UK packs, revoking departed users' team access promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling leavers' accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8",
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-preview-deployment-protection",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-preview-deployment-protection"
+      },
+      "review": "Evidences that every non-exempt Vercel project enables Deployment Protection (Vercel Authentication, Password Protection, Passport or Trusted IPs) covering preview deployments so pre-production URLs are not exposed to unauthenticated visitors. For the EU and UK packs, blocking anonymous public access to preview endpoints directly evidences NIS2 access restriction (CIR-11.2.2), DORA logical access control (RTS-1774-ART-21, RTS-1774-ART-33), EU/UK GDPR Article 32 and KVKK MADDE-12-1, and Cyber Essentials blocking unauthenticated access (CE-2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.31"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.5.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-production-secrets-separated",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-production-secrets-separated"
+      },
+      "review": "Evidences from environment variable metadata (decrypt=false, never storing values) that no sensitive or secret variable spans production together with preview or development targets. For the EU and UK packs, isolating production credentials from lower-trust environments directly evidences NIS2 credential management (CIR-11.6.2) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.31"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.9.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-saml-sso-enforced",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-saml-sso-enforced"
+      },
+      "review": "Evidences that the Vercel team has an active SAML Single Sign-On connection with enforcement turned on so team sessions and tokens require identity-provider authentication. For the EU and UK packs, enforced centralized SSO authentication directly evidences DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.7",
+            "3.1.12.14",
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-team-owner-count",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-team-owner-count"
+      },
+      "review": "Evidences that the count of confirmed Vercel team Owners stays within the operator's allowed minimum and maximum range. For the EU and UK packs, bounding privileged administrator accounts directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.5",
+            "4.3.1.10"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-tls-certificates-valid",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-tls-certificates-valid"
+      },
+      "review": "Evidences that every verified custom Vercel project domain is covered by an unexpired active TLS certificate meeting any operator minimum remaining validity window. For the EU and UK packs, valid TLS certificates protecting traffic in transit directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.2",
+            "3.2.9.4",
+            "4.3.1.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "vercel-waf-enabled",
+      "source": {
+        "file": "tests-vercel.json",
+        "test": "vercel-waf-enabled"
+      },
+      "review": "Evidences that Vercel Web Application Firewall is active in the published firewall configuration of every project in the team. For the EU and UK packs, active edge WAF boundary protection directly evidences NIS2 network-boundary protection (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.20",
+            "3.1.6.28"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]

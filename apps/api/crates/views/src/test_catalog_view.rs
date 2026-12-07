@@ -57,6 +57,10 @@ pub struct Sources {
     /// The interval of the Rippling schedule, when the connector is configured and connected
     /// and an operator turned the schedule on.
     pub rippling_interval_hours: Option<i32>,
+    pub supabase_interval_hours: Option<i32>,
+    pub vercel_interval_hours: Option<i32>,
+    pub cloudflare_interval_hours: Option<i32>,
+    pub netlify_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -521,6 +525,10 @@ fn entry(
         Provider::Entra => sources.entra_interval_hours,
         Provider::Okta => sources.okta_interval_hours,
         Provider::Rippling => sources.rippling_interval_hours,
+        Provider::Supabase => sources.supabase_interval_hours,
+        Provider::Vercel => sources.vercel_interval_hours,
+        Provider::Cloudflare => sources.cloudflare_interval_hours,
+        Provider::Netlify => sources.netlify_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

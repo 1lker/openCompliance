@@ -729,7 +729,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 72);
+        assert_eq!(count, 105);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
         // backup checks meet the ART-32 backup, protection and recovery rule.
@@ -803,6 +803,9 @@ mod tests {
                 "aws-sns-topic-policy-not-public",
                 "aws-sqs-queue-policy-not-public",
                 "github.repository-visibility-approved",
+                "supabase-security-advisor-rls-protected",
+                "supabase-storage-buckets-not-public",
+                "vercel-preview-deployment-protection",
             ])
         );
         assert_eq!(
@@ -816,7 +819,13 @@ mod tests {
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.3"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+            ])
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.4"),
@@ -834,6 +843,12 @@ mod tests {
                 "okta.admin-mfa",
                 "slack.admins-2fa-or-sso",
                 "slack.all-users-2fa-or-sso",
+                "supabase-org-admins-mfa",
+                "supabase-org-members-mfa",
+                "supabase-auth-mfa-enabled",
+                "cloudflare-account-2fa-enforced",
+                "cloudflare-admins-2fa",
+                "cloudflare-all-members-2fa",
             ])
         );
         assert_eq!(
@@ -934,6 +949,9 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "vercel-audit-log-drain-enabled-and-healthy",
+                "cloudflare-audit-logs-active",
+                "netlify-account-audit-log-active",
             ])
         );
         assert_eq!(
@@ -953,6 +971,9 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "supabase-database-backups-enabled",
+                "supabase-database-pitr-enabled",
+                "netlify-database-backups-current",
             ])
         );
         assert_eq!(
@@ -1029,7 +1050,13 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.5.4"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.6.2"),
@@ -1169,6 +1196,9 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "supabase-database-backups-enabled",
+                "supabase-database-pitr-enabled",
+                "netlify-database-backups-current",
             ])
         );
         assert!(
@@ -1211,6 +1241,8 @@ mod tests {
                 "google-cloud.osconfig-app-control-policies",
                 "aws-ssm-windows-feature-inventory",
                 "google-cloud.osconfig-windows-inventory",
+                "supabase-security-advisor-no-critical-findings",
+                "netlify-env-production-secrets-isolated",
             ]))
             .copied()
             .collect();
@@ -1234,6 +1266,13 @@ mod tests {
                 "azure-storage-min-tls",
                 "azure-storage-secure-transfer",
                 "google-cloud.sql-ssl-enforced",
+                "supabase-ssl-enforcement-enabled",
+                "vercel-tls-certificates-valid",
+                "cloudflare-ssl-mode-full-strict",
+                "cloudflare-always-use-https",
+                "cloudflare-min-tls-version",
+                "netlify-site-https-enforced",
+                "netlify-site-tls-certificate-valid",
             ]))
             .copied()
             .collect();
@@ -1248,7 +1287,13 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-20"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "supabase-org-leavers-removed",
+                "vercel-leavers-removed",
+                "cloudflare-leavers-removed",
+                "netlify-leavers-removed",
+            ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
             .union(&rules_with("iso-iec-27001", "A.8.3"))

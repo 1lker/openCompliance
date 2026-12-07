@@ -19,6 +19,7 @@ pub mod vulnerabilities;
 
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
+use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
@@ -30,5 +31,8 @@ use open_compliance_github::{github_remediation_store, github_store, github_test
 use open_compliance_github_client::github_approval;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_hr::rippling;
+use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_slack::slack_connector;
+use open_compliance_supabase::supabase;
+use open_compliance_vercel::vercel;

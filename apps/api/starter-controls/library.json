@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 24,
+  "version": 25,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -807,7 +807,11 @@
       "reviewInterval": "monthly",
       "connectorTests": [
         "google-workspace.leavers-suspended@1",
-        "rippling.leavers-have-end-date@1"
+        "rippling.leavers-have-end-date@1",
+        "supabase-org-leavers-removed@1",
+        "vercel-leavers-removed@1",
+        "cloudflare-leavers-removed@1",
+        "netlify-leavers-removed@1"
       ],
       "mappings": [
         {
@@ -898,7 +902,12 @@
         "aws-backup-vault-access-controls@1",
         "azure-backup-vault-rbac-controls@1",
         "azure-backup-vault-immutability-lock@1",
-        "microsoft-entra-id-backup-role-assignment-controls@1"
+        "microsoft-entra-id-backup-role-assignment-controls@1",
+        "supabase-security-advisor-rls-protected@1",
+        "supabase-storage-buckets-not-public@1",
+        "vercel-preview-deployment-protection@1",
+        "vercel-production-secrets-separated@1",
+        "vercel-saml-sso-enforced@1"
       ],
       "mappings": [
         {
@@ -1111,6 +1120,13 @@
       "scope": "Every system in program scope.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "vercel-team-owner-count@1",
+        "cloudflare-super-admin-count@1",
+        "netlify-leavers-removed@1",
+        "netlify-owner-count@1",
+        "netlify-owner-roster-approved@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1202,7 +1218,13 @@
         "okta.admin-mfa@1",
         "google-workspace.super-admin-count@2",
         "aws-iam-admin-users-mfa@1",
-        "aws-iam-no-full-admin-custom-policies@1"
+        "aws-iam-no-full-admin-custom-policies@1",
+        "supabase-org-admins-mfa@1",
+        "vercel-team-owner-count@1",
+        "cloudflare-admins-2fa@1",
+        "cloudflare-super-admin-count@1",
+        "netlify-owner-count@1",
+        "netlify-owner-roster-approved@1"
       ],
       "mappings": [
         {
@@ -1310,7 +1332,10 @@
         "okta.admin-mfa@1",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
-        "aws-iam-admin-users-mfa@1"
+        "aws-iam-admin-users-mfa@1",
+        "supabase-org-admins-mfa@1",
+        "cloudflare-account-2fa-enforced@1",
+        "cloudflare-admins-2fa@1"
       ],
       "mappings": [
         {
@@ -1394,7 +1419,14 @@
         "google-workspace.all-users-2sv@2",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
-        "github.secret-alerts-resolved@1"
+        "github.secret-alerts-resolved@1",
+        "supabase-auth-mfa-enabled@1",
+        "supabase-org-members-mfa@1",
+        "vercel-saml-sso-enforced@1",
+        "cloudflare-account-2fa-enforced@1",
+        "cloudflare-all-members-2fa@1",
+        "netlify-env-production-secrets-isolated@1",
+        "netlify-env-sensitive-vars-marked-secret@1"
       ],
       "mappings": [
         {
@@ -1557,7 +1589,8 @@
         "github.stale-approvals-dismissed@1",
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
-        "github.code-owner-review-required@1"
+        "github.code-owner-review-required@1",
+        "vercel-git-fork-protection@1"
       ],
       "mappings": [
         {
@@ -1615,6 +1648,10 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-git-fork-protection@1",
+        "netlify-secrets-scanning-not-disabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1803,6 +1840,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-preview-deployment-protection@1",
+        "vercel-production-secrets-separated@1",
+        "netlify-env-production-secrets-isolated@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2302,7 +2344,8 @@
         "azure-unsupported-online-service-runtimes@1",
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chromeos-mobile-os-eol@1",
-        "google-workspace.chrome-browser-version-extensions@1"
+        "google-workspace.chrome-browser-version-extensions@1",
+        "supabase-security-advisor-no-critical-findings@1"
       ],
       "mappings": [
         {
@@ -2470,7 +2513,14 @@
         "aws-ssm-app-control-compliance@1",
         "aws-ssm-os-version-and-eol@1",
         "azure-machine-config-windows-hardening@1",
-        "google-workspace.chrome-browser-policies@1"
+        "google-workspace.chrome-browser-policies@1",
+        "supabase-security-advisor-no-critical-findings@1",
+        "supabase-security-advisor-rls-protected@1",
+        "vercel-env-no-readable-secrets@1",
+        "cloudflare-min-tls-version@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
+        "netlify-secrets-scanning-not-disabled@1",
+        "netlify-site-tls-certificate-valid@1"
       ],
       "mappings": [
         {
@@ -2720,7 +2770,15 @@
         "aws-redshift-encrypted-at-rest@1",
         "aws-dax-encryption@1",
         "aws-backup-recovery-points-encrypted@1",
-        "rippling.device-disk-encryption@2"
+        "rippling.device-disk-encryption@2",
+        "supabase-ssl-enforcement-enabled@1",
+        "vercel-env-no-readable-secrets@1",
+        "vercel-tls-certificates-valid@1",
+        "cloudflare-always-use-https@1",
+        "cloudflare-min-tls-version@1",
+        "cloudflare-ssl-mode-full-strict@1",
+        "netlify-site-https-enforced@1",
+        "netlify-site-tls-certificate-valid@1"
       ],
       "mappings": [
         {
@@ -2973,7 +3031,15 @@
         "aws-redshift-not-public@1",
         "aws-redshift-port-not-open-to-internet@1",
         "aws-redshiftserverless-not-public@1",
-        "github.repository-visibility-approved@1"
+        "github.repository-visibility-approved@1",
+        "supabase-security-advisor-rls-protected@1",
+        "supabase-storage-buckets-not-public@1",
+        "vercel-env-no-readable-secrets@1",
+        "vercel-git-fork-protection@1",
+        "vercel-production-secrets-separated@1",
+        "netlify-env-production-secrets-isolated@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
+        "netlify-secrets-scanning-not-disabled@1"
       ],
       "mappings": [
         {
@@ -3068,7 +3134,10 @@
         "azure-backup-vault-security-and-resilience@1",
         "microsoft-entra-id-backup-role-assignment-controls@1",
         "microsoft-entra-id-m365-backup-policies@1",
-        "microsoft-entra-id-m365-backup-restore-sessions@1"
+        "microsoft-entra-id-m365-backup-restore-sessions@1",
+        "supabase-database-backups-enabled@1",
+        "supabase-database-pitr-enabled@1",
+        "netlify-database-backups-current@1"
       ],
       "mappings": [
         {
@@ -3240,7 +3309,10 @@
         "aws-securityhub-enabled@1",
         "google-cloud.cloud-logging-app-control-events@1",
         "aws-cloudwatch-app-control-event-logging@1",
-        "azure-monitor-dcr-windows-event-logging@1"
+        "azure-monitor-dcr-windows-event-logging@1",
+        "vercel-audit-log-drain-enabled-and-healthy@1",
+        "cloudflare-audit-logs-active@1",
+        "netlify-account-audit-log-active@1"
       ],
       "mappings": [
         {
@@ -3418,7 +3490,15 @@
         "aws-lambda-function-url-auth@1",
         "aws-redshift-not-public@1",
         "aws-redshift-port-not-open-to-internet@1",
-        "aws-redshiftserverless-not-public@1"
+        "aws-redshiftserverless-not-public@1",
+        "supabase-network-restrictions-applied@1",
+        "supabase-ssl-enforcement-enabled@1",
+        "vercel-preview-deployment-protection@1",
+        "vercel-tls-certificates-valid@1",
+        "vercel-waf-enabled@1",
+        "cloudflare-always-use-https@1",
+        "cloudflare-ssl-mode-full-strict@1",
+        "cloudflare-waf-managed-rules-enabled@1"
       ],
       "mappings": [
         {
@@ -3530,6 +3610,13 @@
       "scope": "Suppliers and service providers that handle data or affect production.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "supabase-network-restrictions-applied@1",
+        "supabase-security-advisor-no-critical-findings@1",
+        "vercel-waf-enabled@1",
+        "cloudflare-waf-managed-rules-enabled@1",
+        "netlify-site-https-enforced@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3990,6 +4077,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "supabase-database-backups-enabled@1",
+        "supabase-database-pitr-enabled@1",
+        "netlify-database-backups-current@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -4140,6 +4232,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "vercel-audit-log-drain-enabled-and-healthy@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

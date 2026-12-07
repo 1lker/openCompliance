@@ -352,6 +352,18 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         ),
         (Method::POST, "/api/connectors/rippling/runs"),
         (Method::POST, "/api/connectors/rippling/schedule"),
+        (Method::GET, "/api/connectors/supabase"),
+        (Method::POST, "/api/connectors/supabase/runs"),
+        (Method::POST, "/api/connectors/supabase/schedule"),
+        (Method::GET, "/api/connectors/vercel"),
+        (Method::POST, "/api/connectors/vercel/runs"),
+        (Method::POST, "/api/connectors/vercel/schedule"),
+        (Method::GET, "/api/connectors/cloudflare"),
+        (Method::POST, "/api/connectors/cloudflare/runs"),
+        (Method::POST, "/api/connectors/cloudflare/schedule"),
+        (Method::GET, "/api/connectors/netlify"),
+        (Method::POST, "/api/connectors/netlify/runs"),
+        (Method::POST, "/api/connectors/netlify/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -810,6 +822,10 @@ const ENTRA: &str = "/api/connectors/entra";
 const OKTA: &str = "/api/connectors/okta";
 const CONNECTOR_COVERAGE: &str = "/api/connector-coverage";
 const RIPPLING: &str = "/api/connectors/rippling";
+const SUPABASE: &str = "/api/connectors/supabase";
+const VERCEL: &str = "/api/connectors/vercel";
+const CLOUDFLARE: &str = "/api/connectors/cloudflare";
+const NETLIFY: &str = "/api/connectors/netlify";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -826,7 +842,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 65] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 77] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -941,6 +957,24 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 65] = [
     (Preset::Administrator, "GET", RIPPLING, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", RIPPLING, Pinned::Refused),
     (Preset::Contributor, "GET", RIPPLING, Pinned::Refused),
+    // And Supabase, Vercel, Cloudflare and Netlify.
+    (Preset::Administrator, "GET", SUPABASE, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SUPABASE, Pinned::Refused),
+    (Preset::Contributor, "GET", SUPABASE, Pinned::Refused),
+    (Preset::Administrator, "GET", VERCEL, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", VERCEL, Pinned::Refused),
+    (Preset::Contributor, "GET", VERCEL, Pinned::Refused),
+    (Preset::Administrator, "GET", CLOUDFLARE, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        CLOUDFLARE,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", CLOUDFLARE, Pinned::Refused),
+    (Preset::Administrator, "GET", NETLIFY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", NETLIFY, Pinned::Refused),
+    (Preset::Contributor, "GET", NETLIFY, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
