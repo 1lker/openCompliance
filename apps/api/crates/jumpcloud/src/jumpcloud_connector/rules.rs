@@ -39,29 +39,21 @@ use crate::{
 };
 
 /// Read organisation record and settings (`GET /api/organizations`, `GET /api/organizations/{id}`).
-pub const ORGANIZATIONS_SCOPE: &str = "organizations.readonly";
+pub(crate) const ORGANIZATIONS_SCOPE: &str = "organizations.readonly";
 /// Read provider (MSP) administrators (`GET /api/v2/providers/{provider_id}/administrators`).
-pub const PROVIDERS_SCOPE: &str = "providers.readonly";
+pub(crate) const PROVIDERS_SCOPE: &str = "providers.readonly";
 /// Read system users (`GET /api/systemusers`).
-pub const USERS_SCOPE: &str = "users.readonly";
+pub(crate) const USERS_SCOPE: &str = "users.readonly";
 /// Query Directory Insights event counts (`POST /insights/directory/v1/events/count`).
-pub const DIRECTORY_INSIGHTS_SCOPE: &str = "directoryinsights.readonly";
-
-/// Every read-only scope used by the four critical tests.
-pub const SCOPES: [&str; 4] = [
-    ORGANIZATIONS_SCOPE,
-    PROVIDERS_SCOPE,
-    USERS_SCOPE,
-    DIRECTORY_INSIGHTS_SCOPE,
-];
+pub(crate) const DIRECTORY_INSIGHTS_SCOPE: &str = "directoryinsights.readonly";
 
 const ADMIN_MFA_SCOPES: [&str; 2] = [ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE];
 const USERS_MFA_SCOPES: [&str; 1] = [USERS_SCOPE];
 const LEAVERS_SCOPES: [&str; 1] = [USERS_SCOPE];
 const DIRECTORY_INSIGHTS_SCOPES: [&str; 2] = [ORGANIZATIONS_SCOPE, DIRECTORY_INSIGHTS_SCOPE];
 
-pub const COLLECTOR_VERSION: &str = "jumpcloud-collector@1";
-pub const RECEIPT_VERSION: &str = "jumpcloud-receipt@1";
+const COLLECTOR_VERSION: &str = "jumpcloud-collector@1";
+pub(crate) const RECEIPT_VERSION: &str = "jumpcloud-receipt@1";
 
 const ORG_SOURCE: &str = "JumpCloud API v1 /api/organizations";
 const PROVIDER_ADMINS_SOURCE: &str =
@@ -122,7 +114,7 @@ pub const RULES: [RuleIdentity; 4] = [
     DIRECTORY_INSIGHTS_ENABLED,
 ];
 
-pub const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
+const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
     rule: ADMIN_MFA,
     resource_scope: "The connected JumpCloud organisation settings and, for provider (MSP) tenants, every administrator of the provider.",
     how_to_fix: "Turn on the administrator MFA requirement in the organisation's security settings and have each administrator enrol. For a single-organisation tenant, upload a screenshot of the JumpCloud Admin Portal Administrators list as manual evidence. When a scope is missing, grant organizations.readonly (and providers.readonly for provider tenants) to the administrator role behind the API key and run the check again.",
@@ -135,7 +127,7 @@ pub const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
-pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
+const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     rule: USERS_MFA_CONFIGURED,
     resource_scope: "Every user returned by GET /api/systemusers in the connected JumpCloud organisation, except operator-listed service accounts.",
     how_to_fix: "Require MFA for the User Portal and device logins, enrol each listed user, and remove MFA exclusions. Exclude only service accounts by JumpCloud user ID under Excluded service accounts in this test's Settings section. When evidence is insufficient, grant users.readonly to the administrator role behind the API key and run the check again.",
@@ -148,7 +140,7 @@ pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
-pub const LEAVERS_CATALOG: CatalogRule = CatalogRule {
+const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
     resource_scope: "Every person the latest people roster of an HR connector records as having left, matched by work email to JumpCloud users.",
     how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
@@ -161,7 +153,7 @@ pub const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
-pub const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
+const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
     rule: DIRECTORY_INSIGHTS_ENABLED,
     resource_scope: "The connected JumpCloud organisation's Directory Insights feature setting and events API.",
     how_to_fix: "Enable Directory Insights for the organisation in JumpCloud and export events to long-term storage (such as S3) if the audit period exceeds 90 days. When a scope is missing, grant organizations.readonly and directoryinsights.readonly to an administrator role (Command Runner roles cannot query Directory Insights) and run the check again.",
@@ -183,7 +175,7 @@ pub const CATALOG: [CatalogRule; 4] = [
 ];
 
 /// Operator-listed JumpCloud service account user IDs excluded from `jumpcloud.users-mfa-configured`.
-pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
+pub(crate) const EXCLUDED_ACCOUNTS: Parameter = Parameter {
     key: "excluded_accounts",
     label: "Excluded service accounts",
     description: "JumpCloud system user IDs of operator-listed service accounts excluded from the user MFA check.",
@@ -196,7 +188,7 @@ pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
 
 /// Whole days after a person's end date by which their JumpCloud user must be suspended or
 /// removed. The research states no default value (`not_stated`), so it starts unset.
-pub const LEAVER_GRACE_DAYS: Parameter = Parameter {
+pub(crate) const LEAVER_GRACE_DAYS: Parameter = Parameter {
     key: "leaver_grace_days",
     label: "Leaver grace days",
     description: "The whole days after a person's end date by which their JumpCloud user must be suspended or removed. 0 means the day after the end date.",
@@ -207,12 +199,12 @@ pub const LEAVER_GRACE_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const USERS_MFA_PARAMETERS: RuleParameters = RuleParameters {
+pub(crate) const USERS_MFA_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: USERS_MFA_CONFIGURED.id,
     parameters: &[EXCLUDED_ACCOUNTS],
 };
 
-pub const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
+pub(crate) const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: LEAVERS_SUSPENDED.id,
     parameters: &[LEAVER_GRACE_DAYS],
 };
@@ -270,7 +262,7 @@ pub enum SourceError {
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
-        // HTTP 401 (revoked/reset credential) is NOT a missing permission (batch7-common 259-23).
+        // HTTP 401 (revoked/reset credential) is NOT a missing permission.
         SourceError::Authentication => CoverageReason::SourceUnavailable,
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::PaymentRequired => CoverageReason::OutOfLicence,
@@ -394,7 +386,7 @@ pub struct SystemUser {
 
 impl SystemUser {
     /// Active user per `tests-jumpcloud.json`: `activated == true && suspended == false`.
-    pub fn is_active(&self) -> bool {
+    fn is_active(&self) -> bool {
         self.activated && !self.suspended
     }
 
@@ -479,16 +471,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Passed => "passed",
-            Self::Failed => "failed",
-            Self::InsufficientEvidence => "insufficient_evidence",
-            Self::NotApplicable => "not_applicable",
-        }
-    }
-
-    pub fn from_contract(outcome: ContractOutcome) -> Self {
+    pub(crate) fn from_contract(outcome: ContractOutcome) -> Self {
         match outcome {
             ContractOutcome::Passed => Self::Passed,
             ContractOutcome::Failed => Self::Failed,
@@ -523,7 +506,8 @@ pub struct Assessment {
 }
 
 impl Assessment {
-    pub fn outcomes(&self) -> [(&str, Outcome); 4] {
+    #[cfg(test)]
+    pub(crate) fn outcomes(&self) -> [(&str, Outcome); 4] {
         [
             (self.admin_mfa.rule_id.as_str(), self.admin_mfa.outcome),
             (self.users_mfa.rule_id.as_str(), self.users_mfa.outcome),
@@ -547,7 +531,8 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    pub fn new(workspace: &str, inputs: Inputs) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(workspace: &str, inputs: Inputs) -> Self {
         let results = evaluate_all(workspace, &inputs);
         let assessment = assessment_from_results(&results);
         Self {
@@ -571,7 +556,7 @@ impl Receipt {
 /// Computes which scopes were granted, refused or unknown during one run.
 /// When JumpCloud refused the API key itself (HTTP 401), every scope is unknown (`None`), never
 /// marked missing or granted.
-pub fn scope_grants(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
+pub(crate) fn scope_grants(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
     let org_granted = match (&inputs.organization, inputs.organization_error) {
         (Some(_), None) => Some(true),
         (_, Some(SourceError::ScopeDenied)) => Some(false),
@@ -619,7 +604,7 @@ fn summary_of(result: &CheckResult) -> RuleSummary {
     }
 }
 
-pub fn assessment_from_results(results: &[CheckResult; 4]) -> Assessment {
+pub(crate) fn assessment_from_results(results: &[CheckResult; 4]) -> Assessment {
     Assessment {
         admin_mfa: summary_of(&results[0]),
         users_mfa: summary_of(&results[1]),
@@ -629,7 +614,7 @@ pub fn assessment_from_results(results: &[CheckResult; 4]) -> Assessment {
 }
 
 /// Evaluates all four JumpCloud critical tests from one run's inputs.
-pub fn evaluate_all(workspace: &str, inputs: &Inputs) -> [CheckResult; 4] {
+pub(crate) fn evaluate_all(workspace: &str, inputs: &Inputs) -> [CheckResult; 4] {
     [
         admin_mfa_result(workspace, inputs),
         users_mfa_result(workspace, inputs),
@@ -1496,7 +1481,7 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
 // ============================================================================
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LeaverStanding {
+enum LeaverStanding {
     NoAccount,
     Suspended,
     ActiveAfterGrace,

@@ -1334,7 +1334,7 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
         SourceError::InvalidResponse
     );
 
-    // Leading/trailing whitespace in path IDs is rejected without contacting JumpCloud (315-19).
+    // Leading/trailing whitespace in path IDs is rejected without contacting JumpCloud.
     let hits_before = fake.hits().len();
     assert_eq!(
         client

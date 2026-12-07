@@ -335,14 +335,9 @@ pub(crate) async fn sources(
         HealthState::NotConfigured
     };
     let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
-        sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM jumpcloud_connections
-             WHERE workspace_id = $1 AND enabled",
-        )
-        .bind(workspace)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(access::unavailable)?
+        jumpcloud_connector::store::scheduled_interval_hours(tx, workspace)
+            .await
+            .map_err(access::unavailable)?
     } else {
         None
     };

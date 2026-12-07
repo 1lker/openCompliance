@@ -31,13 +31,13 @@ const WORKSPACE: &str = "OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE";
 const API_KEY_FILE: &str = "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE";
 const REGION: &str = "OPEN_COMPLIANCE_JUMPCLOUD_REGION";
 /// Every JumpCloud deployment setting.
-pub const SETTINGS: [&str; 3] = [WORKSPACE, API_KEY_FILE, REGION];
+const SETTINGS: [&str; 3] = [WORKSPACE, API_KEY_FILE, REGION];
 
 /// The Activity events recorded by JumpCloud operator actions.
-pub const CONNECTED: &str = "jumpcloud_connected";
-pub const DISCONNECTED: &str = "jumpcloud_disconnected";
-pub const COLLECTED: &str = "jumpcloud_collected";
-pub const SCHEDULE_CONFIGURED: &str = "jumpcloud_schedule_configured";
+pub(crate) const CONNECTED: &str = "jumpcloud_connected";
+pub(crate) const DISCONNECTED: &str = "jumpcloud_disconnected";
+pub(crate) const COLLECTED: &str = "jumpcloud_collected";
+pub(crate) const SCHEDULE_CONFIGURED: &str = "jumpcloud_schedule_configured";
 
 /// JumpCloud API region from JumpCloud's OpenAPI specifications:
 /// - v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)
@@ -57,7 +57,7 @@ pub enum Region {
 }
 
 impl Region {
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "us" => Some(Self::Us),
             "eu" => Some(Self::Eu),
@@ -66,7 +66,7 @@ impl Region {
         }
     }
 
-    pub fn api_origin(self) -> &'static str {
+    pub(crate) fn api_origin(self) -> &'static str {
         match self {
             Self::Us => client::API_ORIGIN_US,
             Self::Eu => client::API_ORIGIN_EU,
@@ -74,7 +74,7 @@ impl Region {
         }
     }
 
-    pub fn insights_origin(self) -> &'static str {
+    pub(crate) fn insights_origin(self) -> &'static str {
         match self {
             Self::Us => client::INSIGHTS_ORIGIN_US,
             Self::Eu => client::INSIGHTS_ORIGIN_EU,
@@ -125,7 +125,7 @@ impl Failure {
 }
 
 /// The key that seals JumpCloud API keys at rest. Its bytes never leave this value.
-pub struct ApiKeySeal(LessSafeKey);
+pub(crate) struct ApiKeySeal(LessSafeKey);
 
 impl fmt::Debug for ApiKeySeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -141,15 +141,15 @@ fn aad(workspace: &str, org_id: &str) -> Vec<u8> {
 }
 
 impl ApiKeySeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::JumpcloudApiKey))
     }
 
-    pub fn seal(&self, workspace: &str, org_id: &str, key: &ApiKey) -> Option<Vec<u8>> {
+    pub(crate) fn seal(&self, workspace: &str, org_id: &str, key: &ApiKey) -> Option<Vec<u8>> {
         server_secret::seal(&self.0, &aad(workspace, org_id), key.sealable()).ok()
     }
 
-    pub fn open(&self, workspace: &str, org_id: &str, sealed: &[u8]) -> Option<ApiKey> {
+    pub(crate) fn open(&self, workspace: &str, org_id: &str, sealed: &[u8]) -> Option<ApiKey> {
         server_secret::open(
             &self.0,
             &aad(workspace, org_id),
@@ -185,7 +185,7 @@ impl Config {
         &self.workspace
     }
 
-    pub fn region(&self) -> Region {
+    pub(crate) fn region(&self) -> Region {
         self.region
     }
 

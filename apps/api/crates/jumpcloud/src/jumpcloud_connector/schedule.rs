@@ -52,7 +52,7 @@ impl From<sqlx::Error> for RunError {
 }
 
 /// How long one run may read JumpCloud: the schedule's lease.
-pub fn budget() -> Duration {
+pub(crate) fn budget() -> Duration {
     Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
@@ -68,17 +68,17 @@ pub(crate) enum Trigger<'a> {
 }
 
 /// What one observation pass collected before persisting.
-pub struct Observed {
-    pub started_at: DateTime<Utc>,
-    pub inputs: Inputs,
-    pub failure: Option<Failure>,
-    pub health: HealthChange,
+pub(crate) struct Observed {
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) inputs: Inputs,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) health: HealthChange,
 }
 
 /// Computes connection health after a run.
 /// HTTP 401 (refused API key) records `Revoked` with `reason: None` (never `MissingPermission`,
 /// matching `connector_inventory`).
-pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
+pub(crate) fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if let Some(failure) = failure {
         return match failure {
             Failure::KeyUnreadable | Failure::KeyRefused => HealthChange {
@@ -138,7 +138,7 @@ pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
 
 /// Performs all read-only JumpCloud calls for one run, with no database transaction open.
 #[allow(clippy::too_many_arguments)]
-pub async fn observe(
+pub(crate) async fn observe(
     config: &Config,
     org_id: &str,
     org_name: &str,

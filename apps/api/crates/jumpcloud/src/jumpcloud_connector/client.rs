@@ -27,26 +27,26 @@ use crate::oidc_provider::REQUEST_TIMEOUT;
 
 /// JumpCloud US Console API base (v1 `/api/...`, v2 `/api/v2/...`;
 /// `https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: us`).
-pub const API_ORIGIN_US: &str = "https://console.jumpcloud.com";
+pub(crate) const API_ORIGIN_US: &str = "https://console.jumpcloud.com";
 /// JumpCloud EU Console API base
 /// (`https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: eu`).
-pub const API_ORIGIN_EU: &str = "https://console.eu.jumpcloud.com";
+pub(crate) const API_ORIGIN_EU: &str = "https://console.eu.jumpcloud.com";
 /// JumpCloud IN Console API base
 /// (`https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: in`).
-pub const API_ORIGIN_IN: &str = "https://console.in.jumpcloud.com";
+pub(crate) const API_ORIGIN_IN: &str = "https://console.in.jumpcloud.com";
 
 /// JumpCloud US Directory Insights API base
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: us`:
 /// `https://api.jumpcloud.com/insights/directory/v1`).
-pub const INSIGHTS_ORIGIN_US: &str = "https://api.jumpcloud.com";
+pub(crate) const INSIGHTS_ORIGIN_US: &str = "https://api.jumpcloud.com";
 /// JumpCloud EU Directory Insights API base
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: eu`:
 /// `https://api.eu.jumpcloud.com/insights/directory/v1`).
-pub const INSIGHTS_ORIGIN_EU: &str = "https://api.eu.jumpcloud.com";
+pub(crate) const INSIGHTS_ORIGIN_EU: &str = "https://api.eu.jumpcloud.com";
 /// JumpCloud IN Directory Insights API base
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: in`:
 /// `https://api.in.jumpcloud.com/insights/directory/v1`).
-pub const INSIGHTS_ORIGIN_IN: &str = "https://api.in.jumpcloud.com";
+pub(crate) const INSIGHTS_ORIGIN_IN: &str = "https://api.in.jumpcloud.com";
 
 /// Maximum page size documented by JumpCloud's v1 and v2 OpenAPI specifications (`trait_limit_limit`:
 /// `"The number of records to return at once. Limited to 100."`, default `10`):
@@ -59,26 +59,26 @@ pub const INSIGHTS_ORIGIN_IN: &str = "https://api.in.jumpcloud.com";
 ///   `operationId: systemusers_list`; its inline `limit` parameter defaults to 10 without
 ///   specifying a different cap and shares the v1 spec's `#/components/parameters/trait_limit_limit`
 ///   maximum of 100 also referenced by `POST /api/search/systemusers`).
-pub const MAX_PAGE_LIMIT: usize = 100;
+pub(crate) const MAX_PAGE_LIMIT: usize = 100;
 
 /// Retention window documented by JumpCloud's Directory Insights 1.0 OpenAPI spec
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`, Data Retention:
 /// `"JumpCloud stores event logs for 90 days and removes logs older than the retention period."`).
-pub const DIRECTORY_INSIGHTS_RETENTION_DAYS: i64 = 90;
+pub(crate) const DIRECTORY_INSIGHTS_RETENTION_DAYS: i64 = 90;
 
 /// Exponential backoff schedule for HTTP 429 responses whose `Retry-After` asks for no wait
 /// (`0` or a past HTTP-date), matching sibling `apps/api/crates/hr/src/rippling/client.rs`
 /// (which reuses `open_compliance_google_workspace::{BACKOFF_UNIT, BACKOFF_DOUBLINGS}`):
 /// first retry waits 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1`
 /// retries before stopping as [`SourceError::RateLimited`].
-pub const BACKOFF_UNIT: Duration = Duration::from_secs(1);
-pub const BACKOFF_DOUBLINGS: u32 = 4;
+const BACKOFF_UNIT: Duration = Duration::from_secs(1);
+pub(crate) const BACKOFF_DOUBLINGS: u32 = 4;
 
 /// Maximum accepted API key length (defensive bound; JumpCloud keys are 40-char hex strings).
 const MAX_API_KEY_LENGTH: usize = 4096;
 
 /// Maximum accepted JumpCloud organisation / provider / user identifier length.
-pub const MAX_ID_LENGTH: usize = 128;
+const MAX_ID_LENGTH: usize = 128;
 
 /// Header carrying the JumpCloud administrator API key.
 const API_KEY_HEADER: &str = "x-api-key";
@@ -134,7 +134,7 @@ impl ApiKey {
 /// Validates a JumpCloud identifier (organisation `_id`, provider ID, or system user `_id`).
 /// Rejects empty strings, leading or trailing whitespace, strings longer than [`MAX_ID_LENGTH`],
 /// and any byte other than ASCII alphanumerics, `-`, or `_`.
-pub fn valid_jumpcloud_id(value: &str) -> bool {
+pub(crate) fn valid_jumpcloud_id(value: &str) -> bool {
     (1..=MAX_ID_LENGTH).contains(&value.len())
         && value
             .bytes()
@@ -143,23 +143,23 @@ pub fn valid_jumpcloud_id(value: &str) -> bool {
 
 /// Result of a paginated listing: items read before stopping, plus any error.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Listing<T> {
-    pub items: Vec<T>,
-    pub error: Option<SourceError>,
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) error: Option<SourceError>,
 }
 
 /// Summary record returned by `GET /api/organizations`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OrgSummary {
-    pub id: String,
-    pub display_name: String,
+pub(crate) struct OrgSummary {
+    pub(crate) id: String,
+    pub(crate) display_name: String,
 }
 
 /// Outcome of the Directory Insights count probe (`POST /insights/directory/v1/events/count`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InsightsProbe {
-    pub event_count: Option<usize>,
-    pub error: Option<SourceError>,
+pub(crate) struct InsightsProbe {
+    pub(crate) event_count: Option<usize>,
+    pub(crate) error: Option<SourceError>,
 }
 
 /// Why a single JumpCloud request failed, with an optional `Retry-After` duration on HTTP 429.
@@ -408,7 +408,7 @@ struct RawInsightsEventCount {
 
 /// HTTP client bound to one JumpCloud Console API origin and one Directory Insights origin.
 #[derive(Clone)]
-pub struct JumpCloud {
+pub(crate) struct JumpCloud {
     http: Client,
     api_origin: Url,
     insights_origin: Url,
@@ -446,7 +446,7 @@ fn classify_status(status: StatusCode, headers: &header::HeaderMap) -> Refusal {
 }
 
 impl JumpCloud {
-    pub fn new(api_origin: Url, insights_origin: Url) -> Result<Self, SourceError> {
+    pub(crate) fn new(api_origin: Url, insights_origin: Url) -> Result<Self, SourceError> {
         let https_only = api_origin.scheme() == "https" && insights_origin.scheme() == "https";
         let http = Client::builder()
             .https_only(https_only)
@@ -463,18 +463,20 @@ impl JumpCloud {
         })
     }
 
-    pub fn api_origin(&self) -> &Url {
+    #[cfg(test)]
+    pub(crate) fn api_origin(&self) -> &Url {
         &self.api_origin
     }
 
-    pub fn insights_origin(&self) -> &Url {
+    #[cfg(test)]
+    pub(crate) fn insights_origin(&self) -> &Url {
         &self.insights_origin
     }
 
     /// The same backoff schedule counted in `unit` instead of seconds, matching sibling
     /// `apps/api/crates/hr/src/rippling/client.rs::Rippling::with_backoff_unit`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
     }
@@ -612,7 +614,7 @@ impl JumpCloud {
     /// paging at [`MAX_PAGE_LIMIT`] (`100` per `trait_limit_limit` in
     /// `https://docs.jumpcloud.com/api/1.0/index.yaml`). Single-organisation administrators see one
     /// record; multi-tenant administrators pass `org_header` (`x-org-id`) when targeting one org.
-    pub async fn list_organizations(
+    pub(crate) async fn list_organizations(
         &self,
         api_key: &ApiKey,
         org_header: Option<&str>,
@@ -680,7 +682,7 @@ impl JumpCloud {
     /// Reads one organisation's full settings (`GET /api/organizations/{id}`, scope
     /// `organizations.readonly`), including `settings.requireAdminMFA` and
     /// `settings.features.directoryInsights`.
-    pub async fn get_organization(
+    pub(crate) async fn get_organization(
         &self,
         api_key: &ApiKey,
         org_id: &str,
@@ -742,7 +744,7 @@ impl JumpCloud {
     /// (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `operationId: providers_listAdministrators`),
     /// this route accepts only `x-api-key` and does not declare `x-org-id`, and the spec's
     /// Multi-Tenant Portal Headers section documents HTTP `403` for `"ID included on unsupported route"`.
-    pub async fn list_provider_administrators(
+    pub(crate) async fn list_provider_administrators(
         &self,
         api_key: &ApiKey,
         provider_id: &str,
@@ -860,7 +862,7 @@ impl JumpCloud {
     /// Lists all JumpCloud system users (`GET /api/systemusers`, scope `users.readonly`), paging
     /// at [`MAX_PAGE_LIMIT`] (`100`) with `skip` and stopping when a page returns fewer records
     /// than `limit`.
-    pub async fn list_system_users(
+    pub(crate) async fn list_system_users(
         &self,
         api_key: &ApiKey,
         org_header: Option<&str>,
@@ -984,7 +986,7 @@ impl JumpCloud {
     /// event payloads. Accurately distinguishes HTTP 402 (Directory Insights not enabled for the
     /// organisation) from HTTP 401 (key refused) and HTTP 403 (missing `directoryinsights.readonly`
     /// or Command Runner role).
-    pub async fn probe_directory_insights(
+    pub(crate) async fn probe_directory_insights(
         &self,
         api_key: &ApiKey,
         org_header: Option<&str>,

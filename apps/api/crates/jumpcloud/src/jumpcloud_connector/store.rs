@@ -67,7 +67,7 @@ impl std::fmt::Debug for Stored {
 /// A claimed connection lease for one scheduled or manual run. The sealed API key never leaves the
 /// server and is omitted from `Debug`.
 #[derive(FromRow)]
-pub struct Claimed {
+pub(crate) struct Claimed {
     pub(crate) org_id: String,
     pub(crate) org_name: String,
     pub(crate) send_org_header: bool,
@@ -280,7 +280,7 @@ pub(crate) async fn disconnect(
 
 /// Claims the workspace's scheduled run when enabled, due and unleased, moving `next_due_at` one
 /// interval ahead and advancing `claim_fence` so any earlier run cannot record under this claim.
-pub async fn claim_due(
+pub(crate) async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claimed>, sqlx::Error> {
@@ -339,7 +339,7 @@ pub(crate) async fn claim_manual(
 }
 
 /// Releases the lease held by `claim_fence`, and no later connection or claim.
-pub async fn release(
+pub(crate) async fn release(
     connection: &mut PgConnection,
     workspace: &str,
     claim_fence: i64,

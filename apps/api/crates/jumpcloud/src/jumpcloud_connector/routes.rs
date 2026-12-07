@@ -49,7 +49,7 @@ const INVENTORY_RESOURCE: &str = "jumpcloud";
 
 /// What each read-only JumpCloud scope lets the connector read, as documented in
 /// `docs/connector-setup.md`.
-pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
+const SCOPE_PURPOSES: [(&str, &str); 4] = [
     (
         ORGANIZATIONS_SCOPE,
         "Reads organisation settings including settings.requireAdminMFA and settings.features.directoryInsights.",
