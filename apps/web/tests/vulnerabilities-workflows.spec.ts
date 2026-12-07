@@ -1432,3 +1432,133 @@ test("Add vulnerability form loads older Program scope entries across cursor pag
   expect(createBodies).toHaveLength(1);
   expect(createBodies[0]?.affectedScopeId).toBe("401");
 });
+
+test("Add vulnerability form handles very long deadline policies without crashing and explains year-9999 overflow", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  let policy = makePolicy();
+  const createBodies: Record<string, unknown>[] = [];
+
+  await page.route("**/api/vulnerabilities/policy", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operatorA, policy } });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    policy = makePolicy({
+      criticalDays: Number(body.criticalDays),
+      highDays: Number(body.highDays),
+      mediumDays: Number(body.mediumDays),
+      lowDays: Number(body.lowDays),
+      defaultSeverityScale: body.defaultSeverityScale as VulnerabilityPolicy["defaultSeverityScale"],
+      closeMissingOnCompleteScan: Boolean(body.closeMissingOnCompleteScan),
+      isDefault: false,
+      updatedAt: "2026-12-07T09:00:00Z",
+      updatedByMemberId: operatorA.memberId,
+      updatedBy: priya,
+    });
+    return route.fulfill({ status: 200, json: { access: operatorA, policy } });
+  });
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      createBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 400, json: { error: "invalid_due_date" } });
+    }
+    return route.fulfill({
+      json: { access: operatorA, vulnerabilities: [], nextBefore: null, summary: summarize([]) },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
+
+  // Save a 100,000,000-day High policy (exceeds JS Date ±8.64e15 ms) and a 4,000,000-day Critical policy (exceeds year 9999).
+  await page.getByRole("button", { name: "More vulnerability register actions" }).click();
+  await page.getByRole("menuitem", { name: "Deadline policy" }).click();
+  const policyDrawer = page.getByRole("dialog", { name: "Deadline policy" });
+  await expect(policyDrawer).toBeVisible();
+  await policyDrawer.getByRole("textbox", { name: /^Critical severity \(days\)/ }).fill("4000000");
+  await policyDrawer.getByRole("textbox", { name: /^High severity \(days\)/ }).fill("100000000");
+  await policyDrawer.getByRole("button", { name: "Save policy", exact: true }).click();
+  await expect(policyDrawer).toHaveCount(0);
+
+  // Register stays rendered without crashing even though VulnerabilityFormDrawer is mounted with High = 100,000,000 days.
+  await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+
+  // Open Add vulnerability (defaults to High = 100,000,000 days): shows a plain sentence and never "Not available".
+  await page.getByRole("button", { name: "Add vulnerability", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vulnerability" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).not.toContainText("Not available");
+  await expect(drawer).toContainText(/no due date/i);
+  expect(pageErrors).toEqual([]);
+
+  // Switch to Critical (4,000,000 days -> year 12978): still never prints "Not available", and 400 invalid_due_date explains year 9999.
+  await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "Critical");
+  await expect(drawer).not.toContainText("Not available");
+  await expect(drawer).toContainText(/no due date/i);
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Calendar overflow test finding");
+  await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
+  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  expect(createBodies).toHaveLength(1);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("alert")).toContainText(/9999/);
+  expect(pageErrors).toEqual([]);
+});
+
+test("Header-only CSV preview with no closing findings explains that no rows were found", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorA, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operatorA, vulnerabilities: [], nextBefore: null, summary: summarize([]) },
+    }),
+  );
+  await page.route("**/api/vulnerabilities/import/preview", (route) => {
+    const preview: VulnerabilityImportPreview = {
+      access: operatorA,
+      source: "scanner_import",
+      scannerName: "Trivy",
+      scanComplete: false,
+      closeMissingPolicyEnabled: false,
+      canApply: false,
+      summary: {
+        totalRows: 0,
+        validRows: 0,
+        newCount: 0,
+        updatedCount: 0,
+        unchangedCount: 0,
+        errorCount: 0,
+        missingFromScanCount: 0,
+        willCloseCount: 0,
+      },
+      rows: [],
+      missingFromScan: [],
+    };
+    return route.fulfill({ status: 200, json: preview });
+  });
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Scanner or report name/ }).fill("Trivy");
+  await drawer.getByRole("textbox", { name: /^CSV content/ }).fill("external_key,title,severity,found_at\n");
+  await drawer.getByRole("button", { name: "Preview import", exact: true }).click();
+
+  await expect(drawer.getByRole("button", { name: "Run import", exact: true })).toBeDisabled();
+  const reason = drawer.getByRole("status");
+  await expect(reason).toBeVisible();
+  await expect(reason).toContainText(/no rows/i);
+  await expect(reason).not.toContainText(/invalid/i);
+});

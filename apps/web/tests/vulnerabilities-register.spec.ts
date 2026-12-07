@@ -460,7 +460,6 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
     const before = new URL(route.request().url()).searchParams.get("before");
     requestedCursors.push(before);
     if (failHistoryPage) {
-      failHistoryPage = false;
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
     }
     return route.fulfill({
@@ -468,7 +467,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
         access: operator,
         history: [
           {
-            id: "h-1",
+            id: "1",
             kind: "created",
             summary: "Initial scanner import recorded.",
             actorMemberId: priya.id,
@@ -493,11 +492,13 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   await expect(nextPage).toBeEnabled();
   await nextPage.click();
 
-  // Failure surfaces a Retry banner while preserving already-loaded page 1 entries.
+  // Shared QueryClient retries a transient 503 once before surfacing Retry while preserving loaded entries.
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(historyList).toContainText("Assigned remediation owner.");
+  expect(requestedCursors).toEqual(["h-2", "h-2"]);
 
+  failHistoryPage = false;
   await retry.click();
   await expect(historyList).toContainText("Initial scanner import recorded.");
   await expect(retry).toHaveCount(0);
@@ -508,5 +509,108 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   await expect(prevPage).toBeEnabled();
   await prevPage.click();
   await expect(historyList).toContainText("Assigned remediation owner.");
-  expect(requestedCursors).toEqual(["h-2", "h-2"]);
+  expect(requestedCursors).toEqual(["h-2", "h-2", "h-2"]);
+});
+
+test("withdraws vulnerability history immediately on 401, 403, or scope mismatch and shows missing state on 404", async ({ page }) => {
+  let currentAccess: WorkspaceAccess | undefined = reviewer;
+  await mockSession(page, () => currentAccess);
+
+  const reviewerFinding: Vulnerability = { ...openPastDueFinding };
+  delete reviewerFinding.ownerActive;
+
+  let historyMode: "404" | "scope_mismatch" | "403" | "401" = "404";
+  let historyCalls = 0;
+
+  await page.route(/\/api\/vulnerabilities\/101(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: makeDetail(reviewer, reviewerFinding, {
+        history: [
+          {
+            id: "3",
+            kind: "updated",
+            summary: "Assigned remediation owner.",
+            actorMemberId: priya.id,
+            actor: priya,
+            recordedAt: "2026-11-05T10:00:00Z",
+          },
+          {
+            id: "2",
+            kind: "reviewer_selected",
+            summary: "Shared with SOC 2 Type II 2026.",
+            actorMemberId: priya.id,
+            actor: priya,
+            recordedAt: "2026-11-03T10:00:00Z",
+          },
+        ],
+        historyNextBefore: "2",
+      }),
+    }),
+  );
+
+  await page.route(/\/api\/vulnerabilities\/101\/history(?:\?|$)/, (route) => {
+    historyCalls += 1;
+    if (historyMode === "404") {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if (historyMode === "scope_mismatch") {
+      return route.fulfill({
+        json: {
+          access: { ...reviewer, workspaceId: "other-workspace" },
+          history: [],
+          nextBefore: null,
+        },
+      });
+    }
+    if (historyMode === "403") {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    currentAccess = undefined;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+
+  // 1. A 404 on history (e.g. finding unselected mid-read) replaces the page with the record's not-found state, not Retry.
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
+  await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Vulnerability history pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  expect(historyCalls).toBe(1);
+
+  // 2. A scope mismatch clears loaded history entries immediately and shows the unavailable state without Retry.
+  historyMode = "scope_mismatch";
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
+  await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Vulnerability history pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Vulnerability unavailable", level: 2 })).toBeVisible();
+  await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  expect(historyCalls).toBe(2);
+
+  // 3. A 403 withdraws loaded history entries at once and transitions through the shared refusal boundary.
+  historyMode = "403";
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
+  await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Vulnerability history pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
+  expect(historyCalls).toBe(3);
+
+  // 4. A 401 withdraws loaded history entries at once and returns to sign-in.
+  historyMode = "401";
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
+  await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Vulnerability history pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
+  await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
+  expect(historyCalls).toBe(4);
 });
