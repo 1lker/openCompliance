@@ -391,6 +391,31 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     ...screenOptions("data-subject-requests", () => import("./screens/DataSubjectRequestsScreen")),
   });
+  const vulnerabilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vulnerabilities,
+    validateSearch: searchParams(
+      "q",
+      "status",
+      "severity",
+      "source",
+      "timeliness",
+      "scopeId",
+      "ownerMemberId",
+      "foundFrom",
+      "foundTo",
+      "before",
+      "page",
+      "peek",
+    ),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilitiesScreen")),
+  });
+  const vulnerabilityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.vulnerabilities}/$vulnerabilityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilityRecordScreen")),
+  });
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
@@ -458,6 +483,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,
+      vulnerabilitiesRoute,
+      vulnerabilityRecordRoute,
       trustCenterRoute,
       publicTrustCenterRoute,
       unknownPathRoute,

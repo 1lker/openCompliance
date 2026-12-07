@@ -176,6 +176,13 @@ const operatorViews: ViewCase[] = [
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
+  {
+    name: "Vulnerabilities",
+    path: viewPaths.vulnerabilities,
+    primary: "Add vulnerability",
+    actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
+    described: true,
+  },
 ];
 
 function pageHeader(page: Page) {

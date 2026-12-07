@@ -15,6 +15,7 @@ pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
 pub mod test_catalog;
+pub mod vulnerabilities;
 
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;

@@ -53,6 +53,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   github: "Sign in to view the GitHub connection",
   "processing-activities": "Sign in to view processing activities",
   "data-subject-requests": "Sign in to view data subject requests",
+  vulnerabilities: "Sign in to view vulnerabilities",
 };
 
 export default function WorkspaceSignIn({

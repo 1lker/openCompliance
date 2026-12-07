@@ -207,6 +207,17 @@ export function DataSubjectRequestsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A shield with an alert mark: vulnerabilities tracked to closure within policy deadlines. */
+export function VulnerabilitiesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </NavIcon>
+  );
+}
+
 /** A shield with a check: security documents and subprocessors published on the Trust Center. */
 export function TrustCenterIcon(props: SVGProps<SVGSVGElement>) {
   return (

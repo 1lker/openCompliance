@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
@@ -50,6 +50,7 @@ export const views = {
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
+  vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
   "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
 } as const;
 
@@ -101,6 +102,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
   "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
   "data-subject-requests": "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.",
+  vulnerabilities: "Vulnerabilities from scanners and manual entry, with policy deadlines and closure.",
   github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
@@ -149,9 +151,10 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "tests",
     "processing-activities",
     "data-subject-requests",
+    "vulnerabilities",
     "trust-center",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "internal-audits", "incidents", "vendors", "changes", "tests", "data-subject-requests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "internal-audits", "incidents", "vendors", "changes", "tests", "data-subject-requests", "vulnerabilities"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies", "changes"],
 };
@@ -187,6 +190,7 @@ export const workflowNavGroups = [
       "frameworks",
       "data-subject-requests",
       "processing-activities",
+      "vulnerabilities",
     ],
   },
   {
@@ -227,6 +231,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   "connector-coverage": ConnectorCoverageIcon,
   "processing-activities": ProcessingActivitiesIcon,
   "data-subject-requests": DataSubjectRequestsIcon,
+  vulnerabilities: VulnerabilitiesIcon,
   "trust-center": TrustCenterIcon,
 };
 

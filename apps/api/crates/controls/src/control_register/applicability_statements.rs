@@ -24,7 +24,7 @@ pub mod export;
 
 const MAX_ENTRIES: usize = 250;
 pub const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
-const MAX_CITATIONS_PER_ENTRY: i64 = 30;
+pub(crate) const MAX_CITATIONS_PER_ENTRY: i64 = 30;
 /// The columns of a statement header, with `$author` as its author by name.
 macro_rules! header_fields {
     ($author:expr) => {

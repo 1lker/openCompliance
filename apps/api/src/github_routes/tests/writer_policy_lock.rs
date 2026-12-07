@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 39] {
+fn writers() -> [Writer; 42] {
     [
         Writer {
             name: "record a remediation fix",
@@ -306,6 +306,45 @@ fn writers() -> [Writer; 39] {
             event: Some("custom_rule_created"),
         },
         Writer {
+            name: "create a vulnerability",
+            method: Method::POST,
+            path: "/api/vulnerabilities",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "vuln-lock-1",
+                    "source": "manual", "title": "Policy lock finding",
+                    "severity": "high", "foundAt": "2026-01-10", "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_created"),
+        },
+        Writer {
+            name: "update vulnerability policy",
+            method: Method::POST,
+            path: "/api/vulnerabilities/policy",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "vuln-policy-lock-1",
+                    "criticalDays": 30, "highDays": 30, "mediumDays": 90, "lowDays": 180,
+                    "defaultSeverityScale": "cvss_v3", "closeMissingOnCompleteScan": false,
+                })
+            },
+            event: Some("vulnerability_policy_updated"),
+        },
+        Writer {
+            name: "apply a vulnerability CSV import",
+            method: Method::POST,
+            path: "/api/vulnerabilities/import/apply",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "vuln-import-lock-1",
+                    "source": "scanner_import", "scannerName": "trivy", "scanComplete": false,
+                    "csv": "title,severity,found_at\nSample CVE,high,2026-01-10\n",
+                })
+            },
+            event: Some("vulnerability_imported"),
+        },
+        Writer {
             name: "record an incident",
             method: Method::POST,
             path: "/api/incidents",
@@ -470,7 +509,7 @@ struct HeldWriter {
     reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 3] {
+fn held_writers() -> [HeldWriter; 4] {
     [
         HeldWriter {
             name: "add a vendor",
@@ -509,6 +548,19 @@ fn held_writers() -> [HeldWriter; 3] {
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             table: "observations",
             reads_github_settings: true,
+        },
+        HeldWriter {
+            name: "create a vulnerability",
+            path: "/api/vulnerabilities",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "vuln-held-1",
+                    "source": "manual", "title": "Held lock finding",
+                    "severity": "high", "foundAt": "2026-01-10", "ownerMemberId": member,
+                })
+            },
+            table: "vulnerabilities",
+            reads_github_settings: false,
         },
     ]
 }

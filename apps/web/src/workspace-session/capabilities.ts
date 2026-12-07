@@ -56,6 +56,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
     route: "GET /api/data-subject-requests",
     requires: "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer",
   },
+  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | reviewer" },
   "trust-center": { route: "GET /api/trust-center", requires: "program_management:workspace" },
 };
 
@@ -118,6 +119,9 @@ export const sectionRequirements = {
   proposeRiskAcceptance: { route: "POST /api/program/risks/{id}/acceptances", requires: "program_management:workspace" },
   decideRiskAcceptance: {
     route: "POST /api/program/risks/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
+  },
+  decideVulnerabilityAcceptance: {
+    route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   changeTestSettings: {

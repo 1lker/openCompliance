@@ -282,6 +282,13 @@ mod test_catalog {
     #[cfg(test)]
     pub(crate) mod tests;
 }
+/// `open_compliance_controls::vulnerabilities`, with the vulnerability register tests that drive
+/// the router.
+mod vulnerabilities {
+    pub(crate) use open_compliance_controls::vulnerabilities::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_remediation::remediation_tasks`, with the task tests that drive the router, and
 /// the helpers other modules' tests use.
 mod remediation_tasks {
@@ -863,6 +870,23 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,
+        vulnerabilities::list,
+        vulnerabilities::create,
+        vulnerabilities::detail,
+        vulnerabilities::history,
+        vulnerabilities::update,
+        vulnerabilities::closure::fix,
+        vulnerabilities::closure::reopen,
+        vulnerabilities::closure::propose_acceptance,
+        vulnerabilities::closure::decide_acceptance,
+        vulnerabilities::closure::propose_false_positive,
+        vulnerabilities::closure::decide_false_positive,
+        vulnerabilities::closure::select_for_reviewer,
+        vulnerabilities::closure::unselect_for_reviewer,
+        vulnerabilities::policy::read,
+        vulnerabilities::policy::update,
+        vulnerabilities::import::preview,
+        vulnerabilities::import::apply,
         incidents::routes::list,
         incidents::routes::create,
         incidents::routes::get_settings,
@@ -3291,6 +3315,110 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/migrations/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/vulnerabilities",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                vulnerabilities::list,
+            )
+            .post(Members(MANAGE_PROGRAM), vulnerabilities::create)
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/policy",
+            route_guard::get(Members(MANAGE_PROGRAM), vulnerabilities::policy::read)
+                .post(Members(MANAGE_PROGRAM), vulnerabilities::policy::update)
+                .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/import/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::import::preview)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/vulnerabilities/import/apply",
+            route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::import::apply)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/vulnerabilities/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                vulnerabilities::detail,
+            )
+            .post(Members(MANAGE_PROGRAM), vulnerabilities::update)
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/history",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                vulnerabilities::history,
+            ),
+        )
+        .route(
+            "/vulnerabilities/{id}/fix",
+            route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::closure::fix)
+                .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/reopen",
+            route_guard::post(Members(MANAGE_PROGRAM), vulnerabilities::closure::reopen)
+                .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/acceptances",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::closure::propose_acceptance,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/acceptances/{acceptance_id}/decision",
+            route_guard::post(
+                Members(APPROVE),
+                vulnerabilities::closure::decide_acceptance,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/false-positive",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::closure::propose_false_positive,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/false-positive/{proposal_id}/decision",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::closure::decide_false_positive,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/reviewer-selections",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::closure::select_for_reviewer,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/{id}/reviewer-selections/{engagement_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::closure::unselect_for_reviewer,
+            ),
         )
         .route(
             "/audit-engagements/{id}/feedback/{feedback_id}/nonconformity",

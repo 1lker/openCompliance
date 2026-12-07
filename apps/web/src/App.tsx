@@ -216,6 +216,7 @@ function WorkspaceApp({
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
       ))
       || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
     );

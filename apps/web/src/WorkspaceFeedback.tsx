@@ -47,6 +47,7 @@ const labels: Record<WorkspaceView, string> = {
   "connector-coverage": "Loading connector coverage",
   "processing-activities": "Loading processing activities",
   "data-subject-requests": "Loading data subject requests",
+  vulnerabilities: "Loading vulnerabilities",
   "trust-center": "Loading Trust Center",
 };
 
@@ -337,6 +338,7 @@ const layout = {
   "connector-coverage": () => <PendingRows count={4} framed />,
   "processing-activities": () => <PendingRows count={5} framed />,
   "data-subject-requests": () => <PendingRows count={5} framed />,
+  vulnerabilities: () => <PendingRows count={5} framed />,
   "trust-center": () => <PendingRows count={4} framed />,
 };
 

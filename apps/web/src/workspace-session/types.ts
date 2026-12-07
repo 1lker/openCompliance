@@ -50,6 +50,7 @@ export type WorkspaceView =
   | "connector-coverage"
   | "processing-activities"
   | "data-subject-requests"
+  | "vulnerabilities"
   | "trust-center";
 
 /** Every workspace view needs a session: one signed out gets the sign-in screen. */
