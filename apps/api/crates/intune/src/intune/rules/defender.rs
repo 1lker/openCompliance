@@ -305,14 +305,14 @@ fn evaluate_device(
                     .to_owned()
             }
             Some(SourceError::RateLimited) => {
-                "Microsoft Graph returned HTTP 429 Too Many Requests when reading windowsProtectionState for this Windows device."
+                "windowsProtectionState was not read for this Windows device because Microsoft Graph returned HTTP 429 Too Many Requests."
                     .to_owned()
             }
             Some(SourceError::MissingPermission) => format!(
-                "Microsoft Graph refused windowsProtectionState for this Windows device (HTTP 403; grant {MANAGED_DEVICES_READ})."
+                "windowsProtectionState was not read for this Windows device because Microsoft Graph refused access (HTTP 403; grant {MANAGED_DEVICES_READ})."
             ),
             Some(SourceError::ExpiredCredential) => {
-                "Microsoft Graph rejected the app credential when reading windowsProtectionState for this Windows device (HTTP 401)."
+                "windowsProtectionState was not read for this Windows device because Microsoft Graph rejected the app credential (HTTP 401)."
                     .to_owned()
             }
             Some(SourceError::Unavailable | SourceError::FailedPage) => {

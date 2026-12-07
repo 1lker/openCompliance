@@ -185,7 +185,8 @@ pub struct Snapshot {
     /// HTTP 204 No Content, HTTP 404 Not Found, or an empty protection state body).
     pub protection_states: BTreeMap<String, Option<WindowsProtectionState>>,
     /// Per-device read errors recorded when `GET /managedDevices/{id}/windowsProtectionState`
-    /// failed or was skipped after the run deadline expired.
+    /// failed or was skipped after the run deadline expired or the loop stopped early on an
+    /// expired credential, missing permission, or rate limit.
     #[serde(default)]
     pub protection_state_errors: BTreeMap<String, SourceError>,
     pub protection_states_error: Option<SourceError>,
@@ -881,7 +882,12 @@ pub async fn snapshot(
     if deadline_hit && managed_devices_error == Some(SourceError::DeadlineExceeded) {
         protection_states_error = Some(SourceError::DeadlineExceeded);
     }
+    let mut stop_error = None;
     for device_id in windows_device_ids {
+        if let Some(error) = stop_error {
+            protection_state_errors.insert(device_id.to_owned(), error);
+            continue;
+        }
         if deadline_hit || Instant::now() >= deadline {
             deadline_hit = true;
             protection_state_errors.insert(device_id.to_owned(), SourceError::DeadlineExceeded);
@@ -924,14 +930,16 @@ pub async fn snapshot(
                     MANAGED_DEVICES_READ,
                 );
                 protection_state_errors.insert(device_id.to_owned(), classified);
-                protection_states_error.get_or_insert(classified);
                 if matches!(
                     classified,
                     SourceError::ExpiredCredential
                         | SourceError::MissingPermission
                         | SourceError::RateLimited
                 ) {
-                    break;
+                    protection_states_error = Some(classified);
+                    stop_error = Some(classified);
+                } else {
+                    protection_states_error.get_or_insert(classified);
                 }
             }
         }

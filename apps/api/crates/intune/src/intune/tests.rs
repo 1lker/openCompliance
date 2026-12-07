@@ -2705,3 +2705,642 @@ async fn graph_401_alignment_and_compliance_status_wording() {
     );
     assert_all_replay("acme", &res_rem);
 }
+
+/// Finding 317-17: when the per-device `windowsProtectionState` loop stops early on HTTP `429`
+/// (`RateLimited`), every remaining in-scope Windows device is recorded in
+/// `protection_state_errors` with `RateLimited`, `source-windows-protection-state` reports the
+/// true unread count and sample, each unread device's observation names the rate limit rather than
+/// claiming Graph returned no protection state, and devices read before the stop keep their
+/// results.
+#[tokio::test]
+async fn windows_protection_state_early_stop_on_429_records_every_unread_device() {
+    assert_eq!(
+        decode_graph_response(StatusCode::TOO_MANY_REQUESTS, b""),
+        Err(GraphError::RateLimited)
+    );
+
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    let mut devices = Vec::new();
+    let mut statuses = Vec::new();
+    let mut inner = FakeGraph::new()
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+
+    for index in 1..=8 {
+        let id = format!("dev-win-{index:02}");
+        let name = format!("LAPTOP-WIN-{index:02}");
+        let upn = format!("user{index:02}@northwind.example");
+        devices.push(managed_device_json(
+            &id,
+            &name,
+            &format!("SN-WIN-{index:02}"),
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            &upn,
+            Some(recent),
+            "company",
+        ));
+        statuses.push(policy_status_json(
+            &id,
+            &name,
+            &upn,
+            "compliant",
+            Some(recent),
+        ));
+        if index == 3 {
+            inner = inner.err(windows_protection_state_url(&id), GraphError::RateLimited);
+        } else {
+            inner = inner.with_protection_state(
+                &id,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            );
+        }
+    }
+    // Include an out-of-scope macOS device to verify it is neither queried nor counted as unread.
+    devices.push(managed_device_json(
+        DEV_MAC_OK,
+        "MACBOOK-01",
+        "SN-MAC-01",
+        "macOS",
+        "14.6.1",
+        Some(true),
+        "mac@northwind.example",
+        Some(recent),
+        "company",
+    ));
+    inner = inner
+        .with_managed_devices(devices)
+        .with_policy_statuses(POLICY_WIN_AV, statuses);
+
+    let requested = Arc::new(Mutex::new(Vec::new()));
+    let graph = RecordingGraph {
+        inner,
+        requested: requested.clone(),
+    };
+    let collected = observe_with_fetch(&graph, TENANT_ID, &settings).await;
+
+    let urls = requested.lock().unwrap().clone();
+    for id in ["dev-win-01", "dev-win-02", "dev-win-03"] {
+        assert!(
+            urls.contains(&windows_protection_state_url(id)),
+            "expected Graph read for {id}"
+        );
+    }
+    for id in [
+        "dev-win-04",
+        "dev-win-05",
+        "dev-win-06",
+        "dev-win-07",
+        "dev-win-08",
+        DEV_MAC_OK,
+    ] {
+        assert!(
+            !urls.contains(&windows_protection_state_url(id)),
+            "did not expect Graph read for {id} after 429 stop"
+        );
+    }
+
+    assert_eq!(
+        collected.receipt.inputs.protection_states_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(collected.receipt.inputs.protection_states.len(), 2);
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .protection_states
+            .get("dev-win-01")
+            .is_some_and(Option::is_some)
+    );
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .protection_states
+            .get("dev-win-02")
+            .is_some_and(Option::is_some)
+    );
+    assert_eq!(collected.receipt.inputs.protection_state_errors.len(), 6);
+    for id in [
+        "dev-win-03",
+        "dev-win-04",
+        "dev-win-05",
+        "dev-win-06",
+        "dev-win-07",
+        "dev-win-08",
+    ] {
+        assert_eq!(
+            collected.receipt.inputs.protection_state_errors.get(id),
+            Some(&SourceError::RateLimited),
+            "expected RateLimited error for unread device {id}"
+        );
+    }
+    assert!(
+        !collected
+            .receipt
+            .inputs
+            .protection_state_errors
+            .contains_key(DEV_MAC_OK)
+    );
+
+    let defender = &collected.receipt.defender_protection_state;
+    assert_eq!(defender.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(defender.coverage, CoverageState::Partial);
+    assert_eq!(defender.coverage_reasons, vec![CoverageReason::RateLimit]);
+    assert_eq!(defender.in_scope, 8);
+    assert_eq!(defender.protected, 2);
+    assert_eq!(defender.unprotected, 0);
+    assert_eq!(defender.undecided, 6);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(collected.health.reason, Some(CoverageReason::RateLimit));
+
+    let checks = rules::results(
+        "acme",
+        &collected.receipt,
+        &collected.settings,
+        collected.started_at,
+    );
+    let source_obs = checks
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("source-windows-protection-state observation must be present");
+    assert!(
+        source_obs.detail.contains("6 device(s) not read"),
+        "expected 6 unread devices in source observation, got: {}",
+        source_obs.detail
+    );
+    for id in [
+        "dev-win-03",
+        "dev-win-04",
+        "dev-win-05",
+        "dev-win-06",
+        "dev-win-07",
+    ] {
+        assert!(
+            source_obs.detail.contains(id),
+            "expected sampled unread device {id} in source observation: {}",
+            source_obs.detail
+        );
+    }
+    assert!(
+        source_obs.detail.contains("and 1 more"),
+        "expected overflow suffix for 6th unread device: {}",
+        source_obs.detail
+    );
+    assert!(source_obs.detail.contains("429"));
+
+    for id in ["dev-win-01", "dev-win-02"] {
+        let dev = defender
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .unwrap();
+        assert_eq!(dev.standing, DefenderStanding::Protected);
+        assert_eq!(dev.outcome, Some(Outcome::Passed));
+        assert_eq!(dev.malware_protection_enabled, Some(true));
+        let obs = checks
+            .defender_protection_state
+            .observations()
+            .iter()
+            .find(|obs| obs.key == format!("device-{id}"))
+            .unwrap();
+        assert!(obs.detail.contains("malwareProtection=true"));
+        assert!(!obs.detail.contains("429"));
+    }
+
+    for id in [
+        "dev-win-03",
+        "dev-win-04",
+        "dev-win-05",
+        "dev-win-06",
+        "dev-win-07",
+        "dev-win-08",
+    ] {
+        let dev = defender
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .unwrap();
+        assert_eq!(dev.standing, DefenderStanding::ProtectionStateMissing);
+        assert_eq!(dev.outcome, Some(Outcome::InsufficientEvidence));
+        assert!(
+            dev.reason.contains("429"),
+            "expected 429 in reason for {id}, got: {}",
+            dev.reason
+        );
+        assert!(
+            !dev.reason.contains("returned no windowsProtectionState")
+                && !dev.reason.contains("204/404")
+                && !dev.reason.contains("third-party"),
+            "unread device {id} must not claim Graph returned no protection state: {}",
+            dev.reason
+        );
+        let obs = checks
+            .defender_protection_state
+            .observations()
+            .iter()
+            .find(|obs| obs.key == format!("device-{id}"))
+            .unwrap();
+        assert!(
+            obs.detail.contains("429"),
+            "expected 429 in observation for {id}, got: {}",
+            obs.detail
+        );
+        assert!(
+            !obs.detail.contains("returned no windowsProtectionState")
+                && !obs.detail.contains("204/404")
+                && !obs.detail.contains("third-party"),
+            "unread device observation {id} must not claim Graph returned no protection state: {}",
+            obs.detail
+        );
+    }
+
+    assert_all_replay("acme", &collected);
+}
+
+/// Finding 317-17: when the per-device `windowsProtectionState` loop stops early on HTTP `403`
+/// (`MissingPermission`) or HTTP `401` (`ExpiredCredential`), every remaining in-scope Windows
+/// device is recorded in `protection_state_errors` with the stopping error,
+/// `source-windows-protection-state` counts and samples every unread device, each unread device's
+/// observation reflects that error, and devices read before the stop keep both passing and failing
+/// results.
+#[tokio::test]
+async fn windows_protection_state_early_stop_on_403_and_401_records_every_unread_device() {
+    assert_eq!(
+        decode_graph_response(StatusCode::FORBIDDEN, b""),
+        Err(GraphError::Refused)
+    );
+    assert_eq!(
+        decode_graph_response(StatusCode::UNAUTHORIZED, b""),
+        Err(GraphError::Unauthorized)
+    );
+
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // Case A: 5 in-scope Windows devices; dev-win-01 protected, dev-win-02 failing (real-time
+    // protection off), dev-win-03 returns HTTP 403, dev-win-04..05 are skipped and recorded.
+    let mut devices_403 = Vec::new();
+    let mut statuses_403 = Vec::new();
+    let mut inner_403 = FakeGraph::new()
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+    for index in 1..=5 {
+        let id = format!("dev-win-{index:02}");
+        let name = format!("LAPTOP-403-{index:02}");
+        let upn = format!("perm{index:02}@northwind.example");
+        devices_403.push(managed_device_json(
+            &id,
+            &name,
+            &format!("SN-403-{index:02}"),
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            &upn,
+            Some(recent),
+            "company",
+        ));
+        statuses_403.push(policy_status_json(
+            &id,
+            &name,
+            &upn,
+            "compliant",
+            Some(recent),
+        ));
+        inner_403 = match index {
+            1 => inner_403.with_protection_state(
+                &id,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            ),
+            2 => inner_403.with_protection_state(
+                &id,
+                protection_state_json(
+                    Some(true),
+                    Some(false),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            ),
+            3 => inner_403.err(windows_protection_state_url(&id), GraphError::Refused),
+            _ => inner_403.with_protection_state(
+                &id,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            ),
+        };
+    }
+    inner_403 = inner_403
+        .with_managed_devices(devices_403)
+        .with_policy_statuses(POLICY_WIN_AV, statuses_403);
+
+    let requested_403 = Arc::new(Mutex::new(Vec::new()));
+    let graph_403 = RecordingGraph {
+        inner: inner_403,
+        requested: requested_403.clone(),
+    };
+    let collected_403 = observe_with_fetch(&graph_403, TENANT_ID, &settings).await;
+
+    let urls_403 = requested_403.lock().unwrap().clone();
+    for id in ["dev-win-01", "dev-win-02", "dev-win-03"] {
+        assert!(urls_403.contains(&windows_protection_state_url(id)));
+    }
+    for id in ["dev-win-04", "dev-win-05"] {
+        assert!(
+            !urls_403.contains(&windows_protection_state_url(id)),
+            "did not expect Graph read for {id} after 403 stop"
+        );
+    }
+
+    assert_eq!(
+        collected_403.receipt.inputs.protection_states_error,
+        Some(SourceError::MissingPermission)
+    );
+    assert!(
+        collected_403
+            .receipt
+            .inputs
+            .missing_permissions
+            .iter()
+            .any(|perm| perm == MANAGED_DEVICES_READ)
+    );
+    assert_eq!(collected_403.receipt.inputs.protection_states.len(), 2);
+    assert_eq!(
+        collected_403.receipt.inputs.protection_state_errors.len(),
+        3
+    );
+    for id in ["dev-win-03", "dev-win-04", "dev-win-05"] {
+        assert_eq!(
+            collected_403.receipt.inputs.protection_state_errors.get(id),
+            Some(&SourceError::MissingPermission)
+        );
+    }
+
+    let defender_403 = &collected_403.receipt.defender_protection_state;
+    // Confirmed failure read before the stop stays Failed while coverage records MissingPermission.
+    assert_eq!(defender_403.outcome, Outcome::Failed);
+    assert_eq!(defender_403.coverage, CoverageState::Partial);
+    assert_eq!(
+        defender_403.coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(defender_403.in_scope, 5);
+    assert_eq!(defender_403.protected, 1);
+    assert_eq!(defender_403.unprotected, 1);
+    assert_eq!(defender_403.undecided, 3);
+    assert_eq!(collected_403.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected_403.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+
+    let checks_403 = rules::results(
+        "acme",
+        &collected_403.receipt,
+        &collected_403.settings,
+        collected_403.started_at,
+    );
+    let source_403 = checks_403
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("source-windows-protection-state observation must be present");
+    assert!(
+        source_403.detail.contains("3 device(s) not read"),
+        "expected 3 unread devices in source observation, got: {}",
+        source_403.detail
+    );
+    for id in ["dev-win-03", "dev-win-04", "dev-win-05"] {
+        assert!(source_403.detail.contains(id));
+    }
+    assert!(source_403.detail.contains("403"));
+    assert!(source_403.detail.contains(MANAGED_DEVICES_READ));
+
+    let dev1 = defender_403
+        .devices
+        .iter()
+        .find(|device| device.id == "dev-win-01")
+        .unwrap();
+    assert_eq!(dev1.standing, DefenderStanding::Protected);
+    assert_eq!(dev1.outcome, Some(Outcome::Passed));
+    let obs1 = checks_403
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "device-dev-win-01")
+        .unwrap();
+    assert!(obs1.detail.contains("realTimeProtection=true"));
+
+    let dev2 = defender_403
+        .devices
+        .iter()
+        .find(|device| device.id == "dev-win-02")
+        .unwrap();
+    assert_eq!(dev2.standing, DefenderStanding::ProtectionOff);
+    assert_eq!(dev2.outcome, Some(Outcome::Failed));
+    let obs2 = checks_403
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "device-dev-win-02")
+        .unwrap();
+    assert!(obs2.detail.contains("realTimeProtection=false"));
+
+    for id in ["dev-win-03", "dev-win-04", "dev-win-05"] {
+        let dev = defender_403
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .unwrap();
+        assert_eq!(dev.standing, DefenderStanding::ProtectionStateMissing);
+        assert_eq!(dev.outcome, Some(Outcome::InsufficientEvidence));
+        assert!(dev.reason.contains("403") && dev.reason.contains(MANAGED_DEVICES_READ));
+        assert!(
+            !dev.reason.contains("returned no windowsProtectionState")
+                && !dev.reason.contains("204/404")
+                && !dev.reason.contains("third-party"),
+            "unread device {id} must not claim Graph returned no protection state: {}",
+            dev.reason
+        );
+        let obs = checks_403
+            .defender_protection_state
+            .observations()
+            .iter()
+            .find(|obs| obs.key == format!("device-{id}"))
+            .unwrap();
+        assert!(obs.detail.contains("403") && obs.detail.contains(MANAGED_DEVICES_READ));
+        assert!(
+            !obs.detail.contains("returned no windowsProtectionState")
+                && !obs.detail.contains("204/404")
+                && !obs.detail.contains("third-party"),
+            "unread device observation {id} must not claim Graph returned no protection state: {}",
+            obs.detail
+        );
+    }
+    assert_all_replay("acme", &collected_403);
+
+    // Case B: 4 in-scope Windows devices; dev-win-01 protected, dev-win-02 hits mid-run HTTP 401,
+    // dev-win-03..04 are skipped and recorded with ExpiredCredential.
+    let mut devices_401 = Vec::new();
+    let mut statuses_401 = Vec::new();
+    let mut inner_401 = FakeGraph::new()
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+    for index in 1..=4 {
+        let id = format!("dev-win-{index:02}");
+        let name = format!("LAPTOP-401-{index:02}");
+        let upn = format!("auth{index:02}@northwind.example");
+        devices_401.push(managed_device_json(
+            &id,
+            &name,
+            &format!("SN-401-{index:02}"),
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            &upn,
+            Some(recent),
+            "company",
+        ));
+        statuses_401.push(policy_status_json(
+            &id,
+            &name,
+            &upn,
+            "compliant",
+            Some(recent),
+        ));
+        if index == 2 {
+            inner_401 = inner_401.err(windows_protection_state_url(&id), GraphError::Unauthorized);
+        } else {
+            inner_401 = inner_401.with_protection_state(
+                &id,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            );
+        }
+    }
+    inner_401 = inner_401
+        .with_managed_devices(devices_401)
+        .with_policy_statuses(POLICY_WIN_AV, statuses_401);
+
+    let requested_401 = Arc::new(Mutex::new(Vec::new()));
+    let graph_401 = RecordingGraph {
+        inner: inner_401,
+        requested: requested_401.clone(),
+    };
+    let collected_401 = observe_with_fetch(&graph_401, TENANT_ID, &settings).await;
+
+    let urls_401 = requested_401.lock().unwrap().clone();
+    assert!(urls_401.contains(&windows_protection_state_url("dev-win-01")));
+    assert!(urls_401.contains(&windows_protection_state_url("dev-win-02")));
+    assert!(!urls_401.contains(&windows_protection_state_url("dev-win-03")));
+    assert!(!urls_401.contains(&windows_protection_state_url("dev-win-04")));
+
+    assert_eq!(collected_401.failure, None);
+    assert_eq!(collected_401.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected_401.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    assert_eq!(
+        collected_401.receipt.inputs.protection_states_error,
+        Some(SourceError::ExpiredCredential)
+    );
+    assert_eq!(collected_401.receipt.inputs.protection_states.len(), 1);
+    assert_eq!(
+        collected_401.receipt.inputs.protection_state_errors.len(),
+        3
+    );
+    for id in ["dev-win-02", "dev-win-03", "dev-win-04"] {
+        assert_eq!(
+            collected_401.receipt.inputs.protection_state_errors.get(id),
+            Some(&SourceError::ExpiredCredential)
+        );
+    }
+
+    let checks_401 = rules::results(
+        "acme",
+        &collected_401.receipt,
+        &collected_401.settings,
+        collected_401.started_at,
+    );
+    let source_401 = checks_401
+        .defender_protection_state
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "source-windows-protection-state")
+        .expect("source-windows-protection-state observation must be present");
+    assert!(source_401.detail.contains("3 device(s) not read"));
+    for id in ["dev-win-02", "dev-win-03", "dev-win-04"] {
+        assert!(source_401.detail.contains(id));
+    }
+    assert!(source_401.detail.contains("401"));
+
+    let dev1_401 = collected_401
+        .receipt
+        .defender_protection_state
+        .devices
+        .iter()
+        .find(|device| device.id == "dev-win-01")
+        .unwrap();
+    assert_eq!(dev1_401.standing, DefenderStanding::Protected);
+    assert_eq!(dev1_401.outcome, Some(Outcome::Passed));
+
+    for id in ["dev-win-02", "dev-win-03", "dev-win-04"] {
+        let dev = collected_401
+            .receipt
+            .defender_protection_state
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .unwrap();
+        assert_eq!(dev.standing, DefenderStanding::ProtectionStateMissing);
+        assert_eq!(dev.outcome, Some(Outcome::InsufficientEvidence));
+        assert!(dev.reason.contains("401"));
+        assert!(
+            !dev.reason.contains("returned no windowsProtectionState")
+                && !dev.reason.contains("204/404")
+                && !dev.reason.contains("third-party")
+        );
+        let obs = checks_401
+            .defender_protection_state
+            .observations()
+            .iter()
+            .find(|obs| obs.key == format!("device-{id}"))
+            .unwrap();
+        assert!(obs.detail.contains("401"));
+        assert!(
+            !obs.detail.contains("returned no windowsProtectionState")
+                && !obs.detail.contains("204/404")
+                && !obs.detail.contains("third-party")
+        );
+    }
+    assert_all_replay("acme", &collected_401);
+}
