@@ -758,6 +758,7 @@ mod tests {
             "aws-config-recorder-enabled",
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
+            "slack.leavers-deactivated",
             "google-cloud.no-default-network",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
@@ -816,7 +817,10 @@ mod tests {
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.3"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.4"),
@@ -1029,7 +1033,10 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.5.4"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.6.2"),
@@ -1248,7 +1255,10 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-20"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
             .union(&rules_with("iso-iec-27001", "A.8.3"))

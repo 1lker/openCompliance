@@ -9,21 +9,32 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::client::{AdminListing, AdminUser, Identity, Listing, Member, SlackError};
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-    Provider, RuleIdentity, Target,
-    health::{HealthChange, HealthState},
+pub use super::leavers::{
+    LEAVER_GRACE_DAYS, LEAVERS_DEACTIVATED, LEAVERS_DEACTIVATED_CATALOG, LEAVERS_JUDGE,
+    LEAVERS_PARAMETERS,
+};
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        Provider, RuleIdentity, Target,
+        health::{HealthChange, HealthState},
+    },
+    hr_roster, test_settings,
 };
 
-/// The only scope the shipped tests use: `users.list`.
+/// The scope `users.list` needs.
 pub(crate) const USERS_READ: &str = "users:read";
-/// Every scope the connector requests, and so every scope Verify connection expects.
-pub const REQUIRED_SCOPES: &[&str] = &[USERS_READ];
-/// The Enterprise organization scope that shows each member's two-factor and SSO state
-/// (`admin.users.list`).
+/// The scope `users.list` needs to include each member's `profile.email` for leaver matching.
+pub const USERS_READ_EMAIL: &str = "users:read.email";
+/// Every scope the workspace install requests, and so every scope Verify connection expects.
+pub const REQUIRED_SCOPES: &[&str] = &[USERS_READ, USERS_READ_EMAIL];
+/// The Enterprise organization scope that shows each member's two-factor, SSO and deactivation
+/// state (`admin.users.list`).
 pub const ADMIN_USERS_READ: &str = "admin.users:read";
+/// The scopes the two-factor and owner-admin count tests use.
+const MEMBERS_AND_ADMIN_SCOPES: &[&str] = &[USERS_READ, ADMIN_USERS_READ];
 /// The scopes of an org-level install into a Slack Enterprise organization.
-pub const ENTERPRISE_SCOPES: &[&str] = &[USERS_READ, ADMIN_USERS_READ];
+pub const ENTERPRISE_SCOPES: &[&str] = &[USERS_READ, USERS_READ_EMAIL, ADMIN_USERS_READ];
 
 /// The scopes an install requests: the admin scope only on the Enterprise path, because Slack
 /// does not say what an admin scope does on a workspace that is not Enterprise.
@@ -36,13 +47,14 @@ pub fn required_scopes(enterprise_install: bool) -> &'static [&'static str] {
 }
 
 const COLLECTOR_VERSION: &str = "slack-members-collector@1";
-const SOURCE: &str = "Slack Web API users.list";
+pub(crate) const SOURCE: &str = "Slack Web API users.list";
+pub(crate) const ADMIN_SOURCE: &str = "Slack Web API admin.users.list";
 
 pub const ADMINS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.admins-2fa-or-sso",
     version: "slack.admins-2fa-or-sso@1",
     provider: Provider::Slack,
-    permissions: ENTERPRISE_SCOPES,
+    permissions: MEMBERS_AND_ADMIN_SCOPES,
     check_prefix: "slack-admins-2fa",
     record_addressed: true,
     title: "Slack owner and admin two-factor authentication",
@@ -53,7 +65,7 @@ pub const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.all-users-2fa-or-sso",
     version: "slack.all-users-2fa-or-sso@1",
     provider: Provider::Slack,
-    permissions: ENTERPRISE_SCOPES,
+    permissions: MEMBERS_AND_ADMIN_SCOPES,
     check_prefix: "slack-members-2fa",
     record_addressed: true,
     title: "Slack member two-factor authentication",
@@ -64,7 +76,7 @@ pub const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     id: "slack.owner-admin-count",
     version: "slack.owner-admin-count@1",
     provider: Provider::Slack,
-    permissions: ENTERPRISE_SCOPES,
+    permissions: MEMBERS_AND_ADMIN_SCOPES,
     check_prefix: "slack-owner-admin-count",
     record_addressed: true,
     title: "Slack owners and admins within the limit",
@@ -152,13 +164,15 @@ pub struct Reading<'a> {
     pub admin: Option<&'a AdminListing>,
     /// `admin.users.list` of the organization's admins and owners on the Enterprise path.
     pub admins_and_owners: Option<&'a AdminListing>,
+    /// Scopes Slack reported for the token; empty when not reported.
+    pub granted_scopes: &'a [String],
     /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
     pub sso_enforces_mfa: bool,
     pub started_at: DateTime<Utc>,
     pub finished_at: DateTime<Utc>,
 }
 
-fn reason(error: SlackError) -> CoverageReason {
+pub(crate) fn reason(error: SlackError) -> CoverageReason {
     match error {
         SlackError::Authentication | SlackError::MissingScope => CoverageReason::MissingPermission,
         SlackError::Plan => CoverageReason::OutOfLicence,
@@ -187,14 +201,14 @@ pub(crate) fn health(error: Option<SlackError>, observed_any: bool) -> HealthCha
 }
 
 impl Reading<'_> {
-    fn coverage(&self) -> Coverage {
+    pub(crate) fn coverage(&self) -> Coverage {
         match self.listing.error {
             None => Coverage::complete(),
             Some(error) => Coverage::interrupted(!self.listing.members.is_empty(), reason(error)),
         }
     }
 
-    fn collection(&self, rule: RuleIdentity, coverage: Coverage) -> Collection {
+    pub(crate) fn collection(&self, rule: RuleIdentity, coverage: Coverage) -> Collection {
         Collection {
             rule,
             target: Target {
@@ -223,7 +237,7 @@ impl Reading<'_> {
         }
     }
 
-    fn plan_observation(&self) -> Option<Observation> {
+    pub(crate) fn plan_observation(&self) -> Option<Observation> {
         self.plan.map(|plan| Observation {
             key: "plan".to_owned(),
             label: "Slack plan".to_owned(),
@@ -431,6 +445,17 @@ impl Reading<'_> {
             ),
             self.owner_admin_count(parameters),
         ]
+    }
+
+    /// The leaver deactivation test for this reading, joined with the latest people roster an HR
+    /// connector recorded for `workspace` and judged with `settings`.
+    pub fn leavers_result(
+        &self,
+        workspace: &str,
+        roster: Option<&hr_roster::Recorded>,
+        settings: &test_settings::Settings,
+    ) -> CheckResult {
+        super::leavers::leavers_result(self, workspace, roster, settings)
     }
 
     /// The first error of any listing the run read: a run with one is not complete, and the

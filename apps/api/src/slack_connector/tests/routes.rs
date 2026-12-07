@@ -1,25 +1,33 @@
 //! Database-backed route tests on a local stand-in for Slack.
 
-use std::{future::Future, sync::Arc};
+use std::{future::Future, path::Path, sync::Arc};
 
 use axum::{
-    Extension, Form, Json,
+    Extension, Form, Json, Router,
+    body::{Body, to_bytes},
     extract::State,
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header},
 };
-use serde_json::json;
+use chrono::{Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::hr_roster::{self, Person, Roster, Status};
+use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::contract::{FakeSlack, member, page};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    connector_contract::{Outcome, Provider, portable},
+    control_register::starter_controls::library,
     slack_connector::{
         ClientSecret, Config, Install,
         client::{Slack, UserToken},
         routes::{self, Callback, ChoiceRequest},
+        rules::{ADMIN_USERS_READ, LEAVERS_DEACTIVATED, USERS_READ_EMAIL},
         schedule, store,
     },
+    test_catalog,
 };
 
 const TOKEN: &str = "xoxp-1111-2222-3333-northwind";
@@ -127,7 +135,7 @@ fn access_reply(
     enterprise: serde_json::Value,
     org: bool,
 ) -> serde_json::Value {
-    json!({"ok": true, "app_id": "A1", "authed_user": {"id": "U0PRIYA", "scope": "users:read",
+    json!({"ok": true, "app_id": "A1", "authed_user": {"id": "U0PRIYA", "scope": "users:read,users:read.email",
         "access_token": TOKEN, "token_type": "user"}, "team": team, "enterprise": enterprise,
         "is_enterprise_install": org})
 }
@@ -270,6 +278,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
             ("slack.admins-2fa-or-sso", "passed"),
             ("slack.all-users-2fa-or-sso", "insufficient_evidence"),
             ("slack.owner-admin-count", "failed"),
+            ("slack.leavers-deactivated", "insufficient_evidence"),
         ]
     );
     let recorded: i64 = sqlx::query_scalar(
@@ -279,7 +288,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(recorded, 3);
+    assert_eq!(recorded, 4);
 
     let disconnected = routes::disconnect(State(state.clone()), extension(), operator.clone())
         .await
@@ -353,6 +362,10 @@ async fn a_scheduled_run_records_every_test_once_and_waits_for_the_next_due_time
         [
             ("slack.admins-2fa-or-sso".to_owned(), "passed".to_owned()),
             ("slack.all-users-2fa-or-sso".to_owned(), "passed".to_owned()),
+            (
+                "slack.leavers-deactivated".to_owned(),
+                "insufficient_evidence".to_owned()
+            ),
             ("slack.owner-admin-count".to_owned(), "passed".to_owned()),
         ]
     );
@@ -481,7 +494,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
             .unwrap()
             .1
             .into_owned();
-        assert_eq!(scopes, "users:read");
+        assert_eq!(scopes, "users:read,users:read.email");
         assert!(url.query_pairs().all(|(key, _)| key != "scope"));
     })
     .await;
@@ -1038,4 +1051,827 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
             .unwrap()
             .is_some()
     );
+}
+
+fn slack_app(pool: &PgPool, config: Arc<Config>) -> Router {
+    crate::app(state(pool), Path::new("/nonexistent")).layer(Extension(config))
+}
+
+async fn send_raw(
+    app: &Router,
+    method: Method,
+    path: &str,
+    headers: &HeaderMap,
+    body: Option<Value>,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, headers[header::COOKIE].clone())
+        .header(header::ORIGIN, headers[header::ORIGIN].clone());
+    let body = match body {
+        Some(value) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let response_headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    (status, response_headers, bytes.to_vec())
+}
+
+async fn send_json(
+    app: &Router,
+    method: Method,
+    path: &str,
+    headers: &HeaderMap,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, _, bytes) = send_raw(app, method, path, headers, body).await;
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+fn roster_person(id: &str, email: Option<&str>, end_date: Option<NaiveDate>) -> Person {
+    let status = if end_date.is_some() {
+        Status::Leaver
+    } else {
+        Status::Active
+    };
+    Person {
+        id: id.to_owned(),
+        status,
+        source_status: if end_date.is_some() {
+            "TERMINATED".to_owned()
+        } else {
+            "ACTIVE".to_owned()
+        },
+        start_date: Some(Utc::now().date_naive() - Days::new(365)),
+        end_date,
+        work_email: email.map(str::to_owned),
+        manager_id: None,
+        department: None,
+        title: None,
+    }
+}
+
+async fn record_hr_roster(
+    pool: &PgPool,
+    workspace: &str,
+    as_of: chrono::DateTime<Utc>,
+    complete: bool,
+    people: Vec<Person>,
+) {
+    let mut connection = pool.acquire().await.unwrap();
+    hr_roster::record(
+        &mut connection,
+        workspace,
+        Provider::Rippling,
+        &Roster {
+            as_of,
+            complete,
+            people,
+        },
+    )
+    .await
+    .unwrap();
+}
+
+async fn latest_leaver_check(pool: &PgPool, workspace: &str) -> (String, String, Value) {
+    sqlx::query_as::<_, (String, String, sqlx::types::Json<Value>)>(
+        "SELECT record.check_id, checks.status::text, record.record
+         FROM connector_check_records record
+         JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(LEAVERS_DEACTIVATED.id)
+    .fetch_one(pool)
+    .await
+    .map(|(id, outcome, record)| (id, outcome, record.0))
+    .unwrap()
+}
+
+fn leaver_label<'a>(record: &'a Value, id: &str) -> &'a str {
+    record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| {
+            fact["key"].as_str().is_some_and(|key| {
+                key.strip_prefix("who-left-")
+                    .and_then(|rest| rest.split_once('-'))
+                    .is_some_and(|(_, person)| person == id)
+            })
+        })
+        .unwrap_or_else(|| panic!("no {id} in {record}"))["label"]
+        .as_str()
+        .unwrap()
+}
+
+async fn export_and_replay(
+    app: &Router,
+    workspace: &str,
+    headers: &HeaderMap,
+    check_id: &str,
+) -> (portable::Verification, Vec<u8>) {
+    let (status, response_headers, bytes) = send_raw(
+        app,
+        Method::POST,
+        &format!("/api/checks/{check_id}/connector-record"),
+        headers,
+        Some(json!({ "workspaceId": workspace })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let digest = response_headers["x-content-sha256"].to_str().unwrap();
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        digest,
+        test_catalog::replayable_rules(),
+        &test_catalog::replay_judges(),
+    )
+    .unwrap();
+    (verified, bytes)
+}
+
+async fn slack_leavers_cover(app: &Router, headers: &HeaderMap) -> bool {
+    let (status, view) = send_json(
+        app,
+        Method::GET,
+        "/api/connector-coverage",
+        headers,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|connector| connector["tests"].as_array().unwrap())
+        .find(|test| test["ruleId"] == LEAVERS_DEACTIVATED.id)
+        .unwrap()["covers"]
+        == true
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_slack_leaver_check_runs_on_hr_roster_pins_to_leavers_control_and_replays_offline() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let members_page = || {
+        let mut cleo = member("U0CLEO", "Cleo Patel", "member", Some(false));
+        cleo["deleted"] = json!(true);
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    cleo,
+                    member("U0MARCUS", "Marcus Lee", "member", Some(true)),
+                    member("U0DANA", "Dana Ross", "member", Some(true)),
+                ],
+                "",
+            ),
+        )
+    };
+    let fake = FakeSlack::start(vec![
+        auth_test("T0NORTHWIND"),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+    ])
+    .await;
+    let config = Config::fixture(workspace.clone(), token_file(TOKEN), fake.slack.clone());
+    let app = slack_app(&pool, config);
+
+    // Connect Slack through the real router.
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &operator,
+        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // 1. Without an HR roster: insufficient evidence, never a pass, and replays offline.
+    let (status, run_body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run_body}");
+    assert!(!run_body.to_string().contains(TOKEN));
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["reasons"], json!(["source_unavailable"]));
+    let (verified, bytes) = export_and_replay(&app, &workspace, &operator, &check_id).await;
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    assert!(!String::from_utf8_lossy(&bytes).contains(TOKEN));
+
+    // 2. Record HR roster (deactivated, active past 14d, active inside 14d, no matching user,
+    //    active employee). With grace days unset, Marcus & Dana wait on the setting -> partial.
+    let today = Utc::now().date_naive();
+    let roster = vec![
+        roster_person("w-priya", Some("priya.shah@northwind.example"), None),
+        roster_person(
+            "w-cleo",
+            Some("cleo.patel@northwind.example"),
+            Some(today - Days::new(30)),
+        ),
+        roster_person(
+            "w-marcus",
+            Some("Marcus.Lee@Northwind.example"),
+            Some(today - Days::new(30)),
+        ),
+        roster_person(
+            "w-dana",
+            Some("dana.ross@northwind.example"),
+            Some(today - Days::new(5)),
+        ),
+        roster_person(
+            "w-gone",
+            Some("gone@northwind.example"),
+            Some(today - Days::new(30)),
+        ),
+    ];
+    record_hr_roster(&pool, &workspace, Utc::now(), true, roster).await;
+
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "partial");
+    assert_eq!(leaver_label(&record, "w-cleo"), "Account deactivated");
+    assert_eq!(leaver_label(&record, "w-marcus"), "Undecided");
+    assert_eq!(leaver_label(&record, "w-gone"), "No account");
+    let (verified, _) = export_and_replay(&app, &workspace, &operator, &check_id).await;
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    assert!(!slack_leavers_cover(&app, &operator).await);
+
+    // 3. Set grace days to 60 via test settings: Marcus and Dana are inside grace days -> pass.
+    let settings_path = "/api/test-catalog/slack.leavers-deactivated/settings/leaver_grace_days";
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        settings_path,
+        &operator,
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 60}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(leaver_label(&record, "w-marcus"), "Not due yet");
+    assert_eq!(leaver_label(&record, "w-dana"), "Not due yet");
+    assert_eq!(leaver_label(&record, "w-cleo"), "Account deactivated");
+    assert_eq!(leaver_label(&record, "w-gone"), "No account");
+    let (verified, _) = export_and_replay(&app, &workspace, &operator, &check_id).await;
+    assert_eq!(verified.outcome, Outcome::Passed);
+    assert!(slack_leavers_cover(&app, &operator).await);
+
+    // 4. Lower grace days to 14: Marcus (30 days) fails, Dana (5 days) stays not due yet.
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        settings_path,
+        &operator,
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 14}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (failed_check, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(leaver_label(&record, "w-marcus"), "Account still active");
+    assert_eq!(leaver_label(&record, "w-dana"), "Not due yet");
+    assert_eq!(leaver_label(&record, "w-cleo"), "Account deactivated");
+    assert_eq!(leaver_label(&record, "w-gone"), "No account");
+    assert!(!record.to_string().contains(TOKEN));
+
+    // 5. Adopt the leavers-and-movers starter control, pin the check to it, and replay offline.
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/activation",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya",
+            "requestId": "activate-soc2", "active": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let shipped = library::require_valid().unwrap();
+    let (status, adopted) = send_json(
+        &app,
+        Method::POST,
+        "/api/starter-controls/adoptions",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "adopt-leavers",
+            "libraryVersion": shipped.version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": ["leavers-and-movers"],
+            "ownerMemberId": "priya",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let control_id = adopted["adoption"]["created"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["entryId"] == "leavers-and-movers")
+        .unwrap()["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, review) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{failed_check}/review"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap();
+    let (status, pinned) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{control_id}/evidence-links"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "expectedRevision": 1,
+            "checkId": failed_check, "evidenceRevisionDigest": digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned}");
+    assert_eq!(pinned["link"]["result"], "failed");
+
+    let (verified, bytes) = export_and_replay(&app, &workspace, &operator, &failed_check).await;
+    assert_eq!(verified.outcome, Outcome::Failed);
+    assert!(!String::from_utf8_lossy(&bytes).contains(TOKEN));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_listing() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let today = Utc::now().date_naive();
+    record_hr_roster(
+        &pool,
+        &workspace,
+        Utc::now(),
+        true,
+        vec![
+            roster_person("w-priya", Some("priya.shah@northwind.example"), None),
+            roster_person(
+                "w-cleo",
+                Some("cleo.patel@northwind.example"),
+                Some(today - Days::new(30)),
+            ),
+            roster_person(
+                "w-gone",
+                Some("gone@northwind.example"),
+                Some(today - Days::new(30)),
+            ),
+        ],
+    )
+    .await;
+
+    let mut cleo = member("U0CLEO", "Cleo Patel", "member", Some(false));
+    cleo["deleted"] = json!(true);
+    let mut no_email_priya = member("U0PRIYA", "Priya Shah", "owner", Some(true));
+    no_email_priya.as_object_mut().unwrap().remove("profile");
+
+    let enterprise_auth = (
+        "auth.test",
+        200,
+        json!({
+            "ok": true, "team": "Northwind", "team_id": "T0NORTHWIND",
+            "user_id": "U0PRIYA", "user": "priya", "enterprise_id": "E0NORTHWIND",
+            "x_oauth_scopes": "users:read,users:read.email,admin.users:read",
+        }),
+    );
+    let missing_email_auth = (
+        "auth.test",
+        200,
+        json!({
+            "ok": true, "team": "Northwind", "team_id": "T0NORTHWIND",
+            "user_id": "U0PRIYA", "user": "priya", "enterprise_id": "E0NORTHWIND",
+            "x_oauth_scopes": "users:read,admin.users:read",
+        }),
+    );
+    let admin_ok = json!({
+        "ok": true,
+        "users": [
+            {"id": "U0PRIYA", "email": "priya.shah@northwind.example", "is_active": true, "has_2fa": true, "has_sso": false},
+            {"id": "U0CLEO", "email": "cleo.patel@northwind.example", "is_active": false, "deactivated_ts": 1_762_387_200, "has_2fa": false, "has_sso": false},
+        ],
+        "response_metadata": {"next_cursor": ""},
+    });
+    let admins_ok = json!({
+        "ok": true,
+        "users": [{"id": "U0PRIYA", "is_active": true, "has_2fa": true, "has_sso": false}],
+        "response_metadata": {"next_cursor": ""},
+    });
+
+    let fake = FakeSlack::start(vec![
+        // Connect (Enterprise org install).
+        enterprise_auth.clone(),
+        // Run 1: missing users:read.email scope (no profile.email).
+        missing_email_auth,
+        ("users.list", 200, page(vec![no_email_priya], "")),
+        ("admin.users.list", 200, admin_ok.clone()),
+        ("admin.users.list", 200, admins_ok.clone()),
+        // Run 2: Enterprise org install with all scopes -> passes with deactivated_ts.
+        enterprise_auth.clone(),
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    cleo.clone(),
+                ],
+                "",
+            ),
+        ),
+        ("admin.users.list", 200, admin_ok),
+        ("admin.users.list", 200, admins_ok.clone()),
+        // Run 3: non-admin token refused by admin.users.list (`not_an_admin`).
+        enterprise_auth.clone(),
+        (
+            "users.list",
+            200,
+            page(
+                vec![member("U0PRIYA", "Priya Shah", "owner", Some(true)), cleo],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_admin"}),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_admin"}),
+        ),
+        // Run 4: users.list cut short on page 2 by rate limit.
+        enterprise_auth,
+        (
+            "users.list",
+            200,
+            page(
+                vec![member("U0PRIYA", "Priya Shah", "owner", Some(true))],
+                "page2",
+            ),
+        ),
+        (
+            "users.list",
+            429,
+            json!({"ok": false, "error": "ratelimited"}),
+        ),
+        ("admin.users.list", 200, admins_ok.clone()),
+        ("admin.users.list", 200, admins_ok),
+    ])
+    .await;
+    let config = Config::fixture_for_team(
+        workspace.clone(),
+        "E0NORTHWIND",
+        token_file(TOKEN),
+        fake.slack.clone(),
+    );
+    let app = slack_app(&pool, config);
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/test-catalog/slack.leavers-deactivated/settings/leaver_grace_days",
+        &operator,
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 14}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &operator,
+        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5, "enterpriseInstall": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Run 1: missing users:read.email -> insufficient evidence naming users:read.email.
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
+    assert!(record.to_string().contains(USERS_READ_EMAIL));
+    assert_eq!(
+        export_and_replay(&app, &workspace, &operator, &check_id)
+            .await
+            .0
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Run 2: Enterprise path with all scopes -> passes and records is_active + deactivated_ts.
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "passed");
+    assert!(record.to_string().contains("is_active: false"));
+    assert!(record.to_string().contains("deactivated_ts 1762387200"));
+    assert_eq!(
+        export_and_replay(&app, &workspace, &operator, &check_id)
+            .await
+            .0
+            .outcome,
+        Outcome::Passed
+    );
+
+    // Run 3: non-admin token on Enterprise -> insufficient evidence naming admin.users:read.
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
+    assert!(record.to_string().contains(ADMIN_USERS_READ));
+    assert_eq!(
+        export_and_replay(&app, &workspace, &operator, &check_id)
+            .await
+            .0
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Run 4: listing cut short on page 2 -> insufficient evidence with partial rate_limit.
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (check_id, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "partial");
+    assert_eq!(record["coverage"]["reasons"], json!(["rate_limit"]));
+    assert_eq!(
+        export_and_replay(&app, &workspace, &operator, &check_id)
+            .await
+            .0
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_leaver_permission_and_cross_workspace_boundaries_are_enforced() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let other_operator = session(&pool, &other_workspace, "other", Role::Operator).await;
+
+    let members_page = || {
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    member("U0MARCUS", "Marcus Lee", "member", Some(true)),
+                ],
+                "",
+            ),
+        )
+    };
+    let fake = FakeSlack::start(vec![
+        auth_test("T0NORTHWIND"),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+        auth_test("T0NORTHWIND"),
+        members_page(),
+    ])
+    .await;
+    let config = Config::fixture(workspace.clone(), token_file(TOKEN), fake.slack.clone());
+    let app = slack_app(&pool, config);
+
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &operator,
+        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        "/api/test-catalog/slack.leavers-deactivated/settings/leaver_grace_days",
+        &operator,
+        Some(json!({"state": "operator", "value": {"kind": "days", "days": 14}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Non-operator roles get 403 on both Slack runs and leaver test settings.
+    for (member_id, role) in [
+        ("amara", Role::Reviewer),
+        ("marcus", Role::Tester),
+        ("li", Role::Participant),
+    ] {
+        let headers = session(&pool, &workspace, member_id, role).await;
+        let (run_status, run_body) = send_json(
+            &app,
+            Method::POST,
+            "/api/connectors/slack/run",
+            &headers,
+            None,
+        )
+        .await;
+        assert_eq!(run_status, crate::route_guard::WRONG_ROLE, "{run_body}");
+        assert_eq!(run_body["error"], "role_not_allowed");
+
+        let (setting_status, setting_body) = send_json(
+            &app,
+            Method::PUT,
+            "/api/test-catalog/slack.leavers-deactivated/settings/leaver_grace_days",
+            &headers,
+            Some(json!({"state": "operator", "value": {"kind": "days", "days": 7}})),
+        )
+        .await;
+        assert_eq!(
+            setting_status,
+            crate::route_guard::WRONG_ROLE,
+            "{setting_body}"
+        );
+        assert_eq!(setting_body["error"], "role_not_allowed");
+    }
+
+    // Another workspace records a newer roster naming marcus.lee@northwind.example as a leaver:
+    // this workspace must never read it.
+    let left = Some(Utc::now().date_naive() - Days::new(30));
+    record_hr_roster(
+        &pool,
+        &other_workspace,
+        Utc::now(),
+        true,
+        vec![roster_person(
+            "w-other",
+            Some("marcus.lee@northwind.example"),
+            left,
+        )],
+    )
+    .await;
+
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert!(!record.to_string().contains("marcus.lee@northwind.example"));
+
+    // Record this workspace's own roster (older than other_workspace's) and run again.
+    record_hr_roster(
+        &pool,
+        &workspace,
+        Utc::now() - Duration::hours(1),
+        true,
+        vec![roster_person(
+            "w-own",
+            Some("own-leaver@northwind.example"),
+            left,
+        )],
+    )
+    .await;
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (own_check, outcome, record) = latest_leaver_check(&pool, &workspace).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(leaver_label(&record, "w-own"), "No account");
+    assert!(!record.to_string().contains(TOKEN));
+
+    // Cross-workspace export of own_check answers 404 byte-identical to a missing check.
+    let (foreign_status, _, foreign_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{own_check}/connector-record"),
+        &other_operator,
+        Some(json!({ "workspaceId": other_workspace })),
+    )
+    .await;
+    let (missing_status, _, missing_bytes) = send_raw(
+        &app,
+        Method::POST,
+        "/api/checks/nonexistent-check-id/connector-record",
+        &other_operator,
+        Some(json!({ "workspaceId": other_workspace })),
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_bytes, missing_bytes);
 }

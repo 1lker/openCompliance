@@ -47,7 +47,9 @@ impl SlackError {
         match code {
             "not_authed" | "invalid_auth" | "token_revoked" | "token_expired"
             | "account_inactive" => Self::Authentication,
-            "missing_scope" | "no_permission" | "not_allowed_token_type" => Self::MissingScope,
+            "missing_scope" | "no_permission" | "not_allowed_token_type" | "not_an_admin" => {
+                Self::MissingScope
+            }
             "paid_only" | "enterprise_is_restricted" | "team_not_on_enterprise" => Self::Plan,
             "ratelimited" => Self::RateLimited,
             _ => Self::Unavailable,
@@ -137,7 +139,15 @@ impl Install {
     }
 }
 
-/// One member as `users.list` describes it. `has_2fa` is only present for admin callers.
+/// Profile fields `users.list` carries when `users:read.email` is granted.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub(crate) struct Profile {
+    #[serde(default)]
+    pub(crate) email: Option<String>,
+}
+
+/// One member as `users.list` describes it. `has_2fa` is only present for admin callers, and
+/// `profile.email` requires `users:read.email`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Member {
     pub(crate) id: String,
@@ -157,6 +167,8 @@ pub struct Member {
     pub(crate) is_primary_owner: bool,
     #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
+    #[serde(default)]
+    pub(crate) profile: Option<Profile>,
 }
 
 /// One user as `admin.users.list` describes it on an Enterprise organization install.
@@ -164,9 +176,31 @@ pub struct Member {
 pub struct AdminUser {
     pub(crate) id: String,
     #[serde(default)]
+    pub(crate) email: Option<String>,
+    #[serde(default)]
+    pub(crate) is_active: Option<bool>,
+    #[serde(default)]
+    pub(crate) is_bot: bool,
+    #[serde(default)]
+    pub(crate) deactivated_ts: Option<i64>,
+    #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
     #[serde(default)]
     pub(crate) has_sso: Option<bool>,
+}
+
+impl AdminUser {
+    /// A person's account, active or deactivated: not a bot and not Slackbot.
+    pub(crate) fn person(&self) -> bool {
+        !self.is_bot && self.id != SLACKBOT
+    }
+
+    pub(crate) fn email(&self) -> Option<&str> {
+        self.email
+            .as_deref()
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+    }
 }
 
 /// Every user `admin.users.list` returned, and the error that stopped it early, if any.
@@ -177,9 +211,22 @@ pub struct AdminListing {
 }
 
 impl Member {
+    /// A person's account, active or deactivated: not a bot and not Slackbot.
+    pub(crate) fn person(&self) -> bool {
+        !self.is_bot && self.id != SLACKBOT
+    }
+
     /// An active person: not deactivated, not a bot and not Slackbot.
     pub(crate) fn active_person(&self) -> bool {
-        !self.deleted && !self.is_bot && self.id != SLACKBOT
+        !self.deleted && self.person()
+    }
+
+    pub(crate) fn email(&self) -> Option<&str> {
+        self.profile
+            .as_ref()
+            .and_then(|profile| profile.email.as_deref())
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
     }
 
     pub(crate) fn privileged(&self) -> bool {
