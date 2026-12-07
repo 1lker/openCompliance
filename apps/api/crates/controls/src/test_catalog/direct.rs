@@ -360,7 +360,9 @@ mod tests {
             codes(&[
                 ("aicpa-soc2-security", "CC8.1"),
                 ("iso-iec-27001", "A.8.29"),
-                ("tr-big-rehberi", "3.2.6.7")
+                ("tr-big-rehberi", "3.2.6.7"),
+                ("eu-nis2", "CIR-6.2.2"),
+                ("eu-dora", "RTS-1774-ART-16"),
             ])
         );
 
@@ -371,7 +373,10 @@ mod tests {
             codes(&[
                 ("aicpa-soc2-security", "CC6.7"),
                 ("iso-iec-27001", "A.5.14"),
-                ("tr-big-rehberi", "3.1.4.8")
+                ("tr-big-rehberi", "3.1.4.8"),
+                ("eu-nis2", "CIR-6.7.2"),
+                ("eu-dora", "RTS-1774-ART-14"),
+                ("eu-dora", "RTS-1774-ART-35"),
             ])
         );
     }
@@ -477,8 +482,10 @@ mod tests {
             let guide = ("tr-big-rehberi".to_owned(), code.to_owned());
             assert!(direct_codes(rule).contains(&guide), "{rule}: {code}");
         }
-        // KVKK MADDE-12-1 stands where the research names GDPR ART-32; no shipped test reads
-        // what an Essential Eight control asks.
+        // KVKK MADDE-12-1 follows the GDPR ART-32 one-rule (enforced across all shipped tests by
+        // `gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests`); no shipped
+        // data-store encryption or network-exposure test reads what an Essential Eight control
+        // asks.
         let kvkk = ("tr-kvkk".to_owned(), "MADDE-12-1".to_owned());
         for rule in [
             "aws-efs-encrypted",
@@ -581,7 +588,9 @@ mod tests {
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
 
         // Peer groups included by the rule: managed database public exposure, Lambda public
-        // endpoints, all shipped MFA / 2SV checks, and repository credential-leakage checks.
+        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS
+        // and Google Cloud backup coverage, restore-testing, access-protection, immutability, and
+        // encryption/resilience checks.
         let required_peers = [
             "aws-rds-not-public",
             "azure-sql-public-network",
@@ -606,6 +615,18 @@ mod tests {
             "okta.admin-mfa",
             "github.secret-scanning-enabled",
             "github.secret-alerts-resolved",
+            "aws-backup-plan-coverage-and-jobs",
+            "aws-backup-restore-testing",
+            "aws-backup-vault-access-controls",
+            "aws-backup-vault-lock-immutability",
+            "aws-backup-vault-security-and-resilience",
+            "aws-s3-object-lock-compliance",
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "google-cloud.backupdr-restore-operations",
+            "google-cloud.backupdr-vault-iam-controls",
+            "google-cloud.backupdr-vault-immutability-lock",
+            "google-cloud.backupdr-vault-security-and-resilience",
+            "google-cloud.storage-bucket-lock-immutability",
         ];
         let mut missing_required = Vec::new();
         for rule in required_peers {
@@ -657,33 +678,659 @@ mod tests {
         );
     }
 
+    fn codes_in(rule: &str, framework: &str) -> BTreeSet<String> {
+        direct_codes(rule)
+            .into_iter()
+            .filter_map(|(fw, code)| (fw == framework).then_some(code))
+            .collect()
+    }
+
+    fn rules_with(framework: &str, code: &str) -> BTreeSet<&'static str> {
+        let target = (framework.to_owned(), code.to_owned());
+        SHIPPED
+            .iter()
+            .filter(|rule| direct_codes(rule.rule.id).contains(&target))
+            .map(|rule| rule.rule.id)
+            .collect()
+    }
+
+    fn rule_set(ids: &[&'static str]) -> BTreeSet<&'static str> {
+        ids.iter().copied().collect()
+    }
+
     #[test]
-    fn no_test_supports_a_requirement_of_a_pack_the_research_names_for_no_test() {
-        // Neither the connector research nor the framework research names a requirement of these
-        // packs for any test. Their starter controls name tests, so each pack had tests through
-        // them before; a mapping needs research that names the requirement for the test.
-        let unnamed = [
-            "eu-nis2",
-            "eu-dora",
-            "eu-ai-act",
-            "eu-cra",
-            "uk-gdpr",
-            "uk-cyber-essentials",
-        ];
-        for framework in unnamed {
+    fn uk_gdpr_article_32_follows_eu_gdpr_article_32_across_shipped_tests() {
+        let eu_art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
+        let uk_art_32 = ("uk-gdpr".to_owned(), "ART-32".to_owned());
+        let mut count = 0usize;
+
+        for rule in SHIPPED {
+            let id = rule.rule.id;
+            let supported = direct_codes(id);
+            let uk_codes = codes_in(id, "uk-gdpr");
+            let has_eu = supported.contains(&eu_art_32);
+            let has_uk = supported.contains(&uk_art_32);
+
+            assert_eq!(
+                has_uk, has_eu,
+                "{id}: uk-gdpr ART-32 must mirror eu-gdpr ART-32"
+            );
+            if has_uk {
+                count += 1;
+                assert_eq!(
+                    uk_codes,
+                    BTreeSet::from(["ART-32".to_owned()]),
+                    "{id}: only ART-32 may be mapped in uk-gdpr"
+                );
+            } else {
+                assert!(
+                    uk_codes.is_empty(),
+                    "{id}: unexpected uk-gdpr mappings {uk_codes:?}"
+                );
+            }
+        }
+        assert_eq!(count, 72);
+        // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
+        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
+        // backup checks meet the ART-32 backup, protection and recovery rule.
+        assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        for backup_rule in [
+            "aws-backup-plan-coverage-and-jobs",
+            "aws-backup-restore-testing",
+            "aws-backup-vault-access-controls",
+            "aws-backup-vault-lock-immutability",
+            "aws-backup-vault-security-and-resilience",
+            "aws-s3-object-lock-compliance",
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "google-cloud.backupdr-restore-operations",
+            "google-cloud.backupdr-vault-iam-controls",
+            "google-cloud.backupdr-vault-immutability-lock",
+            "google-cloud.backupdr-vault-security-and-resilience",
+            "google-cloud.storage-bucket-lock-immutability",
+        ] {
             assert!(
-                SHIPPED.iter().any(|rule| inherited(rule)
-                    .iter()
-                    .any(|(mapped_to, _)| mapped_to == framework)),
-                "{framework}: no starter control of a test maps to it"
+                direct_codes(backup_rule).contains(&uk_art_32),
+                "{backup_rule} must carry uk-gdpr ART-32"
             );
         }
+        for excluded in [
+            "aws-ec2-no-admin-ports-open",
+            "aws-config-recorder-enabled",
+            "github.code-scanning-enabled",
+            "google-workspace.leavers-suspended",
+            "google-cloud.no-default-network",
+        ] {
+            assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn uk_cyber_essentials_follows_one_rule_across_shipped_tests() {
+        let allowed = BTreeSet::from([
+            "CE-2.3".to_owned(),
+            "CE-2.5".to_owned(),
+            "CE-3.2".to_owned(),
+            "CE-4.3".to_owned(),
+            "CE-4.4".to_owned(),
+            "CE-5.3".to_owned(),
+        ]);
         for rule in SHIPPED {
-            let mapped: Vec<_> = direct_codes(rule.rule.id)
-                .into_iter()
-                .filter(|(framework, _)| unnamed.contains(&framework.as_str()))
-                .collect();
-            assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+            let mapped = codes_in(rule.rule.id, "uk-cyber-essentials");
+            let unexpected: Vec<_> = mapped.difference(&allowed).cloned().collect();
+            assert!(
+                unexpected.is_empty(),
+                "{}: unexpected uk-cyber-essentials codes {unexpected:?}",
+                rule.rule.id
+            );
+        }
+
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-2.3"),
+            rule_set(&[
+                "aws-ssm-windows-feature-inventory",
+                "google-cloud.osconfig-windows-inventory",
+            ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-2.5"),
+            rule_set(&[
+                "aws-s3-account-public-access-block",
+                "azure-storage-no-public-blob-access",
+                "google-cloud.bucket-not-public",
+                "aws-lambda-function-url-auth",
+                "aws-lambda-not-public",
+                "aws-ecr-no-public-repository-policy",
+                "aws-sns-topic-policy-not-public",
+                "aws-sqs-queue-policy-not-public",
+                "github.repository-visibility-approved",
+            ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-3.2"),
+            rule_set(&[
+                "aws-ssm-os-version-and-eol",
+                "google-cloud.vm-os-version-and-eol",
+                "aws-unsupported-online-service-runtimes",
+                "google-cloud.unsupported-online-service-runtimes",
+            ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-4.3"),
+            rule_set(&["google-workspace.leavers-suspended"])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-4.4"),
+            rule_set(&[
+                "aws-root-mfa",
+                "aws-iam-admin-users-mfa",
+                "aws-iam-console-users-mfa",
+                "github.org-2fa-required",
+                "github.members-without-2fa",
+                "github.outside-collaborators-without-2fa",
+                "google-workspace.selected-super-admin-2sv",
+                "google-workspace.all-users-2sv",
+                "google-workspace.2sv-enforced-policy",
+                "microsoft-entra-id-admin-mfa",
+                "okta.admin-mfa",
+                "slack.admins-2fa-or-sso",
+                "slack.all-users-2fa-or-sso",
+            ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-5.3"),
+            rule_set(&[
+                "aws-ssm-app-control-compliance",
+                "google-cloud.osconfig-app-control-policies",
+            ])
+        );
+
+        // Cloud port-rule checks, cross-account AWS sharing (SSM documents/snapshots/AMIs),
+        // password-policy checks passing at length 8 without a deny list (CE-4.8), vulnerability
+        // SLAs allowing 30 days on internal servers (CE-3.4), cloud threat detectors, backups,
+        // encryption checks and HR metadata checks carry no uk-cyber-essentials mapping, nor do
+        // Cyber Essentials Plus assessor test cases (CEP-*).
+        for excluded in [
+            "aws-ec2-no-admin-ports-open",
+            "aws-ec2-no-high-risk-ports-open",
+            "azure-nsg-no-rdp-from-internet",
+            "azure-nsg-no-ssh-from-internet",
+            "google-cloud.fw-no-public-rdp",
+            "google-cloud.fw-no-public-ssh",
+            "aws-ssm-documents-not-public",
+            "aws-iam-password-policy",
+            "aws-inspector-vulnerability-sla",
+            "google-cloud.scc-vulnerability-sla",
+            "google-cloud.vm-os-vulnerability-remediation-sla",
+            "github.dependabot-critical-within-sla",
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "aws-rds-encrypted",
+            "aws-backup-plan-coverage-and-jobs",
+            "rippling.leavers-have-end-date",
+        ] {
+            assert!(
+                codes_in(excluded, "uk-cyber-essentials").is_empty(),
+                "{excluded}"
+            );
+        }
+    }
+
+    #[test]
+    fn eu_nis2_follows_one_rule_across_shipped_tests() {
+        let allowed: BTreeSet<String> = [
+            "ART-21(2)(j)",
+            "CIR-1.2.5",
+            "CIR-3.2.1",
+            "CIR-3.2.2",
+            "CIR-4.2.2",
+            "CIR-4.2.6",
+            "CIR-6.2.2",
+            "CIR-6.3.1",
+            "CIR-6.4.1",
+            "CIR-6.7.2",
+            "CIR-6.9.2",
+            "CIR-6.10.1",
+            "CIR-9.2",
+            "CIR-11.2.2",
+            "CIR-11.3.2",
+            "CIR-11.5.4",
+            "CIR-11.6.2",
+            "CIR-11.7.1",
+            "CIR-12.4.1",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+
+        for rule in SHIPPED {
+            let mapped = codes_in(rule.rule.id, "eu-nis2");
+            let unexpected: Vec<_> = mapped.difference(&allowed).cloned().collect();
+            assert!(
+                unexpected.is_empty(),
+                "{}: unexpected eu-nis2 codes {unexpected:?}",
+                rule.rule.id
+            );
+        }
+
+        // MFA checks carry both Directive ART-21(2)(j) and CIR-11.7.1.
+        let mfa = rules_with("uk-cyber-essentials", "CE-4.4");
+        assert_eq!(rules_with("eu-nis2", "ART-21(2)(j)"), mfa);
+        assert_eq!(rules_with("eu-nis2", "CIR-11.7.1"), mfa);
+
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-1.2.5"),
+            rule_set(&[
+                "github.change-approval",
+                "github.code-owner-review-required",
+                "github.required-approving-reviews",
+            ])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-3.2.1"),
+            rule_set(&[
+                "aws-cloudtrail-all-regions",
+                "azure-activitylog-diagnostic-setting",
+                "aws-cloudwatch-app-control-event-logging",
+                "google-cloud.cloud-logging-app-control-events",
+                "aws-guardduty-enabled",
+                "azure-defender-plans-enabled",
+            ])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-3.2.2"),
+            rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-4.2.2"),
+            rule_set(&[
+                "aws-backup-plan-coverage-and-jobs",
+                "google-cloud.backupdr-plan-coverage-and-jobs",
+                "aws-backup-vault-access-controls",
+                "google-cloud.backupdr-vault-iam-controls",
+                "aws-backup-vault-lock-immutability",
+                "aws-s3-object-lock-compliance",
+                "google-cloud.backupdr-vault-immutability-lock",
+                "google-cloud.storage-bucket-lock-immutability",
+                "aws-backup-vault-security-and-resilience",
+                "google-cloud.backupdr-vault-security-and-resilience",
+            ])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-4.2.6"),
+            rule_set(&[
+                "aws-backup-restore-testing",
+                "google-cloud.backupdr-restore-operations",
+            ])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-6.2.2"),
+            rule_set(&["github.code-scanning-enabled"])
+        );
+        let config_monitoring: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.9")
+            .union(&rule_set(&[
+                "aws-ssm-windows-feature-inventory",
+                "google-cloud.osconfig-windows-inventory",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-nis2", "CIR-6.3.1"), config_monitoring);
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-6.4.1"),
+            rules_with("iso-iec-27001", "A.8.32")
+        );
+        let network_and_email: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.20")
+            .union(&rules_with("iso-iec-27001", "A.5.14"))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-nis2", "CIR-6.7.2"), network_and_email);
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-6.9.2"),
+            rule_set(&[
+                "aws-ssm-app-control-compliance",
+                "google-cloud.osconfig-app-control-policies",
+            ])
+        );
+        let vuln_handling: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.8")
+            .union(&rule_set(&[
+                "aws-inspector-scanning-coverage",
+                "aws-inspector-vulnerability-sla",
+                "google-cloud.scc-vulnerability-sla",
+                "google-cloud.vm-os-vulnerability-remediation-sla",
+                "google-cloud.vulnerability-scanning-cadence",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-nis2", "CIR-6.10.1"), vuln_handling);
+        let crypto: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.24")
+            .union(&rule_set(&[
+                "aws-backup-vault-security-and-resilience",
+                "google-cloud.backupdr-vault-security-and-resilience",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-nis2", "CIR-9.2"), crypto);
+        let access_rights: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.3")
+            .union(&rules_with("iso-iec-27001", "A.8.4"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rules_with("iso-iec-27001", "A.5.18"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rule_set(&[
+                "aws-backup-vault-access-controls",
+                "google-cloud.backupdr-vault-iam-controls",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-nis2", "CIR-11.2.2"), access_rights);
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-11.3.2"),
+            rules_with("iso-iec-27001", "A.8.2")
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-11.5.4"),
+            rule_set(&["google-workspace.leavers-suspended"])
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-11.6.2"),
+            rules_with("iso-iec-27001", "A.5.17")
+        );
+        assert_eq!(
+            rules_with("eu-nis2", "CIR-12.4.1"),
+            rules_with("iso-iec-27001", "A.5.9")
+        );
+
+        // Public snapshot/AMI sharing checks (data-copy leakage), OS/runtime EOL lifecycle
+        // catalog checks, and zero-requirement checks carry no eu-nis2 mapping, and encryption-only
+        // recovery-point checks do not carry CIR-4.2.2.
+        assert!(!codes_in("aws-backup-recovery-points-encrypted", "eu-nis2").contains("CIR-4.2.2"));
+        for excluded in [
+            "aws-documentdb-manual-snapshot-not-public",
+            "aws-ec2-ebs-snapshots-not-public",
+            "aws-ec2-no-public-amis",
+            "aws-neptune-snapshots-not-public",
+            "aws-rds-snapshots-not-public",
+            "aws-ssm-os-version-and-eol",
+            "google-cloud.vm-os-version-and-eol",
+            "aws-unsupported-online-service-runtimes",
+            "google-cloud.unsupported-online-service-runtimes",
+            "azure-defender-alert-notifications",
+            "azure-defender-security-contact",
+            "email-domain-dmarc-aggregate-report-address",
+            "email-domain-dmarc-failure-report-address",
+            "email-domain-dmarc-report-destination-authorised",
+            "google-cloud.no-default-network",
+            "rippling.leavers-have-end-date",
+        ] {
+            assert!(codes_in(excluded, "eu-nis2").is_empty(), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn eu_dora_follows_one_rule_across_shipped_tests() {
+        let allowed: BTreeSet<String> = [
+            "DORA-ART-8(4)-(6)",
+            "DORA-ART-10",
+            "DORA-ART-12(1)-(3)",
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-7",
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-16",
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-23",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34",
+            "RTS-1774-ART-35",
+            "RTS-1774-ART-38",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+
+        let eol_rules = rule_set(&[
+            "aws-ssm-os-version-and-eol",
+            "google-cloud.vm-os-version-and-eol",
+            "aws-unsupported-online-service-runtimes",
+            "google-cloud.unsupported-online-service-runtimes",
+        ]);
+
+        for rule in SHIPPED {
+            let mapped = codes_in(rule.rule.id, "eu-dora");
+            let unexpected: Vec<_> = mapped.difference(&allowed).cloned().collect();
+            assert!(
+                unexpected.is_empty(),
+                "{}: unexpected eu-dora codes {unexpected:?}",
+                rule.rule.id
+            );
+
+            // Title III simplified articles mirror their Title II counterparts: ART-33 mirrors
+            // ART-21; ART-34 mirrors ART-10, ART-12 and ART-23 (plus outdated/unsupported OS and
+            // runtime checks under Article 34(e)); ART-35 mirrors Title II's data, system, key and
+            // network articles (ART-6, ART-7, ART-11, ART-13 and ART-14); ART-38 mirrors ART-17.
+            assert_eq!(
+                mapped.contains("RTS-1774-ART-33"),
+                mapped.contains("RTS-1774-ART-21"),
+                "{}: RTS-1774-ART-33 must mirror RTS-1774-ART-21",
+                rule.rule.id
+            );
+            assert_eq!(
+                mapped.contains("RTS-1774-ART-34"),
+                mapped.contains("RTS-1774-ART-10")
+                    || mapped.contains("RTS-1774-ART-12")
+                    || mapped.contains("RTS-1774-ART-23")
+                    || eol_rules.contains(rule.rule.id),
+                "{}: RTS-1774-ART-34 must mirror ART-10 | ART-12 | ART-23 | EOL checks",
+                rule.rule.id
+            );
+            assert_eq!(
+                mapped.contains("RTS-1774-ART-35"),
+                mapped.contains("RTS-1774-ART-6")
+                    || mapped.contains("RTS-1774-ART-7")
+                    || mapped.contains("RTS-1774-ART-11")
+                    || mapped.contains("RTS-1774-ART-13")
+                    || mapped.contains("RTS-1774-ART-14"),
+                "{}: RTS-1774-ART-35 must mirror ART-6 | ART-7 | ART-11 | ART-13 | ART-14",
+                rule.rule.id
+            );
+            assert_eq!(
+                mapped.contains("RTS-1774-ART-38"),
+                mapped.contains("RTS-1774-ART-17"),
+                "{}: RTS-1774-ART-38 must mirror RTS-1774-ART-17",
+                rule.rule.id
+            );
+        }
+
+        assert_eq!(
+            rules_with("eu-dora", "DORA-ART-8(4)-(6)"),
+            rule_set(&["aws-config-recorder-enabled"])
+        );
+        let threat = rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"]);
+        assert_eq!(rules_with("eu-dora", "DORA-ART-10"), threat);
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-23"), threat);
+
+        assert_eq!(
+            rules_with("eu-dora", "DORA-ART-12(1)-(3)"),
+            rule_set(&[
+                "aws-backup-plan-coverage-and-jobs",
+                "google-cloud.backupdr-plan-coverage-and-jobs",
+                "aws-backup-restore-testing",
+                "google-cloud.backupdr-restore-operations",
+                "aws-backup-vault-access-controls",
+                "google-cloud.backupdr-vault-iam-controls",
+                "aws-backup-vault-lock-immutability",
+                "aws-s3-object-lock-compliance",
+                "google-cloud.backupdr-vault-immutability-lock",
+                "google-cloud.storage-bucket-lock-immutability",
+                "aws-backup-vault-security-and-resilience",
+                "google-cloud.backupdr-vault-security-and-resilience",
+            ])
+        );
+        assert!(
+            !codes_in("aws-backup-recovery-points-encrypted", "eu-dora")
+                .contains("DORA-ART-12(1)-(3)")
+        );
+
+        let key_mgmt = rule_set(&["aws-kms-keys-not-public", "azure-keyvault-recoverable"]);
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-7"), key_mgmt);
+        let data_encryption: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.24")
+            .difference(&key_mgmt)
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rule_set(&[
+                "aws-backup-vault-security-and-resilience",
+                "google-cloud.backupdr-vault-security-and-resilience",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-6"), data_encryption);
+
+        let dora_vuln: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.8")
+            .union(&rule_set(&[
+                "aws-inspector-scanning-coverage",
+                "aws-inspector-vulnerability-sla",
+                "google-cloud.scc-vulnerability-sla",
+                "google-cloud.vm-os-vulnerability-remediation-sla",
+                "google-cloud.vulnerability-scanning-cadence",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-10"), dora_vuln);
+
+        let data_and_system: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.12")
+            .union(&rule_set(&[
+                "aws-securityhub-enabled",
+                "rippling.device-disk-encryption",
+                "github.secret-alerts-resolved",
+                "aws-ssm-app-control-compliance",
+                "google-cloud.osconfig-app-control-policies",
+                "aws-ssm-windows-feature-inventory",
+                "google-cloud.osconfig-windows-inventory",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-11"), data_and_system);
+
+        let dora_logging: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.15")
+            .union(&rule_set(&[
+                "aws-cloudwatch-app-control-event-logging",
+                "google-cloud.cloud-logging-app-control-events",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-12"), dora_logging);
+        assert_eq!(
+            rules_with("eu-dora", "RTS-1774-ART-13"),
+            rules_with("iso-iec-27001", "A.8.20")
+        );
+        let in_transit: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.5.14")
+            .union(&rule_set(&[
+                "aws-dax-encryption",
+                "azure-storage-min-tls",
+                "azure-storage-secure-transfer",
+                "google-cloud.sql-ssl-enforced",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-14"), in_transit);
+        assert_eq!(
+            rules_with("eu-dora", "RTS-1774-ART-16"),
+            rule_set(&["github.code-scanning-enabled"])
+        );
+        assert_eq!(
+            rules_with("eu-dora", "RTS-1774-ART-17"),
+            rules_with("iso-iec-27001", "A.8.32")
+        );
+        assert_eq!(
+            rules_with("eu-dora", "RTS-1774-ART-20"),
+            rule_set(&["google-workspace.leavers-suspended"])
+        );
+        let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
+            .union(&rules_with("iso-iec-27001", "A.8.3"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rules_with("iso-iec-27001", "A.8.4"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rules_with("iso-iec-27001", "A.8.5"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rules_with("iso-iec-27001", "A.5.18"))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .union(&rule_set(&[
+                "aws-backup-vault-access-controls",
+                "google-cloud.backupdr-vault-iam-controls",
+            ]))
+            .copied()
+            .collect();
+        assert_eq!(rules_with("eu-dora", "RTS-1774-ART-21"), access_control);
+
+        // Periodic key rotation (neither ART-21 nor ART-33 requires periodic key rotation) and
+        // zero-requirement checks carry no eu-dora mapping, and umbrella/testing/HR clauses carry
+        // none.
+        for excluded in [
+            "google-cloud.iam-sa-keys-rotated",
+            "azure-defender-alert-notifications",
+            "azure-defender-security-contact",
+            "email-domain-dmarc-aggregate-report-address",
+            "email-domain-dmarc-failure-report-address",
+            "email-domain-dmarc-report-destination-authorised",
+            "google-cloud.no-default-network",
+            "rippling.leavers-have-end-date",
+        ] {
+            assert!(codes_in(excluded, "eu-dora").is_empty(), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn eu_ai_act_has_no_direct_mappings_across_shipped_tests() {
+        // Starter controls that name shipped tests still map to eu-ai-act, so control-based
+        // counting would falsely mark requirements tested; by stated rule, every EU AI Act
+        // obligation governs an AI system, GPAI model, dataset, AI QMS or regulatory sandbox,
+        // which none of the shipped operational cloud, identity, endpoint, DNS or repository
+        // checks verify.
+        assert!(
+            SHIPPED.iter().any(|rule| inherited(rule)
+                .iter()
+                .any(|(framework, _)| framework == "eu-ai-act")),
+            "eu-ai-act: no starter control of a test maps to it"
+        );
+        for rule in SHIPPED {
+            let mapped = codes_in(rule.rule.id, "eu-ai-act");
+            assert!(
+                mapped.is_empty(),
+                "{} must carry no direct eu-ai-act mapping: {mapped:?}",
+                rule.rule.id
+            );
+        }
+    }
+
+    #[test]
+    fn eu_cra_has_no_direct_mappings_across_shipped_tests() {
+        // Starter controls that name shipped tests still map to eu-cra; by stated rule, every
+        // Cyber Resilience Act obligation governs products with digital elements placed on the
+        // Union market, their Annex I Part I properties, SBOMs and post-market security updates,
+        // which none of the shipped operational cloud, identity, endpoint, DNS or repository
+        // checks verify.
+        assert!(
+            SHIPPED.iter().any(|rule| inherited(rule)
+                .iter()
+                .any(|(framework, _)| framework == "eu-cra")),
+            "eu-cra: no starter control of a test maps to it"
+        );
+        for rule in SHIPPED {
+            let mapped = codes_in(rule.rule.id, "eu-cra");
+            assert!(
+                mapped.is_empty(),
+                "{} must carry no direct eu-cra mapping: {mapped:?}",
+                rule.rule.id
+            );
         }
     }
 
@@ -709,6 +1356,10 @@ mod tests {
                 ("eu-gdpr", "ART-32"),
                 ("tr-kvkk", "MADDE-12-1"),
                 ("tr-big-rehberi", "3.2.1.7"),
+                ("eu-nis2", "CIR-11.6.2"),
+                ("eu-dora", "RTS-1774-ART-11"),
+                ("eu-dora", "RTS-1774-ART-35"),
+                ("uk-gdpr", "ART-32"),
             ]
             .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
         );

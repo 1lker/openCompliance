@@ -1,13 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
 import type { HrPerson, RipplingConnection, RipplingDevice, RipplingRun } from "../src/rippling-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
+type TestCatalog = components["schemas"]["TestCatalog"];
+type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
+
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 const path = "**/api/connectors/rippling";
+const catalogPath = "**/api/test-catalog";
 const periodPath = /\/api\/connectors\/rippling\/joiners-and-leavers\?/;
 const finishedAt = "2026-12-05T09:00:00Z";
 
@@ -92,9 +97,80 @@ function connection(overrides: Partial<RipplingConnection> = {}, missing: string
   } as RipplingConnection;
 }
 
+function catalogEntry(
+  ruleId: string,
+  title: string,
+  provider: TestCatalogEntry["provider"],
+  scope?: { result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string },
+): TestCatalogEntry {
+  return {
+    ruleId,
+    title,
+    provider,
+    version: `${ruleId}@1`,
+    permissions: [],
+    resourceScope: "Connected Rippling company.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Fix the underlying finding and run again.",
+    versions: [{
+      version: `${ruleId}@1`,
+      checks: title,
+      passesWhen: "All items pass.",
+      failsWhen: "Any item fails.",
+      insufficientWhen: "Data could not be read in full.",
+    }],
+    connectorHealth: "configured",
+    state: scope ? "run" : "never_run",
+    scopes: scope ? [{
+      targetId: "rippling-company",
+      targetName: "Rippling",
+      result: scope.result,
+      ruleVersion: `${ruleId}@1`,
+      versionKnown: true,
+      checkId: scope.checkId,
+      checkedAt: scope.checkedAt,
+      coverage: "complete",
+      coverageReasons: [],
+      runReason: null,
+      lastCompleteRunAt: scope.checkedAt,
+    }] : [],
+  };
+}
+
+function defaultCatalog(access: WorkspaceAccess = operator): TestCatalog {
+  return {
+    access,
+    entries: [
+      catalogEntry(
+        "rippling.device-disk-encryption",
+        "Disk encryption of computers managed through Rippling",
+        "rippling",
+        { result: "failed", checkId: "check-rippling-disk-encryption", checkedAt: finishedAt },
+      ),
+      catalogEntry(
+        "rippling.leavers-have-end-date",
+        "People who left have an end date recorded",
+        "rippling",
+        { result: "passed", checkId: "check-rippling-leavers", checkedAt: finishedAt },
+      ),
+      catalogEntry(
+        "google-workspace.leavers-suspended",
+        "Accounts of people who left are suspended",
+        "google_workspace",
+        { result: "failed", checkId: "check-google-leavers", checkedAt: "2026-12-05T08:00:00Z" },
+      ),
+    ],
+    unknown: [],
+  };
+}
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  if (access.role === "operator") {
+    await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(access) }));
+  }
 }
 
 async function expectAccessible(page: Page) {
@@ -124,10 +200,52 @@ function deviceRows(page: Page) {
   return page.getByRole("table", { name: "Rippling devices" }).getByRole("row").filter({ hasText: "SN-" });
 }
 
-/** The value beside the Coverage label of the device result. */
-function coverageOf(page: Page) {
-  return page.getByRole("region", { name: "Device disk encryption" }).getByRole("term").filter({ hasText: "Coverage" }).locator("+ dd");
+function testRow(page: Page, title: string) {
+  return page.getByRole("table", { name: "Rippling tests" }).getByRole("row").filter({ hasText: title });
 }
+
+/** The coverage text inside the device disk encryption row of the Tests table. */
+function coverageOf(page: Page) {
+  return testRow(page, "Disk encryption of computers managed through Rippling")
+    .locator('[data-status-form]:not([data-status-form="badge"])')
+    .last();
+}
+
+test("Tests table lists every test that runs on or reads Rippling and links each to its test page", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.goto("/rippling");
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(header.getByRole("heading", { name: "Rippling", level: 1 })).toBeVisible();
+  await expect(header).toContainText("Connected");
+
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("Every 24 hours");
+  await expect(facts).not.toContainText("1 company");
+  await expect(facts).not.toContainText("Connected");
+
+  const deviceTest = testRow(page, "Disk encryption of computers managed through Rippling");
+  await expect(deviceTest.getByRole("link", { name: "Disk encryption of computers managed through Rippling" }))
+    .toHaveAttribute("href", "/tests?rule=rippling.device-disk-encryption");
+  await expect(deviceTest).toContainText("Failed");
+  await expect(deviceTest.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-rippling-disk-encryption/);
+
+  const leaversEndDate = testRow(page, "People who left have an end date recorded");
+  await expect(leaversEndDate.getByRole("link", { name: "People who left have an end date recorded" }))
+    .toHaveAttribute("href", "/tests?rule=rippling.leavers-have-end-date");
+  await expect(leaversEndDate).toContainText("Passed");
+  await expect(leaversEndDate.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-rippling-leavers/);
+
+  const googleLeavers = testRow(page, "Accounts of people who left are suspended");
+  await expect(googleLeavers.getByRole("link", { name: "Accounts of people who left are suspended" }))
+    .toHaveAttribute("href", "/tests?rule=google-workspace.leavers-suspended");
+  await expect(googleLeavers).toContainText("Failed");
+  await expect(googleLeavers.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-google-leavers/);
+
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+});
 
 test("each device in scope shows its own standing, and devices out of scope are not listed", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
@@ -138,9 +256,11 @@ test("each device in scope shows its own standing, and devices out of scope are 
   });
   await page.goto("/rippling");
   await expect(page.getByRole("heading", { name: "Rippling", level: 1 })).toBeVisible();
-  const result = page.getByRole("region", { name: "Device disk encryption" });
-  await expect(result).toContainText("Failed");
-  await expect(result.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-rippling-disk-encryption/);
+  const deviceTest = testRow(page, "Disk encryption of computers managed through Rippling");
+  await expect(deviceTest).toContainText("Failed");
+  await expect(deviceTest.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-rippling-disk-encryption/);
+  const devicesRegion = page.getByRole("region", { name: "Devices" });
+  await expect(devicesRegion.getByRole("link", { name: /Settings page/ })).toHaveAttribute("href", "/tests?rule=rippling.device-disk-encryption");
   await expect(deviceRows(page)).toHaveCount(4);
   await expect(deviceRows(page).filter({ hasText: "SN-dev-unencrypted" })).toContainText("Not encrypted");
   await expect(deviceRows(page).filter({ hasText: "SN-dev-encrypted" })).toContainText("Encrypted");
@@ -197,7 +317,7 @@ test("a run that read only part of the company says how much it read and why, ea
   await page.route(path, (route) => route.fulfill({ json: answer }));
   const read = async () => {
     await page.goto("/rippling");
-    await expect(page.getByRole("region", { name: "Device disk encryption" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tests" })).toBeVisible();
     return (await coverageOf(page).innerText()).replace(/\s+/g, " ").trim();
   };
 
@@ -225,7 +345,7 @@ test("a run that read only part of the company says how much it read and why, ea
   for (const reason of ["missing_permission", "rate_limit"]) {
     expect(unread, reason).toContain(details.get(reason)!.replace(/^[\s·]+/, ""));
   }
-  await expect(page.getByRole("region", { name: "Device disk encryption" }).getByRole("link", { name: "Open check" }))
+  await expect(testRow(page, "Disk encryption of computers managed through Rippling").getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-rippling-disk-encryption/);
 });
 
@@ -244,11 +364,11 @@ test("an unset parameter reads Not set and the page warns before any other notic
     }),
   }));
   await page.goto("/rippling");
-  const parameters = page.getByRole("region", { name: "Check parameters" });
-  await expect(parameters).toContainText("Not set");
+  const devicesRegion = page.getByRole("region", { name: "Devices" });
+  await expect(devicesRegion).toContainText("Not set");
   await expect(page.getByRole("status").filter({ hasText: "Sync window" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "roster" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Device disk encryption" })).toContainText("Insufficient evidence");
+  await expect(testRow(page, "Disk encryption of computers managed through Rippling")).toContainText("Insufficient evidence");
   await expect(deviceRows(page).filter({ hasText: "Not decided" })).toHaveCount(4);
 });
 
@@ -417,20 +537,20 @@ test("a refused token is an error notice, shows no devices or roster, and leaves
   }));
   await page.goto("/rippling");
   await expect(page.getByRole("alert")).toHaveCount(1);
-  await expect(page.getByRole("region", { name: "Device disk encryption" })).toContainText("Insufficient evidence");
+  await expect(testRow(page, "Disk encryption of computers managed through Rippling")).toContainText("Insufficient evidence");
   await expect(page.getByRole("table", { name: "Rippling devices" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Joiners and leavers" })).toHaveCount(0);
-  const list = page.getByRole("list", { name: "Rippling scopes" });
+  const list = page.getByRole("list", { name: "Rippling access" });
   await expect(list.getByRole("listitem").filter({ hasText: "Not checked yet" })).toHaveCount(3);
   await expect(page.getByText("token_refused")).toHaveCount(0);
 });
 
-test("a scope the token lacks is marked missing in the scope list", { tag: "@matrix" }, async ({ page }) => {
+test("a scope the token lacks is marked missing in the access list", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({}, ["devices.read"]) }));
   await page.goto("/rippling");
   await expect(page.getByRole("status").filter({ hasText: "devices.read" })).toBeVisible();
-  const list = page.getByRole("list", { name: "Rippling scopes" });
+  const list = page.getByRole("list", { name: "Rippling access" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").filter({ hasText: "devices.read" })).toContainText("Missing");
   await expect(list.getByRole("listitem").filter({ hasText: "workers.read" })).toContainText("Granted");
@@ -439,6 +559,17 @@ test("a scope the token lacks is marked missing in the scope list", { tag: "@mat
 
 test("Run now posts the signed-in member and shows the run in progress", async ({ page }) => {
   await mockSession(page, operator);
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: {
+      access: operator,
+      entries: [
+        catalogEntry("rippling.device-disk-encryption", "Disk encryption of computers managed through Rippling", "rippling"),
+        catalogEntry("rippling.leavers-have-end-date", "People who left have an end date recorded", "rippling"),
+        catalogEntry("google-workspace.leavers-suspended", "Accounts of people who left are suspended", "google_workspace"),
+      ],
+      unknown: [],
+    } satisfies TestCatalog,
+  }));
   const posts: unknown[] = [];
   let current = connection({ latestRun: null, roster: null });
   await page.route(path, (route) => route.fulfill({ json: current }));
@@ -448,11 +579,14 @@ test("Run now posts the signed-in member and shows the run in progress", async (
     return route.fulfill({ status: 202, json: current });
   });
   await page.goto("/rippling");
-  // Before the first run, the roster's empty state names the step that fills it.
+  // Before the first run, every test row appears as Not run and the roster names the step that fills it.
+  await expect(testRow(page, "Disk encryption of computers managed through Rippling")).toContainText("Not run");
+  await expect(testRow(page, "People who left have an end date recorded")).toContainText("Not run");
+  await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Not run");
   await expect(page.getByRole("region", { name: "People roster" })).toContainText("Run now");
   await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run now" }).click();
-  await expect(page.getByRole("region", { name: "Device disk encryption" }).getByText("Run in progress")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests" }).getByText("Run in progress").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
@@ -519,6 +653,58 @@ test("no schedule runs until an operator enables it, and the saved interval is t
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
+test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
+  await mockSession(page, operator);
+  let current = connection();
+  let disconnected = 0;
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route("**/api/connectors/inventory/rippling/disconnect", (route) => {
+    disconnected += 1;
+    current = connection({ disconnected: true, nextRunAt: null });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "rippling",
+          collection: "disconnected",
+          health: "disconnected",
+          healthReason: null,
+          resources: [],
+          secretReference: { source: "file", reference: "/run/secrets/rippling_token" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          lastAttemptAt: finishedAt,
+          lastCompleteRunAt: finishedAt,
+          lastRunCoverage: "complete",
+          nextRunAt: null,
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+  await page.goto("/rippling");
+
+  const menu = page.getByRole("button", { name: "Rippling connection actions" });
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Rippling?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(disconnected).toBe(1);
+  await expect(page.getByRole("main").getByText("Rippling is disconnected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Reconnect" })).toBeVisible();
+});
+
 test("Run again after the session ended goes back to sign-in", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
@@ -526,7 +712,7 @@ test("Run again after the session ended goes back to sign-in", async ({ page }) 
   await page.goto("/rippling");
   await page.getByRole("button", { name: "Run again" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Device disk encryption" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
 test("a connection that could not be loaded loads on Retry", async ({ page }) => {
@@ -543,6 +729,135 @@ test("a connection that could not be loaded loads on Retry", async ({ page }) =>
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(failure).toHaveCount(0);
+});
+
+test("surfaces test-catalog load and refresh failures in the page notice without false Not run rows and recovers on Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  let catalogReads = 0;
+  let releaseFirstRead: (() => void) | null = null;
+  let failCatalog = true;
+  await page.route(catalogPath, async (route) => {
+    catalogReads += 1;
+    if (catalogReads === 1) {
+      await new Promise<void>((resolve) => { releaseFirstRead = resolve; });
+    }
+    if (failCatalog) {
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    return route.fulfill({ json: defaultCatalog(operator) });
+  });
+
+  await page.goto("/rippling");
+  await expect(page.getByRole("region", { name: "Tests" })).toBeVisible();
+  // While the tests catalog is still loading, leaver tests must never appear as Not run.
+  await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
+  await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+
+  releaseFirstRead!();
+  const loadNotice = page.getByRole("main").getByRole("alert").filter({ hasText: /tests catalog/i });
+  await expect(loadNotice).toBeVisible();
+  await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
+  await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+
+  failCatalog = false;
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(() => catalogReads).toBe(2);
+  await expect(loadNotice).toHaveCount(0);
+  await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
+  await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+
+  // A later refresh failure keeps the loaded catalog results and offers Retry in a warning notice.
+  failCatalog = true;
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 202, json: connection({ running: true }) }));
+  await page.getByRole("button", { name: "Run again" }).click();
+  const refreshNotice = page.getByRole("main").getByRole("status").filter({ hasText: /tests catalog/i });
+  await expect(refreshNotice).toBeVisible();
+  await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
+  await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+
+  failCatalog = false;
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(() => catalogReads).toBeGreaterThanOrEqual(4);
+  await expect(refreshNotice).toHaveCount(0);
+});
+
+test("compares run and catalog timestamps numerically when choosing the latest result", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({
+    json: connection({
+      latestRun: run({
+        finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "failed",
+        checkId: "check-device-whole-second-older",
+      }),
+    }),
+  }));
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: {
+      access: operator,
+      entries: [
+        catalogEntry(
+          "rippling.device-disk-encryption",
+          "Disk encryption of computers managed through Rippling",
+          "rippling",
+          { result: "passed", checkId: "check-device-fractional-newer", checkedAt: "2026-12-05T09:00:00.500Z" },
+        ),
+        {
+          ...catalogEntry(
+            "rippling.leavers-have-end-date",
+            "People who left have an end date recorded",
+            "rippling",
+          ),
+          state: "run",
+          scopes: [
+            {
+              targetId: "rippling-company",
+              targetName: "Rippling",
+              result: "failed",
+              ruleVersion: "rippling.leavers-have-end-date@1",
+              versionKnown: true,
+              checkId: "check-leaver-whole-second-older",
+              checkedAt: "2026-12-05T08:00:00Z",
+              coverage: "complete",
+              coverageReasons: [],
+              runReason: null,
+              lastCompleteRunAt: "2026-12-05T08:00:00Z",
+            },
+            {
+              targetId: "rippling-company",
+              targetName: "Rippling",
+              result: "passed",
+              ruleVersion: "rippling.leavers-have-end-date@1",
+              versionKnown: true,
+              checkId: "check-leaver-fractional-newer",
+              checkedAt: "2026-12-05T08:00:00.500Z",
+              coverage: "complete",
+              coverageReasons: [],
+              runReason: null,
+              lastCompleteRunAt: "2026-12-05T08:00:00.500Z",
+            },
+          ],
+        },
+        catalogEntry(
+          "google-workspace.leavers-suspended",
+          "Accounts of people who left are suspended",
+          "google_workspace",
+          { result: "passed", checkId: "check-google-leavers", checkedAt: "2026-12-05T08:00:00Z" },
+        ),
+      ],
+      unknown: [],
+    } satisfies TestCatalog,
+  }));
+
+  await page.goto("/rippling");
+  const deviceRow = testRow(page, "Disk encryption of computers managed through Rippling");
+  await expect(deviceRow).toContainText("Passed");
+  await expect(deviceRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-device-fractional-newer/);
+
+  const leaverRow = testRow(page, "People who left have an end date recorded");
+  await expect(leaverRow).toContainText("Passed");
+  await expect(leaverRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-leaver-fractional-newer/);
 });
 
 test("a connection the page cannot read in full is a load failure, and the undecided standings it adds are listed", async ({ page }) => {
@@ -579,6 +894,11 @@ test("a connection the page cannot read in full is a load failure, and the undec
 
 test("an operator whose server has no Rippling company sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
+  let catalogReads = 0;
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ json: defaultCatalog(operator) });
+  });
   await page.route(path, (route) => route.fulfill({
     json: connection({
       configured: false, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null, roster: null,
@@ -586,9 +906,13 @@ test("an operator whose server has no Rippling company sees Not set up and no ac
     }),
   }));
   await page.goto("/rippling");
-  await expectNotSetUp(page.getByRole("group", { name: "Rippling" }), { isOperator: true });
+  const group = page.getByRole("group", { name: "Rippling" });
+  await expectNotSetUp(group, { isOperator: true });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(group.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  expect(catalogReads).toBe(0);
   await expectAccessible(page);
 });
 
