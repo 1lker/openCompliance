@@ -2030,7 +2030,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         app,
         operator,
         ConstraintCase {
-            module: "crowdstrike-falcon",
+            module: "crowdstrike_falcon",
             table: "crowdstrike_falcon_check_schedules",
             method: Method::POST,
             path: "/api/connectors/crowdstrike-falcon/schedule",
@@ -2051,7 +2051,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         app,
         operator,
         ConstraintCase {
-            module: "microsoft-defender-endpoint",
+            module: "microsoft_defender_endpoint",
             table: "microsoft_defender_endpoint_check_schedules",
             method: Method::POST,
             path: "/api/connectors/microsoft-defender-endpoint/schedule",
