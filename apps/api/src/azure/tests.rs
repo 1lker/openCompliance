@@ -15,7 +15,6 @@ use super::{
     Config, Credentials, Parameters,
     auth::{self, AuthError},
     collect::{self, PERMISSIONS_API},
-    entra_groups::{EntraGroupDirectory, resolve_groups_with_fetch},
     groups::{GroupDirectory, GroupMemberKind, GroupResolutionError},
     routes::{SubscriptionAccess, action_matches, missing_permissions, verify_with},
     rules::{self, RULES},
@@ -24,6 +23,7 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
+    azure_entra_groups::{EntraGroupDirectory, resolve_groups_with_fetch},
     connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
 };
 
@@ -2085,7 +2085,6 @@ mod routes {
             Config, Credentials,
             auth::AuthError,
             collect,
-            entra_groups::resolve_groups_with_fetch,
             groups::{BoxFuture, GroupDirectory, GroupMembers, GroupResolutionError},
             routes::{
                 Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
@@ -2101,6 +2100,7 @@ mod routes {
             schedule::{self, Renewal},
             source::{Fetch, SourceError},
         },
+        azure_entra_groups::resolve_groups_with_fetch,
         connector_contract::{Outcome, Provider, RuleIdentity, portable, schedule::LEASE_SECONDS},
         route_guard_app::serving,
     };

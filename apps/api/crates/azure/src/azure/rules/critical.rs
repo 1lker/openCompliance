@@ -179,6 +179,16 @@ pub const CATALOG: [CatalogRule; 6] = [
     CATALOG_SQL_TDE_ENABLED,
 ];
 
+fn checked_inc(count: &mut usize) -> bool {
+    match count.checked_add(1) {
+        Some(next) => {
+            *count = next;
+            true
+        }
+        None => false,
+    }
+}
+
 fn normalize(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
@@ -716,7 +726,9 @@ fn rbac_no_disabled_accounts(snapshot: &Snapshot) -> Evaluation {
             continue;
         }
 
-        checked_user_assignments = checked_user_assignments.checked_add(1).unwrap_or(usize::MAX);
+        if !checked_inc(&mut checked_user_assignments) {
+            eval.undecided();
+        }
         let obs_key = format!("user-role-{idx}-{principal_id}");
 
         match snapshot.graph_users.get(&principal_id) {
@@ -937,7 +949,9 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
             let all_ports = covers_all_ports(&ranges);
             if inbound_allow && port_protocol && from_internet && all_ports {
                 eval.fail();
-                failing_rules = failing_rules.checked_add(1).unwrap_or(usize::MAX);
+                if !checked_inc(&mut failing_rules) {
+                    eval.undecided();
+                }
                 let rule_name = resource_name(rule_item);
                 let priority = props["priority"]
                     .as_i64()
@@ -1100,7 +1114,9 @@ fn sql_tde_enabled(snapshot: &Snapshot) -> Evaluation {
             if is_master_database(db) {
                 continue;
             }
-            user_dbs = user_dbs.checked_add(1).unwrap_or(usize::MAX);
+            if !checked_inc(&mut user_dbs) {
+                eval.undecided();
+            }
             let db_name = resource_name(db);
             let db_id = db["id"]
                 .as_str()

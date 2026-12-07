@@ -104,11 +104,11 @@ mod google_routes {
     #[cfg(test)]
     mod tests;
 }
+mod azure_entra_groups;
 /// `open_compliance_azure::azure`, with the Azure tests that call handlers through the router's
 /// helper and read the records through router-package modules.
 mod azure {
     pub(crate) use open_compliance_azure::azure::*;
-    pub(crate) mod entra_groups;
     #[cfg(test)]
     mod tests;
 }
@@ -1278,7 +1278,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
     let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
         .clone()
-        .map(|config| Arc::new(azure::entra_groups::EntraGroupDirectory::new(config)) as _);
+        .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);
     let azure_schedule = azure.clone().map(|config| {
         tokio::spawn(azure::schedule::run(
             state.pool.clone(),

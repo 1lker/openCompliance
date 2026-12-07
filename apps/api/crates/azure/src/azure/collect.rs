@@ -408,6 +408,7 @@ async fn get_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Result<Val
 
 /// Reads every listing the shipped tests evaluate. A listing that fails keeps what it read
 /// and names its gap; the other listings are read regardless.
+#[cfg(test)]
 pub(crate) async fn snapshot(
     fetch: &impl Fetch,
     id: &str,
