@@ -78,8 +78,16 @@ export function PeekPanel({
   }, [isOpen, onNext, onPrevious]);
 
   const close = (open: boolean) => { if (!open) onClose(); };
+  // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before `Drawer`'s non-modal
+  // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
+  // whose tooltip would absorb the next Escape keypress).
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
-    if (el) el.setAttribute("autofocus", "");
+    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.setAttribute("autofocus", "");
+      heading.setAttribute("data-autofocus", "");
+    }
   }, []);
   const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
   const endContent = showNav || headerEndContent ? (
@@ -121,7 +129,7 @@ export function PeekPanel({
       <Layout
         header={(
           <DrawerHeader
-            title={<span ref={focusTitleRef} tabIndex={-1} data-autofocus="">{titleNode}</span>}
+            title={<span ref={focusTitleRef}>{titleNode}</span>}
             subtitle={subtitle}
             endContent={endContent}
             hasDivider

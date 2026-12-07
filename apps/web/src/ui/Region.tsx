@@ -29,6 +29,7 @@ export function Region({
   actions,
   menu,
   isFocusTarget = false,
+  "aria-busy": ariaBusy,
   children,
 }: {
   title: string;
@@ -46,6 +47,8 @@ export function Region({
   menu?: ReactNode;
   /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
   isFocusTarget?: boolean;
+  /** Explicit busy state forwarded onto the region section when a region reports loading state. */
+  "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
   const generatedId = useId();
@@ -66,7 +69,7 @@ export function Region({
   );
 
   return (
-    <VStack as="section" gap={4} aria-labelledby={id} className="oc-region">
+    <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
       <VStack gap={1} className="oc-region-header">
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="oc-region-title-row">
           <StackItem size="fill">

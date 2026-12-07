@@ -440,7 +440,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
   if (connection.disconnected) {
     return (
       <Banner status="warning" role="status" title="Okta is disconnected"
-        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</>} />
+        description={<Text>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</Text>} />
     );
   }
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;

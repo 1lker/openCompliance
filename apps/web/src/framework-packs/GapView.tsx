@@ -276,6 +276,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const lastRequirement = useRef<string | null>(null);
+  const toastFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+  }, []);
 
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
@@ -573,7 +577,11 @@ export default function GapView({ access, pack, requirement, missing, period, se
         onClose={() => setMapOpen(false)}
         onMapped={(identifier, title) => {
           setMapOpen(false);
-          toast.done(`${title} mapped to ${identifier}.`);
+          if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+          toastFrame.current = window.requestAnimationFrame(() => {
+            toastFrame.current = null;
+            toast.done(`${title} mapped to ${identifier}.`);
+          });
           const nextRequirements = requirements.map((item) =>
             item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
           );
@@ -598,7 +606,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
-      toolbar={(
+      toolbar={narrow ? (
+        <TightStack>
+          <OriginLabel pack={view.pack} />
+          <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+        </TightStack>
+      ) : (
         <InlineRow>
           <OriginLabel pack={view.pack} />
           <Text type="supporting" color="secondary" aria-hidden="true">·</Text>

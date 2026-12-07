@@ -363,30 +363,7 @@ export default function GitHubSchedule({
     </>
   ) : undefined;
 
-  const scheduleFacts = summary && (summary.configured || summary.schedule) ? (
-    <>
-      <MetadataListItem label="Schedule">
-        <LifecycleText kind="test" state={enabled ? "enabled" : "disabled"} />
-      </MetadataListItem>
-      {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
-        <MetadataListItem label="Next run">
-          <DateText value={summary.schedule.nextRunAt} withTime />
-        </MetadataListItem>
-      )}
-      {summary.coverage && (
-        <MetadataListItem label="Coverage">
-          <CollectionCoverageText coverage={summary.coverage} />
-        </MetadataListItem>
-      )}
-      {summary.repositories && (
-        <MetadataListItem label="Repositories">
-          <Text hasTabularNumbers>
-            {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
-          </Text>
-        </MetadataListItem>
-      )}
-    </>
-  ) : undefined;
+  const hasScheduleFacts = Boolean(summary && (summary.configured || summary.schedule));
 
   return (
     <Region
@@ -434,7 +411,30 @@ export default function GitHubSchedule({
               description="Save the schedule again to use the current GitHub App installation."
             />
           )}
-          {scheduleFacts && <Facts>{scheduleFacts}</Facts>}
+          {hasScheduleFacts && (
+            <Facts>
+              <MetadataListItem label="Schedule">
+                <LifecycleText kind="test" state={enabled ? "enabled" : "disabled"} />
+              </MetadataListItem>
+              {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
+                <MetadataListItem label="Next run">
+                  <DateText value={summary.schedule.nextRunAt} withTime />
+                </MetadataListItem>
+              )}
+              {summary.coverage && (
+                <MetadataListItem label="Coverage">
+                  <CollectionCoverageText coverage={summary.coverage} />
+                </MetadataListItem>
+              )}
+              {summary.repositories && (
+                <MetadataListItem label="Repositories">
+                  <Text hasTabularNumbers>
+                    {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
+                  </Text>
+                </MetadataListItem>
+              )}
+            </Facts>
+          )}
           {error && !editing && (
             <Banner status="error" role="alert" title={<Heading level={3}>{error}</Heading>} />
           )}
@@ -463,7 +463,7 @@ export default function GitHubSchedule({
               </Actions>
             </ContentStack>
           )}
-          {scheduleFacts && <Divider />}
+          {hasScheduleFacts && <Divider />}
           <Region
             level={3}
             title="Run history"

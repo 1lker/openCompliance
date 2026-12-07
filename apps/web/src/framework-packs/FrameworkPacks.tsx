@@ -110,6 +110,20 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const [deactivating, setDeactivating] = useState<PackSummary>();
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
+  const toastFrame = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+  }, []);
+
+  /** Shows a confirmation toast on the next frame, once the closing AlertDialog has unmounted from the top layer. */
+  function showToastAfterDialogClose(show: () => void) {
+    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
+    toastFrame.current = window.requestAnimationFrame(() => {
+      toastFrame.current = null;
+      show();
+    });
+  }
 
   const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
   useEffect(() => {
@@ -144,7 +158,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     setActive.mutate({ pack, active: true }, {
       onSuccess: (updated) => {
         setActivating(undefined);
-        toast.done(`${updated.name} activated.`, { href: packHref(updated) });
+        showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
       },
     });
   }
@@ -165,7 +179,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     setActive.mutate({ pack, active: false }, {
       onSuccess: (updated) => {
         setDeactivating(undefined);
-        toast.done(`${updated.name} deactivated.`, { undo: () => reactivate(updated) });
+        showToastAfterDialogClose(() => toast.done(`${updated.name} deactivated.`, { undo: () => reactivate(updated) }));
       },
     });
   }

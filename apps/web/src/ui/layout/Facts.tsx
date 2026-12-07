@@ -1,6 +1,6 @@
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import type { ReactNode } from "react";
-import { useIsNarrow } from "../breakpoints";
+import { Children, type ReactNode } from "react";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 
 export type FactItem = {
   label: string;
@@ -20,7 +20,7 @@ export type FactsProps = {
 
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`).
- * Renders a frameless `MetadataList` with at most five facts on a page.
+ * Renders a frameless `MetadataList` with at most five facts on one row from 1024 px and reflowing below.
  */
 export function Facts({
   placement = "page",
@@ -29,6 +29,7 @@ export function Facts({
   children,
 }: FactsProps) {
   const narrow = useIsNarrow();
+  const isCompact = useIsCompact();
   const content = items
     ? items.map((item) => (
       <MetadataListItem key={item.label} label={item.label}>
@@ -50,9 +51,12 @@ export function Facts({
     );
   }
 
+  const itemCount = items ? items.length : Children.toArray(children).length;
+  const pageColumns = narrow ? "single" : (!isCompact && itemCount >= 2 && itemCount <= 5 ? itemCount : "multi");
+
   return (
     <MetadataList
-      columns="multi"
+      columns={pageColumns}
       orientation="vertical"
       label={{ position: "top" }}
       aria-label={ariaLabel}

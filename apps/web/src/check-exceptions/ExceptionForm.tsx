@@ -6,6 +6,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
+import { NativeDateTimeInput } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import CompensatingControlPicker from "./CompensatingControlPicker";
@@ -152,7 +153,7 @@ export default function ExceptionForm({
           ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
             formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
           : undefined}>
-        <input id={expiryId} type="datetime-local" value={expiry}
+        <NativeDateTimeInput id={expiryId} value={expiry}
           onChange={(event) => { setExpiry(event.target.value); clear("expiry"); }}
           max={latest} required disabled={busy} aria-invalid={problem?.field === "expiry" || undefined} />
       </Field>

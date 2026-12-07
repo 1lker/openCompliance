@@ -4,7 +4,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -210,6 +210,13 @@ export function SelectionToolbarFrame({
       {children}
     </HStack>
   );
+}
+
+/** Styled native `datetime-local` input owned by `src/ui` (WCAG border & focus contrast). */
+export function NativeDateTimeInput(
+  props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className" | "style">,
+) {
+  return <input {...props} type="datetime-local" className="oc-native-datetime-input" />;
 }
 
 /** Colour swatch circle shown beside each accent option in the Appearance menu. */

@@ -225,16 +225,17 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
     ),
   }];
   const columns: TableColumn<EntraAccount>[] = [
-    { key: "account", header: "Account", width: proportional(1.6), renderCell: person },
-    { key: "roles", header: "Roles", width: proportional(1.5), renderCell: (account) => <RolesCell account={account} /> },
+    { key: "account", header: "Account", width: proportional(1.6, { minWidth: 0 }), renderCell: person },
+    { key: "roles", header: "Roles", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
     {
       key: "capable",
       header: "MFA capable",
-      width: proportional(1.5),
+      width: proportional(1.5, { minWidth: 0 }),
       renderCell: (account) => <CapabilityCell account={account} withRegistration />,
     },
-    { key: "enforcement", header: "Enforcement", width: proportional(1.5), renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (account) => <OutcomeCell account={account} /> },
+    { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
+    // Outcome is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
+    { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
   ];
   return (
     <RegisterTable

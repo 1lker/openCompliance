@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { Actions, ContentStack, Facts, InlineRow } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -43,6 +43,7 @@ export function RemediationOwnerPanel({
   const ownerRemoved = task !== null && !task.ownerMemberId;
   const canChangeOwner = task !== null && canAssign && !isVerified;
   const showFirstAssignment = task === null && canAssign;
+  const headingId = useId();
   const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
   useEffect(() => {
@@ -75,17 +76,19 @@ export function RemediationOwnerPanel({
   );
 
   return (
-    <ContentStack>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Heading level={4}>Ownership</Heading>
+        <Heading level={4} id={headingId}>Ownership</Heading>
         {canChangeOwner && (ownerRemoved ? (
-          <Button
-            label="Assign new owner"
-            variant="secondary"
-            size="sm"
-            isDisabled={busy}
-            onClick={onStartEdit}
-          />
+          <Actions stretchBelow="narrow">
+            <Button
+              label="Assign new owner"
+              variant="secondary"
+              size="sm"
+              isDisabled={busy}
+              onClick={onStartEdit}
+            />
+          </Actions>
         ) : (
           <MoreMenu
             label="Ownership actions"
@@ -130,7 +133,7 @@ export function RemediationOwnerPanel({
 
             <FormLayout defaultOptionality="required">{ownerSelector}</FormLayout>
 
-            <Actions>
+            <Actions stretchBelow="narrow">
               <Button
                 type="submit"
                 variant="primary"

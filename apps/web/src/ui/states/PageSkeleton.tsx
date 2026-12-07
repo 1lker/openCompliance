@@ -221,7 +221,7 @@ export function EntryPendingSkeleton({ label }: { label: string }) {
 export function PendingBox({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
       <div aria-busy="true">
         <div aria-hidden="true">{children}</div>
       </div>

@@ -19,7 +19,7 @@ export function TileGrid({
   children?: ReactNode;
 }) {
   return (
-    <Grid columns={{ minWidth: 240, max: maxColumns }} gap={3} aria-label={ariaLabel}>
+    <Grid columns={{ minWidth: 240, max: maxColumns }} gap={3} role={ariaLabel ? "group" : undefined} aria-label={ariaLabel}>
       {children}
     </Grid>
   );
@@ -72,7 +72,7 @@ export function MetricTile({
  */
 export function CardGrid({ "aria-label": ariaLabel, children }: { "aria-label"?: string; children?: ReactNode }) {
   return (
-    <Grid columns={{ minWidth: 320, max: 6 }} gap={4} aria-label={ariaLabel}>
+    <Grid columns={{ minWidth: 320, max: 6 }} gap={4} role={ariaLabel ? "group" : undefined} aria-label={ariaLabel}>
       {children}
     </Grid>
   );

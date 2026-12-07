@@ -99,23 +99,24 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
     <OpenPolicy policy={policy} disabled={!canOpen} onOpen={onOpen} buttonRef={rowRef(policy.id)} />
   );
 
-  // Next review keeps a fixed 130 px so an overdue date never clips from 640 px up; the other columns share what
-  // remains with minWidth 0 so all five fit without sideways scroll.
+  // Next review keeps a fixed 152 px so an overdue date (icon + unwrapped date inside balanced cell padding)
+  // never clips from 640 px up; the other columns share what remains with minWidth 0 so all five fit without
+  // sideways scroll.
   const wide: TableColumn<Policy>[] = [
-    { key: "title", header: "Policy", width: proportional(3, { minWidth: 0 }), renderCell: open },
+    { key: "title", header: "Policy", width: proportional(2.8, { minWidth: 0 }), renderCell: open },
     {
       key: "state", header: "State", width: proportional(2.1, { minWidth: 0 }),
       renderCell: (policy) => <PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />,
     },
     {
-      key: "inForce", header: "In force", width: proportional(1.6, { minWidth: 0 }),
+      key: "inForce", header: "In force", width: proportional(1.8, { minWidth: 0 }),
       renderCell: (policy) => (
         <Text as="span" color={policy.inForceRevision === null ? "secondary" : undefined}>{inForceText(policy)}</Text>
       ),
     },
     { key: "owner", header: "Owner", width: proportional(1.8, { minWidth: 0 }),
       renderCell: (policy) => <MemberPerson person={policy.owner} /> },
-    { key: "nextReview", header: "Next review", width: pixel(130),
+    { key: "nextReview", header: "Next review", width: pixel(152),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];
   const stacked: TableColumn<Policy>[] = [

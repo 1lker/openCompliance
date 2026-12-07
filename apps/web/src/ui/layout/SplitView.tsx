@@ -85,24 +85,19 @@ export function SplitView({
 
   if (isCompact) {
     return (
-      <Layout
-        height="fill"
-        content={(
-          <LayoutContent padding={6}>
-            <VStack gap={6}>
-              {shell?.banners}
-              {notice}
-              {list}
-              {detail && (
-                <>
-                  <Divider />
-                  {detail}
-                </>
-              )}
-            </VStack>
-          </LayoutContent>
-        )}
-      />
+      <LayoutContent padding={6} isScrollable={false}>
+        <VStack gap={6}>
+          {shell?.banners}
+          {notice}
+          {list}
+          {detail && (
+            <>
+              <Divider />
+              {detail}
+            </>
+          )}
+        </VStack>
+      </LayoutContent>
     );
   }
 

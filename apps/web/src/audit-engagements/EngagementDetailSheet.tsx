@@ -618,6 +618,7 @@ export function EngagementDetailSheet({
       type="record"
       breadcrumbs={crumbs}
       title={engagement.title}
+      headingId="engagement-detail-heading"
       headingRef={headingRef}
       status={(
         <InlineRow>

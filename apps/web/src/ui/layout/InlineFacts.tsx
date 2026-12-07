@@ -100,7 +100,6 @@ export function InlineRow({
   return (
     <HStack
       ref={containerRef}
-      gap={2}
       wrap="wrap"
       vAlign={vAlign}
       justify={justify}
@@ -109,6 +108,7 @@ export function InlineRow({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
+      className="oc-inline-row"
     >
       {children}
     </HStack>

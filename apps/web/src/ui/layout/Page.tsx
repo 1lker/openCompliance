@@ -1,6 +1,7 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { useIsCompact } from "../breakpoints";
 import {
   HeaderAreasContext,
   PageHeader,
@@ -89,6 +90,7 @@ export function Page({
   children,
 }: PageProps) {
   const shell = useShellPageContext();
+  const isCompact = useIsCompact();
   const isRecord = type === "record";
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
@@ -126,7 +128,7 @@ export function Page({
   const contentSlot = type === "split" ? (
     children
   ) : (
-    <LayoutContent padding={6} role={contentRole}>
+    <LayoutContent padding={6} isScrollable={contentRole === "main"} role={contentRole}>
       <VStack gap={6} aria-busy={isBusy || undefined}>
         {shell?.banners}
         {notice}
@@ -140,7 +142,7 @@ export function Page({
 
   const layout = (
     <Layout
-      height="fill"
+      height={type === "split" && !isCompact ? "fill" : undefined}
       contentWidth={contentWidth}
       defaultHasDividers={isRecord || undefined}
       header={headerSlot}
@@ -148,10 +150,18 @@ export function Page({
     />
   );
 
+  const wrapped = isRecord && showHeader ? (
+    <div id={id} role="region" aria-labelledby={resolvedHeadingId} className="oc-page-region">
+      {layout}
+    </div>
+  ) : id ? (
+    <div id={id} className="oc-page-root">{layout}</div>
+  ) : layout;
+
   return (
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
-        {id ? <div id={id} className="oc-page-root">{layout}</div> : layout}
+        {wrapped}
         {overlays}
       </HeaderAreasContext.Provider>
     </InsidePageContext.Provider>

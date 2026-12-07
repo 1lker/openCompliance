@@ -38,10 +38,23 @@ type FocusTarget =
   | { kind: "peek-heading" }
   | { kind: "heading" };
 
+function isDialogOpen(dialog: HTMLElement): boolean {
+  if (dialog instanceof HTMLDialogElement) {
+    if (dialog.open) return true;
+    try {
+      return dialog.matches(":popover-open");
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 function openPeekDialog(): HTMLElement | null {
-  return document
+  const dialog = document
     .getElementById(TRUST_CENTER_PEEK_ID)
-    ?.closest<HTMLElement>('dialog[open], [role="dialog"]') ?? null;
+    ?.closest<HTMLElement>('dialog, [role="dialog"]');
+  return dialog && isDialogOpen(dialog) ? dialog : null;
 }
 
 function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {

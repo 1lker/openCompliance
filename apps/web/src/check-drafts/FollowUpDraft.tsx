@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
-import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -139,20 +139,22 @@ export function FollowUpDraft({
     }
   }
 
-  return (
-    <ContentStack as="section" aria-labelledby="follow-up-heading" aria-busy={load.kind === "loading"}>
-      <InlineRow justify="between">
-        <Heading level={3} id="follow-up-heading">Follow-up request</Heading>
-        {canDraft && (
-          <Button label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
-            isDisabled={busy !== null} onClick={() => void startDraft()} />
-        )}
-        {draft?.status === "pending" && (
-          <Button ref={opener} label="Review draft" variant="secondary"
-            onClick={() => { clearFailure(); setReviewing(true); }} />
-        )}
-      </InlineRow>
+  const action = canDraft ? (
+    <Button label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
+      isDisabled={busy !== null} onClick={() => void startDraft()} />
+  ) : draft?.status === "pending" ? (
+    <Button ref={opener} label="Review draft" variant="secondary"
+      onClick={() => { clearFailure(); setReviewing(true); }} />
+  ) : undefined;
 
+  return (
+    <Region
+      title="Follow-up request"
+      level={3}
+      headingId="follow-up-heading"
+      aria-busy={load.kind === "loading"}
+      actions={action}
+    >
       {load.kind === "loading" && (
         <RegionSkeleton label="Loading follow-up request" rows={2} />
       )}
@@ -196,6 +198,6 @@ export function FollowUpDraft({
           onClose={() => { setReviewing(false); opener.current?.focus(); }}
         />
       )}
-    </ContentStack>
+    </Region>
   );
 }

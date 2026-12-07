@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -27,10 +27,37 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   children: ReactNode;
 }) {
   const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
-  // Set native `autofocus` before Drawer's non-modal `showPopover()` runs so focus lands on the
-  // title instead of the close button whose tooltip would absorb the next Escape keypress.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    } else if (!isOpen && wasOpenRef.current) {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener.isConnected) opener.focus();
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+  useEffect(() => () => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (wasOpenRef.current && opener && opener.isConnected) {
+      queueMicrotask(() => {
+        if (opener.isConnected) opener.focus();
+      });
+    }
+  }, []);
+  // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before Drawer's non-modal
+  // `showPopover()` runs so focus lands on the heading instead of the close button whose tooltip
+  // would absorb the next Escape keypress.
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
-    if (el) el.setAttribute("autofocus", "");
+    const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.setAttribute("autofocus", "");
+      heading.setAttribute("data-autofocus", "");
+    }
   }, []);
   const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
 
@@ -47,7 +74,7 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
       <Layout
         header={(
           <DrawerHeader
-            title={<span ref={focusTitleRef} tabIndex={-1} data-autofocus="">{titleNode}</span>}
+            title={<span ref={focusTitleRef}>{titleNode}</span>}
             subtitle={subtitle}
             hasDivider
             onOpenChange={close}

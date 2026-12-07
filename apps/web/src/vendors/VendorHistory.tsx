@@ -6,10 +6,10 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError } from "../api";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
+import { WrittenText } from "../ui/WrittenText";
 import {
   changeLabels,
   dataSharedLabels,
@@ -35,11 +35,11 @@ function textRow(label: string, read: (vendor: Vendor) => string | null): FieldR
   return { key: label, label, read, show: read };
 }
 
-/** A web address: it wraps between its parts, and inside a part longer than the line. */
+/** A web address: wraps cleanly inside its column at every width, including segments longer than the line. */
 function linkRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
   return {
     key: label, label, read,
-    show: (vendor) => { const value = read(vendor); return value && <BreakAtSeparators value={value} />; },
+    show: (vendor) => { const value = read(vendor); return value && <WrittenText>{value}</WrittenText>; },
   };
 }
 
