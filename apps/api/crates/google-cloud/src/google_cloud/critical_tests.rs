@@ -2342,11 +2342,8 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
             });
             continue;
         };
-        match find_project_resource_policy(
-            &snapshot.kms_key_ring_policies,
-            name,
-            &snapshot.project,
-        ) {
+        match find_project_resource_policy(&snapshot.kms_key_ring_policies, name, &snapshot.project)
+        {
             Some(Ok(policy)) => {
                 let public = extract_public_bindings(policy);
                 if !public.is_empty() {
@@ -2939,7 +2936,10 @@ mod tests {
             "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAccount",
             "PRINCIPALSET://cloudresourcemanager.googleapis.com/projects/123456789012/type/serviceaccount",
         ] {
-            assert!(is_user_created_sa(pset, &empty), "expected {pset} to be flagged");
+            assert!(
+                is_user_created_sa(pset, &empty),
+                "expected {pset} to be flagged"
+            );
         }
         for excluded_pset in [
             "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent",

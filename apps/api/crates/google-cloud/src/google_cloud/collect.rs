@@ -568,7 +568,8 @@ async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> Cloud
     let mut seen_services = BTreeSet::new();
     for service in &services.items {
         let raw_name = service["name"].as_str().unwrap_or_default();
-        let Some(name) = valid_nested_resource(raw_name, project, &["locations", "services"]) else {
+        let Some(name) = valid_nested_resource(raw_name, project, &["locations", "services"])
+        else {
             service_policies.push(ResourcePolicy {
                 resource: raw_name.to_owned(),
                 policy: Err(SourceError::Unavailable),

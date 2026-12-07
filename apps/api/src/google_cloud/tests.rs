@@ -1318,7 +1318,11 @@ async fn the_organization_walk_rejects_malformed_names_and_breaks_folder_cycles(
         cyclic_listed.gaps.contains(&SourceError::Unavailable),
         "folder cycle must record a gap and fail closed: {cyclic_listed:?}"
     );
-    let cyclic_ids: Vec<&str> = cyclic_listed.projects.iter().map(|p| p.id.as_str()).collect();
+    let cyclic_ids: Vec<&str> = cyclic_listed
+        .projects
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
     assert_eq!(cyclic_ids, vec![PROJECT]);
     for folder in ["folders/77", "folders/88"] {
         let count = cyclic
@@ -2311,7 +2315,11 @@ async fn critical_audit_logs_data_access_pass_fail_exempted_union_and_gaps() {
             .iter()
             .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
     );
-    assert!(multi_gap_obs.iter().any(|(_, detail)| detail.contains("folders/77")));
+    assert!(
+        multi_gap_obs
+            .iter()
+            .any(|(_, detail)| detail.contains("folders/77"))
+    );
     assert!(multi_gap_obs.iter().any(|(_, detail)| {
         detail.contains("organizations/1234") && detail.contains("ADMIN_READ")
     }));
@@ -2468,7 +2476,10 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
             ..project()
         };
         let results = read_project(&custom_source, &custom_proj).await;
-        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES), "listed {email} must fail");
+        assert!(
+            failed(&results, rules::IAM_SA_NO_ADMIN_ROLES),
+            "listed {email} must fail"
+        );
         assert!(
             observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
                 .iter()
@@ -2491,7 +2502,10 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
             })),
         );
         let results = run(&cross_project, &Parameters::default()).await;
-        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES), "cross-project {email} must fail");
+        assert!(
+            failed(&results, rules::IAM_SA_NO_ADMIN_ROLES),
+            "cross-project {email} must fail"
+        );
     }
 
     // Default Compute Engine and App Engine service accounts count as user-managed wherever they
@@ -2607,7 +2621,10 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
     );
     let listed = collect::projects(&inherited_pset, &Scope::Organization("1234".into())).await;
     let inherited_pset_results = read_project(&inherited_pset, &listed.projects[0]).await;
-    assert!(failed(&inherited_pset_results, rules::IAM_SA_NO_ADMIN_ROLES));
+    assert!(failed(
+        &inherited_pset_results,
+        rules::IAM_SA_NO_ADMIN_ROLES
+    ));
 
     let mut pset_agent_pass = compliant();
     pset_agent_pass.set(
@@ -2673,7 +2690,11 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
         let mut policy_gap = compliant();
         policy_gap.set(url("policy"), Err(error));
         let policy_results = run(&policy_gap, &Parameters::default()).await;
-        assert!(insufficient(&policy_results, rules::IAM_SA_NO_ADMIN_ROLES, reason));
+        assert!(insufficient(
+            &policy_results,
+            rules::IAM_SA_NO_ADMIN_ROLES,
+            reason
+        ));
         assert!(
             observed(&policy_results, rules::IAM_SA_NO_ADMIN_ROLES)
                 .iter()
@@ -2831,7 +2852,10 @@ async fn critical_fw_no_public_all_ports_conditions_exemptions_and_gaps() {
             ..Parameters::default()
         };
         assert!(
-            passed(&run(&proto_source, &allow_proto).await, rules::FW_NO_PUBLIC_ALL_PORTS),
+            passed(
+                &run(&proto_source, &allow_proto).await,
+                rules::FW_NO_PUBLIC_ALL_PORTS
+            ),
             "allowing {name} must match firewall IPProtocol {number}"
         );
     }
@@ -3075,12 +3099,16 @@ async fn critical_run_no_public_invoker_pass_fail_warnings_unspecified_and_gaps(
     ));
     let sent = dup_run.sent();
     assert_eq!(
-        sent.iter().filter(|req| req.url() == services_url.as_str()).count(),
+        sent.iter()
+            .filter(|req| req.url() == services_url.as_str())
+            .count(),
         1,
         "duplicate Cloud Run locations must list services only once"
     );
     assert_eq!(
-        sent.iter().filter(|req| req.url().contains("services/api-svc:getIamPolicy")).count(),
+        sent.iter()
+            .filter(|req| req.url().contains("services/api-svc:getIamPolicy"))
+            .count(),
         1,
         "duplicate Cloud Run services must call getIamPolicy only once"
     );
@@ -3694,7 +3722,10 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/us-central1/services"),
         Ok(json!({ "services": [] })),
     );
-    unread_backing.set(run_services_url.as_str(), Err(SourceError::PermissionDenied));
+    unread_backing.set(
+        run_services_url.as_str(),
+        Err(SourceError::PermissionDenied),
+    );
     unread_backing.set(backing_policy.as_str(), Err(SourceError::PermissionDenied));
     let backing_results = run(&unread_backing, &Parameters::default()).await;
     assert!(insufficient(
@@ -4006,12 +4037,18 @@ async fn critical_kms_key_not_public_pass_fail_keyring_and_gaps() {
     ));
     let kms_sent = dup_kms.sent();
     assert_eq!(
-        kms_sent.iter().filter(|req| req.url() == rings_url.as_str()).count(),
+        kms_sent
+            .iter()
+            .filter(|req| req.url() == rings_url.as_str())
+            .count(),
         1,
         "duplicate KMS locations must list key rings only once"
     );
     assert_eq!(
-        kms_sent.iter().filter(|req| req.url().contains("keyRings/prod-ring:getIamPolicy")).count(),
+        kms_sent
+            .iter()
+            .filter(|req| req.url().contains("keyRings/prod-ring:getIamPolicy"))
+            .count(),
         1,
         "duplicate KMS key rings must call getIamPolicy only once"
     );
@@ -4908,7 +4945,17 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
     );
     assert_eq!(
         parsed.parameters.allowed_public_protocol_ports,
-        ["ah", "esp", "icmp", "icmpv6", "ipip", "sctp:22", "tcp:443", "tcp:80-81", "udp:53"]
+        [
+            "ah",
+            "esp",
+            "icmp",
+            "icmpv6",
+            "ipip",
+            "sctp:22",
+            "tcp:443",
+            "tcp:80-81",
+            "udp:53"
+        ]
     );
     assert_eq!(
         parsed.parameters.exempt_firewall_rules,
@@ -5556,7 +5603,9 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
     )
     .unwrap();
     let bad_key_file_str = bad_key_file.to_string_lossy().into_owned();
-    let missing_key_file = directory.path().join("sentinel-missing-gcp-key-7d4a1e.json");
+    let missing_key_file = directory
+        .path()
+        .join("sentinel-missing-gcp-key-7d4a1e.json");
     let missing_key_file_str = missing_key_file.to_string_lossy().into_owned();
 
     let fake = fake_google::start(compliant()).await;
@@ -7475,7 +7524,10 @@ mod routes {
         let stored_json = serde_json::to_string(&stored).unwrap();
 
         let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
-        assert!(!logs.is_empty(), "expected schedule::execute_logged to emit tracing events");
+        assert!(
+            !logs.is_empty(),
+            "expected schedule::execute_logged to emit tracing events"
+        );
 
         let captured = fake.requests.lock().unwrap().clone();
         assert!(captured.iter().any(|req| {
