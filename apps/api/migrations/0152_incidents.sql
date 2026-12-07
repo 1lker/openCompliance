@@ -315,6 +315,9 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'sign_in_throttled', 'oidc_policy_invalidated',
     'trust_center_document_published', 'trust_center_document_withdrawn',
     'trust_center_settings_updated',
+    'dsr_created', 'dsr_updated', 'dsr_identity_updated', 'dsr_clock_paused',
+    'dsr_clock_resumed', 'dsr_deadline_extended', 'dsr_closed', 'dsr_anonymised',
+    'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read',
     'incident_created', 'incident_updated', 'incident_state_changed',
     'incident_timeline_recorded', 'incident_breach_updated', 'incident_closed',
     'incident_engagement_pinned', 'incident_engagement_unpinned', 'audit_incident_read'
