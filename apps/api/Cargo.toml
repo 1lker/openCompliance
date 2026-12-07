@@ -60,6 +60,8 @@ open-compliance-aws.workspace = true
 open-compliance-entra.workspace = true
 open-compliance-okta.workspace = true
 open-compliance-hr.workspace = true
+open-compliance-azure-devops.workspace = true
+open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
 
 [dev-dependencies]
@@ -77,4 +79,6 @@ open-compliance-audit = { workspace = true, features = ["test-support"] }
 open-compliance-views = { workspace = true, features = ["test-support"] }
 open-compliance-okta = { workspace = true, features = ["test-support"] }
 open-compliance-hr = { workspace = true, features = ["test-support"] }
+open-compliance-azure-devops = { workspace = true, features = ["test-support"] }
+open-compliance-bitbucket = { workspace = true, features = ["test-support"] }
 open-compliance-gitlab = { workspace = true, features = ["test-support"] }

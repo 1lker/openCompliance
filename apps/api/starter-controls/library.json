@@ -493,6 +493,11 @@
       "connectorTests": [
         "github.required-approving-reviews@1",
         "github.code-owner-review-required@1",
+        "ado-merged-pr-approved@1",
+        "ado-min-reviewers-policy@1",
+        "ado-creator-vote-not-counted@1",
+        "bitbucket-merged-pr-approved@1",
+        "bitbucket-approvals-required-to-merge@1",
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@1",
         "gitlab-author-and-committers-cannot-approve@1"
@@ -810,7 +815,9 @@
       "reviewInterval": "monthly",
       "connectorTests": [
         "google-workspace.leavers-suspended@1",
-        "rippling.leavers-have-end-date@1"
+        "rippling.leavers-have-end-date@1",
+        "ado-users-linked-to-current-people@1",
+        "bitbucket-accounts-linked-to-current-people@1"
       ],
       "mappings": [
         {
@@ -1205,7 +1212,9 @@
         "okta.admin-mfa@1",
         "google-workspace.super-admin-count@2",
         "aws-iam-admin-users-mfa@1",
-        "aws-iam-no-full-admin-custom-policies@1"
+        "aws-iam-no-full-admin-custom-policies@1",
+        "ado-collection-admins-approved@1",
+        "bitbucket-workspace-admins-approved@1"
       ],
       "mappings": [
         {
@@ -1313,7 +1322,9 @@
         "okta.admin-mfa@1",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
-        "aws-iam-admin-users-mfa@1"
+        "aws-iam-admin-users-mfa@1",
+        "bitbucket-workspace-2fa-required@1",
+        "bitbucket-members-2fa@1"
       ],
       "mappings": [
         {
@@ -1397,7 +1408,10 @@
         "google-workspace.all-users-2sv@2",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
-        "github.secret-alerts-resolved@1"
+        "github.secret-alerts-resolved@1",
+        "ado-advsec-secret-alerts-resolved@1",
+        "bitbucket-workspace-2fa-required@1",
+        "bitbucket-members-2fa@1"
       ],
       "mappings": [
         {
@@ -1520,7 +1534,11 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "github.repository-visibility-approved@1"
+        "github.repository-visibility-approved@1",
+        "ado-users-linked-to-current-people@1",
+        "ado-public-projects-approved@1",
+        "bitbucket-production-branch-restricted@1",
+        "bitbucket-repository-visibility-approved@1"
       ],
       "mappings": [
         {
@@ -1561,6 +1579,13 @@
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
         "github.code-owner-review-required@1",
+        "ado-merged-pr-approved@1",
+        "ado-min-reviewers-policy@1",
+        "ado-creator-vote-not-counted@1",
+        "bitbucket-merged-pr-approved@1",
+        "bitbucket-production-branch-restricted@1",
+        "bitbucket-approvals-required-to-merge@1",
+        "bitbucket-in-scope-repositories-covered@1",
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@1",
         "gitlab-author-and-committers-cannot-approve@1",
@@ -1729,7 +1754,8 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.code-scanning-enabled@1",
-        "github.code-scanning-critical-high-within-sla@1"
+        "github.code-scanning-critical-high-within-sla@1",
+        "ado-advsec-scanning-enabled@1"
       ],
       "mappings": [
         {
@@ -1913,7 +1939,9 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "aws-config-recorder-enabled@1"
+        "aws-config-recorder-enabled@1",
+        "ado-in-scope-repositories-covered@1",
+        "bitbucket-in-scope-repositories-covered@1"
       ],
       "mappings": [
         {
@@ -2064,7 +2092,10 @@
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chrome-browser-policies@1",
         "google-workspace.chromeos-mobile-os-eol@1",
-        "google-workspace.chrome-browser-version-extensions@1"
+        "google-workspace.chrome-browser-version-extensions@1",
+        "ado-advsec-scanning-enabled@1",
+        "ado-advsec-critical-high-within-sla@1",
+        "ado-advsec-secret-alerts-resolved@1"
       ],
       "mappings": [
         {
@@ -2309,7 +2340,10 @@
         "azure-unsupported-online-service-runtimes@1",
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chromeos-mobile-os-eol@1",
-        "google-workspace.chrome-browser-version-extensions@1"
+        "google-workspace.chrome-browser-version-extensions@1",
+        "ado-advsec-scanning-enabled@1",
+        "ado-advsec-critical-high-within-sla@1",
+        "ado-advsec-secret-alerts-resolved@1"
       ],
       "mappings": [
         {
@@ -2980,7 +3014,9 @@
         "aws-redshift-not-public@1",
         "aws-redshift-port-not-open-to-internet@1",
         "aws-redshiftserverless-not-public@1",
-        "github.repository-visibility-approved@1"
+        "github.repository-visibility-approved@1",
+        "ado-public-projects-approved@1",
+        "bitbucket-repository-visibility-approved@1"
       ],
       "mappings": [
         {
@@ -3247,7 +3283,8 @@
         "aws-securityhub-enabled@1",
         "google-cloud.cloud-logging-app-control-events@1",
         "aws-cloudwatch-app-control-event-logging@1",
-        "azure-monitor-dcr-windows-event-logging@1"
+        "azure-monitor-dcr-windows-event-logging@1",
+        "ado-auditing-on@1"
       ],
       "mappings": [
         {

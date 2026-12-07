@@ -160,6 +160,14 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_azure_devops::azure_devops`, for Azure DevOps connector routes.
+mod azure_devops {
+    pub(crate) use open_compliance_azure_devops::azure_devops::*;
+}
+/// `open_compliance_bitbucket::bitbucket`, for Bitbucket Cloud connector routes.
+mod bitbucket {
+    pub(crate) use open_compliance_bitbucket::bitbucket::*;
+}
 /// `open_compliance_gitlab::gitlab`, for GitLab connector routes.
 mod gitlab {
     pub(crate) use open_compliance_gitlab::gitlab::*;
@@ -805,6 +813,21 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        azure_devops::routes::read,
+        azure_devops::routes::connect,
+        azure_devops::routes::disconnect,
+        azure_devops::routes::run_now,
+        azure_devops::routes::configure_schedule,
+        azure_devops::routes::decide_repository,
+        azure_devops::routes::record_retrospective_approval,
+        bitbucket::routes::read,
+        bitbucket::routes::connect,
+        bitbucket::routes::disconnect,
+        bitbucket::routes::run_now,
+        bitbucket::routes::configure_schedule,
+        bitbucket::routes::decide_repository,
+        bitbucket::routes::record_retrospective_approval,
+        bitbucket::routes::record_manual_evidence,
         gitlab::routes::read,
         gitlab::routes::connect,
         gitlab::routes::disconnect,
@@ -1300,6 +1323,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let azure_devops_seal = azure_devops::TokenSeal::load()?;
+    let azure_devops_schedule = azure_devops_seal
+        .clone()
+        .map(|seal| tokio::spawn(azure_devops::schedule(state.pool.clone(), seal)));
+    let bitbucket_seal = bitbucket::TokenSeal::load()?;
+    let bitbucket_schedule = bitbucket_seal
+        .clone()
+        .map(|seal| tokio::spawn(bitbucket::schedule(state.pool.clone(), seal)));
     let gitlab_seal = gitlab::TokenSeal::load()?;
     let gitlab_schedule = gitlab_seal
         .clone()
@@ -1377,6 +1408,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(seal) = azure_devops_seal {
+        router = router.layer(Extension(seal));
+    }
+    if let Some(seal) = bitbucket_seal {
+        router = router.layer(Extension(seal));
+    }
     if let Some(seal) = gitlab_seal {
         router = router.layer(Extension(seal));
     }
@@ -1430,6 +1467,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = azure_devops_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bitbucket_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1846,6 +1891,78 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/azure-devops",
+            route_guard::get(Members(ADMINISTER), azure_devops::routes::read),
+        )
+        .route(
+            "/connectors/azure-devops/connect",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::connect),
+        )
+        .route(
+            "/connectors/azure-devops/disconnect",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::disconnect),
+        )
+        .route(
+            "/connectors/azure-devops/runs",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::run_now),
+        )
+        .route(
+            "/connectors/azure-devops/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/azure-devops/repositories/{repositoryId}",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::decide_repository),
+        )
+        .route(
+            "/connectors/azure-devops/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket",
+            route_guard::get(Members(ADMINISTER), bitbucket::routes::read),
+        )
+        .route(
+            "/connectors/bitbucket/connect",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::connect),
+        )
+        .route(
+            "/connectors/bitbucket/disconnect",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::disconnect),
+        )
+        .route(
+            "/connectors/bitbucket/runs",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::run_now),
+        )
+        .route(
+            "/connectors/bitbucket/schedule",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/bitbucket/repositories/{repositoryUuid}",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::decide_repository),
+        )
+        .route(
+            "/connectors/bitbucket/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket/manual-evidence",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_manual_evidence,
+            ),
         )
         .route(
             "/connectors/gitlab",

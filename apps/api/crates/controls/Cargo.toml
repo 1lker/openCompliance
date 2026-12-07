@@ -36,4 +36,6 @@ open-compliance-hr.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
+open-compliance-azure-devops.workspace = true
+open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true

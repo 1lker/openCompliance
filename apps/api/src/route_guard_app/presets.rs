@@ -352,6 +352,21 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         ),
         (Method::POST, "/api/connectors/rippling/runs"),
         (Method::POST, "/api/connectors/rippling/schedule"),
+        (Method::GET, "/api/connectors/azure-devops"),
+        (Method::POST, "/api/connectors/azure-devops/connect"),
+        (Method::POST, "/api/connectors/azure-devops/disconnect"),
+        (Method::POST, "/api/connectors/azure-devops/runs"),
+        (Method::POST, "/api/connectors/azure-devops/schedule"),
+        (Method::POST, "/api/connectors/azure-devops/repositories/repo-1"),
+        (Method::POST, "/api/connectors/azure-devops/retrospective-approvals"),
+        (Method::GET, "/api/connectors/bitbucket"),
+        (Method::POST, "/api/connectors/bitbucket/connect"),
+        (Method::POST, "/api/connectors/bitbucket/disconnect"),
+        (Method::POST, "/api/connectors/bitbucket/runs"),
+        (Method::POST, "/api/connectors/bitbucket/schedule"),
+        (Method::POST, "/api/connectors/bitbucket/repositories/repo-uuid-1"),
+        (Method::POST, "/api/connectors/bitbucket/retrospective-approvals"),
+        (Method::POST, "/api/connectors/bitbucket/manual-evidence"),
         (Method::GET, "/api/connectors/gitlab"),
         (Method::POST, "/api/connectors/gitlab/connect"),
         (Method::POST, "/api/connectors/gitlab/disconnect"),
@@ -817,6 +832,8 @@ const ENTRA: &str = "/api/connectors/entra";
 const OKTA: &str = "/api/connectors/okta";
 const CONNECTOR_COVERAGE: &str = "/api/connector-coverage";
 const RIPPLING: &str = "/api/connectors/rippling";
+const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
+const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
@@ -834,7 +851,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 68] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 74] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -949,6 +966,14 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 68] = [
     (Preset::Administrator, "GET", RIPPLING, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", RIPPLING, Pinned::Refused),
     (Preset::Contributor, "GET", RIPPLING, Pinned::Refused),
+    // And Azure DevOps.
+    (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", AZURE_DEVOPS, Pinned::Refused),
+    (Preset::Contributor, "GET", AZURE_DEVOPS, Pinned::Refused),
+    // And Bitbucket Cloud.
+    (Preset::Administrator, "GET", BITBUCKET, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", BITBUCKET, Pinned::Refused),
+    (Preset::Contributor, "GET", BITBUCKET, Pinned::Refused),
     // And GitLab.
     (Preset::Administrator, "GET", GITLAB, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", GITLAB, Pinned::Refused),

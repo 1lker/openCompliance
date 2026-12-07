@@ -17,6 +17,8 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
+    azure_devops::rules as ado,
+    bitbucket::rules as bitbucket,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     entra::rules as entra,
@@ -351,6 +353,26 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    ado::CATALOG[0],
+    ado::CATALOG[1],
+    ado::CATALOG[2],
+    ado::CATALOG[3],
+    ado::CATALOG[4],
+    ado::CATALOG[5],
+    ado::CATALOG[6],
+    ado::CATALOG[7],
+    ado::CATALOG[8],
+    ado::CATALOG[9],
+    ado::CATALOG[10],
+    bitbucket::CATALOG[0],
+    bitbucket::CATALOG[1],
+    bitbucket::CATALOG[2],
+    bitbucket::CATALOG[3],
+    bitbucket::CATALOG[4],
+    bitbucket::CATALOG[5],
+    bitbucket::CATALOG[6],
+    bitbucket::CATALOG[7],
+    bitbucket::CATALOG[8],
     gitlab::CATALOG[0],
     gitlab::CATALOG[1],
     gitlab::CATALOG[2],
@@ -386,6 +408,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
+    .chain(ado::RULES)
+    .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
 }
 
@@ -400,6 +424,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(ado::PARAMETERS)
+        .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
 }
 
@@ -419,6 +445,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(ado::JUDGES)
+        .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .collect()
 }
