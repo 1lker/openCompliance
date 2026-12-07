@@ -771,6 +771,7 @@ mod tests {
             "aws-config-recorder-enabled",
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
+            "slack.leavers-deactivated",
             "google-cloud.no-default-network",
             "supabase-auth-mfa-enabled",
         ] {
@@ -835,6 +836,7 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-4.3"),
             rule_set(&[
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
                 "supabase-org-leavers-removed",
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",
@@ -1066,6 +1068,7 @@ mod tests {
             rules_with("eu-nis2", "CIR-11.5.4"),
             rule_set(&[
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
                 "supabase-org-leavers-removed",
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",
@@ -1305,6 +1308,7 @@ mod tests {
             rules_with("eu-dora", "RTS-1774-ART-20"),
             rule_set(&[
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
                 "supabase-org-leavers-removed",
                 "vercel-leavers-removed",
                 "cloudflare-leavers-removed",

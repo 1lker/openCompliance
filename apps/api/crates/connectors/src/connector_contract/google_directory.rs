@@ -4,9 +4,11 @@
 //! Each is a pure function of one reading, so a stored record carries every input and replays
 //! offline to the outcome the run recorded.
 //!
-//! A record lists the accounts that decide the outcome in full: every account that fails, every
-//! account the operator excluded and every super admin counted. The accounts that pass are counted
-//! per organizational unit, because one exported record holds at most 64 KiB.
+//! A record lists the accounts that decide the outcome — every account that fails, every account
+//! the operator excluded and every super admin counted — along with per-unit and per-policy
+//! observations up to the 64 KiB limit of one exported record, and counts any remaining omitted
+//! items. When even the smallest form cannot fit in one export, the result is insufficient
+//! evidence that says why. The accounts that pass are counted per organizational unit.
 
 pub mod essential_eight;
 
@@ -63,10 +65,10 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ALL_USERS_2SV.version,
-            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit, lists every user that is not enrolled and every excluded account, and carries the excluded accounts the run judged with.",
+            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows overall counts, lists organizational units, unenrolled active users and excluded accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
-            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; or an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: ALL_USERS_2SV_V1.version,
@@ -107,10 +109,10 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: SUPER_ADMIN_COUNT.version,
-            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account, and carries the break-glass accounts and the range the run judged with.",
+            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists counted accounts with their last sign-in and break-glass accounts up to the portable export size limit with any remaining accounts counted, and carries the break-glass accounts and the range the run judged with.",
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum of the range, which is 2 to 8 by the CISA SCuBA baseline until the operator sets another.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
-            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; or the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: SUPER_ADMIN_COUNT_V1.version,
@@ -150,10 +152,10 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ENFORCEMENT_POLICY.version,
-            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record carries the excluded accounts the run judged with.",
+            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record shows overall counts, lists policies, organizational units without enforcement and exported judged accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
-            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; or the excluded accounts are not set and leaving out the active users without enforcement could change the verdict.",
+            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; the excluded accounts are not set and leaving out the active users without enforcement could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: ENFORCEMENT_POLICY_V1.version,
@@ -176,7 +178,7 @@ fn directory_user_id(id: &str) -> bool {
 pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
     key: "excluded_accounts",
     label: "Excluded accounts",
-    description: "Google Directory user IDs this test does not judge, such as service accounts. The record lists each as excluded.",
+    description: "Google Directory user IDs this test does not judge, such as service accounts. The record carries them in its settings.",
     kind: Kind::Names,
     default: None,
     valid_name: directory_user_id,
@@ -292,16 +294,26 @@ fn parameters(settings: &Settings) -> Parameters {
         .unwrap_or(parameters)
 }
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 /// What the enrollment rule judged, before the excluded accounts are left out, so replay leaves
-/// out the recorded ones.
-#[derive(serde::Serialize, serde::Deserialize)]
+/// out the recorded ones. When the record would pass one export's size limit, excess non-excluded
+/// accounts are left out of `not_enrolled` and counted in `not_enrolled_omitted`.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EnrollmentInputs {
     listed: usize,
     /// Active users enrolled in 2-Step Verification outside the excluded accounts.
     enrolled: usize,
-    /// Every active user not enrolled, excluded or not, by user ID.
+    /// Active users not enrolled, by user ID: every excluded account and as many non-excluded
+    /// accounts as fit in one export.
     not_enrolled: Vec<String>,
+    /// Active users not enrolled outside the excluded accounts that are not named in
+    /// `not_enrolled` so that the record fits in one export.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    not_enrolled_omitted: usize,
 }
 
 /// What the super admin count judged: every active super admin, break-glass accounts included,
@@ -315,14 +327,14 @@ struct SuperAdminInputs {
 
 /// What the enforcement rule judged, as of the run's finish: the policies when their list was
 /// read, and the accounts when theirs was, before the excluded accounts are left out.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EnforcementInputs {
     policies: Option<PolicyInputs>,
     accounts: Option<AccountInputs>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PolicyInputs {
     /// Organizational units and groups with a policy of their own.
@@ -335,13 +347,18 @@ struct PolicyInputs {
     unreadable: usize,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AccountInputs {
     /// Active accounts with enforcement on outside the excluded accounts.
     enforced: usize,
-    /// Every active account without enforcement, excluded or not, by user ID.
+    /// Active accounts without enforcement, by user ID: every excluded account and as many
+    /// non-excluded accounts as fit in one export.
     not_enforced: Vec<String>,
+    /// Active accounts without enforcement outside the excluded accounts that are not named in
+    /// `not_enforced` so that the record fits in one export.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    not_enforced_omitted: usize,
 }
 
 /// Whether `ids` name accounts as a complete user list does: each a Directory user ID, and each
@@ -353,12 +370,14 @@ fn each_once(ids: &[String]) -> bool {
 
 impl EnrollmentInputs {
     /// Whether one complete user list could give these inputs: the enrolled and the accounts
-    /// not enrolled are different listed users.
+    /// not enrolled, named or omitted, are different listed users.
     fn consistent(&self) -> bool {
         each_once(&self.not_enrolled)
             && self
-                .enrolled
-                .checked_add(self.not_enrolled.len())
+                .not_enrolled
+                .len()
+                .checked_add(self.not_enrolled_omitted)
+                .and_then(|not_enrolled| self.enrolled.checked_add(not_enrolled))
                 .is_some_and(|judged| judged <= self.listed)
     }
 }
@@ -372,9 +391,9 @@ impl SuperAdminInputs {
 
 impl EnforcementInputs {
     /// Whether one policy list and one user list could give these inputs: a unit's policy is a
-    /// target, a target is either off, unreadable or neither, each account without enforcement
-    /// is a different user, and the accounts with and without enforcement can be counted
-    /// together.
+    /// target, a target is either off, unreadable or neither, each named account without
+    /// enforcement is a different user, and the accounts with and without enforcement (named or
+    /// omitted) can be counted together.
     fn consistent(&self) -> bool {
         self.policies.as_ref().is_none_or(|policies| {
             (policies.targets > 0 || !policies.unit_policy)
@@ -385,8 +404,10 @@ impl EnforcementInputs {
         }) && self.accounts.as_ref().is_none_or(|accounts| {
             each_once(&accounts.not_enforced)
                 && accounts
-                    .enforced
-                    .checked_add(accounts.not_enforced.len())
+                    .not_enforced
+                    .len()
+                    .checked_add(accounts.not_enforced_omitted)
+                    .and_then(|not_enforced| accounts.enforced.checked_add(not_enforced))
                     .is_some()
         })
     }
@@ -408,22 +429,25 @@ fn outside<'a>(ids: &'a [String], excluded: &[String]) -> impl Iterator<Item = &
 /// The enrollment verdict over its inputs and settings. With the excluded accounts unset, an
 /// account that is not enrolled could be one the operator means to exclude, so the verdict waits
 /// for the setting.
-fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
+fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Option<Outcome> {
     let excluded = listed(settings, EXCLUDED_ACCOUNTS.key);
     let failing = outside(
         &inputs.not_enrolled,
         excluded.as_deref().unwrap_or_default(),
     )
-    .count();
-    if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
-        Outcome::InsufficientEvidence
-    } else if failing > 0 {
-        Outcome::Failed
-    } else if inputs.enrolled == 0 {
-        Outcome::InsufficientEvidence
-    } else {
-        Outcome::Passed
-    }
+    .count()
+    .checked_add(inputs.not_enrolled_omitted)?;
+    Some(
+        if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
+            Outcome::InsufficientEvidence
+        } else if failing > 0 {
+            Outcome::Failed
+        } else if inputs.enrolled == 0 {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        },
+    )
 }
 
 /// The super admin verdict over its inputs and settings. With the break-glass accounts unset,
@@ -453,28 +477,22 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
     })
 }
 
-/// The enforcement verdict over its inputs with `excluded` left out, as
-/// `policy::evaluate_enforcement` gives it.
-fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcome {
-    let failing = inputs.accounts.as_ref().map_or(0, |accounts| {
-        outside(&accounts.not_enforced, excluded).count()
-    });
-    // Whether any account was judged, `None` while the user list was not read. A count past the
-    // largest number is still some accounts.
-    let any_judged = inputs.accounts.as_ref().map(|accounts| {
-        accounts
-            .enforced
-            .checked_add(failing)
-            .is_none_or(|judged| judged > 0)
-    });
+/// The enforcement verdict over its inputs with `failing` active accounts without enforcement
+/// outside the excluded accounts, as `policy::evaluate_enforcement` gives it.
+fn enforcement_judged_with_failing(inputs: &EnforcementInputs, failing: usize) -> Option<Outcome> {
+    // Whether any account was judged, `None` while the user list was not read.
+    let any_judged = match &inputs.accounts {
+        Some(accounts) => Some(accounts.enforced.checked_add(failing)? > 0),
+        None => None,
+    };
     let Some(policies) = &inputs.policies else {
-        return if failing > 0 {
+        return Some(if failing > 0 {
             Outcome::Failed
         } else {
             Outcome::InsufficientEvidence
-        };
+        });
     };
-    if policies.not_in_force > 0 || failing > 0 {
+    Some(if policies.not_in_force > 0 || failing > 0 {
         Outcome::Failed
     } else if policies.targets == 0 {
         if any_judged.is_none() {
@@ -488,26 +506,38 @@ fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcom
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
-    }
+    })
+}
+
+/// The enforcement verdict over its inputs with `excluded` left out, as
+/// `policy::evaluate_enforcement` gives it.
+fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Option<Outcome> {
+    let failing = match &inputs.accounts {
+        Some(accounts) => outside(&accounts.not_enforced, excluded)
+            .count()
+            .checked_add(accounts.not_enforced_omitted)?,
+        None => 0,
+    };
+    enforcement_judged_with_failing(inputs, failing)
 }
 
 /// The enforcement verdict over its inputs and settings. With the excluded accounts unset, the
 /// most they could leave out is every active account without enforcement; a verdict that changes
 /// then waits for the setting.
-fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Outcome {
+fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Option<Outcome> {
     match listed(settings, EXCLUDED_ACCOUNTS.key) {
         Some(excluded) => enforcement_judged(inputs, &excluded),
         None => {
-            let none = enforcement_judged(inputs, &[]);
-            let widest = inputs
-                .accounts
-                .as_ref()
-                .map(|accounts| enforcement_judged(inputs, &accounts.not_enforced));
-            if widest.is_some_and(|widest| widest != none) {
+            let none = enforcement_judged(inputs, &[])?;
+            let widest = match &inputs.accounts {
+                Some(_) => Some(enforcement_judged_with_failing(inputs, 0)?),
+                None => None,
+            };
+            Some(if widest.is_some_and(|widest| widest != none) {
                 Outcome::InsufficientEvidence
             } else {
                 none
-            }
+            })
         }
     }
 }
@@ -519,7 +549,7 @@ fn judge_enrollment(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<EnrollmentInputs>(judged.judged.clone())
         .ok()
         .filter(EnrollmentInputs::consistent)?;
-    Some(enrollment_outcome(&inputs, &judged.settings))
+    enrollment_outcome(&inputs, &judged.settings)
 }
 
 fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
@@ -539,7 +569,7 @@ fn judge_enforcement(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<EnforcementInputs>(judged.judged.clone())
         .ok()
         .filter(EnforcementInputs::consistent)?;
-    Some(enforcement_outcome(&inputs, &judged.settings))
+    enforcement_outcome(&inputs, &judged.settings)
 }
 
 /// The observation that names an unset setting the verdict waits for, and what it would decide.
@@ -552,82 +582,403 @@ fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
     )
 }
 
-/// The keys of the observations that each name one account a list setting or the count adds, in
-/// the order a record keeps them, with what one and several of them are called. When a record
-/// would not fit in one export otherwise, it leaves the last of them out and counts them in one
-/// observation: the excluded and break-glass accounts go first, and a counted super admin only
-/// once none of those is left.
-const NAMED_ACCOUNTS: [(&str, &str, &str); 3] = [
-    (
-        "super-admin-",
-        "counted super admin",
-        "counted super admins",
-    ),
-    ("excluded-", "excluded account", "excluded accounts"),
-    (
-        "break-glass-",
-        "break-glass account",
-        "break-glass accounts",
-    ),
-];
+/// The kinds of growable entries a record leaves out from the last when it would not fit in one
+/// export, in the order kept. Excluded and break-glass accounts go first, then failing accounts
+/// and counted super admins, and organizational unit and enforcement policy observations only when
+/// account trimming alone is not enough or there are no trimmable accounts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OmittedKind {
+    Policy,
+    Unit,
+    NotEnrolled,
+    NotEnforced,
+    SuperAdmin,
+    Excluded,
+    BreakGlass,
+}
 
-/// `result` within the size one export of it holds. The accounts it names under
-/// [`NAMED_ACCOUNTS`] are left out from the last, and one observation counts them by kind, as
-/// the GitHub two-factor tests do; every other observation, the settings and the judged inputs
-/// stay.
+impl OmittedKind {
+    /// Account-level omission kinds reported in `accounts-not-listed`, in the order kept.
+    const ACCOUNTS: [Self; 5] = [
+        Self::NotEnrolled,
+        Self::NotEnforced,
+        Self::SuperAdmin,
+        Self::Excluded,
+        Self::BreakGlass,
+    ];
+
+    fn account_prefix(self) -> Option<&'static str> {
+        match self {
+            Self::Policy | Self::Unit | Self::NotEnforced => None,
+            Self::NotEnrolled => Some("user-"),
+            Self::SuperAdmin => Some("super-admin-"),
+            Self::Excluded => Some("excluded-"),
+            Self::BreakGlass => Some("break-glass-"),
+        }
+    }
+
+    fn account_nouns(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Policy | Self::Unit => None,
+            Self::NotEnrolled => Some(("active user not enrolled", "active users not enrolled")),
+            Self::NotEnforced => Some((
+                "active account without enforcement",
+                "active accounts without enforcement",
+            )),
+            Self::SuperAdmin => Some(("counted super admin", "counted super admins")),
+            Self::Excluded => Some(("excluded account", "excluded accounts")),
+            Self::BreakGlass => Some(("break-glass account", "break-glass accounts")),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Trimmable {
+    /// An observation index in `result.observations`. When the kind is
+    /// [`OmittedKind::NotEnrolled`], the same user ID is also left out of `judged.notEnrolled` and
+    /// counted in `judged.notEnrolledOmitted`.
+    Observation(usize),
+    /// An index in `EnforcementInputs.accounts.not_enforced` (outside `excluded_accounts`), left
+    /// out and counted in `judged.accounts.notEnforcedOmitted`.
+    NotEnforced(usize),
+}
+
+/// Whether a `policy-*` observation reports a policy that is not in force or unreadable.
+fn is_failing_policy(fact: &Observation) -> bool {
+    !fact
+        .detail
+        .contains(": enforcement has been in force since ")
+}
+
+/// Whether a `unit-*` observation reports at least one user failing the check.
+fn is_failing_unit(fact: &Observation) -> bool {
+    if fact.label == "Organizational unit without enforcement" {
+        return true;
+    }
+    !fact
+        .detail
+        .split_once(" of ")
+        .and_then(|(enrolled, rest)| rest.split_once(' ').map(|(active, _)| enrolled == active))
+        .unwrap_or(false)
+}
+
+fn rule_parameters(rule_id: &str) -> &'static [Parameter] {
+    PARAMETERS
+        .iter()
+        .find(|rule| rule.rule_id == rule_id)
+        .map_or(&[], |rule| rule.parameters)
+}
+
+/// Empty judged inputs of `rule_id`, which every rule's offline judge evaluates as
+/// [`Outcome::InsufficientEvidence`].
+fn empty_judged(rule_id: &str) -> Option<serde_json::Value> {
+    if rule_id == ALL_USERS_2SV.id {
+        serde_json::to_value(EnrollmentInputs {
+            listed: 0,
+            enrolled: 0,
+            not_enrolled: Vec::new(),
+            not_enrolled_omitted: 0,
+        })
+        .ok()
+    } else if rule_id == SUPER_ADMIN_COUNT.id {
+        serde_json::to_value(SuperAdminInputs {
+            listed: 0,
+            super_admins: Vec::new(),
+        })
+        .ok()
+    } else if rule_id == ENFORCEMENT_POLICY.id {
+        serde_json::to_value(EnforcementInputs {
+            policies: None,
+            accounts: None,
+        })
+        .ok()
+    } else {
+        None
+    }
+}
+
+/// Insufficient-evidence fallback when even the smallest trimmed form of `result` cannot fit in
+/// one portable export.
+fn export_too_large(run: &Run<'_>, result: &CheckResult) -> CheckResult {
+    let mut base = CheckResult::new(
+        result.collection.clone(),
+        Outcome::InsufficientEvidence,
+        vec![run.observation(
+            "evidence-gap-export-size".to_owned(),
+            "Evidence gap",
+            "The check record could not fit in one portable export even after omitting every optional list, so the check could not be judged for offline replay.".to_owned(),
+            "Open Compliance Google Workspace connection".to_owned(),
+        )],
+        format!(
+            "{} in Google Workspace {} could not fit in one portable export.",
+            result.collection.rule.title, run.customer
+        ),
+    );
+    if result.judged.is_some()
+        && let Some(judged) = empty_judged(result.collection.rule.id)
+    {
+        base = base.with_judged(judged);
+    }
+    let params = rule_parameters(result.collection.rule.id);
+    if !params.is_empty() && (!result.settings.is_empty() || result.judged.is_some()) {
+        let recorded = Settings::new(result.settings.clone());
+        if recorded.conforms(params) {
+            let with_recorded = base.clone().with_settings(recorded);
+            if portable::fits(run.workspace, &with_recorded) {
+                return with_recorded;
+            }
+        }
+        return base.with_settings(Settings::defaults(params));
+    }
+    base
+}
+
+/// `result` within the size one export of it holds. Growable entries are left out from the last in
+/// keep-first order: account entries (`accounts-not-listed`, with non-excluded failing 2SV
+/// accounts also left out of judged inputs and counted there so offline replay judges the same
+/// outcome), and organizational unit (`units-not-listed`) or enforcement policy
+/// (`policies-not-listed`) observations when account trimming alone is not enough or there are no
+/// trimmable accounts. Every excluded account in the judged inputs, the settings and the summary
+/// stay; if even the smallest form cannot fit in one export, the result is insufficient evidence
+/// explaining why.
 fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     if portable::fits(run.workspace, &result) {
         return result;
     }
-    // Each named account's kind and place among the observations, in the order kept.
-    let mut named: Vec<(usize, usize)> = Vec::new();
-    for (kind, &(prefix, _, _)) in NAMED_ACCOUNTS.iter().enumerate() {
-        for (index, fact) in result.observations.iter().enumerate() {
-            if fact.key.starts_with(prefix) {
-                named.push((kind, index));
-            }
+    let enrollment_inputs = result
+        .judged
+        .as_ref()
+        .filter(|_| result.collection.rule.id == ALL_USERS_2SV.id)
+        .and_then(|value| serde_json::from_value::<EnrollmentInputs>(value.clone()).ok());
+    let enforcement_inputs = result
+        .judged
+        .as_ref()
+        .filter(|_| result.collection.rule.id == ENFORCEMENT_POLICY.id)
+        .and_then(|value| serde_json::from_value::<EnforcementInputs>(value.clone()).ok());
+    let excluded: BTreeSet<String> = Settings::new(result.settings.clone())
+        .names(EXCLUDED_ACCOUNTS.key)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+
+    // Every growable item in keep-first order: failing policies and failing units first, then
+    // passing policies and passing units, then failing accounts and counted super admins, and
+    // excluded or break-glass accounts last so they drop first.
+    let mut trimmable: Vec<(OmittedKind, Trimmable)> = Vec::new();
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("policy-") && is_failing_policy(fact) {
+            trimmable.push((OmittedKind::Policy, Trimmable::Observation(index)));
         }
     }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("unit-") && is_failing_unit(fact) {
+            trimmable.push((OmittedKind::Unit, Trimmable::Observation(index)));
+        }
+    }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("policy-") && !is_failing_policy(fact) {
+            trimmable.push((OmittedKind::Policy, Trimmable::Observation(index)));
+        }
+    }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("unit-") && !is_failing_unit(fact) {
+            trimmable.push((OmittedKind::Unit, Trimmable::Observation(index)));
+        }
+    }
+    for kind in OmittedKind::ACCOUNTS {
+        match kind.account_prefix() {
+            Some(prefix) => {
+                for (index, fact) in result.observations.iter().enumerate() {
+                    if fact.key.starts_with(prefix) {
+                        trimmable.push((kind, Trimmable::Observation(index)));
+                    }
+                }
+            }
+            None if kind == OmittedKind::NotEnforced => {
+                if let Some(accounts) = enforcement_inputs
+                    .as_ref()
+                    .and_then(|inputs| inputs.accounts.as_ref())
+                {
+                    for (index, id) in accounts.not_enforced.iter().enumerate() {
+                        if !excluded.contains(id) {
+                            trimmable.push((kind, Trimmable::NotEnforced(index)));
+                        }
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    let mut base = result.clone();
+    base.observations.clear();
+    base.judged = None;
+
     let keeping = |kept: usize| {
-        let left_out: BTreeSet<usize> = named[kept..].iter().map(|&(_, index)| index).collect();
-        let mut trimmed = result.clone();
+        let mut left_out_obs: BTreeSet<usize> = BTreeSet::new();
+        let mut dropped_not_enrolled: BTreeSet<&str> = BTreeSet::new();
+        let mut left_out_not_enforced: BTreeSet<usize> = BTreeSet::new();
+        let dropped = &trimmable[kept..];
+        for &(kind, item) in dropped {
+            match item {
+                Trimmable::Observation(index) => {
+                    left_out_obs.insert(index);
+                    if kind == OmittedKind::NotEnrolled
+                        && let Some(id) = result.observations[index].key.strip_prefix("user-")
+                    {
+                        dropped_not_enrolled.insert(id);
+                    }
+                }
+                Trimmable::NotEnforced(index) => {
+                    left_out_not_enforced.insert(index);
+                }
+            }
+        }
+        let mut trimmed = base.clone();
         trimmed.observations = result
             .observations
             .iter()
             .enumerate()
-            .filter(|(index, _)| !left_out.contains(index))
+            .filter(|(index, _)| !left_out_obs.contains(index))
             .map(|(_, fact)| fact.clone())
             .collect();
-        if !left_out.is_empty() {
-            let counts: Vec<String> = NAMED_ACCOUNTS
+        if !dropped_not_enrolled.is_empty()
+            && let Some(inputs) = &enrollment_inputs
+        {
+            let kept_ids: Vec<String> = inputs
+                .not_enrolled
                 .iter()
-                .enumerate()
-                .filter_map(|(kind, &(_, one, many))| {
-                    match named[kept..].iter().filter(|&&(of, _)| of == kind).count() {
-                        0 => None,
-                        1 => Some(format!("1 {one}")),
-                        count => Some(format!("{count} {many}")),
-                    }
-                })
+                .filter(|id| !dropped_not_enrolled.contains(id.as_str()))
+                .cloned()
                 .collect();
-            let verb = if left_out.len() == 1 { "is" } else { "are" };
-            trimmed.observations.push(run.observation(
-                "accounts-not-listed".to_owned(),
-                "Not listed",
-                format!(
-                    "{} {verb} not listed here, so that the record fits in one export.",
-                    counts.join(" and ")
-                ),
-                "Open Compliance Google Workspace connection".to_owned(),
-            ));
+            let removed = inputs.not_enrolled.len() - kept_ids.len();
+            let trimmed_inputs = EnrollmentInputs {
+                listed: inputs.listed,
+                enrolled: inputs.enrolled,
+                not_enrolled: kept_ids,
+                not_enrolled_omitted: inputs.not_enrolled_omitted.saturating_add(removed),
+            };
+            trimmed.judged = Some(serde_json::to_value(trimmed_inputs).unwrap_or_default());
+        } else if !left_out_not_enforced.is_empty()
+            && let Some(inputs) = &enforcement_inputs
+        {
+            let trimmed_inputs = EnforcementInputs {
+                policies: inputs.policies.clone(),
+                accounts: inputs.accounts.as_ref().map(|accounts| {
+                    let kept_ids: Vec<String> = accounts
+                        .not_enforced
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| !left_out_not_enforced.contains(index))
+                        .map(|(_, id)| id.clone())
+                        .collect();
+                    let removed = accounts.not_enforced.len() - kept_ids.len();
+                    let not_enforced_omitted =
+                        accounts.not_enforced_omitted.saturating_add(removed);
+                    AccountInputs {
+                        enforced: accounts.enforced,
+                        not_enforced: kept_ids,
+                        not_enforced_omitted,
+                    }
+                }),
+            };
+            trimmed.judged = Some(serde_json::to_value(trimmed_inputs).unwrap_or_default());
+        } else {
+            trimmed.judged = result.judged.clone();
+        }
+        if !dropped.is_empty() {
+            let mut omitted_accounts = 0;
+            let mut account_counts: Vec<String> = Vec::new();
+            for kind in OmittedKind::ACCOUNTS {
+                let count = dropped.iter().filter(|&&(of, _)| of == kind).count();
+                if count > 0
+                    && let Some((one, many)) = kind.account_nouns()
+                {
+                    omitted_accounts += count;
+                    account_counts.push(if count == 1 {
+                        format!("1 {one}")
+                    } else {
+                        format!("{count} {many}")
+                    });
+                }
+            }
+            if omitted_accounts > 0 {
+                let verb = if omitted_accounts == 1 { "is" } else { "are" };
+                let detail = if result.collection.rule.id == ENFORCEMENT_POLICY.id {
+                    format!(
+                        "{} {verb} omitted from the exported record's judged account list, so that the record fits in one export.",
+                        account_counts.join(" and ")
+                    )
+                } else {
+                    format!(
+                        "{} {verb} not listed here, so that the record fits in one export.",
+                        account_counts.join(" and ")
+                    )
+                };
+                trimmed.observations.push(run.observation(
+                    "accounts-not-listed".to_owned(),
+                    "Not listed",
+                    detail,
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
+            let omitted_units = dropped
+                .iter()
+                .filter(|&&(of, _)| of == OmittedKind::Unit)
+                .count();
+            if omitted_units > 0 {
+                let (noun, verb, possessive) = if omitted_units == 1 {
+                    ("unit", "is", "its")
+                } else {
+                    ("units", "are", "their")
+                };
+                let detail = if result.collection.rule.id == ENFORCEMENT_POLICY.id {
+                    format!(
+                        "{omitted_units} organizational {noun} without enforcement {verb} not listed here, so that the record fits in one export; {possessive} active accounts remain in the summary counts."
+                    )
+                } else {
+                    format!(
+                        "{omitted_units} organizational {noun} {verb} not listed here, so that the record fits in one export; {possessive} active users remain in the summary counts."
+                    )
+                };
+                trimmed.observations.push(run.observation(
+                    "units-not-listed".to_owned(),
+                    "Not listed",
+                    detail,
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
+            let omitted_policies = dropped
+                .iter()
+                .filter(|&&(of, _)| of == OmittedKind::Policy)
+                .count();
+            if omitted_policies > 0 {
+                let (noun, verb) = if omitted_policies == 1 {
+                    ("policy", "is")
+                } else {
+                    ("policies", "are")
+                };
+                trimmed.observations.push(run.observation(
+                    "policies-not-listed".to_owned(),
+                    "Not listed",
+                    format!(
+                        "{omitted_policies} enforcement {noun} {verb} counted in the summary and not listed here, so that the record fits in one export."
+                    ),
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
             trimmed
                 .observations
                 .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
         }
         trimmed
     };
-    // The most named accounts whose result still fits.
-    let (mut fitting, mut over) = (0, named.len());
+    let smallest = keeping(0);
+    if !portable::fits(run.workspace, &smallest) {
+        return export_too_large(run, &result);
+    }
+    // The most growable items whose result still fits.
+    let (mut fitting, mut over) = (0, trimmable.len());
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
         if portable::fits(run.workspace, &keeping(middle)) {
@@ -636,7 +987,11 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
             over = middle;
         }
     }
-    keeping(fitting)
+    if fitting == 0 {
+        smallest
+    } else {
+        keeping(fitting)
+    }
 }
 
 /// The three results of one reading, each judged with its own settings, which it records with
@@ -654,6 +1009,7 @@ pub fn user_list_results(
             listed: 0,
             enrolled: 0,
             not_enrolled: Vec::new(),
+            not_enrolled_omitted: 0,
         };
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_enrollment(users, &parameters);
@@ -665,8 +1021,11 @@ pub fn user_list_results(
                     .filter(|user| user.active() && !user.enrolled)
                     .map(|user| user.user_id.clone())
                     .collect(),
+                not_enrolled_omitted: 0,
             };
-            if enrollment_outcome(&inputs, &settings.enrollment) != evaluated(evaluation.outcome) {
+            if enrollment_outcome(&inputs, &settings.enrollment)
+                != Some(evaluated(evaluation.outcome))
+            {
                 result = result.undecided(vec![waiting_for(
                     run,
                     EXCLUDED_ACCOUNTS.label,
@@ -750,9 +1109,12 @@ pub fn user_list_results(
                     .filter(|user| user.active() && !user.enforced)
                     .map(|user| user.user_id.clone())
                     .collect(),
+                not_enforced_omitted: 0,
             }),
         };
-        if enforcement_outcome(&inputs, &settings.enforcement) != evaluated(evaluation.outcome) {
+        if enforcement_outcome(&inputs, &settings.enforcement)
+            != Some(evaluated(evaluation.outcome))
+        {
             result = result.undecided(vec![waiting_for(
                 run,
                 EXCLUDED_ACCOUNTS.label,

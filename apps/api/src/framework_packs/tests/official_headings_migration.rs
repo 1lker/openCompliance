@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use axum::http::StatusCode;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use sqlx::PgPool;
 
 use super::{
@@ -153,26 +154,8 @@ async fn read_titles(pool: &PgPool, workspace: &str, pack_id: i64) -> Vec<(Strin
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only() {
-    let base = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    let suffix = access::random_token().unwrap().to_lowercase();
-    let name: String = format!("oc_official_headings_{suffix}")
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .take(48)
-        .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-        .await
-        .unwrap();
-
-    let body = async {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_official_headings", |pool| async move {
         let full = &open_compliance_migrations::MIGRATOR;
         let is_headings_migration = |migration: &sqlx::migrate::Migration| {
             migration.description.replace('_', " ") == "official pack headings"
@@ -734,18 +717,6 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                 "run {run}: edited deleted-requirement pack titles changed"
             );
         }
-    };
-
-    let outcome = futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(body)).await;
-    pool.close().await;
-    // Drop without WITH (FORCE): a non-superuser role with CREATEDB fails with 42501 if
-    // WITH (FORCE) tries to terminate an autovacuum worker, whereas plain DROP DATABASE lets
-    // PostgreSQL cancel autovacuum internally after `pool.close().await`.
-    sqlx::query(&format!("DROP DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    if let Err(payload) = outcome {
-        std::panic::resume_unwind(payload);
-    }
+    })
+    .await;
 }
