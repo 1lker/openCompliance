@@ -1,6 +1,6 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
-use super::{alerts, code_security, owners, visibility};
+use super::{alerts, code_security, linked_people, owners, visibility};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -232,6 +232,14 @@ pub const ORGANIZATION_OWNERS: RuleIdentity = rule(
     "Only people on the operator's approved owner list hold the organization owner role.",
 );
 
+pub const ACCOUNTS_LINKED_TO_PEOPLE: RuleIdentity = rule(
+    "github.accounts-linked-to-current-people",
+    "github.accounts-linked-to-current-people@1",
+    &["members:read"],
+    "Organization accounts linked to current people",
+    "Every organization member, outside collaborator and pending invitation belongs to a current person on the people roster or an approved service account.",
+);
+
 pub const DEFAULT_CODE_SECURITY_CONFIGURATION: RuleIdentity = rule(
     "github.default-code-security-configuration",
     "github.default-code-security-configuration@1",
@@ -275,11 +283,12 @@ pub const REPOSITORY_RULES: [RuleIdentity; 9] = [
 ];
 
 /// Rules that run once per installation organization, in the order the screen lists them.
-pub const ORGANIZATION_RULES: [RuleIdentity; 5] = [
+pub const ORGANIZATION_RULES: [RuleIdentity; 6] = [
     ORGANIZATION_TWO_FACTOR,
     MEMBERS_TWO_FACTOR,
     COLLABORATORS_TWO_FACTOR,
     ORGANIZATION_OWNERS,
+    ACCOUNTS_LINKED_TO_PEOPLE,
     DEFAULT_CODE_SECURITY_CONFIGURATION,
 ];
 
@@ -287,7 +296,7 @@ const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in f
 
 const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
 
-pub const CATALOG: [CatalogRule; 20] = [
+pub const CATALOG: [CatalogRule; 21] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -505,11 +514,12 @@ pub const CATALOG: [CatalogRule; 20] = [
         }],
     },
     owners::CATALOG,
+    linked_people::CATALOG,
     code_security::CATALOG,
 ];
 
 /// The settings the GitHub rules judge with, by rule.
-pub const PARAMETERS: [RuleParameters; 8] = [
+pub const PARAMETERS: [RuleParameters; 9] = [
     alerts::PARAMETERS[0],
     alerts::PARAMETERS[1],
     alerts::PARAMETERS[2],
@@ -517,11 +527,12 @@ pub const PARAMETERS: [RuleParameters; 8] = [
     alerts::PARAMETERS[4],
     visibility::PARAMETERS,
     owners::PARAMETERS,
+    linked_people::PARAMETERS,
     code_security::PARAMETERS,
 ];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 8] = [
+pub const JUDGES: [Judge; 9] = [
     alerts::JUDGES[0],
     alerts::JUDGES[1],
     alerts::JUDGES[2],
@@ -529,5 +540,6 @@ pub const JUDGES: [Judge; 8] = [
     alerts::JUDGES[4],
     visibility::JUDGE,
     owners::JUDGE,
+    linked_people::JUDGE,
     code_security::JUDGE,
 ];

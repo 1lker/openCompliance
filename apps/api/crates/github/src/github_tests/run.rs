@@ -13,7 +13,7 @@ use super::{
     alerts::{self, AlertSettings},
     code_security, collect,
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
-    owners,
+    linked_people, owners,
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
@@ -30,6 +30,7 @@ use crate::{
     github_routes::Connection,
     github_schedule::PREPARE_TIMEOUT,
     github_transport::{Installation, SourceError},
+    hr_roster,
 };
 
 const COLLECTOR_VERSION: &str = "github-settings-collector@1";
@@ -141,6 +142,7 @@ pub struct RunSettings {
     pub alerts: AlertSettings,
     pub visibility: Settings,
     pub owners: Settings,
+    pub linked_people: Settings,
     pub code_security: Settings,
 }
 
@@ -151,6 +153,7 @@ impl RunSettings {
             alerts: AlertSettings::defaults(),
             visibility: Settings::defaults(visibility::PARAMETERS.parameters),
             owners: Settings::defaults(owners::PARAMETERS.parameters),
+            linked_people: Settings::defaults(linked_people::PARAMETERS.parameters),
             code_security: Settings::defaults(code_security::PARAMETERS.parameters),
         }
     }
@@ -166,6 +169,12 @@ impl RunSettings {
             visibility: test_settings::resolve(&mut *connection, workspace, &visibility::PARAMETERS)
                 .await?,
             owners: test_settings::resolve(&mut *connection, workspace, &owners::PARAMETERS).await?,
+            linked_people: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &linked_people::PARAMETERS,
+            )
+            .await?,
             code_security: test_settings::resolve(
                 connection,
                 workspace,
@@ -240,6 +249,7 @@ pub(crate) async fn collect_with_status(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
 ) -> (RunHealth, Vec<CheckResult>) {
     let started_at = Utc::now();
     let transport = connection.transport();
@@ -285,7 +295,6 @@ pub(crate) async fn collect_with_status(
         current_repositories.push(SelectedRepository {
             id: repository.id,
             full_name: current_name.clone(),
-            scope_entry_id: repository.scope_entry_id.clone(),
         });
         let target = Target {
             id: repository.id.to_string(),
@@ -334,6 +343,7 @@ pub(crate) async fn collect_with_status(
             installation,
             &current_repositories,
             settings,
+            roster,
             started_at,
             PREPARE_TIMEOUT,
         )
@@ -350,8 +360,9 @@ pub async fn collect(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
 ) -> Vec<CheckResult> {
-    collect_with_status(connection, repositories, settings)
+    collect_with_status(connection, repositories, settings, roster)
         .await
         .1
 }
@@ -360,6 +371,7 @@ pub async fn collect(
 /// [`ORGANIZATION_RULES`] order. The organization and each kind of account have `limit` to be
 /// read: one that runs out of time is recorded as insufficient evidence and leaves the others
 /// read.
+#[allow(clippy::too_many_arguments)]
 pub async fn organization(
     workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
@@ -367,6 +379,7 @@ pub async fn organization(
     installation: &Installation,
     selected_repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> Vec<CheckResult> {
@@ -377,6 +390,7 @@ pub async fn organization(
         installation,
         selected_repositories,
         settings,
+        roster,
         started_at,
         limit,
     )
@@ -384,6 +398,7 @@ pub async fn organization(
     .1
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn organization_with_health(
     workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
@@ -391,6 +406,7 @@ async fn organization_with_health(
     installation: &Installation,
     selected_repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> (RunHealth, Vec<CheckResult>) {
@@ -421,6 +437,22 @@ async fn organization_with_health(
     let org_owners =
         collect::organization_owners(transport, credentials, installation, limit).await;
     health.note_source(&org_owners);
+    let invitations =
+        collect::organization_invitations(transport, credentials, installation, limit).await;
+    health.note_source(&invitations);
+    let org_accounts = linked_people::OrganizationAccountsFacts {
+        members: account_lists
+            .iter()
+            .find(|accounts| accounts.kind == AccountKind::Members)
+            .map(|accounts| accounts.all.clone())
+            .unwrap_or_else(|| Err(Gap::because(CoverageReason::SourceUnavailable))),
+        outside_collaborators: account_lists
+            .iter()
+            .find(|accounts| accounts.kind == AccountKind::OutsideCollaborators)
+            .map(|accounts| accounts.all.clone())
+            .unwrap_or_else(|| Err(Gap::because(CoverageReason::SourceUnavailable))),
+        invitations,
+    };
     let code_sec =
         collect::code_security_configurations(transport, credentials, installation, limit).await;
     health.note_source(&code_sec.defaults);
@@ -456,6 +488,15 @@ async fn organization_with_health(
         target.clone(),
         &org_owners,
         &settings.owners,
+        started_at,
+        finished_at,
+    ));
+    results.push(linked_people::result(
+        workspace,
+        target.clone(),
+        &org_accounts,
+        roster,
+        &settings.linked_people,
         started_at,
         finished_at,
     ));

@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod code_security;
 pub mod collect;
 pub mod evaluate;
+pub mod linked_people;
 pub mod manifest;
 pub mod owners;
 pub mod report;

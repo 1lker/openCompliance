@@ -2199,6 +2199,7 @@ async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_orga
         &installation,
         &[],
         &run::RunSettings::defaults(),
+        None,
         now,
         READ_LIMIT,
     ))
@@ -2959,7 +2960,7 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults()).await;
+    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults(), None).await;
     assert_eq!(
         results.len(),
         REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
@@ -3924,5 +3925,6 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
 
 mod alerts;
 mod code_security;
+mod linked_people;
 mod owners;
 mod visibility;

@@ -13,6 +13,7 @@ use super::{
         Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
         OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
+    linked_people,
     rules::{
         ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
         REPOSITORY_PERMISSIONS, SECRET_SCANNING_ALERTS, SECURITY_EVENTS, VULNERABILITY_ALERTS,
@@ -582,6 +583,46 @@ pub async fn organization_owners(
     match failure {
         Some(error) => Err(gap(error)),
         None => accounts_of(&records),
+    }
+}
+
+/// Reads the organization's pending invitations (`GET /orgs/{org}/invitations`), through all
+/// pages. Without Members (read) nothing is read and the gap names the permission.
+pub async fn organization_invitations(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> Source<Vec<linked_people::Invitation>> {
+    if let Err(gap) = require(installation, MEMBERS) {
+        return Err(gap);
+    }
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[MEMBERS]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return Err(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let (records, failure) = tokio::time::timeout(
+        limit,
+        transport.read_setting_pages(&token, &["orgs", login, "invitations"]),
+    )
+    .await
+    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
+    match failure {
+        Some(error) => Err(gap(error)),
+        None => records
+            .iter()
+            .map(|record| {
+                linked_people::parse_invitation(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect(),
     }
 }
 

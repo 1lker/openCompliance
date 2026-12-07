@@ -4460,6 +4460,62 @@
       ]
     },
     {
+      "rule": "github.accounts-linked-to-current-people",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-accounts-linked-to-current-people"
+      },
+      "review": "Evidences that every GitHub organization member, outside collaborator and pending invitation belongs to a current person on the complete HR people roster (or a leaver within the operator's grace days) or an approved service account, so access is removed when people leave. Returning equipment and post-employment duties are not read. For the EU and UK packs, removing leavers' and unlinked accounts directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.change-approval",
       "source": {
         "file": "tests-github.json",

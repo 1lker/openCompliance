@@ -807,7 +807,8 @@
       "reviewInterval": "monthly",
       "connectorTests": [
         "google-workspace.leavers-suspended@1",
-        "rippling.leavers-have-end-date@1"
+        "rippling.leavers-have-end-date@1",
+        "github.accounts-linked-to-current-people@1"
       ],
       "mappings": [
         {
@@ -1039,6 +1040,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.accounts-linked-to-current-people@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
