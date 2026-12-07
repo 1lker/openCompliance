@@ -178,13 +178,24 @@ async fn review_disposition_on_not_applicable_connector_check_opens_task_and_kee
     assert!(read["checkDetail"].get("selfReported").is_none());
 
     let (status, listed) = f
-        .call(&format!("/api/remediations?checkId={check}"), &operator, None)
+        .call(
+            &format!("/api/remediations?checkId={check}"),
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
     assert_eq!(listed["tasks"][0]["id"], id);
     assert_eq!(listed["tasks"][0]["provider"], "aws");
-    assert_eq!(listed["tasks"][0]["checkDetail"]["result"], "not_applicable");
-    assert!(listed["tasks"][0]["checkDetail"].get("selfReported").is_none());
+    assert_eq!(
+        listed["tasks"][0]["checkDetail"]["result"],
+        "not_applicable"
+    );
+    assert!(
+        listed["tasks"][0]["checkDetail"]
+            .get("selfReported")
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -304,7 +315,10 @@ async fn review_disposition_on_not_applicable_custom_rule_opens_self_reported_ta
     assert_eq!(status, StatusCode::OK, "{read}");
     assert_eq!(read["provider"], Value::Null);
     assert_eq!(read["checkDetail"]["result"], "not_applicable");
-    assert_eq!(read["checkDetail"]["selfReported"], task["checkDetail"]["selfReported"]);
+    assert_eq!(
+        read["checkDetail"]["selfReported"],
+        task["checkDetail"]["selfReported"]
+    );
 
     // Also verify incomplete coverage carries coverageReason on a pushed check's task.
     let (status, pushed_failed) = push_custom_result(
