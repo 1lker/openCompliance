@@ -1133,8 +1133,18 @@ struct ProjectCollectionOutcome {
 async fn claim_manual_lease(
     pool: &PgPool,
     workspace: &str,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &access::Member,
 ) -> Result<(StoredConnection, ClaimedLease), RunError> {
     let mut tx = pool.begin().await?;
+    // Verify the operator's session, role/presets, and sign-in policy BEFORE acquiring
+    // connector locks or mutating `claim_fence`/`lease_until` (325-65).
+    if let Err(failure) = access::require_same_member(&mut tx, state, headers, member).await {
+        let _ = tx.rollback().await;
+        let app_err = AppError::from(failure);
+        return Err(RunError::Refused(app_err.status(), app_err.code()));
+    }
     if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Gitlab).await? {
         let _ = tx.rollback().await;
         return Err(RunError::Disconnected);
@@ -1312,7 +1322,11 @@ async fn collect_workspace_with_options(
                 }
             }
         }
-        Trigger::Manual { .. } => claim_manual_lease(pool, workspace).await?,
+        Trigger::Manual {
+            state,
+            headers,
+            member,
+        } => claim_manual_lease(pool, workspace, state, headers, member).await?,
     };
 
     let result = collect_workspace_claimed(
