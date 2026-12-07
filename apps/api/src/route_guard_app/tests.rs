@@ -1967,7 +1967,7 @@ fn every_openapi_schema_name_belongs_to_one_type() {
 
 #[test]
 fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
-    let file_a = r#"
+    let file_a = r##"
         // #[derive(ToSchema)]
         // pub struct CommentedOut;
 
@@ -2011,7 +2011,7 @@ fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
             #[derive(ToSchema)]
             pub enum ImportSource { IgnoredInTests }
         }
-    "#;
+    "##;
     let found: Vec<(String, String)> = schema_declarations(file_a)
         .into_iter()
         .map(|decl| (decl.schema_name, decl.rust_type))
