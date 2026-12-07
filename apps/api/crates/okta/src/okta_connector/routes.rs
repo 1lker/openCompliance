@@ -574,3 +574,6 @@ pub async fn decide(
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(connection))
 }
+
+#[cfg(test)]
+mod serialisation_tests;
