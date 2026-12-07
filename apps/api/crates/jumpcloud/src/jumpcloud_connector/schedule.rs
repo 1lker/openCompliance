@@ -189,7 +189,7 @@ pub async fn observe(
                 .await;
             match org_res {
                 Ok(org) => {
-                    inputs.org_name = org.display_name.clone();
+                    inputs.org_name = store::bounded_org_name(&org.display_name, &org.id);
                     inputs.organization = Some(org);
                 }
                 Err(SourceError::Authentication) => {

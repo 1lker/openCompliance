@@ -651,11 +651,14 @@ fn collection(inputs: &Inputs, rule: RuleIdentity, coverage: Coverage) -> Collec
         .filter(|name| !name.is_empty())
         .or_else(|| (!inputs.org_name.is_empty()).then(|| inputs.org_name.clone()))
         .unwrap_or_else(|| org_id.clone());
+    // Fit `connector_check_records.target_name` (`CHECK (length(target_name) BETWEEN 1 AND 256)` in
+    // `0058_connector_check_contract.sql`).
+    let target_name = super::store::bounded_org_name(&format!("JumpCloud {org_name}"), &org_id);
     Collection {
         rule,
         target: Target {
             id: org_id.clone(),
-            name: format!("JumpCloud {org_name}"),
+            name: target_name,
         },
         run: CollectionRun {
             requested_scope: vec![org_id],
