@@ -2691,7 +2691,7 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
     assert_eq!(r2.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         r2.collection().coverage.reasons(),
-        &[CoverageReason::OutOfLicence]
+        &[CoverageReason::SourceUnavailable]
     );
 
     // Plan::Unknown without org audit emits OutOfLicence (not UnconfirmedRoster).
