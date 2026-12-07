@@ -28,6 +28,8 @@ mod evidence;
 mod github;
 mod google;
 mod google_cloud;
+pub(crate) mod intune;
+pub(crate) mod jamf_pro;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod rippling;
@@ -69,6 +71,10 @@ pub(crate) enum ProbeId {
     OktaWorkspace,
     RipplingConnection,
     RipplingWorkspace,
+    IntuneConnection,
+    IntuneWorkspace,
+    JamfProConnection,
+    JamfProWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -255,6 +261,8 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
+    pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -279,6 +287,8 @@ impl Target {
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
+            intune: intune::load(policy, shared_oidc),
+            jamf_pro: jamf_pro::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -302,6 +312,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra,
         okta,
         rippling,
+        intune,
+        jamf_pro,
         tls,
         evidence,
         clock,
@@ -317,6 +329,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
+        intune::probes(&target.intune, scope),
+        jamf_pro::probes(&target.jamf_pro, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -337,6 +351,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(entra);
     probes.extend(okta);
     probes.extend(rippling);
+    probes.extend(intune);
+    probes.extend(jamf_pro);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);
