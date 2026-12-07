@@ -31,7 +31,7 @@ use settings::DocumentLimits;
 const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
 /// Longest document title, in characters.
-pub const TITLE_LIMIT: usize = 160;
+pub const TITLE_LIMIT: usize = crate::limits::TITLE_MAX;
 /// Longest evidence file name, in characters.
 pub const FILE_NAME_LIMIT: usize = 255;
 const DOCUMENT_FIELDS: &str = concat!(

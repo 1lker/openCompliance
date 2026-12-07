@@ -60,7 +60,7 @@ pub(crate) fn not_configured() -> AppError {
 
 pub(crate) fn rotate_failure(error: RotateError) -> AppError {
     match error {
-        RotateError::Database(error) => errors::database_unavailable(error),
+        RotateError::Database(error) => errors::database_input(error),
         RotateError::Unavailable => AppError::internal(ErrorCode::HandoffSigningUnavailable),
     }
 }

@@ -24,10 +24,10 @@ pub mod periods;
 pub mod revisions;
 
 /// Request body limit shared by every program scope write.
-pub const BODY_LIMIT: usize = 16 * 1024;
+pub const BODY_LIMIT: usize = crate::limits::BODY_LIMIT_16K;
 pub(crate) const NAME_LIMIT: usize = 120;
 const DESCRIPTION_LIMIT: usize = 1000;
-const REASON_LIMIT: usize = 2000;
+const REASON_LIMIT: usize = crate::limits::TEXT_MAX;
 
 const FIELDS: &str = "id::text AS id, kind, name, description, created_at, created_by_member_id";
 

@@ -2,16 +2,18 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use axum::{
-    Router,
+    Extension, Router,
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
+use url::Url;
 
 use crate::{
     AppState, ErrorCode,
@@ -51,11 +53,117 @@ fn walk_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn non_test_portion(source: &str) -> &str {
-    match source.find("#[cfg(test)]") {
-        Some(idx) => &source[..idx],
-        None => source,
+/// Returns production `(1-based line number, line)` pairs, skipping only items annotated with
+/// `#[cfg(test)]` or `#[cfg(any(test, ...))]` (whether single statements like `mod tests;` or
+/// brace-delimited blocks like `mod tests { ... }`).
+fn non_test_lines(source: &str) -> Vec<(usize, &str)> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Normal,
+        PendingItem,
+        InBlock(usize),
     }
+
+    fn strip_comments_and_strings(line: &str) -> String {
+        let mut out = String::with_capacity(line.len());
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        let mut in_string = false;
+        while i < bytes.len() {
+            if in_string {
+                if bytes[i] == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == b'"' {
+                    in_string = false;
+                }
+                i += 1;
+                continue;
+            }
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                break;
+            }
+            if bytes[i] == b'"' {
+                in_string = true;
+                i += 1;
+                continue;
+            }
+            if bytes[i] == b'\'' && i + 2 < bytes.len() && bytes[i + 2] == b'\'' {
+                i += 3;
+                continue;
+            }
+            if bytes[i] == b'\''
+                && i + 3 < bytes.len()
+                && bytes[i + 1] == b'\\'
+                && bytes[i + 3] == b'\''
+            {
+                i += 4;
+                continue;
+            }
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+        out
+    }
+
+    let mut out = Vec::new();
+    let mut state = State::Normal;
+    for (idx, line) in source.lines().enumerate() {
+        let trimmed = line.trim();
+        match state {
+            State::Normal => {
+                if trimmed.starts_with("#[cfg(test)]") || trimmed.starts_with("#[cfg(any(test,") {
+                    state = State::PendingItem;
+                } else {
+                    out.push((idx + 1, line));
+                }
+            }
+            State::PendingItem => {
+                if trimmed.is_empty() || trimmed.starts_with("#[") || trimmed.starts_with("//") {
+                    continue;
+                }
+                let code = strip_comments_and_strings(line);
+                let mut depth = 0usize;
+                let mut saw_brace = false;
+                let mut ended_stmt = false;
+                for ch in code.chars() {
+                    match ch {
+                        '{' => {
+                            depth += 1;
+                            saw_brace = true;
+                        }
+                        '}' => depth = depth.saturating_sub(1),
+                        ';' if depth == 0 => ended_stmt = true,
+                        _ => {}
+                    }
+                }
+                state = if saw_brace && depth > 0 {
+                    State::InBlock(depth)
+                } else if saw_brace || ended_stmt {
+                    State::Normal
+                } else {
+                    State::PendingItem
+                };
+            }
+            State::InBlock(mut depth) => {
+                let code = strip_comments_and_strings(line);
+                for ch in code.chars() {
+                    match ch {
+                        '{' => depth += 1,
+                        '}' => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                state = if depth == 0 {
+                    State::Normal
+                } else {
+                    State::InBlock(depth)
+                };
+            }
+        }
+    }
+    out
 }
 
 #[test]
@@ -81,10 +189,8 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
             continue;
         }
         let content = fs::read_to_string(&path).unwrap();
-        let prod = non_test_portion(&content);
 
-        for (idx, line) in prod.lines().enumerate() {
-            let line_no = idx + 1;
+        for (line_no, line) in non_test_lines(&content) {
             let trimmed = line.trim();
             if trimmed.starts_with("//") {
                 continue;
@@ -129,17 +235,27 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
     );
 
     let lib_src = fs::read_to_string(manifest_dir.join("src/lib.rs")).unwrap();
-    for (idx, line) in non_test_portion(&lib_src).lines().enumerate() {
+    let lib_prod = non_test_lines(&lib_src);
+    assert!(
+        lib_prod.iter().any(|(_, line)| line.contains("pub fn app(")),
+        "non_test_lines must scan apps/api/src/lib.rs production code"
+    );
+    let mut body_limit_calls = 0usize;
+    for (line_no, line) in lib_prod {
         if let Some(rest) = line.split("DefaultBodyLimit::max(").nth(1) {
+            body_limit_calls += 1;
             let arg = rest.trim();
             if arg.starts_with(|c: char| c.is_ascii_digit()) {
                 violations.push(format!(
-                    "src/lib.rs:{}: literal DefaultBodyLimit::max({arg}",
-                    idx + 1
+                    "src/lib.rs:{line_no}: literal DefaultBodyLimit::max({arg}"
                 ));
             }
         }
     }
+    assert!(
+        body_limit_calls >= 100,
+        "expected non_test_lines to reach route DefaultBodyLimit::max calls in lib.rs (saw {body_limit_calls})"
+    );
 
     assert!(
         violations.is_empty(),
@@ -343,7 +459,27 @@ async fn assert_check_constraint_returns_400(
     .execute(pool)
     .await
     .unwrap();
-    let (status, answer) = send_json(app, case.method, case.path, cookie, case.body).await;
+    let (status, answer) = if case.body.is_null() {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(case.method)
+                    .uri(case.path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    } else {
+        send_json(app, case.method, case.path, cookie, case.body).await
+    };
     sqlx::query(&format!(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
@@ -368,6 +504,21 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     let store = EvidenceStore::create(store_dir.path().join("evidence")).unwrap();
     let dist = tempfile::tempdir().unwrap();
     fs::write(dist.path().join("index.html"), "workspace").unwrap();
+    let workspace = access::random_token().unwrap();
+    let secret_path = store_dir.path().join("fixture-secret");
+    fs::write(&secret_path, b"synthetic-webhook-secret-of-32-bytes-or-more").unwrap();
+    let secret_str = secret_path.to_str().unwrap().to_owned();
+    let notifier_env = |key: &str| match key {
+        "OPEN_COMPLIANCE_WEBHOOK_URL" => {
+            Some("https://hooks.northwind.example/compliance".to_owned())
+        }
+        "OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE" => Some(secret_str.clone()),
+        _ => None,
+    };
+    let notifier_config = crate::notifications::config::configure_with(&notifier_env, ORIGIN, None)
+        .unwrap()
+        .unwrap();
+    let synthetic_origin = Url::parse("https://127.0.0.1").unwrap();
     let access = AccessPolicy::new(ORIGIN, false, false).unwrap();
     let app = crate::app(
         AppState {
@@ -379,9 +530,23 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         },
         dist.path(),
     )
-    .layer(axum::Extension(crate::email_domain::system_resolver()));
+    .layer(Extension(crate::email_domain::system_resolver()))
+    .layer(Extension(Arc::new(
+        crate::handoff_package::signing::SigningSecret::derive(&[9; 32]),
+    )))
+    .layer(Extension(notifier_config))
+    .layer(Extension(crate::google_routes::Config::fixture(workspace.clone(), &secret_str)))
+    .layer(Extension(crate::okta_connector::Config::fixture(
+        &workspace,
+        synthetic_origin.clone(),
+        secret_path.clone(),
+    )))
+    .layer(Extension(crate::rippling::Config::fixture(
+        &workspace,
+        synthetic_origin,
+        secret_path,
+    )));
 
-    let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
     let reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
     let _tester = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
@@ -942,7 +1107,210 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 21. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
+    // 21. controls / check_drafts
+    let draft_id: i64 = sqlx::query_scalar(
+        "INSERT INTO check_drafts
+             (workspace_id, check_id, requested_by_member_id, request_id, request_digest,
+              evidence_revision_digest, model, prompt_version, sources, citations)
+         VALUES ($1, 'constraint-check', 'priya', 'req-seed-draft', $2, $3,
+                 'fixture-model', 'follow-up-request-v1', '[]'::jsonb, '[]'::jsonb)
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(&[7u8; 32][..])
+    .bind(&check_digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO check_draft_events
+             (workspace_id, check_id, draft_id, version, action, text,
+              actor_member_id, request_id, request_digest)
+         VALUES ($1, 'constraint-check', $2, 1, 'generated', 'Follow up on missing evidence',
+                 'priya', 'req-seed-draft', $3)",
+    )
+    .bind(&workspace)
+    .bind(draft_id)
+    .bind(&[7u8; 32][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let draft_decision_path = format!("/api/checks/constraint-check/drafts/{draft_id}/decisions");
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "check_drafts",
+            table: "check_draft_events",
+            method: Method::POST,
+            path: &draft_decision_path,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "req-draft-dismiss",
+                "version": 1,
+                "decision": "dismiss"
+            }),
+        },
+    )
+    .await;
+
+    // 22. audit / handoff_package
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "handoff_package",
+            table: "handoff_signing_keys",
+            method: Method::POST,
+            path: "/api/handoff-signing-keys/rotate",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "req-handoff-rotate"
+            }),
+        },
+    )
+    .await;
+
+    // 23. audit / platform_migration
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "platform_migration",
+            table: "migration_upload_sessions",
+            method: Method::POST,
+            path: "/api/migrations/uploads",
+            body: json!({
+                "sourcePlatform": "drata",
+                "fileName": "export.zip"
+            }),
+        },
+    )
+    .await;
+
+    // 24. views / notifications
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "notifications",
+            table: "notification_deliveries",
+            method: Method::POST,
+            path: "/api/notifications/test",
+            body: Value::Null,
+        },
+    )
+    .await;
+
+    // 25. views / connector_inventory_routes
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "connector_inventory",
+            table: "connector_inventory",
+            method: Method::POST,
+            path: "/api/connectors/inventory/rippling/disconnect",
+            body: Value::Null,
+        },
+    )
+    .await;
+
+    // 26. github / github_schedule
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "github",
+            table: "github_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/github/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 27. google / google_routes
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "google",
+            table: "google_workspace_schedules",
+            method: Method::PUT,
+            path: "/api/connectors/google-workspace/schedule",
+            body: json!({
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28. okta / okta_connector
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "okta",
+            table: "okta_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/okta/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 29. hr / rippling
+    assert_check_constraint_returns_400(
+        &pool,
+        &workspace,
+        &app,
+        &operator,
+        ConstraintCase {
+            module: "hr",
+            table: "rippling_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/rippling/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 30. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
     {
         let tag = &workspace[..12];
         let index = format!("fixture_unique_controls_{tag}");

@@ -18,7 +18,7 @@ pub use model::{
 };
 
 /// Largest JSON body a change record create/edit/transition write accepts.
-pub const BODY_LIMIT: usize = 64 * 1024;
+pub const BODY_LIMIT: usize = crate::limits::BODY_LIMIT_64K;
 
 #[cfg(test)]
 mod tests {
