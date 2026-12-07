@@ -5097,6 +5097,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vulnerabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVulnerabilities"];
+        put?: never;
+        post: operations["createVulnerability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyVulnerabilityImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewVulnerabilityImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVulnerabilityPolicy"];
+        put?: never;
+        post: operations["updateVulnerabilityPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVulnerability"];
+        put?: never;
+        post: operations["updateVulnerability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["proposeVulnerabilityAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideVulnerabilityAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/false-positive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["proposeVulnerabilityFalsePositive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/false-positive/{proposal_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideVulnerabilityFalsePositive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fixVulnerability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVulnerabilityHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reopenVulnerability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/reviewer-selections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["selectVulnerabilityForReviewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/{id}/reviewer-selections/{engagement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unselectVulnerabilityForReviewer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/activity": {
         parameters: {
             query?: never;
@@ -5287,6 +5511,21 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        AcceptanceDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decidedByMemberId: string;
+            decision: components["schemas"]["AcceptanceDecisionKind"];
+            reason: string;
+        };
+        /** @enum {string} */
+        AcceptanceDecisionKind: "approved" | "rejected";
+        /**
+         * @description Lifecycle state of an acceptance proposal.
+         * @enum {string}
+         */
+        AcceptanceState: "pending" | "approved" | "rejected" | "expired" | "lapsed";
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -5740,6 +5979,16 @@ export interface components {
              *     recorded as declined and not offered again.
              */
             requirements: components["schemas"]["RequirementRef"][];
+        };
+        ApplyVulnerabilityImport: {
+            csv: string;
+            defaultOwnerMemberId?: string | null;
+            memberId: string;
+            requestId: string;
+            scanComplete?: boolean;
+            scannerName: string;
+            source: components["schemas"]["VulnerabilityImportSource"];
+            workspaceId: string;
         };
         ApproveChangeRequest: {
             note?: string | null;
@@ -6987,6 +7236,11 @@ export interface components {
         };
         /** @enum {string} */
         ClosedBy: "run" | "evidence" | "decision";
+        /**
+         * @description Permanent closure timeliness recorded when a finding is marked fixed.
+         * @enum {string}
+         */
+        ClosedTimeliness: "on_time" | "late";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -7968,6 +8222,29 @@ export interface components {
             /** @description The starter catalog vendor ID this record was created from, if any. */
             catalogVendorId?: string | null;
         };
+        /** @description Request body for `POST /api/vulnerabilities`. */
+        CreateVulnerability: {
+            affectedScopeId?: string | null;
+            /** Format: double */
+            cvssScore?: number | null;
+            cvssVector?: string | null;
+            /** @description Up to 2,000 characters after trimming. */
+            description?: string;
+            externalKey?: string | null;
+            /** Format: date */
+            foundAt: string;
+            memberId: string;
+            ownerMemberId: string;
+            references?: string[];
+            requestId: string;
+            scannerName?: string | null;
+            severity: components["schemas"]["VulnerabilitySeverity"];
+            severityScale?: null | components["schemas"]["SeverityScale"];
+            source: components["schemas"]["VulnerabilitySource"];
+            /** @description Up to 160 characters after trimming. */
+            title: string;
+            workspaceId: string;
+        };
         CreatedApiToken: {
             access: components["schemas"]["Member"];
             token: components["schemas"]["ApiTokenRow"];
@@ -8300,6 +8577,14 @@ export interface components {
             singleOperator?: boolean;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/false-positive/{proposalId}/decision`. */
+        DecideFalsePositive: {
+            decision: components["schemas"]["FalsePositiveDecisionKind"];
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         DecideRiskAcceptance: {
             decision: components["schemas"]["RiskAcceptanceDecisionKind"];
             memberId: string;
@@ -8311,6 +8596,14 @@ export interface components {
              *     The decision keeps this mark.
              */
             singleOperator?: boolean;
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/acceptances/{acceptanceId}/decision`. */
+        DecideVulnerabilityAcceptance: {
+            decision: components["schemas"]["AcceptanceDecisionKind"];
+            memberId: string;
+            reason: string;
+            requestId: string;
             workspaceId: string;
         };
         /**
@@ -8869,6 +9162,11 @@ export interface components {
              */
             dpaExemptionReason?: string | null;
         };
+        /**
+         * @description Status values editable through `POST /api/vulnerabilities/{id}`.
+         * @enum {string}
+         */
+        EditableVulnerabilityStatus: "open" | "in_progress";
         EmailDomain: {
             /** Format: date-time */
             addedAt: string;
@@ -9741,6 +10039,31 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        FalsePositiveDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decidedByMemberId: string;
+            decision: components["schemas"]["FalsePositiveDecisionKind"];
+            reason: string;
+        };
+        /** @enum {string} */
+        FalsePositiveDecisionKind: "confirmed" | "rejected";
+        FalsePositiveProposal: {
+            decision: null | components["schemas"]["FalsePositiveDecision"];
+            id: string;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            proposedByMemberId: string;
+            reason: string;
+            state: components["schemas"]["FalsePositiveState"];
+        };
+        /**
+         * @description Lifecycle state of a false-positive confirmation proposal.
+         * @enum {string}
+         */
+        FalsePositiveState: "pending" | "confirmed" | "rejected";
         FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
         FieldChange: {
             /** @description The library text the control was adopted or last updated from. */
@@ -9815,6 +10138,15 @@ export interface components {
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/fix`. */
+        FixVulnerability: {
+            evidenceDocumentId?: string | null;
+            evidenceNote?: string | null;
+            evidenceReference?: string | null;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         FollowUpRequest: {
             assigneeMemberId: string;
@@ -10639,6 +10971,11 @@ export interface components {
             /** @description True when this workspace already holds the identical custom pack. */
             unchanged: boolean;
         };
+        /**
+         * @description Preview action for one CSV row.
+         * @enum {string}
+         */
+        ImportRowAction: "new" | "updated" | "unchanged" | "error";
         ImportSource: {
             content: string;
             /** @enum {string} */
@@ -12502,6 +12839,15 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        PreviewVulnerabilityImport: {
+            csv: string;
+            defaultOwnerMemberId?: string | null;
+            memberId: string;
+            scanComplete?: boolean;
+            scannerName: string;
+            source: components["schemas"]["VulnerabilityImportSource"];
+            workspaceId: string;
+        };
         Probe: {
             /**
              * Format: int64
@@ -12740,6 +13086,13 @@ export interface components {
             riskId?: string | null;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/false-positive`. */
+        ProposeFalsePositive: {
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         ProposeRiskAcceptance: {
             /**
              * Format: int32
@@ -12756,6 +13109,18 @@ export interface components {
              * @description UTC date after today on which the acceptance is reviewed.
              */
             reviewOn: string;
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/acceptances`. */
+        ProposeVulnerabilityAcceptance: {
+            /**
+             * Format: date
+             * @description UTC calendar date after today through which acceptance stays in force.
+             */
+            expiresOn: string;
+            memberId: string;
+            reason: string;
+            requestId: string;
             workspaceId: string;
         };
         ProwlerEvidence: {
@@ -13389,6 +13754,13 @@ export interface components {
         ReopenEngagement: {
             memberId: string;
             reason: string;
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/reopen`. */
+        ReopenVulnerability: {
+            memberId: string;
+            reason: string;
+            requestId: string;
             workspaceId: string;
         };
         /** @description The original request committed. Read the current review card before another action. */
@@ -14433,6 +14805,13 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/{id}/reviewer-selections`. */
+        SelectVulnerabilityForEngagement: {
+            engagementId: string;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
@@ -14637,6 +15016,11 @@ export interface components {
             dueOn: string;
             severity: components["schemas"]["Severity"];
         };
+        /**
+         * @description Severity scale used when rating a vulnerability.
+         * @enum {string}
+         */
+        SeverityScale: "cvss_v3" | "cvss_v4" | "qualitative";
         SeverityTierSetting: {
             code: string;
             criteria: string;
@@ -15558,6 +15942,38 @@ export interface components {
             title?: string | null;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/{id}`. */
+        UpdateVulnerability: {
+            affectedScopeId?: string | null;
+            /** Format: double */
+            cvssScore?: number | null;
+            cvssVector?: string | null;
+            description?: string;
+            memberId: string;
+            ownerMemberId: string;
+            references?: string[];
+            requestId: string;
+            severityScale: components["schemas"]["SeverityScale"];
+            status: components["schemas"]["EditableVulnerabilityStatus"];
+            title: string;
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vulnerabilities/policy`. */
+        UpdateVulnerabilityPolicy: {
+            closeMissingOnCompleteScan: boolean;
+            /** Format: int32 */
+            criticalDays: number;
+            defaultSeverityScale: components["schemas"]["SeverityScale"];
+            /** Format: int32 */
+            highDays: number;
+            /** Format: int32 */
+            lowDays: number;
+            /** Format: int32 */
+            mediumDays: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @description A file a token uploaded, and where it went. */
         UploadedEvidence: {
             contentType: string;
@@ -15903,6 +16319,267 @@ export interface components {
             /** @description Controls that pin the version and engagements that selected it, up to 30. */
             holders: components["schemas"]["VersionHolder"][];
         };
+        /** @description Vulnerability record returned by list, detail, and write routes. */
+        Vulnerability: {
+            acceptance: null | components["schemas"]["VulnerabilityAcceptance"];
+            acceptanceExpired: boolean;
+            affectedScope: null | components["schemas"]["VulnerabilityScopeRef"];
+            affectedScopeId: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: null | components["schemas"]["PersonRef"];
+            closedByMemberId: string | null;
+            closedTimeliness: null | components["schemas"]["ClosedTimeliness"];
+            closureEvidenceDocumentId: string | null;
+            closureEvidenceDocumentTitle: string | null;
+            closureEvidenceNote: string | null;
+            closureEvidenceReference: string | null;
+            closureScanBatchId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            /** Format: double */
+            cvssScore: number | null;
+            cvssVector: string | null;
+            description: string;
+            /** Format: date */
+            dueDate: string;
+            everClosedLate: boolean;
+            externalKey: string | null;
+            falsePositiveProposal: null | components["schemas"]["FalsePositiveProposal"];
+            /** Format: date */
+            foundAt: string;
+            id: string;
+            importBatchId: string | null;
+            owner: components["schemas"]["PersonRef"];
+            /** @description Whether the owner is still an active operator in this workspace. Sent to operators only. */
+            ownerActive?: boolean;
+            ownerMemberId: string;
+            /** Format: int32 */
+            policyDaysAtRecording: number;
+            references: string[];
+            scannerName: string | null;
+            severity: components["schemas"]["VulnerabilitySeverity"];
+            severityScale: components["schemas"]["SeverityScale"];
+            source: components["schemas"]["VulnerabilitySource"];
+            status: components["schemas"]["VulnerabilityStatus"];
+            timeliness: components["schemas"]["VulnerabilityTimeliness"];
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+            updatedByMemberId: string;
+        };
+        VulnerabilityAcceptance: {
+            decision: null | components["schemas"]["AcceptanceDecision"];
+            /** Format: date */
+            expiresOn: string;
+            id: string;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            proposedByMemberId: string;
+            reason: string;
+            state: components["schemas"]["AcceptanceState"];
+        };
+        VulnerabilityDetail: {
+            acceptances: components["schemas"]["VulnerabilityAcceptance"][];
+            access: components["schemas"]["Member"];
+            falsePositiveProposals: components["schemas"]["FalsePositiveProposal"][];
+            /** @description Up to 30 history entries, newest first. */
+            history: components["schemas"]["VulnerabilityHistoryEntry"][];
+            /** @description Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none. */
+            historyNextBefore: string | null;
+            reviewerSelections: components["schemas"]["VulnerabilityReviewerSelection"][];
+            vulnerability: components["schemas"]["Vulnerability"];
+        };
+        /** @description One entry in a vulnerability's append-only audit trail. */
+        VulnerabilityHistoryEntry: {
+            actor: components["schemas"]["PersonRef"];
+            actorMemberId: string;
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            recordedAt: string;
+            summary: string;
+        };
+        VulnerabilityHistoryPage: {
+            access: components["schemas"]["Member"];
+            history: components["schemas"]["VulnerabilityHistoryEntry"][];
+            nextBefore: string | null;
+        };
+        VulnerabilityImportApplySummary: {
+            /** Format: int64 */
+            closedAsFixedCount: number;
+            /** Format: int64 */
+            createdCount: number;
+            /** Format: int64 */
+            unchangedCount: number;
+            /** Format: int64 */
+            updatedCount: number;
+        };
+        VulnerabilityImportMissingItem: {
+            /** Format: date */
+            dueDate: string;
+            externalKey: string;
+            id: string;
+            severity: components["schemas"]["VulnerabilitySeverity"];
+            status: components["schemas"]["EditableVulnerabilityStatus"];
+            title: string;
+            willCloseAsFixed: boolean;
+        };
+        VulnerabilityImportPreview: {
+            access: components["schemas"]["Member"];
+            canApply: boolean;
+            closeMissingPolicyEnabled: boolean;
+            missingFromScan: components["schemas"]["VulnerabilityImportMissingItem"][];
+            rows: components["schemas"]["VulnerabilityImportPreviewRow"][];
+            scanComplete: boolean;
+            scannerName: string;
+            source: components["schemas"]["VulnerabilityImportSource"];
+            summary: components["schemas"]["VulnerabilityImportPreviewSummary"];
+        };
+        VulnerabilityImportPreviewRow: {
+            action: components["schemas"]["ImportRowAction"];
+            /** Format: date */
+            computedDueDate: string | null;
+            errors: string[];
+            existingId: string | null;
+            externalKey: string | null;
+            /** Format: date */
+            foundAt: string | null;
+            /** Format: int64 */
+            rowNumber: number;
+            severity: null | components["schemas"]["VulnerabilitySeverity"];
+            title: string | null;
+        };
+        VulnerabilityImportPreviewSummary: {
+            /** Format: int64 */
+            errorCount: number;
+            /** Format: int64 */
+            missingFromScanCount: number;
+            /** Format: int64 */
+            newCount: number;
+            /** Format: int64 */
+            totalRows: number;
+            /** Format: int64 */
+            unchangedCount: number;
+            /** Format: int64 */
+            updatedCount: number;
+            /** Format: int64 */
+            validRows: number;
+            /** Format: int64 */
+            willCloseCount: number;
+        };
+        VulnerabilityImportResult: {
+            access: components["schemas"]["Member"];
+            batchId: string;
+            closeMissingApplied: boolean;
+            /** Format: date-time */
+            importedAt: string;
+            scanComplete: boolean;
+            scannerName: string;
+            source: components["schemas"]["VulnerabilityImportSource"];
+            summary: components["schemas"]["VulnerabilityImportApplySummary"];
+        };
+        /**
+         * @description Source values allowed on CSV import batches.
+         * @enum {string}
+         */
+        VulnerabilityImportSource: "scanner_import" | "penetration_test";
+        VulnerabilityPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            summary: components["schemas"]["VulnerabilitySummary"];
+            vulnerabilities: components["schemas"]["Vulnerability"][];
+        };
+        /** @description Workspace vulnerability remediation policy settings. */
+        VulnerabilityPolicy: {
+            closeMissingOnCompleteScan: boolean;
+            /** Format: int32 */
+            criticalDays: number;
+            defaultSeverityScale: components["schemas"]["SeverityScale"];
+            defaultSourceCitation: string;
+            /** Format: int32 */
+            highDays: number;
+            isDefault: boolean;
+            /** Format: int32 */
+            lowDays: number;
+            /** Format: int32 */
+            mediumDays: number;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedByMemberId: string | null;
+        };
+        VulnerabilityPolicyResponse: {
+            access: components["schemas"]["Member"];
+            policy: components["schemas"]["VulnerabilityPolicy"];
+        };
+        VulnerabilityResponse: {
+            access: components["schemas"]["Member"];
+            vulnerability: components["schemas"]["Vulnerability"];
+        };
+        /** @description An audit engagement for which this vulnerability has been selected. */
+        VulnerabilityReviewerSelection: {
+            engagementId: string;
+            engagementTitle: string;
+            /** Format: date-time */
+            selectedAt: string;
+            selectedBy: components["schemas"]["PersonRef"];
+            selectedByMemberId: string;
+        };
+        /**
+         * @description Scope entry kind, matching `program_scope_kind`.
+         * @enum {string}
+         */
+        VulnerabilityScopeKind: "system" | "entity" | "environment";
+        /** @description Resolved Program scope entry linked to a vulnerability. */
+        VulnerabilityScopeRef: {
+            id: string;
+            kind: components["schemas"]["VulnerabilityScopeKind"];
+            name: string;
+        };
+        /**
+         * @description Severity rating of a vulnerability.
+         * @enum {string}
+         */
+        VulnerabilitySeverity: "critical" | "high" | "medium" | "low";
+        /**
+         * @description Where a vulnerability finding originated.
+         * @enum {string}
+         */
+        VulnerabilitySource: "scanner_import" | "penetration_test" | "manual";
+        /**
+         * @description Effective lifecycle status of a vulnerability.
+         * @enum {string}
+         */
+        VulnerabilityStatus: "open" | "in_progress" | "fixed" | "accepted" | "false_positive";
+        /** @description Summary counts for the visible vulnerability register (within any active period filter). */
+        VulnerabilitySummary: {
+            /** Format: int64 */
+            accepted: number;
+            /** Format: int64 */
+            falsePositive: number;
+            /** Format: int64 */
+            fixedLate: number;
+            /** Format: int64 */
+            fixedOnTime: number;
+            /** Format: int64 */
+            inProgress: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            openPastDue: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description Server-computed timeliness state; `on_time`, `late`, and `open_past_due` stay strictly separate.
+         * @enum {string}
+         */
+        VulnerabilityTimeliness: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
             /** @description Decimal history run ID. Requires a non-null memberId. */
@@ -44212,6 +44889,1340 @@ export interface operations {
                 };
             };
             /** @description The revision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVulnerabilities: {
+        parameters: {
+            query?: {
+                /** @description Use `nextBefore` from the preceding page. */
+                before?: string;
+                /** @description Case-insensitive text search across title, description, external key, scanner and references. */
+                q?: string;
+                status?: "open" | "in_progress" | "fixed" | "accepted" | "false_positive";
+                severity?: "critical" | "high" | "medium" | "low";
+                source?: "scanner_import" | "penetration_test" | "manual";
+                timeliness?: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+                scopeId?: string;
+                ownerMemberId?: string;
+                foundFrom?: string;
+                foundTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 vulnerabilities visible to this member, newest first, with summary counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityPage"];
+                };
+            };
+            /** @description Invalid cursor, filter or date range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerabilities could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVulnerability"];
+            };
+        };
+        responses: {
+            /** @description Original vulnerability returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Vulnerability recorded with immutable policy due date */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Invalid vulnerability fields, CVSS score, or date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner or Program scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description scope_entry_not_in_scope, duplicate_external_key, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyVulnerabilityImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyVulnerabilityImport"];
+            };
+        };
+        responses: {
+            /** @description Original import result returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityImportResult"];
+                };
+            };
+            /** @description CSV vulnerability import applied idempotently */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityImportResult"];
+                };
+            };
+            /** @description Invalid CSV format or invalid_csv_rows */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Default owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for a different import */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import is larger than this server accepts */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Import could not be applied */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewVulnerabilityImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewVulnerabilityImport"];
+            };
+        };
+        responses: {
+            /** @description Dry-run preview of CSV vulnerability import with row validation and missing-finding impact */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityImportPreview"];
+                };
+            };
+            /** @description Invalid CSV format or missing required columns */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Default owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import is larger than this server accepts */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Preview could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVulnerabilityPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace vulnerability remediation deadline policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityPolicyResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateVulnerabilityPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVulnerabilityPolicy"];
+            };
+        };
+        responses: {
+            /** @description Workspace vulnerability policy saved; existing vulnerability due dates remain unchanged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityPolicyResponse"];
+                };
+            };
+            /** @description Invalid deadline days or request fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for a different policy update */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vulnerability record, acceptances, false-positive proposals, history, and reviewer selections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid vulnerability ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVulnerability"];
+            };
+        };
+        responses: {
+            /** @description Vulnerability metadata or active status updated; due date, found date, and severity remain immutable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Invalid input or CVSS score */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability, owner, or Program scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_not_open, scope_entry_not_in_scope, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    proposeVulnerabilityAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeVulnerabilityAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Original proposal returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Acceptance proposed; another member holding approval must decide it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid input, reason_required, or invalid_expiry_date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_not_open, acceptance_pending, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Acceptance proposal could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideVulnerabilityAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+                /** @description Acceptance proposal ID */
+                acceptance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideVulnerabilityAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Acceptance decision recorded by an independent approver */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid input or reason_required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, missing approval capability, or approver_is_proposer; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or acceptance proposal unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description acceptance_already_decided, acceptance_lapsed, vulnerability_not_open, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    proposeVulnerabilityFalsePositive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeFalsePositive"];
+            };
+        };
+        responses: {
+            /** @description Original proposal returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description False positive proposed; a second operator must confirm it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid input or reason_required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_not_open, false_positive_pending, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description False positive proposal could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideVulnerabilityFalsePositive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+                /** @description False-positive proposal ID */
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideFalsePositive"];
+            };
+        };
+        responses: {
+            /** @description Second person decision recorded on false-positive proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid input or reason_required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, role refused, or second_person_required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or proposal unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description false_positive_already_decided, vulnerability_not_open, or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    fixVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixVulnerability"];
+            };
+        };
+        responses: {
+            /** @description Vulnerability marked fixed with closure evidence and permanent timeliness */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Invalid input or missing closure evidence (closure_evidence_required) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or evidence document unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_not_open or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability could not be closed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVulnerabilityHistory: {
+        parameters: {
+            query?: {
+                /** @description Use historyNextBefore from vulnerability detail, or nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 vulnerability history entries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityHistoryPage"];
+                };
+            };
+            /** @description Invalid vulnerability ID or history cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reopenVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenVulnerability"];
+            };
+        };
+        responses: {
+            /** @description Vulnerability reopened; due date and prior late closure record stay immutable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityResponse"];
+                };
+            };
+            /** @description Invalid input or missing reason (reason_required) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description vulnerability_already_open or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability could not be reopened */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectVulnerabilityForReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectVulnerabilityForEngagement"];
+            };
+        };
+        responses: {
+            /** @description Vulnerability already selected for this engagement or identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Vulnerability selected for the audit engagement's reviewers */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid vulnerability or engagement ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unselectVulnerabilityForReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vulnerability ID */
+                id: string;
+                /** @description Audit engagement ID */
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vulnerability removed from the audit engagement's reviewer selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityDetail"];
+                };
+            };
+            /** @description Invalid vulnerability or engagement ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerability or selection unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be removed */
             500: {
                 headers: {
                     [name: string]: unknown;

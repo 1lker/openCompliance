@@ -1617,9 +1617,7 @@ fn parse_impl_to_schema(scanner: &mut RustScanner<'_>, line: usize) -> Option<Sc
         {
             continue;
         }
-        let Some(byte) = scanner.peek() else {
-            return None;
-        };
+        let byte = scanner.peek()?;
         if byte == b'{' || byte == b';' {
             break;
         }
@@ -1797,10 +1795,11 @@ fn every_openapi_schema_name_belongs_to_one_type() {
             .into_owned();
         let source = fs::read_to_string(&file).unwrap();
         for decl in schema_declarations(&source) {
-            owners
-                .entry(decl.schema_name)
-                .or_default()
-                .push((relative.clone(), decl.rust_type, decl.line));
+            owners.entry(decl.schema_name).or_default().push((
+                relative.clone(),
+                decl.rust_type,
+                decl.line,
+            ));
         }
     }
 
@@ -1932,7 +1931,11 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
     let variants = import_source["oneOf"]
         .as_array()
         .expect("ImportSource must remain the framework-pack oneOf union");
-    assert_eq!(variants.len(), 2, "ImportSource must have JSON and CSV arms");
+    assert_eq!(
+        variants.len(),
+        2,
+        "ImportSource must have JSON and CSV arms"
+    );
     let json_arm = variants
         .iter()
         .find(|variant| variant["properties"]["format"]["enum"] == json!(["json"]))
