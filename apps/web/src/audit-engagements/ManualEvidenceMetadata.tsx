@@ -1,27 +1,28 @@
 import { Code } from "@astryxdesign/core/Code";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { EvidenceAcceptanceText, EvidenceFile } from "../controls/ManualEvidenceDetails";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, InlineFacts, TightStack } from "../ui/layout";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 
 /** Selected manual evidence in an engagement. Only an operator downloads its stored file from the document library. */
 export default function ManualEvidenceMetadata({ evidence, canDownload }: { evidence: ManualEvidence; canDownload: boolean }) {
   return (
-    <VStack gap={2}>
-      <VStack gap={0.5}>
+    <ContentStack>
+      <TightStack>
         <Text type="label">{evidence.title}</Text>
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact>Control revision {evidence.controlRevision}</Fact>
-          <Fact>Evidence date <CalendarDate value={evidence.evidenceOn} /></Fact>
-          <Fact>Uploaded <CheckTimestamp value={evidence.recordedAt} /></Fact>
-        </Text>
-      </VStack>
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <InlineFacts
+          items={[
+            `Control revision ${evidence.controlRevision}`,
+            <>Evidence date <CalendarDate value={evidence.evidenceOn} /></>,
+            <>Uploaded <CheckTimestamp value={evidence.recordedAt} /></>,
+          ]}
+        />
+      </TightStack>
+      <Facts placement="page">
         <MetadataListItem label="Stored file">
           <EvidenceFile file={evidence.document} canDownload={canDownload} />
         </MetadataListItem>
@@ -39,7 +40,7 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
             <EvidenceAcceptanceText acceptance={evidence.acceptance} />
           </MetadataListItem>
         )}
-      </MetadataList>
-    </VStack>
+      </Facts>
+    </ContentStack>
   );
 }

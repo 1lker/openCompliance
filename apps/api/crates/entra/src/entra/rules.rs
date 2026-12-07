@@ -17,9 +17,13 @@ use super::{
     source::SourceError,
 };
 use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-    Provider, RuleIdentity, Target,
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
+    Outcome, Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
+    identity_evidence::{
+        self, AccountObservation, AccountStanding, CheckIdentityEvidence, Difference,
+        DifferenceKind, IdentityEvidence, IdentityReceipt,
+    },
     settle,
 };
 
@@ -176,13 +180,16 @@ pub(crate) const FAILED: &str =
     "A selected administrator is not MFA capable or MFA is not enforced for them.";
 pub(crate) const INSUFFICIENT: &str = "Not every fact the rule needs could be read.";
 
+pub use crate::connector_contract::identity_evidence::{AccountOutcome, Part};
+
 /// How many of the evaluated accounts satisfy one part of the rule.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = EntraPart)]
-pub struct Part {
-    pub satisfied: usize,
-    pub total: usize,
+struct EntraPartSchema {
+    satisfied: usize,
+    total: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -197,6 +204,18 @@ pub enum Capability {
     NotRead,
 }
 
+impl Capability {
+    pub fn enrollment(self) -> identity_evidence::Enrollment {
+        match self {
+            Self::Capable => identity_evidence::Enrollment::Enrolled,
+            Self::RegisteredNotCapable | Self::NotRegistered => {
+                identity_evidence::Enrollment::NotEnrolled
+            }
+            Self::NotRead => identity_evidence::Enrollment::Undetermined,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = EntraEnforcement)]
@@ -208,6 +227,16 @@ pub enum Enforcement {
     NotDetermined,
 }
 
+impl Enforcement {
+    pub fn shared(self) -> identity_evidence::Enforcement {
+        match self {
+            Self::Enforced => identity_evidence::Enforcement::Enforced,
+            Self::NotEnforced => identity_evidence::Enforcement::NotEnforced,
+            Self::NotDetermined => identity_evidence::Enforcement::Undetermined,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = EntraEnforcementSource)]
@@ -216,14 +245,14 @@ pub enum EnforcementSource {
     ConditionalAccess,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = EntraAccountOutcome)]
-pub enum AccountOutcome {
+enum EntraAccountOutcomeSchema {
     Passed,
     Failed,
     InsufficientEvidence,
-    /// Not evaluated: a disabled account, or one that holds no directory role.
     Excluded,
 }
 
@@ -270,6 +299,7 @@ pub struct AccountEvidence {
     /// The Conditional Access policies that decided enforcement: those that require MFA for the
     /// account, or, when it is not determined, those whose conditions leave it open.
     pub policies: Vec<String>,
+    #[schema(value_type = EntraAccountOutcomeSchema)]
     pub outcome: AccountOutcome,
     #[schema(required = true)]
     pub excluded: Option<Exclusion>,
@@ -317,7 +347,9 @@ pub enum ReadState {
 #[serde(rename_all = "camelCase")]
 #[schema(as = EntraEvidence)]
 pub struct Evidence {
+    #[schema(value_type = EntraPartSchema)]
     pub capability: Part,
+    #[schema(value_type = EntraPartSchema)]
     pub enforcement: Part,
     /// Null when security defaults could not be read.
     #[schema(required = true)]
@@ -1114,4 +1146,146 @@ pub fn result(
         description.to_owned(),
     );
     (check, evidence)
+}
+
+/// Persisted Entra run metadata (`checks` + `connector_check_records`) paired with
+/// `entra_runs.evidence`, readable through `connector_contract::identity_evidence` when
+/// reconstructing a stored run from PostgreSQL (for example in IAN-72).
+#[derive(Clone, Copy, Debug)]
+pub struct StoredReceipt<'a> {
+    pub target_id: &'a str,
+    pub rule_version: &'a str,
+    pub observed_at: DateTime<Utc>,
+    pub outcome: identity_evidence::Outcome,
+    pub coverage: CoverageState,
+    pub coverage_reasons: &'a [CoverageReason],
+    pub evidence: &'a Evidence,
+}
+
+impl CheckIdentityEvidence for Evidence {
+    fn identity_receipt(&self, check: &CheckResult) -> IdentityReceipt {
+        let collection = check.collection();
+        StoredReceipt {
+            target_id: &collection.target.id,
+            rule_version: collection.rule.version,
+            observed_at: collection.run.as_of,
+            outcome: identity_evidence::Outcome::from_contract(check.outcome()),
+            coverage: collection.coverage.state(),
+            coverage_reasons: collection.coverage.reasons(),
+            evidence: self,
+        }
+        .identity_receipt()
+    }
+}
+
+impl IdentityEvidence for StoredReceipt<'_> {
+    fn identity_receipt(&self) -> IdentityReceipt {
+        let mut accounts: Vec<AccountObservation> = self
+            .evidence
+            .accounts
+            .iter()
+            .map(|account| {
+                let standing = match account.excluded {
+                    Some(Exclusion::Disabled) => AccountStanding::Inactive,
+                    Some(Exclusion::NoRole) => AccountStanding::Excluded,
+                    None => AccountStanding::Evaluated,
+                };
+                let roles = account
+                    .roles
+                    .iter()
+                    .map(|holding| holding.role.clone())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let mfa_methods = account
+                    .methods
+                    .iter()
+                    .cloned()
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let evaluated = account.excluded.is_none();
+                AccountObservation {
+                    account_id: account.object_id.clone(),
+                    login: account.user_principal_name.clone(),
+                    display_name: account.display_name.clone(),
+                    active: account.enabled,
+                    standing,
+                    roles,
+                    mfa_methods,
+                    enrollment: evaluated.then(|| account.capability.enrollment()),
+                    enforcement: evaluated.then(|| account.enforcement.shared()),
+                    outcome: account.outcome,
+                    observed_at: account
+                        .account_observed_at
+                        .max(account.roles_observed_at)
+                        .max(account.registration_observed_at)
+                        .max(account.enforcement_observed_at),
+                }
+            })
+            .chain(self.evidence.other_holders.iter().map(|holder| {
+                let standing = match holder.kind {
+                    HolderKind::NotSelected => AccountStanding::OutsideRoster,
+                    HolderKind::Guest | HolderKind::ServicePrincipal => AccountStanding::Excluded,
+                };
+                let roles = holder
+                    .roles
+                    .iter()
+                    .map(|holding| holding.role.clone())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                AccountObservation {
+                    account_id: holder.object_id.clone(),
+                    login: None,
+                    display_name: holder.display_name.clone(),
+                    active: None,
+                    standing,
+                    roles,
+                    mfa_methods: Vec::new(),
+                    enrollment: None,
+                    enforcement: None,
+                    outcome: AccountOutcome::Excluded,
+                    observed_at: self.observed_at,
+                }
+            }))
+            .collect();
+        accounts.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+
+        let mut differences: Vec<Difference> = self
+            .evidence
+            .other_holders
+            .iter()
+            .filter(|holder| holder.kind == HolderKind::NotSelected)
+            .map(|holder| Difference {
+                user_id: holder.object_id.clone(),
+                kind: DifferenceKind::Unexpected,
+            })
+            .chain(
+                self.evidence
+                    .accounts
+                    .iter()
+                    .filter(|account| account.excluded == Some(Exclusion::NoRole))
+                    .map(|account| Difference {
+                        user_id: account.object_id.clone(),
+                        kind: DifferenceKind::Removed,
+                    }),
+            )
+            .collect();
+        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+
+        IdentityReceipt {
+            provider: Provider::Entra,
+            target_id: self.target_id.to_owned(),
+            rule_version: self.rule_version.to_owned(),
+            observed_at: self.observed_at,
+            outcome: self.outcome,
+            coverage: self.coverage,
+            coverage_reasons: self.coverage_reasons.to_vec(),
+            enrollment: self.evidence.capability,
+            enforcement: self.evidence.enforcement,
+            accounts,
+            differences,
+        }
+    }
 }

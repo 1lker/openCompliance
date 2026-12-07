@@ -1,19 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, ItemLines } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrApiError, dsrKeys, getDataSubjectRequest } from "./api";
 import {
@@ -69,7 +68,6 @@ export function DsrPeekDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
     queryFn: ({ signal }) => getDataSubjectRequest(requestId, signal),
@@ -103,30 +101,26 @@ export function DsrPeekDrawer({
       onNext={onNext}
       footer={footer}
     >
-      <VStack gap={4}>
-        {notFound ? (
-          <EmptyState
-            headingLevel={2}
-            isCompact
-            title="Request not found"
-            description="It may not exist, or it may not be shared with you."
-          />
-        ) : !record && detailQuery.isPending ? (
-          <VStack gap={3} role="status" aria-busy="true" aria-label="Loading request preview">
-            <Skeleton width="60%" height="var(--spacing-5)" />
-            <Skeleton width="100%" height="var(--spacing-12)" />
-            <Skeleton width="90%" height="var(--spacing-8)" />
-          </VStack>
-        ) : !record ? (
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Could not load request</Heading>}
-            description="Try loading this data subject request again."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-          />
-        ) : (
-          <>
+      {notFound ? (
+        <EmptyState
+          headingLevel={2}
+          isCompact
+          title="Request not found"
+          description="It may not exist, or it may not be shared with you."
+        />
+      ) : !record && detailQuery.isPending ? (
+        <PeekSkeleton label="Loading request preview" />
+      ) : !record ? (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load request</Heading>}
+          description="Try loading this data subject request again."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+        />
+      ) : (
+        <>
+          <ContentStack>
             <DsrQueueStateText state={record.queueState} clockPaused={record.clockPaused} />
 
             {detailQuery.isError && !notFound && (
@@ -139,21 +133,17 @@ export function DsrPeekDrawer({
               />
             )}
 
-            <MetadataList
-              columns="single"
-              orientation="vertical"
-              label={narrow ? { position: "top" } : { position: "start", width: 96 }}
-            >
+            <Facts placement="peek">
               <MetadataListItem label="Rights requested">
                 <Text>{formatRightTypes(record.requestTypes, true)}</Text>
               </MetadataListItem>
               <MetadataListItem label="Statutory deadline">
-                <VStack gap={1}>
+                <ItemLines>
                   <DsrDeadlineText request={record} />
                   {deadlineModifierNote(record) && (
                     <Text type="supporting" color="secondary">{deadlineModifierNote(record)}</Text>
                   )}
-                </VStack>
+                </ItemLines>
               </MetadataListItem>
               <MetadataListItem label="Received">
                 <Text>
@@ -176,36 +166,29 @@ export function DsrPeekDrawer({
                   <DsrArt19Text status={record.art19NoticeStatus} />
                 </MetadataListItem>
               ) : null}
-            </MetadataList>
+            </Facts>
+          </ContentStack>
 
-            <Divider />
+          <PeekBlock title="Summary">
+            <WrittenText>{record.summary}</WrittenText>
+          </PeekBlock>
 
-            <VStack gap={2}>
-              <Heading level={3} accessibilityLevel={2}>Summary</Heading>
-              <WrittenText>{record.summary}</WrittenText>
-            </VStack>
-
-            {detail && (
-              <>
-                <Divider />
-                <VStack gap={2}>
-                  <Heading level={3} accessibilityLevel={2}>Progress and privacy scope</Heading>
-                  <Text hasTabularNumbers>
-                    {`${countCompletedSteps(detail.steps)} of 5 workflow steps completed · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}`}
-                  </Text>
-                  <Text color="secondary">
-                    {detail.anonymisedAt
-                      ? "Identifying requester details have been anonymised; the deadline audit trail is retained."
-                      : detailQuery.data?.canReadRequesterDetails
-                        ? "Open the full record to inspect restricted requester details, manage the clock, and record actions."
-                        : "Identifying requester details are restricted to members with privacy access."}
-                  </Text>
-                </VStack>
-              </>
-            )}
-          </>
-        )}
-      </VStack>
+          {detail && (
+            <PeekBlock title="Progress and privacy scope">
+              <Text hasTabularNumbers>
+                {`${countCompletedSteps(detail.steps)} of 5 workflow steps completed · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}`}
+              </Text>
+              <Text color="secondary">
+                {detail.anonymisedAt
+                  ? "Identifying requester details have been anonymised; the deadline audit trail is retained."
+                  : detailQuery.data?.canReadRequesterDetails
+                    ? "Open the full record to inspect restricted requester details, manage the clock, and record actions."
+                    : "Identifying requester details are restricted to members with privacy access."}
+              </Text>
+            </PeekBlock>
+          )}
+        </>
+      )}
     </PeekPanel>
   );
 }

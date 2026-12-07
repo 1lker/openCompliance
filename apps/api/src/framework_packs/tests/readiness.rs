@@ -321,10 +321,10 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
 }
 
 /// Unwraps a domain result; the failure's status is the panic message.
-fn ok<T>(result: Result<T, crate::ApiFailure>) -> T {
+fn ok<T>(result: Result<T, crate::AppError>) -> T {
     match result {
         Ok(value) => value,
-        Err((status, _)) => panic!("{status}"),
+        Err(error) => panic!("{}", error.status()),
     }
 }
 

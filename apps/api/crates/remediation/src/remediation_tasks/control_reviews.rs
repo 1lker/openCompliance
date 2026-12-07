@@ -11,13 +11,13 @@ use utoipa::ToSchema;
 
 use super::{Severity, SourceKind, store, store_error};
 use crate::{
-    ApiError, ApiFailure, AppState, access,
+    ApiError, AppError, AppState, access,
     config::DueSoonWindow,
-    control_register::{
-        invalid, positive_id,
-        reviews::{self, ControlReviewInput, ControlReviewOutcome, ControlReviewResponse},
+    control_register::reviews::{
+        self, ControlReviewInput, ControlReviewOutcome, ControlReviewResponse,
     },
-    valid_id,
+    errors, valid_id,
+    validation::positive_id,
 };
 
 /// The remediation task a "needs work" review opens.
@@ -61,15 +61,15 @@ pub async fn record(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<RecordControlReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<ControlReviewResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ControlReviewResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(|_| errors::invalid())?;
     let needs_work = input.review.outcome() == ControlReviewOutcome::NeedsWork;
     match &input.remediation {
         Some(remediation) if needs_work && valid_id(&remediation.owner_member_id) => {}
         None if !needs_work => {}
-        _ => return Err(invalid()),
+        _ => return Err(errors::invalid()),
     }
     let recorded = reviews::record(&mut tx, &member, id, &mut input.review).await?;
     if let Some(remediation) = input.remediation {
@@ -96,6 +96,6 @@ pub async fn record(
         StatusCode::OK
     };
     let response = reviews::response(&mut tx, member, id, recorded.review_id, window).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((status, Json(response)))
 }

@@ -1,9 +1,0 @@
-.members-table-frame {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.members-table-frame button[data-member-actions] {
-  min-block-size: var(--spacing-11);
-  min-inline-size: var(--spacing-11);
-}

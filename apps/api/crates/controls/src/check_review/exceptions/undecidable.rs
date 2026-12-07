@@ -8,10 +8,7 @@
 use sqlx::{Postgres, Transaction};
 
 use super::{CheckException, EXCEPTION_STATE, ExceptionState, refusal, refused};
-use crate::{
-    AppState,
-    check_review::{ReviewFailure, workspace_evidence_revisions},
-};
+use crate::{AppError, AppState, check_review::workspace_evidence_revisions};
 
 /// An exception in a list that reads as `undecidable` once it is pending and cannot be decided.
 pub(crate) trait Listed {
@@ -60,7 +57,7 @@ pub async fn undecidable_ids(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     among: Option<&[i64]>,
-) -> Result<Vec<i64>, ReviewFailure> {
+) -> Result<Vec<i64>, AppError> {
     let pending = sqlx::query_as::<_, (i64, String, String)>(&format!(
         "SELECT p.id, p.check_id, p.evidence_revision_digest
          FROM check_exception_proposals p
@@ -108,7 +105,7 @@ pub(crate) async fn settle<'a, T: Listed + 'a>(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     items: impl IntoIterator<Item = &'a mut T>,
-) -> Result<(), ReviewFailure> {
+) -> Result<(), AppError> {
     let pending: Vec<&mut T> = items
         .into_iter()
         .filter(|item| item.pending_id().is_some())

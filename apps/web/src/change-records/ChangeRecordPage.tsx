@@ -1,31 +1,39 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { PageHeader } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  MachineText,
+  Page,
+  Region,
+  RegisterTable,
+  Rows,
+  TabPanel,
+} from "../ui/layout";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
+import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
   canCloseChange,
@@ -66,23 +74,6 @@ import {
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
 
-function RecordColumn({ narrow, children }: { narrow: boolean; children: ReactNode }) {
-  if (narrow) {
-    return <>{children}</>;
-  }
-  return (
-    <Layout
-      height="auto"
-      contentWidth={960}
-      content={(
-        <LayoutContent isScrollable={false}>
-          {children}
-        </LayoutContent>
-      )}
-    />
-  );
-}
-
 function renderTimeFact(record: ChangeRecord) {
   if (
     record.changeType === "emergency"
@@ -91,7 +82,7 @@ function renderTimeFact(record: ChangeRecord) {
     && record.emergencyApprovalStatus !== "not_applicable"
   ) {
     return (
-      <VStack gap={0.5}>
+      <ItemLines>
         {record.actualAt && (
           <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
         )}
@@ -106,7 +97,7 @@ function renderTimeFact(record: ChangeRecord) {
             dueAt={null}
           />
         )}
-      </VStack>
+      </ItemLines>
     );
   }
   if (record.actualAt) {
@@ -126,7 +117,7 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
         ? "Imported approval"
         : "External approval recorded";
     return (
-      <VStack gap={1}>
+      <ItemLines>
         {record.approvedBy ? (
           <Person person={record.approvedBy} secondary="Approver" inline />
         ) : (
@@ -136,7 +127,7 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
           Approved <DateText value={record.approvedAt} withTime />
           {record.approvalNote ? ` · ${record.approvalNote}` : ""}
         </Text>
-      </VStack>
+      </ItemLines>
     );
   }
   if (
@@ -147,13 +138,13 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
   }
   if (record.rejectedAt) {
     return (
-      <VStack gap={1}>
+      <ItemLines>
         {record.rejectedBy && <Person person={record.rejectedBy} secondary="Reviewer" inline />}
         <Text>
           Rejected <DateText value={record.rejectedAt} withTime />
           {record.rejectionReason ? ` · ${record.rejectionReason}` : ""}
         </Text>
-      </VStack>
+      </ItemLines>
     );
   }
   if (record.implementedWithoutApproval) {
@@ -165,7 +156,7 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
     && record.emergencyApprovalStatus !== "not_applicable"
   ) {
     return (
-      <VStack gap={1}>
+      <ItemLines>
         <EmergencyApprovalStatusText
           status={record.emergencyApprovalStatus}
           dueAt={record.emergencyApprovalDueAt}
@@ -173,7 +164,7 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
         {blockedSelfApproval && (
           <Text color="secondary">You requested this change. Another approver must approve it.</Text>
         )}
-      </VStack>
+      </ItemLines>
     );
   }
   if (blockedSelfApproval) {
@@ -191,14 +182,14 @@ function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
     <ListItem
       label={<Text weight="semibold">{CHANGE_HISTORY_ACTION_LABELS[event.action]}</Text>}
       description={(
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{actor}</Fact>
-            <Fact><DateText value={event.occurredAt} withTime /></Fact>
-            {transition && <Fact>{transition}</Fact>}
-          </Text>
-          {event.note && <Text className="oc-written-text">{event.note}</Text>}
-        </VStack>
+        <ItemLines>
+          <InlineFacts>
+            <InlineFact>{actor}</InlineFact>
+            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
+            {transition && <InlineFact>{transition}</InlineFact>}
+          </InlineFacts>
+          {event.note && <WrittenText>{event.note}</WrittenText>}
+        </ItemLines>
       )}
     />
   );
@@ -212,78 +203,73 @@ function classificationLabel(value: string): string {
 
 function EvidenceDocumentsTable({
   documents,
-  narrow,
 }: {
   documents: readonly ChangeEvidenceDocument[];
-  narrow: boolean;
 }) {
-  const columns: TableColumn<ChangeEvidenceDocument>[] = narrow
-    ? [
-      {
-        key: "document",
-        header: "Document",
-        width: proportional(1),
-        renderCell: (doc) => (
-          <VStack gap={1}>
-            <Text weight="semibold">{doc.title}</Text>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>Version {doc.version}</Fact>
-              <Fact>{classificationLabel(doc.classification)}</Fact>
-              <Fact><DateText value={doc.linkedAt} withTime /></Fact>
-            </Text>
-          </VStack>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "title",
-        header: "Document",
-        width: proportional(2),
-        renderCell: (doc) => (
-          <VStack gap={0.5}>
-            <Text>{doc.title}</Text>
-            {doc.fileName && <Text type="supporting" color="secondary">{doc.fileName}</Text>}
-          </VStack>
-        ),
-      },
-      {
-        key: "classification",
-        header: "Classification",
-        renderCell: (doc) => <Text color="secondary">{classificationLabel(doc.classification)}</Text>,
-      },
-      {
-        key: "version",
-        header: "Version",
-        renderCell: (doc) => <Text hasTabularNumbers>v{doc.version}</Text>,
-      },
-      {
-        key: "linkedBy",
-        header: "Linked by",
-        width: proportional(1.5),
-        renderCell: (doc) => <Person person={doc.linkedBy} emptyLabel="Unknown member" />,
-      },
-      {
-        key: "linkedAt",
-        header: "Linked",
-        width: proportional(1.5),
-        renderCell: (doc) => <Text><DateText value={doc.linkedAt} withTime /></Text>,
-      },
-    ];
+  const narrowColumns: TableColumn<ChangeEvidenceDocument>[] = [
+    {
+      key: "document",
+      header: "Document",
+      width: proportional(1),
+      renderCell: (doc) => (
+        <ItemLines>
+          <Text weight="semibold">{doc.title}</Text>
+          <InlineFacts>
+            <InlineFact>Version {doc.version}</InlineFact>
+            <InlineFact>{classificationLabel(doc.classification)}</InlineFact>
+            <InlineFact><DateText value={doc.linkedAt} withTime /></InlineFact>
+          </InlineFacts>
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const desktopColumns: TableColumn<ChangeEvidenceDocument>[] = [
+    {
+      key: "title",
+      header: "Document",
+      width: proportional(2),
+      renderCell: (doc) => (
+        <ItemLines>
+          <Text>{doc.title}</Text>
+          {doc.fileName && <Text type="supporting" color="secondary">{doc.fileName}</Text>}
+        </ItemLines>
+      ),
+    },
+    {
+      key: "classification",
+      header: "Classification",
+      renderCell: (doc) => <Text color="secondary">{classificationLabel(doc.classification)}</Text>,
+    },
+    {
+      key: "version",
+      header: "Version",
+      renderCell: (doc) => <Text hasTabularNumbers>v{doc.version}</Text>,
+    },
+    {
+      key: "linkedBy",
+      header: "Linked by",
+      width: proportional(1.5),
+      renderCell: (doc) => <Person person={doc.linkedBy} emptyLabel="Unknown member" />,
+    },
+    {
+      key: "linkedAt",
+      header: "Linked",
+      width: proportional(1.5),
+      renderCell: (doc) => <Text><DateText value={doc.linkedAt} withTime /></Text>,
+    },
+  ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label="Linked evidence documents"
-        data={[...documents]}
-        idKey="documentId"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-        columns={columns}
-      />
-    </VStack>
+    <RegisterTable
+      kind="log"
+      aria-label="Linked evidence documents"
+      data={documents}
+      idKey="documentId"
+      verticalAlign="middle"
+      columns={desktopColumns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -366,8 +352,8 @@ export default function ChangeRecordPage({
 
   if (!validId || notFound) {
     return (
-      <RecordColumn narrow={narrow}>
-        <VStack gap={4}>
+      <Page type="record" hideHeader>
+        <ContentStack>
           {breadcrumbs}
           <EmptyState
             headingLevel={1}
@@ -375,43 +361,30 @@ export default function ChangeRecordPage({
             description="It may not exist, or it may not be shared with you."
             actions={<Button label="Back to changes" variant="secondary" href={registerHref} />}
           />
-        </VStack>
-      </RecordColumn>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!detail && loading) {
     return (
-      <RecordColumn narrow={narrow}>
-        <VStack gap={6} role="status" aria-busy="true" aria-label="Loading change record">
-          <VStack gap={3}>
-            {breadcrumbs}
-            <PageHeader title="Change record" />
-          </VStack>
-          <Skeleton width="100%" height="var(--spacing-12)" />
-          <Skeleton width="100%" height="var(--spacing-12)" />
-        </VStack>
-      </RecordColumn>
+      <Page type="record" breadcrumbs={breadcrumbs} title="Change record">
+        <PageSkeleton kind="record" label="Loading change record" />
+      </Page>
     );
   }
 
   if (!detail) {
     return (
-      <RecordColumn narrow={narrow}>
-        <VStack gap={6}>
-          <VStack gap={3}>
-            {breadcrumbs}
-            <PageHeader title="Change record" />
-          </VStack>
-          <Banner
-            status="error"
-            role="alert"
-            title="Could not load this change record."
-            description="Try reading the change record again."
-            endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
-          />
-        </VStack>
-      </RecordColumn>
+      <Page type="record" breadcrumbs={breadcrumbs} title="Change record">
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load this change record."
+          description="Try reading the change record again."
+          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+        />
+      </Page>
     );
   }
 
@@ -462,39 +435,106 @@ export default function ChangeRecordPage({
     ? `Page ${historyPage} · ${historyCount} ${historyCount === 1 ? "event" : "events"} on this page · newest first`
     : `${historyCount} ${historyCount === 1 ? "event" : "events"} · newest first`;
 
+  const overlays = (
+    <>
+      <ChangeRecordFormDrawer
+        isOpen={activeAction === "edit"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <ChangeImplementationDrawer
+        isOpen={activeAction === "implement"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <SubmitForApprovalDialog
+        isOpen={activeAction === "submit"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <ApproveChangeDialog
+        isOpen={activeAction === "approve"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <RejectChangeDialog
+        isOpen={activeAction === "reject"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <CloseChangeDialog
+        isOpen={activeAction === "close"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+    </>
+  );
+
   return (
-    <RecordColumn narrow={narrow}>
-      <VStack gap={6}>
-        <VStack gap={3}>
-          {breadcrumbs}
-          <PageHeader
-            title={record.title}
-            description={`${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
-            headingRef={headingRef}
-            primaryAction={primary ? (
-              <Button label={primary.label} variant="primary" onClick={() => setActiveAction(primary.kind)} />
-            ) : undefined}
-            secondaryActions={menuItems.length > 0 ? (
-              <MoreMenu
-                label={`More actions for ${record.title}`}
-                alignment="end"
-                items={menuItems}
-              />
-            ) : undefined}
+    <Page
+      type="record"
+      breadcrumbs={breadcrumbs}
+      title={record.title}
+      description={`${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
+      headingRef={headingRef}
+      primaryAction={primary ? (
+        <Button label={primary.label} variant="primary" onClick={() => setActiveAction(primary.kind)} />
+      ) : undefined}
+      secondaryActions={menuItems.length > 0 ? (
+        <MoreMenu
+          label={`More actions for ${record.title}`}
+          alignment="end"
+          items={menuItems}
+        />
+      ) : undefined}
+      notice={error ? (
+        <Banner
+          status="warning"
+          role="status"
+          title="Could not refresh this change record."
+          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Showing the last loaded record."}
+          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+        />
+      ) : undefined}
+      tabs={(
+        <TabList role="tablist" value={tab} onChange={handleTabChange} aria-label="Change record sections">
+          <Tab value="overview" label="Overview" panelId="change-tab-overview" />
+          <Tab
+            value="implementation"
+            label="Implementation"
+            panelId="change-tab-implementation"
+            endContent={<Text type="supporting" hasTabularNumbers>{evidenceCount}</Text>}
           />
-        </VStack>
-
-        {error && (
-          <Banner
-            status="warning"
-            role="status"
-            title="Could not refresh this change record."
-            description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Showing the last loaded record."}
-            endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          <Tab
+            value="history"
+            label="History"
+            panelId="change-tab-history"
+            endContent={historyTabCount !== undefined
+              ? <Text type="supporting" hasTabularNumbers>{historyTabCount}</Text>
+              : undefined}
           />
-        )}
-
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        </TabList>
+      )}
+      facts={(
+        <Facts placement="page">
           <MetadataListItem label="State">
             <ChangeStateText
               state={record.state}
@@ -519,315 +559,243 @@ export default function ChangeRecordPage({
               {record.sourceName ? ` · ${record.sourceName}` : ""}
             </Text>
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
+      )}
+      overlays={overlays}
+    >
+      {tab === "overview" && (
+        <TabPanel id="change-tab-overview" aria-label="Overview">
+          <Region
+            title="Change details"
+            actions={canEdit ? (
+              <Button label="Edit details" variant="secondary" onClick={() => setActiveAction("edit")} />
+            ) : undefined}
+          >
+            <Facts placement="peek">
+              <MetadataListItem label="Description">
+                {record.description.trim() ? (
+                  <WrittenText>{record.description}</WrittenText>
+                ) : (
+                  <Text color="secondary">No description recorded.</Text>
+                )}
+              </MetadataListItem>
+              <MetadataListItem label="Category">
+                <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Target system">
+                <Text color={record.systemName ? "primary" : "secondary"}>
+                  {record.systemName ?? "None specified"}
+                </Text>
+              </MetadataListItem>
+              <MetadataListItem label="Planned time">
+                {record.plannedAt
+                  ? <Text><DateText value={record.plannedAt} withTime /></Text>
+                  : <Text color="secondary">Not scheduled</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Risk and impact">
+                {record.riskImpactNote
+                  ? <WrittenText>{record.riskImpactNote}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Testing note">
+                {record.testingNote
+                  ? <WrittenText>{record.testingNote}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Rollback plan">
+                {record.rollbackPlan
+                  ? <WrittenText>{record.rollbackPlan}</WrittenText>
+                  : <Text color="secondary">Not recorded</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Linked ticket">
+                {record.linkedTicketRef
+                  ? <MachineText>{record.linkedTicketRef}</MachineText>
+                  : <Text color="secondary">None</Text>}
+              </MetadataListItem>
+              {record.importedAt && (
+                <MetadataListItem label="Imported">
+                  <Text>
+                    <DateText value={record.importedAt} withTime />
+                    {record.sourceName ? ` · ${record.sourceName}` : ""}
+                    {record.externalRef ? ` · ${record.externalRef}` : ""}
+                  </Text>
+                </MetadataListItem>
+              )}
+              <MetadataListItem label="Approval">
+                {renderApprovalDetail(record, blockedSelfApproval)}
+              </MetadataListItem>
+              {record.closedAt && (
+                <MetadataListItem label="Closure">
+                  <ItemLines>
+                    {record.closedBy && <Person person={record.closedBy} secondary="Closed by" inline />}
+                    <Text>
+                      Closed <DateText value={record.closedAt} withTime />
+                      {record.closureNote ? ` · ${record.closureNote}` : ""}
+                    </Text>
+                  </ItemLines>
+                </MetadataListItem>
+              )}
+            </Facts>
+          </Region>
 
-        <VStack gap={6}>
-          <TabList role="tablist" value={tab} onChange={handleTabChange} hasDivider aria-label="Change record sections">
-            <Tab value="overview" label="Overview" panelId="change-tab-overview" />
-            <Tab
-              value="implementation"
-              label="Implementation"
-              panelId="change-tab-implementation"
-              endContent={<Text type="supporting" hasTabularNumbers>{evidenceCount}</Text>}
-            />
-            <Tab
-              value="history"
-              label="History"
-              panelId="change-tab-history"
-              endContent={historyTabCount !== undefined
-                ? <Text type="supporting" hasTabularNumbers>{historyTabCount}</Text>
-                : undefined}
-            />
-          </TabList>
+          <Region
+            title="Approval and rollback checklist"
+            meta={`${completedChecklist} of ${CHANGE_CHECKLIST_STEPS.length} completed`}
+          >
+            <Rows aria-label="Approval and rollback checklist">
+              {CHANGE_CHECKLIST_STEPS.map((stepText, index) => {
+                const checked = Boolean(record.checklist[index]);
+                const status = (
+                  <StatusMark
+                    form={checked ? "on" : "plain"}
+                    label={checked ? "Completed" : "Not completed"}
+                  />
+                );
+                return (
+                  <ListItem
+                    key={index}
+                    label={<Text>{stepText}</Text>}
+                    description={narrow ? status : undefined}
+                    endContent={narrow ? undefined : status}
+                  />
+                );
+              })}
+            </Rows>
+          </Region>
+        </TabPanel>
+      )}
 
-          {tab === "overview" && (
-            <VStack gap={6} id="change-tab-overview" role="tabpanel">
-              <Region
-                title="Change details"
-                actions={canEdit ? (
-                  <Button label="Edit details" variant="secondary" onClick={() => setActiveAction("edit")} />
-                ) : undefined}
-              >
-                <MetadataList label={narrow ? { position: "top" } : undefined}>
-                  <MetadataListItem label="Description">
-                    {record.description.trim() ? (
-                      <Text className="oc-written-text">{record.description}</Text>
-                    ) : (
-                      <Text color="secondary">No description recorded.</Text>
-                    )}
-                  </MetadataListItem>
-                  <MetadataListItem label="Category">
-                    <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Target system">
-                    <Text color={record.systemName ? "primary" : "secondary"}>
-                      {record.systemName ?? "None specified"}
-                    </Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Planned time">
-                    {record.plannedAt
-                      ? <Text><DateText value={record.plannedAt} withTime /></Text>
-                      : <Text color="secondary">Not scheduled</Text>}
-                  </MetadataListItem>
-                  <MetadataListItem label="Risk and impact">
-                    <Text className="oc-written-text" color={record.riskImpactNote ? "primary" : "secondary"}>
-                      {record.riskImpactNote ?? "Not recorded"}
-                    </Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Testing note">
-                    <Text className="oc-written-text" color={record.testingNote ? "primary" : "secondary"}>
-                      {record.testingNote ?? "Not recorded"}
-                    </Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Rollback plan">
-                    <Text className="oc-written-text" color={record.rollbackPlan ? "primary" : "secondary"}>
-                      {record.rollbackPlan ?? "Not recorded"}
-                    </Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Linked ticket">
-                    {record.linkedTicketRef
-                      ? <Text className="oc-machine-text">{record.linkedTicketRef}</Text>
-                      : <Text color="secondary">None</Text>}
-                  </MetadataListItem>
-                  {record.importedAt && (
-                    <MetadataListItem label="Imported">
-                      <Text>
-                        <DateText value={record.importedAt} withTime />
-                        {record.sourceName ? ` · ${record.sourceName}` : ""}
-                        {record.externalRef ? ` · ${record.externalRef}` : ""}
-                      </Text>
-                    </MetadataListItem>
-                  )}
-                  <MetadataListItem label="Approval">
-                    {renderApprovalDetail(record, blockedSelfApproval)}
-                  </MetadataListItem>
-                  {record.closedAt && (
-                    <MetadataListItem label="Closure">
-                      <VStack gap={1}>
-                        {record.closedBy && <Person person={record.closedBy} secondary="Closed by" inline />}
+      {tab === "implementation" && (
+        <TabPanel id="change-tab-implementation" aria-label="Implementation">
+          <Region
+            title="Implementation record"
+            actions={canImplement && !record.implementedAt ? (
+              <Button label="Record implementation" variant="secondary" onClick={() => setActiveAction("implement")} />
+            ) : undefined}
+          >
+            {record.implementedAt ? (
+              <Facts placement="peek">
+                <MetadataListItem label="Outcome">
+                  {record.outcome
+                    ? <ChangeOutcomeText outcome={record.outcome} />
+                    : <Text color="secondary">Not recorded</Text>}
+                </MetadataListItem>
+                <MetadataListItem label="Approval state">
+                  <ChangeStateText
+                    state={record.state}
+                    implementedWithoutApproval={record.implementedWithoutApproval}
+                  />
+                </MetadataListItem>
+                <MetadataListItem label="Implemented by">
+                  <Person person={record.implementedBy} emptyLabel="Unknown member" />
+                </MetadataListItem>
+                <MetadataListItem label="Actual time">
+                  {record.actualAt
+                    ? <Text><DateText value={record.actualAt} withTime /></Text>
+                    : <Text color="secondary">Not recorded</Text>}
+                </MetadataListItem>
+                <MetadataListItem label="Recorded at">
+                  <Text><DateText value={record.implementedAt} withTime /></Text>
+                </MetadataListItem>
+                {record.changeType === "emergency" && (
+                  <MetadataListItem label="Emergency post-hoc approval">
+                    <ItemLines>
+                      <EmergencyApprovalStatusText
+                        status={record.emergencyApprovalStatus}
+                        dueAt={record.emergencyApprovalDueAt}
+                      />
+                      {record.approvedAt ? (
                         <Text>
-                          Closed <DateText value={record.closedAt} withTime />
-                          {record.closureNote ? ` · ${record.closureNote}` : ""}
+                          Approved <DateText value={record.approvedAt} withTime />
+                          {record.approvedBy ? ` by ${personName(record.approvedBy)}` : ""}
                         </Text>
-                      </VStack>
-                    </MetadataListItem>
-                  )}
-                </MetadataList>
-              </Region>
-
-              <Divider />
-
-              <Region
-                title="Approval and rollback checklist"
-                meta={`${completedChecklist} of ${CHANGE_CHECKLIST_STEPS.length} completed`}
-              >
-                <List hasDividers edge="flush" aria-label="Approval and rollback checklist">
-                  {CHANGE_CHECKLIST_STEPS.map((stepText, index) => {
-                    const checked = Boolean(record.checklist[index]);
-                    const status = (
-                      <StatusMark
-                        form={checked ? "on" : "plain"}
-                        label={checked ? "Completed" : "Not completed"}
-                      />
-                    );
-                    return (
-                      <ListItem
-                        key={index}
-                        label={<Text>{stepText}</Text>}
-                        description={narrow ? status : undefined}
-                        endContent={narrow ? undefined : status}
-                      />
-                    );
-                  })}
-                </List>
-              </Region>
-            </VStack>
-          )}
-
-          {tab === "implementation" && (
-            <VStack gap={6} id="change-tab-implementation" role="tabpanel">
-              <Region
-                title="Implementation record"
-                actions={canImplement && !record.implementedAt ? (
+                      ) : record.rejectedAt ? (
+                        <Text>
+                          Rejected <DateText value={record.rejectedAt} withTime />
+                          {record.rejectedBy ? ` by ${personName(record.rejectedBy)}` : ""}
+                        </Text>
+                      ) : record.emergencyApprovalDueAt ? (
+                        <DueText
+                          date={record.emergencyApprovalDueAt}
+                          state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
+                        />
+                      ) : (
+                        <Text color="secondary">No due time configured for this workspace.</Text>
+                      )}
+                    </ItemLines>
+                  </MetadataListItem>
+                )}
+                <MetadataListItem label="Notes">
+                  {record.implementationNotes
+                    ? <WrittenText>{record.implementationNotes}</WrittenText>
+                    : <Text color="secondary">No notes recorded</Text>}
+                </MetadataListItem>
+              </Facts>
+            ) : (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="Not implemented yet"
+                description={canImplement
+                  ? "Record who carried out the change, when it ran, its outcome and any supporting evidence."
+                  : "Implementation details appear here once an operator records them."}
+                actions={canImplement ? (
                   <Button label="Record implementation" variant="secondary" onClick={() => setActiveAction("implement")} />
                 ) : undefined}
-              >
-                {record.implementedAt ? (
-                  <MetadataList label={narrow ? { position: "top" } : undefined}>
-                    <MetadataListItem label="Outcome">
-                      {record.outcome
-                        ? <ChangeOutcomeText outcome={record.outcome} />
-                        : <Text color="secondary">Not recorded</Text>}
-                    </MetadataListItem>
-                    <MetadataListItem label="Approval state">
-                      <ChangeStateText
-                        state={record.state}
-                        implementedWithoutApproval={record.implementedWithoutApproval}
-                      />
-                    </MetadataListItem>
-                    <MetadataListItem label="Implemented by">
-                      <Person person={record.implementedBy} emptyLabel="Unknown member" />
-                    </MetadataListItem>
-                    <MetadataListItem label="Actual time">
-                      {record.actualAt
-                        ? <Text><DateText value={record.actualAt} withTime /></Text>
-                        : <Text color="secondary">Not recorded</Text>}
-                    </MetadataListItem>
-                    <MetadataListItem label="Recorded at">
-                      <Text><DateText value={record.implementedAt} withTime /></Text>
-                    </MetadataListItem>
-                    {record.changeType === "emergency" && (
-                      <MetadataListItem label="Emergency post-hoc approval">
-                        <VStack gap={1}>
-                          <EmergencyApprovalStatusText
-                            status={record.emergencyApprovalStatus}
-                            dueAt={record.emergencyApprovalDueAt}
-                          />
-                          {record.approvedAt ? (
-                            <Text>
-                              Approved <DateText value={record.approvedAt} withTime />
-                              {record.approvedBy ? ` by ${personName(record.approvedBy)}` : ""}
-                            </Text>
-                          ) : record.rejectedAt ? (
-                            <Text>
-                              Rejected <DateText value={record.rejectedAt} withTime />
-                              {record.rejectedBy ? ` by ${personName(record.rejectedBy)}` : ""}
-                            </Text>
-                          ) : record.emergencyApprovalDueAt ? (
-                            <DueText
-                              date={record.emergencyApprovalDueAt}
-                              state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-                            />
-                          ) : (
-                            <Text color="secondary">No due time configured for this workspace.</Text>
-                          )}
-                        </VStack>
-                      </MetadataListItem>
-                    )}
-                    <MetadataListItem label="Notes">
-                      <Text className="oc-written-text" color={record.implementationNotes ? "primary" : "secondary"}>
-                        {record.implementationNotes ?? "No notes recorded"}
-                      </Text>
-                    </MetadataListItem>
-                  </MetadataList>
-                ) : (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="Not implemented yet"
-                    description={canImplement
-                      ? "Record who carried out the change, when it ran, its outcome and any supporting evidence."
-                      : "Implementation details appear here once an operator records them."}
-                    actions={canImplement ? (
-                      <Button label="Record implementation" variant="secondary" onClick={() => setActiveAction("implement")} />
-                    ) : undefined}
+              />
+            )}
+          </Region>
+
+          <Region
+            title="Linked evidence"
+            meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
+          >
+            {evidenceCount > 0 ? (
+              <EvidenceDocumentsTable documents={detail.evidenceDocuments} />
+            ) : (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No evidence linked yet"
+                description="Attach evidence documents when recording implementation to document the before and after state."
+              />
+            )}
+          </Region>
+        </TabPanel>
+      )}
+
+      {tab === "history" && (
+        <TabPanel id="change-tab-history" aria-label="History">
+          <Region title="Audit timeline" meta={historyMeta}>
+            {historyCount > 0 ? (
+              <ContentStack>
+                <Rows aria-label="Change history">
+                  {detail.history.map((event) => (
+                    <HistoryEntry key={event.id} event={event} />
+                  ))}
+                </Rows>
+                {historyPaginated && (
+                  <Pagination
+                    variant="none"
+                    label="Change history pages"
+                    page={historyPage}
+                    hasMore={detail.nextHistoryBefore !== null}
+                    isDisabled={fetching}
+                    onChange={goToHistoryPage}
                   />
                 )}
-              </Region>
-
-              <Divider />
-
-              <Region
-                title="Linked evidence"
-                meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
-              >
-                {evidenceCount > 0 ? (
-                  <EvidenceDocumentsTable documents={detail.evidenceDocuments} narrow={narrow} />
-                ) : (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="No evidence linked yet"
-                    description="Attach evidence documents when recording implementation to document the before and after state."
-                  />
-                )}
-              </Region>
-            </VStack>
-          )}
-
-          {tab === "history" && (
-            <VStack gap={4} id="change-tab-history" role="tabpanel">
-              <Region title="Audit timeline" meta={historyMeta}>
-                {historyCount > 0 ? (
-                  <VStack gap={3}>
-                    <List hasDividers edge="flush" aria-label="Change history">
-                      {detail.history.map((event) => (
-                        <HistoryEntry key={event.id} event={event} />
-                      ))}
-                    </List>
-                    {historyPaginated && (
-                      <Pagination
-                        variant="none"
-                        label="Change history pages"
-                        page={historyPage}
-                        hasMore={detail.nextHistoryBefore !== null}
-                        isDisabled={fetching}
-                        onChange={goToHistoryPage}
-                      />
-                    )}
-                  </VStack>
-                ) : (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="No history recorded yet"
-                    description="Lifecycle events for this change appear here in reverse chronological order."
-                  />
-                )}
-              </Region>
-            </VStack>
-          )}
-        </VStack>
-
-        <ChangeRecordFormDrawer
-          isOpen={activeAction === "edit"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-        <ChangeImplementationDrawer
-          isOpen={activeAction === "implement"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-        <SubmitForApprovalDialog
-          isOpen={activeAction === "submit"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-        <ApproveChangeDialog
-          isOpen={activeAction === "approve"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-        <RejectChangeDialog
-          isOpen={activeAction === "reject"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-        <CloseChangeDialog
-          isOpen={activeAction === "close"}
-          access={access}
-          record={record}
-          onClose={() => setActiveAction(null)}
-          onSaved={handleSaved}
-          onAccessChange={onAccessChange}
-        />
-      </VStack>
-    </RecordColumn>
+              </ContentStack>
+            ) : (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No history recorded yet"
+                description="Lifecycle events for this change appear here in reverse chronological order."
+              />
+            )}
+          </Region>
+        </TabPanel>
+      )}
+    </Page>
   );
 }

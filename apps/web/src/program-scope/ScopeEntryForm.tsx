@@ -53,7 +53,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
       error={error || undefined}
     >
       <Selector label="Scope type" options={scopeOptions} value={kind} onChange={setKind} isRequired
-        isDisabled={busy || editing !== undefined} width="100%"
+        isDisabled={busy || editing !== undefined}
         description={editing ? "The type of a recorded entry does not change." : undefined}
         status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
       <TextInput label="Name" value={name} onChange={setName} isRequired isDisabled={busy} data-autofocus

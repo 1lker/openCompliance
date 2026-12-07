@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { intakeChannelLabel, isDsrClosed, processingRoleLabel, requesterTypeLabel } from "./format";
 import type { DataSubjectRequestDetail, DsrRequesterDetails } from "./types";
@@ -23,7 +22,6 @@ export type DsrDetailRequesterSectionProps = {
   request: DataSubjectRequestDetail;
   canReadRequesterDetails: boolean;
   canManage: boolean;
-  narrow: boolean;
   onVerifyIdentity: () => void;
 };
 
@@ -36,7 +34,6 @@ export function DsrDetailRequesterSection({
   request,
   canReadRequesterDetails,
   canManage,
-  narrow,
   onVerifyIdentity,
 }: DsrDetailRequesterSectionProps) {
   const closed = isDsrClosed(request);
@@ -51,15 +48,11 @@ export function DsrDetailRequesterSection({
   ) : undefined;
 
   return (
-    <ActionRegion title="Requester and identity verification" meta={meta} actions={actions}>
-      <VStack gap={4}>
-        <MetadataList
-          columns="multi"
-          orientation={narrow ? "vertical" : "horizontal"}
-          label={{ position: "top" }}
-        >
+    <Region title="Requester and identity verification" meta={meta} actions={actions}>
+      <ContentStack>
+        <Facts placement="page">
           <MetadataListItem label="Requester reference">
-            <Text className="oc-machine-text">{request.requesterRef}</Text>
+            <MachineText>{request.requesterRef}</MachineText>
           </MetadataListItem>
           <MetadataListItem label="Requester category">
             {requesterTypeLabel(request.requesterType)}
@@ -75,9 +68,9 @@ export function DsrDetailRequesterSection({
               {request.identityVerificationMethod}
             </MetadataListItem>
           )}
-        </MetadataList>
+        </Facts>
 
-        <VStack gap={2}>
+        <TightStack>
           <Heading level={3}>Restricted identifying details</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
@@ -90,7 +83,7 @@ export function DsrDetailRequesterSection({
               status, and deadline record only.
             </Text>
           ) : hasIdentifyingValues(request.requesterDetails) ? (
-            <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+            <Facts placement="peek">
               {request.requesterDetails.fullName && (
                 <MetadataListItem label="Full name">
                   {request.requesterDetails.fullName}
@@ -111,14 +104,14 @@ export function DsrDetailRequesterSection({
                   <WrittenText>{request.requesterDetails.identifyingNotes}</WrittenText>
                 </MetadataListItem>
               )}
-            </MetadataList>
+            </Facts>
           ) : (
             <Text color="secondary">
               No identifying requester details recorded. Add minimal contact details via Edit request only if needed to respond.
             </Text>
           )}
-        </VStack>
-      </VStack>
-    </ActionRegion>
+        </TightStack>
+      </ContentStack>
+    </Region>
   );
 }

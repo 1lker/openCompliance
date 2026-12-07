@@ -1,10 +1,9 @@
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
+import type { ReactNode } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { riskPeekHref, riskRecordHref } from "./route";
 import { riskRatingCompact, riskRatingPair, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
@@ -24,15 +23,12 @@ function NarrowRiskRow({ risk }: { risk: Risk }) {
   const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   return (
-    <VStack gap={1}>
-      <Link href={riskRecordHref(risk.id)}>{risk.title}</Link>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>{ownerFact(risk)}</Fact>
-        {rating && <Fact>{rating}</Fact>}
-        {treatment && <Fact>{treatment}</Fact>}
-      </Text>
+    <ItemLines
+      lead={<Link href={riskRecordHref(risk.id)}>{risk.title}</Link>}
+      supporting={<InlineFacts items={[ownerFact(risk), rating, treatment]} />}
+    >
       <RiskStatusCell risk={risk} />
-    </VStack>
+    </ItemLines>
   );
 }
 
@@ -40,74 +36,71 @@ function NarrowRiskRow({ risk }: { risk: Risk }) {
  * The Risk register as one row per risk (DESIGN.md 1.9, 4.3): title link, owner, likelihood and impact,
  * treatment, and status. Clicking a title opens the peek beside the list (or the full page below 640 px).
  */
-export default function RiskRegisterTable({ risks, currentId }: {
+export default function RiskRegisterTable({ risks, currentId, pagination }: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
+  pagination?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
-  const columns: TableColumn<Risk>[] = narrow
-    ? [{
-      key: "risk",
+  const narrowColumns: TableColumn<Risk>[] = [{
+    key: "risk",
+    header: "Risk",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (risk) => <NarrowRiskRow risk={risk} />,
+  }];
+
+  const columns: TableColumn<Risk>[] = [
+    {
+      key: "title",
       header: "Risk",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (risk) => <NarrowRiskRow risk={risk} />,
-    }]
-    : [
-      {
-        key: "title",
-        header: "Risk",
-        width: proportional(3, { minWidth: 140 }),
-        renderCell: (risk) => (
-          <Link href={riskPeekHref(risk.id)} aria-current={currentId === risk.id ? "true" : undefined}>
-            {risk.title}
-          </Link>
-        ),
+      width: proportional(3, { minWidth: 140 }),
+      renderCell: (risk) => (
+        <Link href={riskPeekHref(risk.id)} aria-current={currentId === risk.id ? "true" : undefined}>
+          {risk.title}
+        </Link>
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(2, { minWidth: 108 }),
+      renderCell: (risk) => <MemberPerson person={risk.owner} operator={risk.ownerActive} />,
+    },
+    {
+      key: "rating",
+      header: "Likelihood & impact",
+      width: proportional(2, { minWidth: 120 }),
+      renderCell: (risk) => {
+        const pair = riskRatingPair(risk);
+        return <Text color={pair ? "primary" : "secondary"}>{pair ?? "Not assessed"}</Text>;
       },
-      {
-        key: "owner",
-        header: "Owner",
-        width: proportional(2, { minWidth: 108 }),
-        renderCell: (risk) => <MemberPerson person={risk.owner} operator={risk.ownerActive} />,
+    },
+    {
+      key: "treatment",
+      header: "Treatment",
+      width: pixel(112),
+      renderCell: (risk) => {
+        const treatment = riskTreatmentLabel(risk);
+        return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
       },
-      {
-        key: "rating",
-        header: "Likelihood & impact",
-        width: proportional(2, { minWidth: 120 }),
-        renderCell: (risk) => {
-          const pair = riskRatingPair(risk);
-          return <Text color={pair ? "primary" : "secondary"}>{pair ?? "Not assessed"}</Text>;
-        },
-      },
-      {
-        key: "treatment",
-        header: "Treatment",
-        width: pixel(88),
-        renderCell: (risk) => {
-          const treatment = riskTreatmentLabel(risk);
-          return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
-        },
-      },
-      {
-        key: "status",
-        header: "Status",
-        width: proportional(3, { minWidth: 168 }),
-        renderCell: (risk) => <RiskStatusCell risk={risk} />,
-      },
-    ];
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(3, { minWidth: 168 }),
+      renderCell: (risk) => <RiskStatusCell risk={risk} />,
+    },
+  ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label="Recorded risks"
-        data={[...risks]}
-        idKey="id"
-        columns={columns}
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-      />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="Recorded risks"
+      data={risks}
+      idKey="id"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
   );
 }

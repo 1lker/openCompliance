@@ -2,8 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -14,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { Facts, InlineRow } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { Person } from "../../ui/Person";
 import {
@@ -593,20 +592,23 @@ export function BreachAssessmentDrawer({
         error={dateProblems.awareAt ?? null}
       />
 
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="72-hour statutory deadline (GDPR Art. 33(1))">
-          {effectiveDeadline ? (
-            <Text><DateText value={effectiveDeadline} withTime /></Text>
-          ) : (
-            <Text color="secondary">Enter awareness time to compute the 72-hour deadline</Text>
-          )}
-        </MetadataListItem>
-        {incident.breachAssessment && (
-          <MetadataListItem label="Current notification clock">
-            <BreachClockText breach={incident.breachAssessment} />
-          </MetadataListItem>
-        )}
-      </MetadataList>
+      <Facts
+        placement="peek"
+        items={[
+          {
+            label: "72-hour statutory deadline (GDPR Art. 33(1))",
+            value: effectiveDeadline ? (
+              <Text><DateText value={effectiveDeadline} withTime /></Text>
+            ) : (
+              <Text color="secondary">Enter awareness time to compute the 72-hour deadline</Text>
+            ),
+          },
+          ...(incident.breachAssessment ? [{
+            label: "Current notification clock",
+            value: <BreachClockText breach={incident.breachAssessment} />,
+          }] : []),
+        ]}
+      />
 
       {isProcessor && (
         <UtcDateTimeField
@@ -646,7 +648,6 @@ export function BreachAssessmentDrawer({
         hasClear
         isOptional
         isDisabled={write.busy}
-        width="100%"
       />
 
       <Divider />
@@ -670,7 +671,6 @@ export function BreachAssessmentDrawer({
         }}
         isOptional
         isDisabled={write.busy}
-        width="100%"
         status={fieldStatus(problem, "dataSubjectCategories")}
       />
 
@@ -718,7 +718,6 @@ export function BreachAssessmentDrawer({
         }}
         isOptional
         isDisabled={write.busy}
-        width="100%"
         status={fieldStatus(problem, "personalDataCategories")}
       />
 
@@ -799,7 +798,6 @@ export function BreachAssessmentDrawer({
         }}
         isOptional
         isDisabled={write.busy}
-        width="100%"
         status={fieldStatus(problem, "dpoContact")}
       />
 
@@ -828,7 +826,7 @@ export function BreachAssessmentDrawer({
       </RadioList>
 
       {incident.breachAssessment?.authorityDecidedBy && (
-        <HStack gap={1.5} vAlign="center" wrap="wrap">
+        <InlineRow>
           <Text type="supporting" color="secondary">Last decided by</Text>
           <Person person={incident.breachAssessment.authorityDecidedBy} inline />
           {incident.breachAssessment.authorityDecidedAt && (
@@ -836,7 +834,7 @@ export function BreachAssessmentDrawer({
               · <DateText value={incident.breachAssessment.authorityDecidedAt} withTime />
             </Text>
           )}
-        </HStack>
+        </InlineRow>
       )}
 
       {draft.authorityNotificationDecision !== "pending" && (
@@ -892,7 +890,6 @@ export function BreachAssessmentDrawer({
             }}
             isOptional
             isDisabled={write.busy}
-            width="100%"
             status={fieldStatus(problem, "authorityNotificationRef")}
           />
 
@@ -912,7 +909,6 @@ export function BreachAssessmentDrawer({
             }}
             isOptional
             isDisabled={write.busy}
-            width="100%"
             status={fieldStatus(problem, "phasedUpdateRefs")}
           />
         </>
@@ -968,7 +964,7 @@ export function BreachAssessmentDrawer({
       </RadioList>
 
       {incident.breachAssessment?.dataSubjectsDecidedBy && (
-        <HStack gap={1.5} vAlign="center" wrap="wrap">
+        <InlineRow>
           <Text type="supporting" color="secondary">Last decided by</Text>
           <Person person={incident.breachAssessment.dataSubjectsDecidedBy} inline />
           {incident.breachAssessment.dataSubjectsDecidedAt && (
@@ -976,7 +972,7 @@ export function BreachAssessmentDrawer({
               · <DateText value={incident.breachAssessment.dataSubjectsDecidedAt} withTime />
             </Text>
           )}
-        </HStack>
+        </InlineRow>
       )}
 
       {draft.dataSubjectsNotificationDecision !== "pending" && (
@@ -1012,7 +1008,6 @@ export function BreachAssessmentDrawer({
           hasClear
           isOptional
           isDisabled={write.busy}
-          width="100%"
         />
       )}
 

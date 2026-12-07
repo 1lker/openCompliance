@@ -1,22 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState, type Ref } from "react";
 import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
+import { sessionScopeKey } from "../data/queryClient";
 import { EvidenceRemediationWorkflow } from "../remediation";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { Actions, ContentStack, Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { sessionScopeKey } from "../data/queryClient";
+import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { observationDetail } from "./observationDetail";
@@ -43,6 +44,7 @@ export function CheckDetail({
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const isCompact = useIsCompact();
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const syncEvidence = useCallback((evidence: Check, digest: string) => {
@@ -50,51 +52,50 @@ export function CheckDetail({
     onEvidenceSynced?.(evidence);
   }, [onEvidenceSynced]);
   return (
-    <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
-      <VStack as="header" gap={2}>
+    <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
+      <TightStack as="header">
         <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
           {check.title}
         </Heading>
-        <HStack gap={2} wrap="wrap" vAlign="center">
+        <InlineRow>
           <CheckResultBadge result={check.status} />
-        </HStack>
+        </InlineRow>
         <Text as="p" color="secondary">{check.description}</Text>
-        <Button
-          label="Back to checks"
-          variant="ghost"
-          icon={<Icon icon="chevronLeft" />}
-          className="back-to-checks"
-          onClick={onBack}
-        />
-      </VStack>
+        {isCompact && (
+          <Actions>
+            <Button
+              label="Back to checks"
+              variant="ghost"
+              icon={<Icon icon="chevronLeft" />}
+              onClick={onBack}
+            />
+          </Actions>
+        )}
+      </TightStack>
 
-      <div className="evidence-metadata-panel">
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <CheckSourceFacts check={check} />
-          <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
-        </MetadataList>
-      </div>
+      <Facts placement="peek">
+        <CheckSourceFacts check={check} />
+        <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
+      </Facts>
 
       <Divider />
 
-      <VStack as="section" gap={2} aria-labelledby="rule-heading">
-        <Heading level={3} id="rule-heading">Rule</Heading>
+      <Region title="Rule" level={3} headingId="rule-heading">
         <Text as="p">{check.rule}</Text>
-      </VStack>
+      </Region>
 
-      <VStack as="section" gap={2} aria-labelledby="observation-heading">
-        <Heading level={3} id="observation-heading">Observations</Heading>
+      <Region title="Observations" level={3} headingId="observation-heading">
         {check.observations.length ? (
-          <List density="compact" hasDividers edge="flush" listStyle="decimal">
+          <Rows kind="log" listStyle="decimal">
             {check.observations.map((observation) => (
               <ListItem
                 key={observation.id}
                 label={<Text type="label" weight="semibold">{observation.label}</Text>}
-                description={
-                  <VStack as="span" gap={1}>
-                    <Text color="secondary">
-                      <span className="observation-detail">{observationDetail(observation.detail)}</span>
-                    </Text>
+                description={(
+                  <TightStack as="span">
+                    <WrittenText color="secondary">
+                      {observationDetail(observation.detail)}
+                    </WrittenText>
                     <Text type="supporting" color="secondary">
                       <DateText value={observation.recordedAt} withTime />
                     </Text>
@@ -102,19 +103,18 @@ export function CheckDetail({
                       <Text type="supporting" weight="semibold">Source</Text>{" "}
                       <bdi>{observation.source}</bdi>
                     </Text>
-                  </VStack>
-                }
+                  </TightStack>
+                )}
               />
             ))}
-          </List>
+          </Rows>
         ) : (
           <Text as="p" color="secondary">No observations were recorded for this check.</Text>
         )}
-      </VStack>
+      </Region>
 
-      <VStack as="section" gap={2} aria-labelledby="check-details-heading">
-        <Heading level={3} id="check-details-heading">Details</Heading>
-        <MetadataList label={{ position: "top" }}>
+      <Region title="Details" level={3} headingId="check-details-heading">
+        <Facts placement="peek">
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
           {observationIdentifierItems(check.observations)}
           {shownRevision?.checkId === check.id && (
@@ -122,8 +122,8 @@ export function CheckDetail({
               <Identifier value={shownRevision.digest} label="revision fingerprint" />
             </MetadataListItem>
           )}
-        </MetadataList>
-      </VStack>
+        </Facts>
+      </Region>
 
       {access?.role === "operator" && reachesSection(access, "checkDrafts") && onAccessChange
         && check.status === "insufficient_evidence" && (
@@ -176,6 +176,6 @@ export function CheckDetail({
           />
         </>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

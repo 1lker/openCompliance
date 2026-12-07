@@ -7,9 +7,9 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{AuditEngagement, AuditTarget, engagement_in_scope, event, invalid, not_found};
+use super::{AuditEngagement, AuditTarget, engagement_in_scope, event};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     control_register::{
         ControlQuery,
@@ -18,8 +18,9 @@ use crate::{
             export::{ApplicabilityStatementExport, read_snapshot, require_complete_header},
             read_header, read_page,
         },
-        positive_id,
     },
+    errors::{self, invalid, not_found},
+    validation::positive_id,
 };
 
 pub(super) async fn attach(
@@ -27,7 +28,7 @@ pub(super) async fn attach(
     member: &Member,
     engagement: &AuditEngagement,
     statement_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     selected_header(connection, member, statement_id).await?;
     sqlx::query(
         "INSERT INTO audit_engagement_applicability_statements (workspace_id,engagement_id,statement_id)
@@ -38,14 +39,14 @@ pub(super) async fn attach(
     .bind(statement_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
 pub(super) async fn selection_id(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Option<i64>, ApiFailure> {
+) -> Result<Option<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT statement_id FROM audit_engagement_applicability_statements
          WHERE workspace_id=$1 AND engagement_id=$2",
@@ -54,14 +55,14 @@ pub(super) async fn selection_id(
     .bind(&engagement.id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn selected_header(
     connection: &mut PgConnection,
     member: &Member,
     statement_id: i64,
-) -> Result<StatementHeader, ApiFailure> {
+) -> Result<StatementHeader, AppError> {
     let header = read_header(connection, member, statement_id, true).await?;
     require_complete_header(&header)?;
     Ok(header)
@@ -71,9 +72,9 @@ pub(super) async fn header(
     connection: &mut PgConnection,
     member: &Member,
     engagement: &AuditEngagement,
-) -> Result<Option<StatementHeader>, ApiFailure> {
+) -> Result<Option<StatementHeader>, AppError> {
     match selection_id(connection, engagement).await? {
-        Some(id) => selected_header(connection, member, id).await.map(Some),
+        Some(id) => Ok(Some(selected_header(connection, member, id).await?)),
         None => Ok(None),
     }
 }
@@ -82,9 +83,9 @@ pub(super) async fn snapshot(
     connection: &mut PgConnection,
     member: &Member,
     statement_id: Option<i64>,
-) -> Result<Option<ApplicabilityStatementExport>, ApiFailure> {
+) -> Result<Option<ApplicabilityStatementExport>, AppError> {
     match statement_id {
-        Some(id) => read_snapshot(connection, member, id).await.map(Some),
+        Some(id) => Ok(Some(read_snapshot(connection, member, id).await?)),
         None => Ok(None),
     }
 }
@@ -102,7 +103,7 @@ pub(super) struct StatementReceiptLink {
 pub(super) async fn selected_receipt_links(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<StatementReceiptLink>, ApiFailure> {
+) -> Result<Vec<StatementReceiptLink>, AppError> {
     let links = sqlx::query_as(
         "SELECT frozen.control_id::text,entry.control_revision,frozen.link_id::text,
                 frozen.check_id,frozen.evidence_revision_digest
@@ -120,7 +121,7 @@ pub(super) async fn selected_receipt_links(
     .bind(MAX_STATEMENT_RECEIPT_LINKS + 1)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if links.len() > MAX_STATEMENT_RECEIPT_LINKS as usize {
         return Err(super::handoff::too_large());
     }
@@ -147,7 +148,7 @@ pub async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<StatementDetail>, ApiFailure> {
+) -> Result<Json<StatementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -164,6 +165,6 @@ pub async fn read(
     )
     .await?;
     let detail = read_page(&mut tx, member, statement_id, header, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

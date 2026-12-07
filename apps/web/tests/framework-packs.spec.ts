@@ -239,7 +239,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await mockPackRoutes(page, state);
 
   await page.goto("/?view=frameworks");
-  const header = page.locator("header.oc-page-header");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Import custom pack/ })).toHaveCount(1);
   await expect(page.getByText("Custom pack", { exact: true })).toBeVisible();

@@ -94,7 +94,7 @@ async fn shown(state: &AppState, okta: &Option<Arc<Config>>, headers: &HeaderMap
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -118,7 +118,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn decided(
@@ -143,7 +143,7 @@ async fn decided(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled(
@@ -172,7 +172,7 @@ async fn scheduled(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 /// The Okta entry of the test catalog: its cadence follows the operator's schedule.
@@ -199,7 +199,7 @@ async fn catalog_cadence(
         ),
     )
     .await
-    .map_err(|(status, _)| status)
+    .map_err(|err| err.status())
     .unwrap();
     body(catalog)["entries"]
         .as_array()

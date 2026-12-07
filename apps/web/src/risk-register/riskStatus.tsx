@@ -1,8 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { InlineFact, InlineFacts, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { riskAcceptanceStateLabels } from "./acceptance";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
@@ -47,40 +46,40 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
     if (risk.acceptance) {
       const { state, decision } = risk.acceptance;
       const decisionLine = (state === "approved" || state === "rejected") && decision ? (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact>
+        <InlineFacts>
+          <InlineFact>
             {decision.decision === "approved" ? "Approved by" : "Rejected by"}{" "}
             {personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}
-          </Fact>
-          <Fact><DateText value={decision.decidedAt} /></Fact>
-        </Text>
+          </InlineFact>
+          <InlineFact><DateText value={decision.decidedAt} /></InlineFact>
+        </InlineFacts>
       ) : null;
       const ownerLine = ownerAccepted ? (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact>Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
-          <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
-        </Text>
+        <InlineFacts>
+          <InlineFact>Owner sign-off: {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</InlineFact>
+          <InlineFact><DateText value={ownerAccepted.acceptedAt} /></InlineFact>
+        </InlineFacts>
       ) : null;
       return (
-        <VStack gap={0.5}>
+        <TightStack>
           <LifecycleText kind="risk_acceptance" state={state} />
           {decisionLine}
           {ownerLine}
-        </VStack>
+        </TightStack>
       );
     }
     if (ownerAccepted) {
       return (
-        <VStack gap={0.5}>
+        <TightStack>
           <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
-            <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
-          </Text>
-        </VStack>
+          <InlineFacts>
+            <InlineFact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</InlineFact>
+            <InlineFact><DateText value={ownerAccepted.acceptedAt} /></InlineFact>
+          </InlineFacts>
+        </TightStack>
       );
     }
-    return <Text type="body" color="secondary">Needs acceptance</Text>;
+    return <Text color="secondary">Needs acceptance</Text>;
   }
   return <LifecycleText kind="record" state="active" />;
 }

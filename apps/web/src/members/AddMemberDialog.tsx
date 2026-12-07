@@ -76,7 +76,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
       <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
         isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
       <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired
-        isDisabled={busy} width="100%" status={fieldStatus(errors.role)} />
+        isDisabled={busy} status={fieldStatus(errors.role)} />
       {draft.role === "operator" && (
         <PresetChoices value={draft.presets} error={errors.presets} busy={busy} onChange={choosePresets} />
       )}

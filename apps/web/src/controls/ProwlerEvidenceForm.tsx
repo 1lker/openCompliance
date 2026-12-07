@@ -75,7 +75,6 @@ export default function ProwlerEvidenceForm({
         isDisabled={submitting}
         isLoading={readingFile}
         status={fileError ? { type: "error", message: fileError } : undefined}
-        width="100%"
       />
       {prepared && !fileError && (
         <Text as="p" type="supporting" role="status">

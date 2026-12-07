@@ -5,5 +5,5 @@ pub mod okta_connector;
 
 use open_compliance_connectors::{connector_contract, connector_inventory};
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, config, limits, people, valid_id,
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, people, valid_id,
 };

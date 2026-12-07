@@ -41,13 +41,13 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
   };
 }
 
-/** Opens the dialog that changes the owner, from the Ownership menu, and returns its form. */
+/** Opens the dialog that changes the owner, from the Ownership menu, and returns it. */
 async function openOwnerChange(page: Page, remediation: Locator) {
   await remediation.getByRole("button", { name: "Ownership actions" }).click();
   await page.getByRole("menuitem", { name: "Reassign owner" }).click();
-  const form = page.getByRole("form", { name: "Remediation ownership" });
-  await expect(form).toBeVisible();
-  return form;
+  const dialog = page.getByRole("dialog", { name: "Reassign owner" });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
@@ -2134,9 +2134,7 @@ test("a task whose owner left says No owner on Evidence and Overview, even when 
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const ownership = remediation.locator(".remediation-card", {
-    has: page.getByRole("heading", { name: "Ownership", exact: true }),
-  });
+  const ownership = remediation.getByRole("region", { name: "Ownership", exact: true });
   await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(ownership.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(0);
@@ -2144,7 +2142,7 @@ test("a task whose owner left says No owner on Evidence and Overview, even when 
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 110" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 110" });
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card).not.toContainText("Left the workspace");
 });
@@ -2173,9 +2171,8 @@ test("the Ownership card does not say a former owner who rejoined is out of the 
   }])]);
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
-  const ownership = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
-    has: page.getByRole("heading", { name: "Ownership", exact: true }),
-  });
+  const ownership = page.getByRole("region", { name: "Remediation", exact: true })
+    .getByRole("region", { name: "Ownership", exact: true });
   await expect(ownership.getByText(/no longer owns this task/)).toBeVisible();
   // He is a member again; only the task has no owner.
   await expect(ownership).not.toContainText("no longer a workspace member");
@@ -2194,9 +2191,7 @@ test("a signed-in member who owned a task and rejoined never reads as having lef
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const ownership = remediation.locator(".remediation-card", {
-    has: page.getByRole("heading", { name: "Ownership", exact: true }),
-  });
+  const ownership = remediation.getByRole("region", { name: "Ownership", exact: true });
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
   const people = timeline.locator(".oc-person", { hasText: "Priya Shah" });
@@ -2209,7 +2204,7 @@ test("a signed-in member who owned a task and rejoined never reads as having lef
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 117" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 117" });
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card).not.toContainText("Left the workspace");
 });
@@ -2245,14 +2240,12 @@ test("another operator sees a self-assigned and verified owner who rejoined as a
   // Assigned by, owner, and verified by: Marco three times, each the same.
   await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(3);
   await expect(remediation).not.toContainText("Left the workspace");
-  const ownership = remediation.locator(".remediation-card", {
-    has: page.getByRole("heading", { name: "Ownership", exact: true }),
-  });
+  const ownership = remediation.getByRole("region", { name: "Ownership", exact: true });
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 118" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 118" });
   await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(1);
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card).not.toContainText("Left the workspace");
@@ -2271,7 +2264,7 @@ test("a self-assigned and verified owner who really left reads as having left on
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 119" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 119" });
   await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toContainText("Left the workspace");
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
 });
@@ -2287,7 +2280,7 @@ test("Overview says No owner for a task whose owner was removed, with no second 
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 113" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 113" });
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card.getByText("Former operator removed")).toHaveCount(0);
 });
@@ -2315,14 +2308,12 @@ test("a task with no owner and no assignment on record says No owner instead of 
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const ownership = remediation.locator(".remediation-card", {
-    has: page.getByRole("heading", { name: "Ownership", exact: true }),
-  });
+  const ownership = remediation.getByRole("region", { name: "Ownership", exact: true });
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const card = section.locator(".remediation-card").filter({ hasText: "Task 111" });
+  const card = section.getByRole("listitem").filter({ hasText: "Task 111" });
   await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card.getByText("Former operator removed")).toHaveCount(0);
 });
@@ -2420,7 +2411,7 @@ test("two people in one timeline entry sit closer together than two entries do",
   await expect(people).toHaveCount(2);
   const first = await boxOf(people.nth(0));
   const second = await boxOf(people.nth(1));
-  const nextTitle = await boxOf(entries.nth(2).locator(".remediation-timeline-body > :first-child"));
+  const nextTitle = await boxOf(entries.nth(2).getByText("Later passing verification proof attached"));
   const within = second.y - (first.y + first.height);
   const between = nextTitle.y - (second.y + second.height);
   // Each person is a row of their own, and the gap between rows is the entry's own, smaller than the gap to the next entry.
@@ -2431,7 +2422,7 @@ test("two people in one timeline entry sit closer together than two entries do",
 test("each timeline entry has three layers at most, and its dates share one supporting line", async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("126", marco)]);
-  const bodies = timeline.locator(".remediation-timeline-body");
+  const bodies = timeline.getByRole("listitem").locator(":scope > *");
   await expect(bodies).toHaveCount(3);
   for (const body of await bodies.all()) {
     expect(await body.locator(":scope > *").count()).toBeLessThanOrEqual(3);
@@ -2444,11 +2435,11 @@ test("each timeline entry has three layers at most, and its dates share one supp
 test("the failed run's own sentence in the timeline is body text, larger than its supporting facts", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("127", marco)]);
-  const failed = timeline.locator(".remediation-timeline-body").nth(0);
+  const failed = timeline.getByRole("listitem").nth(0);
   const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   const sentence = failed.getByText("The reviewer approved pull request #44 after it was merged.");
   await expect(sentence).toBeVisible();
-  expect(await fontSize(sentence)).toBeGreaterThan(await fontSize(failed.locator(".remediation-time").first()));
+  expect(await fontSize(sentence)).toBeGreaterThan(await fontSize(failed.locator("time").first()));
 });
 
 /** DESIGN.md 4.8: below 640 px (40rem) the actions of a card fill its width. */
@@ -2466,7 +2457,7 @@ test("on Overview an open task's action comes after its facts, and fills the row
 
   await page.goto("/");
   const card = page.getByRole("region", { name: "GitHub remediations", exact: true })
-    .locator(".remediation-card").filter({ hasText: "Task 122" });
+    .getByRole("listitem").filter({ hasText: "Task 122" });
   const action = await boxOf(card.getByRole("button", { name: "Verify with passing run" }));
   const lastFact = await boxOf(card.getByText("History entries", { exact: true }));
   // The row's own width: the Panel pads each row, and the action fills what is inside the padding.
@@ -2483,9 +2474,8 @@ test("a card action fills the card below 640 px and keeps its size above it, eve
   await routeOperatorRemediation(page, [unownedTask("123", [])]);
   const ownership = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
     await page.goto(`/?view=evidence&check=${failedCheckId}`);
-    const card = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
-      has: page.getByRole("heading", { name: "Ownership", exact: true }),
-    });
+    const card = page.getByRole("region", { name: "Remediation", exact: true })
+      .getByRole("region", { name: "Ownership", exact: true });
     await expect(card.getByRole("button", { name: "Assign new owner" })).toBeVisible();
     return {
       action: await boxOf(card.getByRole("button", { name: "Assign new owner" })),
@@ -2509,9 +2499,8 @@ test("the first assignment's action keeps its size above 640 px and fills the ca
   await routeOperatorRemediation(page, []);
   const firstAssignment = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
     await page.goto(`/?view=evidence&check=${failedCheckId}`);
-    const card = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
-      has: page.getByRole("heading", { name: "Ownership", exact: true }),
-    });
+    const card = page.getByRole("region", { name: "Remediation", exact: true })
+      .getByRole("region", { name: "Ownership", exact: true });
     const action = card.getByRole("button", { name: "Assign owner", exact: true });
     await expect(action).toBeVisible();
     return { action: await boxOf(action), form: await boxOf(card.getByRole("form", { name: "Remediation ownership" })) };
@@ -2528,13 +2517,13 @@ test("the first assignment's action keeps its size above 640 px and fills the ca
 test("the later passing check in a timeline entry is drawn at the size of the supporting line it belongs to", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("129", marco)]);
-  const line = timeline.locator(".remediation-time").filter({ hasText: "Later passing check" });
-  const link = line.getByRole("link", { name: "Later passing check", exact: true });
+  const entry = timeline.getByRole("listitem").filter({ hasText: "Later passing check" });
+  const link = entry.getByRole("link", { name: "Later passing check", exact: true });
   await expect(link).toBeVisible();
   const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   // The link's own text sits in an element inside the anchor, and that element sets the size the reader sees.
   const linkText = link.locator("xpath=descendant-or-self::*[not(*)]");
-  expect(await fontSize(linkText)).toBe(await fontSize(line));
+  expect(await fontSize(linkText)).toBe(await fontSize(entry.locator("time").first()));
 });
 
 test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", { tag: "@matrix" }, async ({ page }) => {
@@ -2549,7 +2538,7 @@ test("on Overview an open task's action is a secondary button, drawn as the regi
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const rowAction = section.locator(".remediation-card").filter({ hasText: "Task 130" })
+  const rowAction = section.getByRole("listitem").filter({ hasText: "Task 130" })
     .getByRole("button", { name: "Verify with passing run" });
   const regionAction = section.getByRole("button", { name: "Refresh", exact: true });
   await expect(rowAction).toBeEnabled();

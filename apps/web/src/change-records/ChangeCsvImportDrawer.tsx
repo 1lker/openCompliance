@@ -2,19 +2,26 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
-import { Fact } from "../ui/Fact";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import {
+  Actions,
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
@@ -150,7 +157,6 @@ export function ChangeCsvImportDrawer({
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
-  const narrow = useIsNarrow();
   const serverError = useServerError(errorText, problem);
   const isDirty = sourceName !== "" || csvText !== "" || file !== null || preview !== null;
 
@@ -159,7 +165,7 @@ export function ChangeCsvImportDrawer({
     [preview],
   );
 
-  const columns: TableColumn<PreviewTableRow>[] = useMemo(() => {
+  const { desktopColumns, narrowColumns } = useMemo(() => {
     const detailText = (row: PreviewTableRow) => (
       row.status === "invalid"
         ? (row.error ?? "Invalid row")
@@ -168,39 +174,37 @@ export function ChangeCsvImportDrawer({
           : "Will be imported"
     );
 
-    if (narrow) {
-      return [
-        {
-          key: "change",
-          header: "Parsed rows",
-          width: proportional(1),
-          renderCell: (row) => {
-            const meta = [
-              row.externalRef,
-              row.changeType ? CHANGE_TYPE_LABELS[row.changeType] : null,
-              row.category ? CHANGE_CATEGORY_SHORT_LABELS[row.category] : null,
-              row.systemName,
-            ].filter((part): part is string => Boolean(part));
-            return (
-              <VStack gap={1}>
-                <Text dir="auto">Row {row.rowNumber} · {row.title || "Untitled row"}</Text>
-                {meta.length > 0 && (
-                  <Text type="supporting" color="secondary" className="oc-facts-line" dir="auto">
-                    {meta.map((item, idx) => <Fact key={idx}>{item}</Fact>)}
-                  </Text>
-                )}
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  <PreviewRowStatus status={row.status} />
-                  <Text type="supporting" color="secondary" dir="auto">{detailText(row)}</Text>
-                </HStack>
-              </VStack>
-            );
-          },
+    const narrowCols: TableColumn<PreviewTableRow>[] = [
+      {
+        key: "change",
+        header: "Parsed rows",
+        width: proportional(1),
+        renderCell: (row) => {
+          const meta = [
+            row.externalRef,
+            row.changeType ? CHANGE_TYPE_LABELS[row.changeType] : null,
+            row.category ? CHANGE_CATEGORY_SHORT_LABELS[row.category] : null,
+            row.systemName,
+          ].filter((part): part is string => Boolean(part));
+          return (
+            <ItemLines>
+              <Text dir="auto">Row {row.rowNumber} · {row.title || "Untitled row"}</Text>
+              {meta.length > 0 && (
+                <InlineFacts>
+                  {meta.map((item, idx) => <InlineFact key={idx}>{item}</InlineFact>)}
+                </InlineFacts>
+              )}
+              <InlineRow>
+                <PreviewRowStatus status={row.status} />
+                <Text type="supporting" color="secondary" dir="auto">{detailText(row)}</Text>
+              </InlineRow>
+            </ItemLines>
+          );
         },
-      ];
-    }
+      },
+    ];
 
-    return [
+    const desktopCols: TableColumn<PreviewTableRow>[] = [
       {
         key: "title",
         header: "Change",
@@ -214,10 +218,10 @@ export function ChangeCsvImportDrawer({
             row.systemName,
           ].filter(Boolean).join(" · ");
           return (
-            <VStack gap={0.5}>
+            <ItemLines>
               <Text dir="auto">{row.title || "Untitled row"}</Text>
               {meta && <Text type="supporting" color="secondary" dir="auto">{meta}</Text>}
-            </VStack>
+            </ItemLines>
           );
         },
       },
@@ -234,7 +238,9 @@ export function ChangeCsvImportDrawer({
         ),
       },
     ];
-  }, [narrow]);
+
+    return { desktopColumns: desktopCols, narrowColumns: narrowCols };
+  }, []);
 
   function validateSourceName(value: string): FieldProblem<CsvField> | null {
     const trimmed = value.trim();
@@ -511,7 +517,7 @@ export function ChangeCsvImportDrawer({
             defaultIsOpen={false}
             trigger={<Text as="span" type="label">Expected CSV columns</Text>}
           >
-            <VStack gap={2}>
+            <TightStack>
               <Text type="supporting" color="secondary">
                 Required columns: title, category, change_type (standard, normal, or emergency).
               </Text>
@@ -521,7 +527,7 @@ export function ChangeCsvImportDrawer({
               <Text type="supporting" color="secondary">
                 Re-importing the same CSV matches existing records by source and external reference (or normalized fields) and skips duplicates without creating copies.
               </Text>
-              <HStack>
+              <Actions align="start">
                 <Button
                   type="button"
                   label="Download CSV template"
@@ -529,12 +535,12 @@ export function ChangeCsvImportDrawer({
                   isDisabled={busy}
                   onClick={downloadTemplateCsv}
                 />
-              </HStack>
-            </VStack>
+              </Actions>
+            </TightStack>
           </Collapsible>
         </>
       ) : (
-        <VStack gap={4}>
+        <ContentStack>
           {hasInvalidRows && (
             <Banner
               status="warning"
@@ -552,29 +558,28 @@ export function ChangeCsvImportDrawer({
             />
           )}
 
-          <MetadataList orientation="horizontal" columns="multi">
+          <Facts placement="page">
             <MetadataListItem label="Source">{preview.sourceName}</MetadataListItem>
             <MetadataListItem label="Total rows">{preview.summary.totalRows}</MetadataListItem>
             <MetadataListItem label="New">{preview.summary.newCount}</MetadataListItem>
             <MetadataListItem label="Duplicates">{preview.summary.duplicateCount}</MetadataListItem>
             <MetadataListItem label="Invalid">{preview.summary.invalidCount}</MetadataListItem>
-          </MetadataList>
+          </Facts>
 
           {previewRows.length === 0 ? (
             <Text type="supporting" color="secondary">No rows were parsed from this CSV.</Text>
           ) : (
-            <Table
+            <RegisterTable
+              kind="log"
               aria-label="CSV import preview"
               data={previewRows}
               idKey="id"
-              columns={columns}
-              density="compact"
-              dividers="rows"
-              hasHover
+              columns={desktopColumns}
+              narrowColumns={narrowColumns}
               verticalAlign="middle"
             />
           )}
-        </VStack>
+        </ContentStack>
       )}
     </FormDrawer>
   );

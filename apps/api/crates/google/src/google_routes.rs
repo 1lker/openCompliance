@@ -8,7 +8,7 @@ use std::{io, sync::Arc};
 use axum::{
     Extension, Form, Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
@@ -20,12 +20,13 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiFailure, AppState, access, api_error,
+    AppError, AppState, ErrorCode, access,
     config::{Lookup, setting},
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
+    errors, validation,
 };
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
@@ -189,10 +190,10 @@ fn value(read: Lookup<'_>, key: &str) -> Option<String> {
 pub(crate) async fn lock_policy(
     state: &AppState,
     tx: &mut sqlx::PgConnection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let authorized = access::sign_in_is_current(tx, &state.access)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if !authorized {
         return Err(hidden());
     }
@@ -203,7 +204,7 @@ pub(crate) async fn lock_session(
     state: &AppState,
     headers: &HeaderMap,
     tx: &mut sqlx::PgConnection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     lock_policy(state, tx).await?;
     let session = state.access.session_digest(headers).ok_or_else(hidden)?;
     sqlx::query_scalar::<_, i32>(
@@ -212,7 +213,7 @@ pub(crate) async fn lock_session(
     .bind(session.as_slice())
     .fetch_optional(tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(hidden)?;
     Ok(())
 }
@@ -234,11 +235,12 @@ pub(crate) async fn end_pending_consents(
     Ok(())
 }
 
-pub(crate) fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+pub(crate) fn hidden() -> AppError {
+    errors::not_found()
 }
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_google_consent")
+
+fn invalid_consent() -> AppError {
+    errors::invalid_code(ErrorCode::InvalidGoogleConsent)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -253,7 +255,7 @@ pub async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<GoogleConsentStart>, ApiFailure> {
+) -> Result<Json<GoogleConsentStart>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = config
@@ -267,24 +269,24 @@ pub async fn start(
     .await?;
     lock_policy(&state, &mut tx).await?;
     let session = state.access.session_digest(&headers).ok_or_else(hidden)?;
-    let nonce = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "entropy_unavailable"))?;
-    let digest = access::digest_token(&nonce).ok_or_else(invalid)?;
+    let nonce =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let digest = access::digest_token(&nonce).ok_or_else(invalid_consent)?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let url = config
         .oauth
         .authorization_url(CsrfToken::new(nonce), challenge, config.seal.is_some())
-        .map_err(|_| invalid())?;
+        .map_err(|_| invalid_consent())?;
     let changed=sqlx::query("UPDATE sessions SET google_state_digest=$2,google_pkce_verifier=$3,google_consent_scope=$4,google_consent_expires_at=statement_timestamp()+interval '10 minutes' WHERE digest=$1 AND expires_at>statement_timestamp()")
         .bind(session.as_slice())
         .bind(digest.as_slice())
         .bind(verifier.secret())
         .bind(&config.fingerprint)
-        .execute(&mut *tx).await.map_err(access::unavailable)?;
+        .execute(&mut *tx).await.map_err(errors::database_unavailable)?;
     if changed.rows_affected() != 1 {
         return Err(hidden());
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GoogleConsentStart {
         authorization_url: url.to_string(),
     }))
@@ -302,7 +304,7 @@ pub struct Callback {
 #[utoipa::path(get,path="/api/connectors/google-workspace/callback",operation_id="returnGoogleWorkspaceConsent",
 params(("code"=String, Query),("state"=String, Query)),
 responses((status=200,description="Same-origin consent confirmation",body=String,content_type="text/html"),(status=400,description="Invalid Google consent response")))]
-pub async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFailure> {
+pub async fn callback(Query(input): Query<Callback>) -> Result<Response, AppError> {
     if access::digest_token(&input.state).is_none()
         || input.code.is_empty()
         || input.code.len() > 2048
@@ -311,7 +313,7 @@ pub async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFail
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_./~".contains(&b))
     {
-        return Err(invalid());
+        return Err(invalid_consent());
     }
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect administrator evidence</button></form></main></html>"#,
@@ -391,7 +393,7 @@ pub async fn complete(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     Form(input): Form<Callback>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (config, member, verifier, connector_changed_at) =
         consume(&state, config, &headers, &input).await?;
     let grant = config
@@ -402,12 +404,16 @@ pub async fn complete(
             &config.secret,
         )
         .await
-        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
+        .map_err(|_| AppError::bad_gateway(ErrorCode::GoogleExchangeFailed))?;
     let (expected, required_policy_schemas) = {
-        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         let expected = roster::read(&mut connection, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .expected();
         let required_policy_schemas = crate::test_settings::resolve(
             &mut connection,
@@ -415,7 +421,7 @@ pub async fn complete(
             &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .names(
             crate::connector_contract::google_directory::essential_eight::REQUIRED_POLICY_SCHEMAS
                 .key,
@@ -458,10 +464,10 @@ pub async fn complete(
         Provider::GoogleWorkspace,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
         != connector_changed_at
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     lock_session(&state, &headers, &mut tx).await?;
     // A grant this consent replaces is not revoked at Google: revoking removes the client's
@@ -476,13 +482,8 @@ pub async fn complete(
             &scopes,
         )
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "google_grant_unavailable",
-            )
-        })?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| AppError::internal(ErrorCode::GoogleGrantUnavailable))?;
         access::event(
             &mut tx,
             &current.workspace_id,
@@ -491,7 +492,7 @@ pub async fn complete(
             None,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     let recorded = collect::record(
         &mut tx,
@@ -518,7 +519,7 @@ pub async fn complete(
     )
     .await
     .map_err(record_failure)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     // The consent page's form is a page the browser submits: it goes back to the screen, which
     // reads the run it just saved.
     if browser_page(&headers) {
@@ -540,13 +541,10 @@ fn browser_page(headers: &HeaderMap) -> bool {
         .is_some_and(|accept| accept.contains("text/html"))
 }
 
-fn record_failure(error: collect::RecordError) -> ApiFailure {
+fn record_failure(error: collect::RecordError) -> AppError {
     match error {
-        collect::RecordError::Database(error) => access::unavailable(error),
-        collect::RecordError::Check => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "google_check_unavailable",
-        ),
+        collect::RecordError::Database(error) => errors::database_unavailable(error),
+        collect::RecordError::Check => AppError::internal(ErrorCode::GoogleCheckUnavailable),
     }
 }
 
@@ -562,7 +560,7 @@ pub async fn consume(
         String,
         Option<chrono::DateTime<chrono::Utc>>,
     ),
-    ApiFailure,
+    AppError,
 > {
     state.access.require_origin(headers)?;
     let (mut tx, member) = access::guard(state, headers).await?;
@@ -577,11 +575,11 @@ pub async fn consume(
         Provider::GoogleWorkspace,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let session = state.access.session_digest(headers).ok_or_else(hidden)?;
-    let digest = access::digest_token(&input.state).ok_or_else(invalid)?;
+    let digest = access::digest_token(&input.state).ok_or_else(invalid_consent)?;
     if input.code.is_empty() || input.code.len() > 2048 {
-        return Err(invalid());
+        return Err(invalid_consent());
     }
     let verifier: String = sqlx::query_scalar(
         "SELECT google_pkce_verifier FROM sessions
@@ -594,12 +592,12 @@ pub async fn consume(
     .bind(&config.fingerprint)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(invalid)?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(invalid_consent)?;
     sqlx::query("UPDATE sessions SET google_pkce_verifier=NULL,google_state_digest=NULL,google_consent_scope=NULL,google_consent_expires_at=NULL WHERE digest=$1")
         .bind(session.as_slice())
-        .execute(&mut *tx).await.map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .execute(&mut *tx).await.map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((config.0, member, verifier, connector_changed_at))
 }
 
@@ -608,14 +606,19 @@ responses((status=200,description="Most recent scoped run, with coverage separat
 pub async fn latest(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<GoogleLatestRun>, ApiFailure> {
+) -> Result<Json<GoogleLatestRun>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt, check_id FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
-        .bind(&member.workspace_id).fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+    let latest = sqlx::query_as::<_, GoogleRecordedRun>(
+        "SELECT id::text, recorded_at, receipt, check_id FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let health = health::current(&mut tx, &member.workspace_id, Provider::GoogleWorkspace)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GoogleLatestRun { latest, health }))
 }
 
@@ -627,22 +630,14 @@ pub async fn export(
     State(state): State<AppState>,
     axum::extract::Path(id): axum::extract::Path<String>,
     headers: HeaderMap,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     use open_compliance_google_workspace::portable::{self, Bundle};
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     lock_session(&state, &headers, &mut tx).await?;
-    let number = id
-        .parse::<i64>()
-        .ok()
-        .filter(|n| *n > 0 && n.to_string() == id)
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_run_id"))?;
-    let refused = || {
-        api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "google_export_unavailable",
-        )
-    };
+    let number = validation::parse_positive_id(&id)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidRunId))?;
+    let refused = || errors::unprocessable(ErrorCode::GoogleExportUnavailable);
     let (recorded_at, receipt): (chrono::DateTime<chrono::Utc>, Option<Value>) = sqlx::query_as(
         "SELECT recorded_at, CASE WHEN octet_length(receipt::text)<=$3 THEN receipt END
          FROM google_directory_runs WHERE workspace_id=$1 AND id=$2",
@@ -652,7 +647,7 @@ pub async fn export(
     .bind(portable::MAX_BYTES as i32)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(hidden)?;
     let bundle = Bundle {
         format: portable::FORMAT.into(),
@@ -674,8 +669,8 @@ pub async fn export(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let hash = portable::digest(&bytes);
     Ok((
         [

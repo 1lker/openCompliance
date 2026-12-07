@@ -3,9 +3,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -17,6 +15,7 @@ import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
   API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, listUploadControls, listUploadEvidenceRequests,
@@ -29,7 +28,6 @@ type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
 const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
 /** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
 const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
-const LOADING_RULE_ROWS = ["first", "second", "third"] as const;
 
 function nameProblem(name: string): FieldProblem<Field> | null {
   const trimmed = name.trim();
@@ -175,7 +173,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
-      <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
+      <TextInput label="Name" value={name} isDisabled={busy} hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
         onBlur={() => { if (name.trim()) setProblem((current) => current ?? nameProblem(name)); }}
@@ -193,9 +191,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         <Banner status="warning" role="status" title="The custom rules cannot be read."
           description="Reload the page to read them again." />
       ) : rules.isPending ? (
-        <VStack gap={2} role="status" aria-label="Loading custom rules">
-          {LOADING_RULE_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-        </VStack>
+        <RegionSkeleton label="Loading custom rules" rows={3} />
       ) : !rules.data ? (
         <Banner status="error" role="alert" title="Could not load the custom rules."
           endContent={<Button label="Retry" variant="secondary" onClick={() => void rules.refetch()} />} />

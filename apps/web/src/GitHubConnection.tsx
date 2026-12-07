@@ -1,23 +1,20 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
-import { ConnectionFacts } from "./connectors/ConnectionFacts";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
-import CreateGitHubApp from "./github-connection/CreateGitHubApp";
+import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
-import GitHubRepositories from "./github-connection/GitHubRepositories";
+import GitHubRepositories, { GitHubRepositoryDecisionOverlay } from "./github-connection/GitHubRepositories";
 import { connectorRequest } from "./github-connection/request";
 import {
   repositoryTarget,
@@ -25,22 +22,34 @@ import {
   selectedRepositories,
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
-import SettingsTests from "./github-connection/SettingsTests";
+import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
 import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
 import GitHubWindow from "./GitHubWindow";
-import { useIsNarrow } from "./my-work/useIsNarrow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { PageHeaderActions, PageHeaderMenu } from "./ui/PageHeader";
-import { Region } from "./ui/Region";
+import { Actions, ContentStack, Facts, Page, PageHeaderMenu, Region } from "./ui/layout";
+import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { WorkspacePending } from "./WorkspaceFeedback";
-import { views } from "./workspace-nav";
+import { viewDescription, views } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
+const GITHUB_MARK = { kind: "connector", id: "github" } as const;
+const GITHUB_BREADCRUMBS = (
+  <Breadcrumbs label="Connector navigation">
+    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
+    <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
+  </Breadcrumbs>
+);
+const GITHUB_HEADER = {
+  title: "GitHub connection",
+  mark: GITHUB_MARK,
+  description: viewDescription("github"),
+  breadcrumbs: GITHUB_BREADCRUMBS,
+} as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
 /** `repository` is the deployment's own repository; a deployment that names none leaves it out. */
@@ -124,7 +133,6 @@ function CapturePullRequest({
   onAccessFailure: (error: unknown) => boolean;
   onHealthChanged: () => void;
 }) {
-  const isNarrow = useIsNarrow();
   const [number, setNumber] = useState("");
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
@@ -173,7 +181,7 @@ function CapturePullRequest({
   return (
     <Region title="Single pull request">
       <form onSubmit={(event) => void submit(event)}>
-        <VStack gap={4}>
+        <ContentStack>
           <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
           <TextInput
             label="Pull request number"
@@ -186,17 +194,16 @@ function CapturePullRequest({
             onChange={setNumber}
           />
           {error && <Banner status="error" role="alert" title={error} />}
-          <VStack hAlign={isNarrow ? "stretch" : "start"}>
+          <Actions stretchBelow="narrow">
             <Button
               type="submit"
               label="Record pull request"
               variant="secondary"
-              width={isNarrow ? "100%" : undefined}
               isLoading={busy}
               isDisabled={!valid || blocked}
             />
-          </VStack>
-        </VStack>
+          </Actions>
+        </ContentStack>
       </form>
     </Region>
   );
@@ -225,6 +232,8 @@ function ConfiguredView({
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
   const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
   const toast = useActionToast();
+  const repositoriesHeading = useId();
+  const [decidingRepositoryId, setDecidingRepositoryId] = useState<string>();
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
@@ -259,85 +268,108 @@ function ConfiguredView({
     }
   }
 
-  return (
-    <VStack gap={6}>
-      <PageHeaderActions>
-        <Button
-          label={hasRan ? "Run again" : "Run now"}
-          variant="secondary"
-          isLoading={settingsTests.running}
-          isDisabled={!canRunTests}
-          onClick={() => void settingsTests.run()}
-        />
-        <PageHeaderMenu
-          label="More GitHub connection actions"
-          items={[
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-            ...(connector && connector.collection !== "disconnected"
-              ? [
-                { type: "divider" as const },
-                {
-                  label: "Disconnect",
-                  variant: "destructive" as const,
-                  isDisabled: disconnecting,
-                  onClick: () => {
-                    setDisconnectError("");
-                    setConfirmingDisconnect(true);
-                  },
+  const headerActions = (
+    <>
+      <Button
+        label={hasRan ? "Run again" : "Run now"}
+        variant="secondary"
+        isLoading={settingsTests.running}
+        isDisabled={!canRunTests}
+        onClick={() => void settingsTests.run()}
+      />
+      <PageHeaderMenu
+        label="More GitHub connection actions"
+        items={[
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+          ...(connector && connector.collection !== "disconnected"
+            ? [
+              { type: "divider" as const },
+              {
+                label: "Disconnect",
+                variant: "destructive" as const,
+                isDisabled: disconnecting,
+                onClick: () => {
+                  setDisconnectError("");
+                  setConfirmingDisconnect(true);
                 },
-              ]
-              : []),
-          ]}
-        />
-      </PageHeaderActions>
-      {confirmingDisconnect && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !disconnecting) setConfirmingDisconnect(false); }}
-          title="Disconnect GitHub?"
-          description={[
-            disconnectError,
-            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
-          ].filter(Boolean).join(" ")}
-          actionLabel="Disconnect"
-          isActionLoading={disconnecting}
-          onAction={() => void disconnect()}
-        />
-      )}
-      {connector && block && <CollectionNotice connector={connector} />}
-      {showFacts && (
-        <ConnectionFacts>
-          {connector && connector.collection !== "disconnected" && (
-            <>
-              <MetadataListItem label="Connection">
-                <ConnectionStateText connector={connector} />
-              </MetadataListItem>
-              {repositories.state.kind === "ready" && (
-                <MetadataListItem label="Repositories">
-                  {selectedCountText(repositories.state.report.rollUp.selected)}
-                </MetadataListItem>
-              )}
-              <MetadataListItem label="Last complete run">
-                {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
-              </MetadataListItem>
-              <MetadataListItem label="Next run">
-                {connector.nextRunAt ? <DateText value={connector.nextRunAt} withTime /> : "Not scheduled"}
-              </MetadataListItem>
-            </>
-          )}
-          {connection.repository && bootstrapRead && (
-            <MetadataListItem label="Repository">
-              <Code>{connection.repository}</Code>
+              },
+            ]
+            : []),
+        ]}
+      />
+    </>
+  );
+
+  const facts = showFacts ? (
+    <ContentStack as="section" aria-label="Connection">
+      <Facts placement="page">
+        {connector && connector.collection !== "disconnected" && (
+          <>
+            <MetadataListItem label="Connection">
+              <ConnectionStateText connector={connector} />
             </MetadataListItem>
-          )}
-        </ConnectionFacts>
+            {repositories.state.kind === "ready" && (
+              <MetadataListItem label="Repositories">
+                {selectedCountText(repositories.state.report.rollUp.selected)}
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Last complete run">
+              {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+            </MetadataListItem>
+            <MetadataListItem label="Next run">
+              {connector.nextRunAt ? <DateText value={connector.nextRunAt} withTime /> : "Not scheduled"}
+            </MetadataListItem>
+          </>
+        )}
+        {connection.repository && bootstrapRead && (
+          <MetadataListItem label="Repository">
+            <Code>{connection.repository}</Code>
+          </MetadataListItem>
+        )}
+      </Facts>
+    </ContentStack>
+  ) : undefined;
+
+  const overlays = (
+    <>
+      {confirmingDisconnect && (
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title="Disconnect GitHub?"
+          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
+          actionLabel="Disconnect"
+          isBusy={disconnecting}
+          error={disconnectError || undefined}
+          onConfirm={() => void disconnect()}
+        />
       )}
-      <GitHubRepositories
+      <GitHubRepositoryDecisionOverlay
         scope={connection}
         repositories={repositories}
-        disconnected={disconnected}
+        repositoryId={decidingRepositoryId}
+        repositoriesHeading={repositoriesHeading}
         onAccessFailure={onAccessFailure}
+        onClose={() => setDecidingRepositoryId(undefined)}
+      />
+      <SettingsTestsDrawer tests={settingsTests} />
+    </>
+  );
+
+  return (
+    <Page
+      type="connection"
+      {...GITHUB_HEADER}
+      actions={headerActions}
+      notice={connector && block ? <CollectionNotice connector={connector} /> : undefined}
+      facts={facts}
+      overlays={overlays}
+    >
+      <GitHubRepositories
+        repositories={repositories}
+        headingId={repositoriesHeading}
+        disconnected={disconnected}
+        onSelectRepository={setDecidingRepositoryId}
       />
       <SettingsTests tests={settingsTests} blocked={blocked} />
       <ConnectionVerification
@@ -347,28 +379,51 @@ function ConfiguredView({
         onAccessFailure={onAccessFailure}
         onHealthChanged={onHealthChanged}
       />
-      <VStack gap={6} maxWidth="42rem">
-        <Divider />
-        <CapturePullRequest
-          connection={connection}
-          signal={signal}
-          blocked={blocked}
-          selected={selected}
-          onAccessFailure={onAccessFailure}
-          onHealthChanged={onHealthChanged}
-        />
-        <Divider />
-        <GitHubWindow
-          workspaceId={connection.workspaceId}
-          memberId={connection.memberId}
-          signal={signal}
-          blocked={blocked}
-          repositories={selected}
-          onAccessFailure={onAccessFailure}
-          onHealthChanged={onHealthChanged}
-        />
-      </VStack>
-    </VStack>
+      <CapturePullRequest
+        connection={connection}
+        signal={signal}
+        blocked={blocked}
+        selected={selected}
+        onAccessFailure={onAccessFailure}
+        onHealthChanged={onHealthChanged}
+      />
+      <GitHubWindow
+        workspaceId={connection.workspaceId}
+        memberId={connection.memberId}
+        signal={signal}
+        blocked={blocked}
+        repositories={selected}
+        onAccessFailure={onAccessFailure}
+        onHealthChanged={onHealthChanged}
+      />
+    </Page>
+  );
+}
+
+function NotConfiguredView({
+  scope,
+  onAccessFailure,
+}: {
+  scope: ConnectionScope;
+  onAccessFailure: (error: unknown) => boolean;
+}) {
+  const headingId = useId();
+  const createApp = useCreateGitHubApp(scope, onAccessFailure);
+  return (
+    <Page
+      type="connection"
+      {...GITHUB_HEADER}
+      headingId={headingId}
+      actions={createApp.action}
+      notice={createApp.notice}
+      overlays={createApp.overlays}
+    >
+      <GitHubNotSetUp
+        headingId={headingId}
+        consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected."
+        access={{ workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" }}
+      />
+    </Page>
   );
 }
 
@@ -502,15 +557,21 @@ export default function GitHubConnection() {
 
   switch (state.kind) {
     case "loading":
-      return <WorkspacePending view="github" />;
+      return (
+        <Page type="connection" {...GITHUB_HEADER}>
+          <WorkspacePending view="github" />
+        </Page>
+      );
     case "error":
       return (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load GitHub connection</Heading>}
-          endContent={<Button label="Retry" onClick={refresh} />}
-        />
+        <Page type="connection" {...GITHUB_HEADER} actions={null}>
+          <Banner
+            status="error"
+            role="alert"
+            title={<Heading level={2}>Could not load GitHub connection</Heading>}
+            endContent={<Button label="Retry" onClick={refresh} />}
+          />
+        </Page>
       );
     case "ready":
       return state.connection.configured
@@ -525,14 +586,6 @@ export default function GitHubConnection() {
             onConnectorChange={handleConnectorChange}
           />
         )
-        : (
-          <VStack gap={4}>
-            <GitHubNotSetUp
-              consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected."
-              access={{ workspaceId: state.connection.workspaceId, memberId: state.connection.memberId, role: "operator" }}
-            />
-            <CreateGitHubApp scope={state.connection} onAccessFailure={handleAccessFailure} />
-          </VStack>
-        );
+        : <NotConfiguredView scope={state.connection} onAccessFailure={handleAccessFailure} />;
   }
 }

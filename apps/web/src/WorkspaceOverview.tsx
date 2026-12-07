@@ -1,17 +1,14 @@
 import { Icon, type IconColor, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
 import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
+import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
-import { Panel } from "./ui/Panel";
-import { Region } from "./ui/Region";
+import { DividerRows, InlineFacts, ItemLines, MachineText, MetricTile, Region, RowWithAction, TileGrid } from "./ui/layout";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import "./ui/icons";
-import "./workspace-overview.css";
-import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
 
@@ -95,42 +92,27 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
   ];
 
   return (
-    <VStack gap={6} className="workspace-overview">
+    <>
       <Region
         title="Check results"
         headingId="check-results-heading"
         meta={latestCheckedAt && <>Latest observation · <CheckTimestamp value={latestCheckedAt} /></>}
       >
-        <Panel as="dl" layout="columns" className="overview-metrics">
+        <TileGrid>
           {metrics.map(({ label, count, icon, tone, meta }) => (
-            <div
-              className={`overview-metric overview-metric-${tone}`}
-              data-nonzero={count > 0 ? "true" : undefined}
+            <MetricTile
               key={label}
-            >
-              <dt className="overview-metric-term">
-                <Icon icon={icon} size="sm" color={METRIC_ICON_COLOR[tone]} />
-                <Text type="label" color="secondary" className="overview-metric-label">
-                  {label}
-                </Text>
-              </dt>
-              <dd className="overview-metric-value">
-                <Text type="large" hasTabularNumbers className="overview-metric-count">
-                  {count}
-                </Text>
-              </dd>
-              <dd className="overview-metric-meta">
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {meta}
-                </Text>
-              </dd>
-            </div>
+              icon={<Icon icon={icon} size="sm" color={METRIC_ICON_COLOR[tone]} />}
+              label={label}
+              value={count}
+              meta={meta}
+            />
           ))}
-        </Panel>
+        </TileGrid>
       </Region>
 
       <RecentChecks overview={overview} />
-    </VStack>
+    </>
   );
 }
 
@@ -141,46 +123,47 @@ export function RecentChecks({ overview }: { overview: Overview }) {
     <Region
       title="Recent checks"
       headingId="recent-checks-heading"
-      className="overview-ledger-region"
       meta={`Showing ${recentChecks.length} of ${total}`}
       actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
     >
-      <Panel as="ul" layout="rows" className="overview-ledger">
-        <li className="overview-ledger-header" aria-hidden="true">
-          <Text type="supporting" color="secondary">Check &amp; source</Text>
-          <Text type="supporting" color="secondary">Checked</Text>
-          <Text type="supporting" color="secondary" className="overview-ledger-header-end">Outcome</Text>
-        </li>
-        {recentChecks.map((check) => (
-          <li key={check.id} className="overview-ledger-row">
-            <div className="overview-ledger-primary">
-              <Link
-                href={evidenceHref(check.id)}
-                label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
-                hasUnderline
-                className="overview-ledger-link"
-              >
-                {check.title}
-              </Link>
-              <Text
-                type="supporting"
-                color="secondary"
-                className={!check.selfReported && check.provider === "github" ? "overview-identifier" : undefined}
-              >
-                <bdi>{checkSubjectText(check)}</bdi>
-              </Text>
-            </div>
-            <div className="overview-ledger-time">
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                <CheckTimestamp value={check.checkedAt} />
-              </Text>
-            </div>
-            <div className="overview-ledger-outcome">
-              <CheckResultBadge result={check.status} />
-            </div>
-          </li>
-        ))}
-      </Panel>
+      <DividerRows as="ul">
+        {recentChecks.map((check) => {
+          const subject = !check.selfReported && check.provider === "github"
+            ? <MachineText type="supporting" color="secondary"><bdi>{checkSubjectText(check)}</bdi></MachineText>
+            : <Text type="supporting" color="secondary"><bdi>{checkSubjectText(check)}</bdi></Text>;
+          return (
+            <RowWithAction
+              key={check.id}
+              summary={(
+                <ItemLines
+                  lead={(
+                    <Link
+                      href={evidenceHref(check.id)}
+                      label={check.selfReported
+                        ? `${check.title} ${check.repository} ${SELF_REPORTED}`
+                        : `${check.title} ${check.repository}`}
+                      hasUnderline
+                    >
+                      {check.title}
+                    </Link>
+                  )}
+                  supporting={(
+                    <InlineFacts
+                      items={[
+                        subject,
+                        <Text key="time" type="supporting" color="secondary" hasTabularNumbers>
+                          <CheckTimestamp value={check.checkedAt} />
+                        </Text>,
+                      ]}
+                    />
+                  )}
+                />
+              )}
+              action={<CheckResultBadge result={check.status} />}
+            />
+          );
+        })}
+      </DividerRows>
     </Region>
   );
 }

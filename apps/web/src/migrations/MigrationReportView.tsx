@@ -1,24 +1,20 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, ItemLines, Page, Region, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { PageHeader, PageHeaderActions, PageWithHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -34,7 +30,7 @@ import {
   totalPreserved,
   totalUnresolved,
 } from "./labels";
-import { FindingsTable, MigrationFacts, SourceLinksTable } from "./MigrationTables";
+import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { useMigrationReport } from "./useMigrations";
 
@@ -72,30 +68,20 @@ export default function MigrationReportView({
 
   if (!importId || vm.status === "not_found") {
     return (
-      <VStack gap={5}>
-        <VStack gap={2}>
-          {breadcrumbs}
-          <PageHeader title="Migration report" />
-        </VStack>
-        <Panel layout="padded">
-          <EmptyState
-            headingLevel={2}
-            title="Migration report unavailable"
-            description="This migration report was not found in this workspace."
-            actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Migrations</Link>}
-          />
-        </Panel>
-      </VStack>
+      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
+        <EmptyState
+          headingLevel={2}
+          title="Migration report unavailable"
+          description="This migration report was not found in this workspace."
+          actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Migrations</Link>}
+        />
+      </Page>
     );
   }
 
   if (vm.status === "unavailable") {
     return (
-      <VStack gap={5}>
-        <VStack gap={2}>
-          {breadcrumbs}
-          <PageHeader title="Migration report" />
-        </VStack>
+      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
         <Banner
           status="warning"
           role="alert"
@@ -103,29 +89,21 @@ export default function MigrationReportView({
           description="Could not confirm program management access for this workspace."
           endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
   if (vm.status === "loading" && !vm.report) {
     return (
-      <VStack gap={5}>
-        <VStack gap={2}>
-          {breadcrumbs}
-          <PageHeader title="Migration report" />
-        </VStack>
+      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
         <WorkspacePending view="migrations" />
-      </VStack>
+      </Page>
     );
   }
 
   if (!vm.report) {
     return (
-      <VStack gap={5}>
-        <VStack gap={2}>
-          {breadcrumbs}
-          <PageHeader title="Migration report" />
-        </VStack>
+      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
         <Banner
           status="error"
           role="alert"
@@ -133,7 +111,7 @@ export default function MigrationReportView({
           description="Try reading the report again."
           endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
@@ -170,50 +148,153 @@ export default function MigrationReportView({
     toast.done("Migration report exported.");
   }
 
-  return (
-    <VStack gap={5}>
-      <VStack gap={2}>
-        {breadcrumbs}
-        <PageWithHeader
-          header={{
-            title,
-            description: `Migrated records linked to their ${platformLabel} source IDs and every unresolved item.`,
-          }}
-        >
-          <PageHeaderActions>
-            <Button label="Report details" variant="secondary" onClick={() => setDetailsOpen(true)} />
-            <Button label="New migration" variant="secondary" onClick={onStartNew} />
-          </PageHeaderActions>
-        </PageWithHeader>
-      </VStack>
+  const notice = report.alreadyImported ? (
+    <Banner
+      status="info"
+      role="status"
+      title="Existing import reused."
+      description="This export had already been imported. Existing records were reused without creating duplicate evidence."
+    />
+  ) : undefined;
 
-      {report.alreadyImported && (
-        <Banner
-          status="info"
-          role="status"
-          title="Existing import reused."
-          description="This export had already been imported. Existing records were reused without creating duplicate evidence."
+  const facts = (
+    <Facts
+      placement="page"
+      items={[
+        { label: "Status", value: <LifecycleText kind="migration" state={summary.status} /> },
+        {
+          label: "Imported by",
+          value: <Person person={summary.importedBy} secondary={<DateText value={summary.importedAt} withTime />} inline />,
+        },
+        { label: "Observation period", value: formatObservationPeriod(summary.observationPeriod) },
+        {
+          label: "Summary",
+          value: `${migratedCount === 1 ? "1 migrated" : `${migratedCount} migrated`} · ${unresolvedCount} unresolved`,
+        },
+        { label: "Archive fingerprint", value: <Identifier value={summary.archiveDigest} label="archive fingerprint" /> },
+      ]}
+    />
+  );
+
+  const detailFacts = [
+    { label: "Source platform", value: platformLabel },
+    ...(summary.sourceWorkspaceName ? [{ label: "Source workspace", value: summary.sourceWorkspaceName }] : []),
+    { label: "Source workspace ID", value: <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" /> },
+    { label: "Archive fingerprint", value: <Identifier value={summary.archiveDigest} label="archive fingerprint" /> },
+  ];
+
+  const overlays = (
+    <InfoDrawer
+      title="Report details"
+      subtitle={title}
+      isOpen={detailsOpen}
+      onClose={() => {
+        setDetailsOpen(false);
+        vm.clearExportError();
+      }}
+      isBusy={vm.exporting}
+      footer={(
+        <Button
+          label="Export JSON"
+          variant="secondary"
+          isLoading={vm.exporting}
+          isDisabled={vm.exporting}
+          onClick={() => void exportReportJson()}
         />
       )}
+    >
+      <PeekBlock>
+        {vm.exportError && (
+          <Banner
+            status="error"
+            role="alert"
+            collapsible={false}
+            title="Could not export the migration report."
+            description="Some remaining pages could not be loaded."
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
+          />
+        )}
+        <Facts placement="peek" items={detailFacts} />
+      </PeekBlock>
 
-      <MigrationFacts>
-        <MetadataListItem label="Status">
-          <LifecycleText kind="migration" state={summary.status} />
-        </MetadataListItem>
-        <MetadataListItem label="Imported by">
-          <Person person={summary.importedBy} secondary={<DateText value={summary.importedAt} withTime />} inline />
-        </MetadataListItem>
-        <MetadataListItem label="Observation period">
-          {formatObservationPeriod(summary.observationPeriod)}
-        </MetadataListItem>
-        <MetadataListItem label="Summary">
-          {`${migratedCount === 1 ? "1 migrated" : `${migratedCount} migrated`} · ${unresolvedCount} unresolved`}
-        </MetadataListItem>
-        <MetadataListItem label="Archive fingerprint">
-          <Identifier value={summary.archiveDigest} label="archive fingerprint" />
-        </MetadataListItem>
-      </MigrationFacts>
+      {report.sourceLinks.length > 0 && (
+        <Region
+          title="Migrated record identifiers"
+          level={3}
+          meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
+        >
+          <ContentStack>
+            {report.sourceLinks.map((link) => {
+              const label = formatFrameworkText(
+                link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
+              );
+              const fileLink = isFileContentLink(link.targetEntityType, link.sourceEntityType);
+              return (
+                <TightStack key={link.id}>
+                  <WrittenText weight="semibold">{label}</WrittenText>
+                  <Facts
+                    placement="peek"
+                    items={[
+                      { label: "Source ID", value: <Identifier value={link.sourceId} label="source ID" /> },
+                      ...(link.contentDigest ? [{
+                        label: fileLink ? "File fingerprint" : "Content fingerprint",
+                        value: (
+                          <Identifier
+                            value={link.contentDigest}
+                            label={fileLink ? "file fingerprint" : "content fingerprint"}
+                          />
+                        ),
+                      }] : []),
+                    ]}
+                  />
+                </TightStack>
+              );
+            })}
+          </ContentStack>
+        </Region>
+      )}
 
+      {report.unresolvedItems.length > 0 && (
+        <Region
+          title="Unresolved item identifiers"
+          level={3}
+          meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
+        >
+          <ContentStack>
+            {report.unresolvedItems.map((item) => {
+              const label = formatFrameworkText(
+                item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType),
+              );
+              return (
+                <ItemLines key={item.id}>
+                  <WrittenText weight="semibold">{label}</WrittenText>
+                  <Text type="supporting" color="secondary">{reasonCodeLabel(item.reasonCode)}</Text>
+                  <Identifier value={item.sourceId} label="source ID" />
+                </ItemLines>
+              );
+            })}
+          </ContentStack>
+        </Region>
+      )}
+    </InfoDrawer>
+  );
+
+  return (
+    <Page
+      type="record"
+      title={title}
+      description={`Migrated records linked to their ${platformLabel} source IDs and every unresolved item.`}
+      breadcrumbs={breadcrumbs}
+      notice={notice}
+      facts={facts}
+      overlays={overlays}
+      actions={(
+        <>
+          <Button label="Report details" variant="secondary" onClick={() => setDetailsOpen(true)} />
+          <Button label="New migration" variant="secondary" onClick={onStartNew} />
+        </>
+      )}
+    >
       <Region
         title="Migrated records"
         meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
@@ -228,7 +309,7 @@ export default function MigrationReportView({
         ) : undefined}
       >
         {report.sourceLinks.length > 0 ? (
-          <VStack gap={3}>
+          <>
             <SourceLinksTable links={report.sourceLinks} sourcePlatform={summary.sourcePlatform} />
             {vm.pagingError === "links" && (
               <Banner
@@ -238,16 +319,14 @@ export default function MigrationReportView({
                 endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.loadMoreLinks()} />}
               />
             )}
-          </VStack>
+          </>
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No migrated records"
-              description="No controls, evidence documents, or policies were created or reused in this run."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No migrated records"
+            description="No controls, evidence documents, or policies were created or reused in this run."
+          />
         )}
       </Region>
 
@@ -265,7 +344,7 @@ export default function MigrationReportView({
         ) : undefined}
       >
         {report.unresolvedItems.length > 0 ? (
-          <VStack gap={3}>
+          <>
             <FindingsTable items={report.unresolvedItems} ariaLabel="Unresolved items" showCategory />
             {vm.pagingError === "unresolved" && (
               <Banner
@@ -275,131 +354,16 @@ export default function MigrationReportView({
                 endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.loadMoreUnresolved()} />}
               />
             )}
-          </VStack>
+          </>
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No unresolved items"
-              description="Every record, link, and file in this export carried over cleanly."
-            />
-          </Panel>
-        )}
-      </Region>
-
-      <InfoDrawer
-        title="Report details"
-        subtitle={title}
-        isOpen={detailsOpen}
-        onClose={() => {
-          setDetailsOpen(false);
-          vm.clearExportError();
-        }}
-        isBusy={vm.exporting}
-        footer={(
-          <Button
-            label="Export JSON"
-            variant="secondary"
-            isLoading={vm.exporting}
-            isDisabled={vm.exporting}
-            onClick={() => void exportReportJson()}
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No unresolved items"
+            description="Every record, link, and file in this export carried over cleanly."
           />
         )}
-      >
-        <VStack gap={5}>
-          {vm.exportError && (
-            <Banner
-              status="error"
-              role="alert"
-              collapsible={false}
-              title="Could not export the migration report."
-              description="Some remaining pages could not be loaded."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
-            />
-          )}
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Source platform">
-              {platformLabel}
-            </MetadataListItem>
-            {summary.sourceWorkspaceName && (
-              <MetadataListItem label="Source workspace">
-                {summary.sourceWorkspaceName}
-              </MetadataListItem>
-            )}
-            <MetadataListItem label="Source workspace ID">
-              <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" />
-            </MetadataListItem>
-            <MetadataListItem label="Archive fingerprint">
-              <Identifier value={summary.archiveDigest} label="archive fingerprint" />
-            </MetadataListItem>
-          </MetadataList>
-
-          {report.sourceLinks.length > 0 && (
-            <>
-              <Divider />
-              <Region
-                title="Migrated record identifiers"
-                level={3}
-                meta={`${report.sourceLinks.length}${report.nextAfterLinkId ? " shown" : ""}`}
-              >
-                <VStack gap={4}>
-                  {report.sourceLinks.map((link) => {
-                    const label = formatFrameworkText(
-                      link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
-                    );
-                    const fileLink = isFileContentLink(link.targetEntityType, link.sourceEntityType);
-                    return (
-                      <VStack key={link.id} gap={1.5}>
-                        <WrittenText weight="semibold">{label}</WrittenText>
-                        <MetadataList label={{ position: "top" }}>
-                          <MetadataListItem label="Source ID">
-                            <Identifier value={link.sourceId} label="source ID" />
-                          </MetadataListItem>
-                          {link.contentDigest && (
-                            <MetadataListItem label={fileLink ? "File fingerprint" : "Content fingerprint"}>
-                              <Identifier
-                                value={link.contentDigest}
-                                label={fileLink ? "file fingerprint" : "content fingerprint"}
-                              />
-                            </MetadataListItem>
-                          )}
-                        </MetadataList>
-                      </VStack>
-                    );
-                  })}
-                </VStack>
-              </Region>
-            </>
-          )}
-
-          {report.unresolvedItems.length > 0 && (
-            <>
-              <Divider />
-              <Region
-                title="Unresolved item identifiers"
-                level={3}
-                meta={`${report.unresolvedItems.length}${report.nextAfterUnresolvedId ? " shown" : ""}`}
-              >
-                <VStack gap={4}>
-                  {report.unresolvedItems.map((item) => {
-                    const label = formatFrameworkText(
-                      item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType),
-                    );
-                    return (
-                      <VStack key={item.id} gap={1}>
-                        <WrittenText weight="semibold">{label}</WrittenText>
-                        <Text type="supporting" color="secondary">{reasonCodeLabel(item.reasonCode)}</Text>
-                        <Identifier value={item.sourceId} label="source ID" />
-                      </VStack>
-                    );
-                  })}
-                </VStack>
-              </Region>
-            </>
-          )}
-        </VStack>
-      </InfoDrawer>
-    </VStack>
+      </Region>
+    </Page>
   );
 }

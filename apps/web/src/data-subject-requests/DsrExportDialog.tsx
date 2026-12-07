@@ -1,22 +1,21 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { Facts, ItemLines } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { dsrErrorMessage, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
@@ -130,8 +129,7 @@ export function DsrExportDialog({
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function handleSubmit() {
     setSubmitted(true);
     if (!fromError && !untilError) {
       void runExport();
@@ -141,136 +139,108 @@ export function DsrExportDialog({
   const summary = result?.timelinessSummary;
 
   return (
-    <Dialog
+    <FormDialog
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      purpose="form"
-      width={480}
-    >
-      <form noValidate onSubmit={handleSubmit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Export data subject requests"
-              subtitle="Pseudonymised period log and quarterly timeliness summary"
-              onOpenChange={(open) => {
-                if (!open && !busy) onClose();
-              }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && (
-                  <Banner
-                    status="error"
-                    role="alert"
-                    title={<Heading level={2}>Export failed</Heading>}
-                    description={error}
-                    endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
-                  />
-                )}
-                <VStack gap={1}>
-                  <Text>
-                    Includes pseudonymous references, right types, statutory and extended deadlines, pause days, outcomes,
-                    late indicators, Article 19 notice states, and quarterly timeliness counts for the selected UTC period.
-                  </Text>
-                  <Text color="secondary">
-                    Redacted by default: identifying requester details (names, emails, contact notes) are never included.
-                    Exported records provide deadline evidence for independent review.
-                  </Text>
-                </VStack>
-                <FormLayout defaultOptionality="required">
-                  <DateField
-                    label="Period start (UTC)"
-                    presentation="native"
-                    value={periodFrom}
-                    onChange={(value) => {
-                      setPeriodFrom(value);
-                      setError("");
-                    }}
-                    isDisabled={busy}
-                    status={submitted && fromError ? { type: "error", message: fromError } : undefined}
-                  />
-                  <DateField
-                    label="Period end (UTC)"
-                    presentation="native"
-                    value={periodUntil}
-                    onChange={(value) => {
-                      setPeriodUntil(value);
-                      setError("");
-                    }}
-                    isDisabled={busy}
-                    status={submitted && untilError ? { type: "error", message: untilError } : undefined}
-                  />
-                </FormLayout>
-                {result && summary && (
-                  <VStack gap={3}>
-                    <Divider />
-                    <Heading level={3} accessibilityLevel={2}>Ready to download</Heading>
-                    <MetadataList label={{ position: "top" }}>
-                      <MetadataListItem label="File">
-                        <Code size="inherit">{result.fileName}</Code>
-                      </MetadataListItem>
-                      <MetadataListItem label="Period">
-                        <Text>
-                          <DateText value={result.periodFrom} /> – <DateText value={result.periodUntil} />
-                        </Text>
-                      </MetadataListItem>
-                      <MetadataListItem label="Requests included">
-                        <Text hasTabularNumbers>{requestCountLabel(result.rows.length)}</Text>
-                      </MetadataListItem>
-                      <MetadataListItem label="Timeliness summary">
-                        <Text hasTabularNumbers>
-                          {[
-                            `${summary.closedOnTime} closed on time`,
-                            `${summary.closedLate} closed late`,
-                            `${summary.openOverdue} overdue`,
-                            ...(dueSoonConfigured || summary.openDueSoon > 0
-                              ? [`${summary.openDueSoon} due soon`]
-                              : []),
-                          ].join(" · ")}
-                        </Text>
-                      </MetadataListItem>
-                      <MetadataListItem label="Exported at">
-                        <DateText value={result.exportedAt} withTime />
-                      </MetadataListItem>
-                      {digest && (
-                        <MetadataListItem label="Export fingerprint">
-                          <Identifier value={digest} label="export fingerprint" />
-                        </MetadataListItem>
-                      )}
-                    </MetadataList>
-                  </VStack>
-                )}
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button label={result ? "Close" : "Cancel"} variant="ghost" isDisabled={busy} onClick={onClose} />
-                {result && (
-                  <Button
-                    label="Download JSON"
-                    variant="secondary"
-                    isDisabled={busy}
-                    onClick={() => triggerJsonDownload(result.rawJson, result.fileName)}
-                  />
-                )}
-                <Button
-                  type="submit"
-                  label={result ? "Export period again" : "Export pseudonymised log"}
-                  variant="primary"
-                  isLoading={busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+      onClose={onClose}
+      title="Export data subject requests"
+      subtitle="Pseudonymised period log and quarterly timeliness summary"
+      onSubmit={handleSubmit}
+      submitLabel={result ? "Export period again" : "Export pseudonymised log"}
+      cancelLabel={result ? "Close" : "Cancel"}
+      isSubmitting={busy}
+      useFormLayout={false}
+      secondaryActions={result ? (
+        <Button
+          label="Download JSON"
+          variant="secondary"
+          isDisabled={busy}
+          onClick={() => triggerJsonDownload(result.rawJson, result.fileName)}
         />
-      </form>
-    </Dialog>
+      ) : undefined}
+    >
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Export failed</Heading>}
+          description={error}
+          endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
+        />
+      )}
+      <ItemLines>
+        <Text>
+          Includes pseudonymous references, right types, statutory and extended deadlines, pause days, outcomes,
+          late indicators, Article 19 notice states, and quarterly timeliness counts for the selected UTC period.
+        </Text>
+        <Text color="secondary">
+          Redacted by default: identifying requester details (names, emails, contact notes) are never included.
+          Exported records provide deadline evidence for independent review.
+        </Text>
+      </ItemLines>
+      <FormLayout defaultOptionality="required">
+        <DateField
+          label="Period start (UTC)"
+          presentation="native"
+          value={periodFrom}
+          onChange={(value) => {
+            setPeriodFrom(value);
+            setError("");
+          }}
+          isDisabled={busy}
+          status={submitted && fromError ? { type: "error", message: fromError } : undefined}
+        />
+        <DateField
+          label="Period end (UTC)"
+          presentation="native"
+          value={periodUntil}
+          onChange={(value) => {
+            setPeriodUntil(value);
+            setError("");
+          }}
+          isDisabled={busy}
+          status={submitted && untilError ? { type: "error", message: untilError } : undefined}
+        />
+      </FormLayout>
+      {result && summary && (
+        <>
+          <Divider />
+          <PeekBlock title="Ready to download">
+            <Facts placement="peek">
+              <MetadataListItem label="File">
+                <Code size="inherit">{result.fileName}</Code>
+              </MetadataListItem>
+              <MetadataListItem label="Period">
+                <Text>
+                  <DateText value={result.periodFrom} /> – <DateText value={result.periodUntil} />
+                </Text>
+              </MetadataListItem>
+              <MetadataListItem label="Requests included">
+                <Text hasTabularNumbers>{requestCountLabel(result.rows.length)}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Timeliness summary">
+                <Text hasTabularNumbers>
+                  {[
+                    `${summary.closedOnTime} closed on time`,
+                    `${summary.closedLate} closed late`,
+                    `${summary.openOverdue} overdue`,
+                    ...(dueSoonConfigured || summary.openDueSoon > 0
+                      ? [`${summary.openDueSoon} due soon`]
+                      : []),
+                  ].join(" · ")}
+                </Text>
+              </MetadataListItem>
+              <MetadataListItem label="Exported at">
+                <DateText value={result.exportedAt} withTime />
+              </MetadataListItem>
+              {digest && (
+                <MetadataListItem label="Export fingerprint">
+                  <Identifier value={digest} label="export fingerprint" />
+                </MetadataListItem>
+              )}
+            </Facts>
+          </PeekBlock>
+        </>
+      )}
+    </FormDialog>
   );
 }

@@ -20,7 +20,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
+use crate::{ErrorCode, evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
     DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
@@ -38,11 +38,11 @@ pub enum ArchiveError {
 }
 
 impl ArchiveError {
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> ErrorCode {
         match self {
-            Self::Empty => "archive_empty",
-            Self::TooLarge => "archive_too_large",
-            Self::Invalid(_) => "archive_invalid",
+            Self::Empty => ErrorCode::ArchiveEmpty,
+            Self::TooLarge => ErrorCode::ArchiveTooLarge,
+            Self::Invalid(_) => ErrorCode::ArchiveInvalid,
         }
     }
 }

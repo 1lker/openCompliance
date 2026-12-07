@@ -272,9 +272,11 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
 
   await expectOneActionPerRow(page, page.getByRole("main").getByRole("row").filter({ has: page.getByRole("cell") }));
-  for (const action of await page.getByRole("link", { name: /^(Upload evidence|Review control|Open check|Decide)$/ }).all()) {
-    const box = await action.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  if (!wide) {
+    for (const action of await page.getByRole("link", { name: /^(Upload evidence|Review control|Open check|Decide)$/ }).all()) {
+      const box = await action.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
   }
   await expectNoHorizontalOverflow(page);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));

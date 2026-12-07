@@ -11,7 +11,7 @@ use axum::{
 use sqlx::{Postgres, Transaction};
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     aws_connector, azure,
     connector_contract::{
@@ -19,8 +19,8 @@ use crate::{
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
-    control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, intune, jamf_pro, okta_connector,
+    control_register::starter_controls::library,
+    errors, github_inventory as github, google_cloud, intune, jamf_pro, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -65,7 +65,7 @@ pub(crate) async fn sources(
     jamf_pro: &JamfProConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
-) -> Result<Sources, ApiFailure> {
+) -> Result<Sources, AppError> {
     let github_connection = crate::github_routes::connection(state)
         .filter(|connection| connection.workspace() == workspace);
     let github_installation = github_connection.map(|connection| connection.installation_id());
@@ -73,11 +73,11 @@ pub(crate) async fn sources(
         Some(connection)
             if github::collecting(tx, connection)
                 .await
-                .map_err(access::unavailable)? =>
+                .map_err(errors::database_unavailable)? =>
         {
             match health::current(tx, workspace, Provider::Github)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -87,7 +87,7 @@ pub(crate) async fn sources(
     };
     let recorded = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let google = match connector_inventory::collection_state(
         tx,
         workspace,
@@ -95,7 +95,7 @@ pub(crate) async fn sources(
         recorded != HealthState::NotConfigured,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         CollectionState::Connected => recorded,
         CollectionState::NotConfigured | CollectionState::Disconnected => {
@@ -104,14 +104,14 @@ pub(crate) async fn sources(
     };
     let slack = health::current(tx, workspace, Provider::Slack)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
     )
     .bind(workspace)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let google_cloud = google_cloud
         .as_ref()
         .map(|Extension(config)| config)
@@ -119,7 +119,7 @@ pub(crate) async fn sources(
     let cloud = match google_cloud {
         Some(_) => match health::current(tx, workspace, Provider::GoogleCloud)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             HealthState::NotConfigured => HealthState::Configured,
             recorded => recorded,
@@ -133,12 +133,12 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(errors::database_unavailable)?,
         None => None,
     };
     let email_domain = health::current(tx, workspace, Provider::EmailDomain)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let email_domain_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM email_domain_schedules
          WHERE workspace_id = $1 AND interval_hours IS NOT NULL",
@@ -146,18 +146,18 @@ pub(crate) async fn sources(
     .bind(workspace)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let azure = azure::routes::configured_for(azure, workspace);
     let azure_health = match azure {
         Some(_) => {
             match connector_inventory::collection_state(tx, workspace, Provider::Azure, true)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 CollectionState::Connected => {
                     match health::current(tx, workspace, Provider::Azure)
                         .await
-                        .map_err(access::unavailable)?
+                        .map_err(errors::database_unavailable)?
                     {
                         HealthState::NotConfigured => HealthState::Configured,
                         recorded => recorded,
@@ -177,7 +177,7 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
@@ -189,11 +189,11 @@ pub(crate) async fn sources(
     let aws =
         match connector_inventory::collection_state(tx, workspace, Provider::Aws, aws_configured)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::Aws)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -209,7 +209,7 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
@@ -219,11 +219,11 @@ pub(crate) async fn sources(
     let entra = if entra_configured {
         match connector_inventory::collection_state(tx, workspace, Provider::Entra, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::Entra)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -242,7 +242,7 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
@@ -252,11 +252,11 @@ pub(crate) async fn sources(
     let okta = if okta_configured {
         match connector_inventory::collection_state(tx, workspace, Provider::Okta, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::Okta)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -275,7 +275,7 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
@@ -284,11 +284,11 @@ pub(crate) async fn sources(
     let rippling = if rippling::routes::configured_for(rippling, workspace).is_some() {
         match connector_inventory::collection_state(tx, workspace, Provider::Rippling, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::Rippling)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -308,18 +308,18 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
     let intune = if intune::routes::configured_for(intune, workspace).is_some() {
         match connector_inventory::collection_state(tx, workspace, Provider::Intune, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::Intune)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -339,18 +339,18 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
     let jamf_pro = if jamf_pro::routes::configured_for(jamf_pro, workspace).is_some() {
         match connector_inventory::collection_state(tx, workspace, Provider::JamfPro, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, Provider::JamfPro)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -370,7 +370,7 @@ pub(crate) async fn sources(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
@@ -428,7 +428,7 @@ pub async fn list(
     intune: IntuneConfig,
     jamf_pro: JamfProConfig,
     headers: HeaderMap,
-) -> Result<Json<Catalog>, ApiFailure> {
+) -> Result<Json<Catalog>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let direct = direct::shipped()?;
     let sources = sources(
@@ -447,8 +447,8 @@ pub async fn list(
     .await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     catalog.access = Some(member);
     Ok(Json(catalog))
 }
@@ -485,9 +485,9 @@ pub async fn read(
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
-) -> Result<Json<RuleDetail>, ApiFailure> {
+) -> Result<Json<RuleDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Path(rule_id) = path.map_err(|_| not_found())?;
+    let Path(rule_id) = path.map_err(|_| errors::not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
     let direct = direct::shipped()?;
@@ -517,9 +517,9 @@ pub async fn read(
     )
     .await
     .map_err(|error| match error {
-        DetailError::NotFound => not_found(),
-        DetailError::InvalidCursor => access::invalid(),
-        DetailError::Database(error) => access::unavailable(error),
+        DetailError::NotFound => errors::not_found(),
+        DetailError::InvalidCursor => errors::invalid(),
+        DetailError::Database(error) => errors::database_unavailable(error),
     })?;
     // A reviewer reads the values recorded on each result shared with them, never the
     // workspace's live settings.
@@ -527,9 +527,9 @@ pub async fn read(
         detail.settings =
             crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     detail.access = Some(member);
     Ok(Json(detail))
 }
