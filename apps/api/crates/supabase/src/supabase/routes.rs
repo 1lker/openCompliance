@@ -37,7 +37,7 @@ pub const PERMISSION_PURPOSES: [(&str, &str); 9] = [
         "Organization members, their roles and MFA status for admin MFA, member MFA and leaver removal checks.",
     ),
     (
-        rules::ORGANIZATIONS_READ,
+        rules::ORGANIZATION_ADMIN_READ,
         "Organization name and billing plan tier so Free-plan features degrade cleanly to insufficient evidence.",
     ),
     (

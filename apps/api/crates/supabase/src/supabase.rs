@@ -28,9 +28,9 @@ use self::{
     client::{Supabase, Token, valid_path_segment},
     rules::{
         ADVISORS_READ, AUTH_CONFIG_READ, BACKUPS_READ, HrRosterSnapshot, Inputs,
-        LEAVERS_PARAMETERS, MEMBERS_READ, NETWORK_RESTRICTIONS_READ, ORGANIZATION_PROJECTS_READ,
-        ORGANIZATIONS_READ, ProjectSnapshot, Receipt, SSL_CONFIG_READ, STORAGE_BUCKETS_PARAMETERS,
-        STORAGE_READ, SourceError,
+        LEAVERS_PARAMETERS, MEMBERS_READ, NETWORK_RESTRICTIONS_READ, ORGANIZATION_ADMIN_READ,
+        ORGANIZATION_PROJECTS_READ, ProjectSnapshot, Receipt, SSL_CONFIG_READ,
+        STORAGE_BUCKETS_PARAMETERS, STORAGE_READ, SourceError,
     },
 };
 use crate::{
@@ -343,7 +343,7 @@ pub async fn observe(
                     Ok(organization) => inputs.organization = Some(organization),
                     Err(error) => {
                         if error == SourceError::PermissionDenied {
-                            missing.insert(ORGANIZATIONS_READ);
+                            missing.insert(ORGANIZATION_ADMIN_READ);
                         }
                         inputs.organization_error = Some(error);
                     }

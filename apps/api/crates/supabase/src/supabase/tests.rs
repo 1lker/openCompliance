@@ -13,15 +13,16 @@ use super::{
     rules::{
         self, ADVISORS_READ, ALL, AUTH_CONFIG_READ, AUTH_MFA_ENABLED, BACKUPS_READ,
         DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED, INTENTIONALLY_PUBLIC_BUCKETS, JUDGES,
-        LEAVER_GRACE_DAYS, MEMBERS_READ, NETWORK_RESTRICTIONS_APPLIED, ORG_ADMINS_MFA,
-        ORG_LEAVERS_REMOVED, ORG_MEMBERS_MFA, ORGANIZATION_PROJECTS_READ, ORGANIZATIONS_READ,
-        Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_RLS_PROTECTED,
+        LEAVER_GRACE_DAYS, MEMBERS_READ, MemberRoleProject, NETWORK_RESTRICTIONS_APPLIED,
+        NETWORK_RESTRICTIONS_READ, ORG_ADMINS_MFA, ORG_LEAVERS_REMOVED, ORG_MEMBERS_MFA,
+        ORGANIZATION_ADMIN_READ, ORGANIZATION_PROJECTS_READ, Receipt,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_RLS_PROTECTED, SSL_CONFIG_READ,
         SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC, STORAGE_READ, SourceError,
     },
     test_support::{
         BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, Page, TOKEN, auth_config_payload,
-        healthy_backups, hr_person, hr_roster_recorded, member_v2, project_entry, run_settings,
-        token_file,
+        healthy_backups, hr_person, hr_roster_recorded, member_v2, member_v2_custom, project_entry,
+        run_settings, token_file,
     },
 };
 use crate::{
@@ -501,7 +502,6 @@ async fn project_level_checks_evaluate_failures_and_edge_cases() {
             "region": "us-east-1",
             "walg_enabled": false,
             "pitr_enabled": false,
-            "pitr_addon_provisioned": true,
             "physical_backup_data": null,
             "backups": [
                 { "id": 1, "status": "COMPLETED", "inserted_at": "2026-12-05T03:00:00Z" },
@@ -549,7 +549,17 @@ async fn project_level_checks_evaluate_failures_and_edge_cases() {
     );
     assert_eq!(map[SSL_ENFORCEMENT_ENABLED.id].outcome(), Outcome::Failed);
     assert_eq!(map[DATABASE_BACKUPS_ENABLED.id].outcome(), Outcome::Failed);
-    assert_eq!(map[DATABASE_PITR_ENABLED.id].outcome(), Outcome::Failed);
+    assert_eq!(
+        map[DATABASE_PITR_ENABLED.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        map[DATABASE_PITR_ENABLED.id]
+            .collection()
+            .coverage
+            .reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
     assert_eq!(
         map[SECURITY_ADVISOR_RLS_PROTECTED.id].outcome(),
         Outcome::Failed
@@ -924,7 +934,1077 @@ fn config_validates_env_vars_refuses_demo_and_unshared_oidc_and_hides_secrets() 
     // Check every constant permission is declared in PERMISSIONS and covered by rules.
     assert_eq!(rules::PERMISSIONS.len(), 9);
     assert_eq!(rules::CATALOG.len(), 11);
-    assert!(rules::PERMISSIONS.contains(&ORGANIZATIONS_READ));
+    assert!(rules::PERMISSIONS.contains(&ORGANIZATION_ADMIN_READ));
+    assert!(!rules::PERMISSIONS.contains(&"organizations_read"));
     assert!(rules::PERMISSIONS.contains(&ORGANIZATION_PROJECTS_READ));
     assert!(rules::PERMISSIONS.contains(&BACKUPS_READ));
+    assert!(
+        DATABASE_BACKUPS_ENABLED
+            .permissions
+            .contains(&ORGANIZATION_ADMIN_READ)
+    );
+    assert!(
+        DATABASE_PITR_ENABLED
+            .permissions
+            .contains(&ORGANIZATION_ADMIN_READ)
+    );
+    assert!(
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS
+            .permissions
+            .contains(&ORGANIZATION_ADMIN_READ)
+    );
+    assert!(
+        super::routes::PERMISSION_PURPOSES
+            .iter()
+            .any(|(perm, _)| *perm == ORGANIZATION_ADMIN_READ)
+    );
+    assert!(
+        super::routes::PERMISSION_PURPOSES
+            .iter()
+            .all(|(perm, _)| *perm != "organizations_read")
+    );
+}
+
+#[tokio::test]
+async fn v2_members_project_scoped_role_objects_decode_and_evaluate_admin_mfa() {
+    // 1) Project-scoped administrator role with `{ref, name}` project objects matching
+    //    https://api.supabase.com/api/v2-json (`v2-list-organization-members`) decodes cleanly and
+    //    fails admin MFA when `mfa_enabled` is false.
+    let fake = FakeSupabase::start().await;
+    let project_admin_roles = vec![json!({
+        "name": "administrator",
+        "scope": "project",
+        "projects": [
+            { "ref": PROD_PROJECT, "name": "Production" }
+        ]
+    })];
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2("usr-ana", "ana@northwind.example", Some(true), false, &["owner"]),
+                member_v2_custom(
+                    "usr-proj-admin",
+                    Some("proj-admin@northwind.example"),
+                    Some(false),
+                    false,
+                    project_admin_roles.clone(),
+                ),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let collected = observe(
+        &config,
+        Some(default_hr_roster()),
+        &run_settings(Some(7), Some(vec![])),
+        super::deadline(),
+    )
+    .await;
+
+    assert!(collected.receipt.inputs.members_error.is_none());
+    assert_eq!(collected.health.state, HealthState::Verified);
+    let proj_admin = collected
+        .receipt
+        .inputs
+        .members
+        .iter()
+        .find(|member| member.id == "usr-proj-admin")
+        .expect("project-scoped admin must be decoded");
+    assert_eq!(
+        proj_admin.roles[0].projects,
+        vec![MemberRoleProject {
+            ref_id: PROD_PROJECT.to_owned(),
+            name: "Production".to_owned(),
+        }]
+    );
+    let map = by_rule(&collected.results);
+    assert_eq!(map[ORG_ADMINS_MFA.id].outcome(), Outcome::Failed);
+    assert_eq!(map[ORG_MEMBERS_MFA.id].outcome(), Outcome::Failed);
+    assert_eq!(map[ORG_LEAVERS_REMOVED.id].outcome(), Outcome::Passed);
+    let roundtrip: Receipt =
+        serde_json::from_str(&serde_json::to_string(&collected.receipt).unwrap()).unwrap();
+    assert!(roundtrip.replay(WORKSPACE).is_some());
+    verify_all_portable(&collected.results);
+
+    // 2) Enabling MFA on the project-scoped admin passes both MFA checks.
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2("usr-ana", "ana@northwind.example", Some(true), false, &["owner"]),
+                member_v2_custom(
+                    "usr-proj-admin",
+                    Some("proj-admin@northwind.example"),
+                    Some(true),
+                    false,
+                    project_admin_roles,
+                ),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let passed = observe(
+        &config,
+        Some(default_hr_roster()),
+        &run_settings(Some(7), Some(vec![])),
+        super::deadline(),
+    )
+    .await;
+    assert_eq!(by_rule(&passed.results)[ORG_ADMINS_MFA.id].outcome(), Outcome::Passed);
+    assert_eq!(by_rule(&passed.results)[ORG_MEMBERS_MFA.id].outcome(), Outcome::Passed);
+    verify_all_portable(&passed.results);
+
+    // 3) Legacy string-shaped `projects: ["proj-prod-01"]` is rejected as InvalidResponse.
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2_custom(
+                    "usr-bad",
+                    Some("bad@northwind.example"),
+                    Some(true),
+                    false,
+                    vec![json!({
+                        "name": "administrator",
+                        "scope": "project",
+                        "projects": [PROD_PROJECT]
+                    })],
+                ),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let invalid = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        invalid.receipt.inputs.members_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        by_rule(&invalid.results)[ORG_ADMINS_MFA.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn organization_endpoint_403_reports_organization_admin_read() {
+    let fake = FakeSupabase::start().await;
+    fake.set(
+        &format!("/v1/organizations/{ORG_SLUG}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+
+    assert!(collected.failure.is_none());
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        collected.receipt.inputs.missing_permissions,
+        vec![ORGANIZATION_ADMIN_READ.to_owned()]
+    );
+    let granted: BTreeMap<&str, Option<bool>> = rules::granted(&collected.receipt.inputs)
+        .into_iter()
+        .collect();
+    assert_eq!(granted[ORGANIZATION_ADMIN_READ], Some(false));
+    assert_eq!(granted[MEMBERS_READ], Some(true));
+
+    let map = by_rule(&collected.results);
+    for rule_id in [DATABASE_BACKUPS_ENABLED.id, DATABASE_PITR_ENABLED.id] {
+        let check = map[rule_id];
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission]
+        );
+        let text = serde_json::to_string(check.observations()).unwrap();
+        assert!(
+            text.contains(ORGANIZATION_ADMIN_READ),
+            "{rule_id} must name {ORGANIZATION_ADMIN_READ}: {text}"
+        );
+        assert!(
+            !text.contains("organizations_read"),
+            "{rule_id} must not name organizations_read: {text}"
+        );
+    }
+    verify_all_portable(&collected.results);
+}
+
+#[tokio::test]
+async fn leavers_check_degrades_on_email_less_members_while_preserving_confirmed_failures() {
+    // 1) Unmatched leaver + email-less Supabase member (`primary_email: null` or blank) must settle
+    //    to InsufficientEvidence (`source_unavailable`) with an evidence-gap observation, never
+    //    Passed.
+    let fake = FakeSupabase::start().await;
+    let dev_roles = vec![json!({ "name": "developer", "scope": "organization", "projects": [] })];
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2("usr-ana", "ana@northwind.example", Some(true), false, &["owner"]),
+                member_v2_custom("usr-no-email", None, Some(true), false, dev_roles.clone()),
+                member_v2_custom(
+                    "usr-blank-email",
+                    Some("   "),
+                    Some(true),
+                    false,
+                    dev_roles.clone(),
+                ),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let collected = observe(
+        &config,
+        Some(default_hr_roster()),
+        &run_settings(Some(7), None),
+        super::deadline(),
+    )
+    .await;
+    let check = by_rule(&collected.results)[ORG_LEAVERS_REMOVED.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    let gap = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "gap-members-missing-email")
+        .expect("evidence-gap observation must be recorded for email-less members");
+    assert!(gap.detail.contains("usr-no-email"));
+    assert!(gap.detail.contains("usr-blank-email"));
+    verify_all_portable(&collected.results);
+
+    // 2) Confirmed matched leaver failure alongside an email-less member remains Failed.
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2("usr-ana", "ana@northwind.example", Some(true), false, &["owner"]),
+                member_v2("usr-ben", "ben@northwind.example", Some(true), false, &["developer"]),
+                member_v2_custom("usr-no-email", None, Some(true), false, dev_roles.clone()),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let mixed_roster = hr_roster_recorded(
+        vec![
+            hr_person("w1", HrStatus::Active, None, Some("ana@northwind.example")),
+            hr_person(
+                "w2",
+                HrStatus::Leaver,
+                Some("2025-06-01"),
+                Some("ben@northwind.example"),
+            ),
+            hr_person(
+                "w3",
+                HrStatus::Leaver,
+                Some("2025-06-01"),
+                Some("cleo@northwind.example"),
+            ),
+        ],
+        true,
+    );
+    let confirmed_fail = observe(
+        &config,
+        Some(mixed_roster),
+        &run_settings(Some(7), None),
+        super::deadline(),
+    )
+    .await;
+    let failed_check = by_rule(&confirmed_fail.results)[ORG_LEAVERS_REMOVED.id];
+    assert_eq!(failed_check.outcome(), Outcome::Failed);
+    assert!(
+        failed_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "gap-members-missing-email")
+    );
+    verify_all_portable(&confirmed_fail.results);
+
+    // 3) All Supabase members lacking email -> Unknown coverage with SourceUnavailable.
+    fake.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({
+            "data": [
+                member_v2_custom("usr-only-no-email", None, Some(true), false, dev_roles),
+            ],
+            "links": { "next": null }
+        }))],
+    );
+    let all_missing = observe(
+        &config,
+        Some(default_hr_roster()),
+        &run_settings(Some(7), None),
+        super::deadline(),
+    )
+    .await;
+    let unknown_check = by_rule(&all_missing.results)[ORG_LEAVERS_REMOVED.id];
+    assert_eq!(unknown_check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unknown_check.collection().coverage.state(),
+        CoverageState::Unknown
+    );
+    assert_eq!(
+        unknown_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    verify_all_portable(&all_missing.results);
+}
+
+#[tokio::test]
+async fn pitr_fails_when_walg_disabled_or_physical_backup_timestamps_missing_or_invalid() {
+    let fake = FakeSupabase::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+
+    // 1) pitr_enabled: true with walg_enabled: false -> Failed.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::ok(json!({
+            "region": "us-east-1",
+            "walg_enabled": false,
+            "pitr_enabled": true,
+            "physical_backup_data": {
+                "earliest_physical_backup_date_unix": 1764000000,
+                "latest_physical_backup_date_unix": 1764900000
+            },
+            "backups": []
+        }))],
+    );
+    let walg_off = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let map = by_rule(&walg_off.results);
+    assert_eq!(map[DATABASE_PITR_ENABLED.id].outcome(), Outcome::Failed);
+    assert_eq!(map[DATABASE_BACKUPS_ENABLED.id].outcome(), Outcome::Failed);
+    verify_all_portable(&walg_off.results);
+
+    // 2) pitr_enabled: true with physical_backup_data: null -> Failed.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::ok(json!({
+            "region": "us-east-1",
+            "walg_enabled": true,
+            "pitr_enabled": true,
+            "physical_backup_data": null,
+            "backups": []
+        }))],
+    );
+    let missing_ts = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let map = by_rule(&missing_ts.results);
+    assert_eq!(map[DATABASE_PITR_ENABLED.id].outcome(), Outcome::Failed);
+    assert_eq!(map[DATABASE_BACKUPS_ENABLED.id].outcome(), Outcome::Failed);
+    verify_all_portable(&missing_ts.results);
+
+    // 3) pitr_enabled: true with inverted timestamps (latest < earliest) -> Failed.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::ok(json!({
+            "region": "us-east-1",
+            "walg_enabled": true,
+            "pitr_enabled": true,
+            "physical_backup_data": {
+                "earliest_physical_backup_date_unix": 1764900000,
+                "latest_physical_backup_date_unix": 1764000000
+            },
+            "backups": []
+        }))],
+    );
+    let inverted_ts = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&inverted_ts.results)[DATABASE_PITR_ENABLED.id].outcome(),
+        Outcome::Failed
+    );
+    verify_all_portable(&inverted_ts.results);
+
+    // 4) pitr_enabled: true with zero earliest timestamp -> Failed.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::ok(json!({
+            "region": "us-east-1",
+            "walg_enabled": true,
+            "pitr_enabled": true,
+            "physical_backup_data": {
+                "earliest_physical_backup_date_unix": 0,
+                "latest_physical_backup_date_unix": 1764900000
+            },
+            "backups": []
+        }))],
+    );
+    let zero_ts = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&zero_ts.results)[DATABASE_PITR_ENABLED.id].outcome(),
+        Outcome::Failed
+    );
+    verify_all_portable(&zero_ts.results);
+}
+
+#[tokio::test]
+async fn security_advisor_plan_gated_lints_degrade_when_eligibility_unverified() {
+    let lint = |name: &str| {
+        json!({
+            "name": name,
+            "title": name,
+            "level": "ERROR",
+            "categories": ["SECURITY"],
+            "detail": format!("Finding {name}")
+        })
+    };
+
+    // 1) Organization endpoint 403 (`PlanTier::Unknown`) + `auth_leaked_password_protection` &
+    //    `no_backup_admin` -> InsufficientEvidence (`missing_permission` naming
+    //    `organization_admin_read`), NEVER Failed.
+    let fake = FakeSupabase::start().await;
+    fake.set(
+        &format!("/v1/organizations/{ORG_SLUG}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [lint("auth_leaked_password_protection"), lint("no_backup_admin")]
+        }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&collected.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    let obs_text = serde_json::to_string(check.observations()).unwrap();
+    assert!(
+        obs_text.contains(ORGANIZATION_ADMIN_READ),
+        "must name {ORGANIZATION_ADMIN_READ}: {obs_text}"
+    );
+    verify_all_portable(&collected.results);
+
+    // 2) Pro org with `backups_read` 403 + `pitr_not_enabled` -> InsufficientEvidence
+    //    (`missing_permission` naming `backups_read`), NEVER Failed.
+    let fake_pitr = FakeSupabase::start().await;
+    fake_pitr.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake_pitr.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [lint("pitr_not_enabled")] }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake_pitr.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&collected.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    let obs_text = serde_json::to_string(check.observations()).unwrap();
+    assert!(obs_text.contains(BACKUPS_READ), "{obs_text}");
+    verify_all_portable(&collected.results);
+
+    // 3) Free plan org with `ssl_not_enforced` -> InsufficientEvidence (`out_of_licence`).
+    let fake_free = FakeSupabase::start().await;
+    fake_free.seed_free_plan();
+    fake_free.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [lint("ssl_not_enforced")] }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake_free.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&collected.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+    verify_all_portable(&collected.results);
+
+    // 4) Pro org with `/ssl-enforcement` 403 + `ssl_not_enforced` -> InsufficientEvidence
+    //    (`missing_permission` naming `database_ssl_config_read`), NEVER Failed; and with
+    //    `/network-restrictions` 403 + `network_restrictions_not_set` -> names
+    //    `database_network_restrictions_read`.
+    let fake_ssl = FakeSupabase::start().await;
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/ssl-enforcement"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [lint("ssl_not_enforced")] }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake_ssl.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&collected.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        serde_json::to_string(check.observations())
+            .unwrap()
+            .contains(SSL_CONFIG_READ)
+    );
+
+    fake_ssl.seed_healthy_pro();
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({
+            "lints": [lint("network_restrictions_not_set")]
+        }))],
+    );
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&collected.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        serde_json::to_string(check.observations())
+            .unwrap()
+            .contains(NETWORK_RESTRICTIONS_READ)
+    );
+
+    // 5) Non-plan-gated ERROR lint (`rls_disabled_in_public`) STILL fails even when org is 403,
+    //    and `ssl_not_enforced` fails when confirmed eligible on a paid org with readable SSL.
+    fake_ssl.seed_healthy_pro();
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [lint("ssl_not_enforced")] }))],
+    );
+    let eligible_fail = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&eligible_fail.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
+        Outcome::Failed
+    );
+
+    fake_ssl.set(
+        &format!("/v1/organizations/{ORG_SLUG}"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    fake_ssl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({ "lints": [lint("rls_disabled_in_public")] }))],
+    );
+    let non_gated_fail = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&non_gated_fail.results)[SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id].outcome(),
+        Outcome::Failed
+    );
+    verify_all_portable(&non_gated_fail.results);
+}
+
+#[tokio::test]
+async fn http_400_and_404_error_mapping_restricts_plan_gated_to_documented_refusals() {
+    // 1) HTTP 400 on `/advisors/security` and `/database/backups` (paid org), and HTTP 404 on
+    //    `/network-restrictions` and `/ssl-enforcement`, MUST map to `SourceError::Unavailable`
+    //    (`source_unavailable`) and degrade health — NEVER `PlanGated` (`out_of_licence`).
+    let fake = FakeSupabase::start().await;
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "Database is restarting" }),
+        )],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "Invalid backup query" }),
+        )],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::status(StatusCode::NOT_FOUND)],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/ssl-enforcement"),
+        vec![Page::status(StatusCode::NOT_FOUND)],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+    let collected = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    let snapshot = &collected.receipt.inputs.project_snapshots[PROD_PROJECT];
+    assert_eq!(
+        snapshot.security_advisors_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(snapshot.backups_error, Some(SourceError::Unavailable));
+    assert_eq!(
+        snapshot.network_restrictions_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(
+        snapshot.ssl_enforcement_error,
+        Some(SourceError::Unavailable)
+    );
+    let map = by_rule(&collected.results);
+    for rule_id in [
+        NETWORK_RESTRICTIONS_APPLIED.id,
+        SSL_ENFORCEMENT_ENABLED.id,
+        DATABASE_BACKUPS_ENABLED.id,
+        DATABASE_PITR_ENABLED.id,
+        SECURITY_ADVISOR_RLS_PROTECTED.id,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id,
+    ] {
+        let check = map[rule_id];
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "{rule_id}"
+        );
+    }
+    verify_all_portable(&collected.results);
+
+    // 2) Arbitrary HTTP 400 on `/network-restrictions` and `/ssl-enforcement` -> Unavailable.
+    fake.seed_healthy_pro();
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "Unexpected parameter" }),
+        )],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/ssl-enforcement"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "Malformed request" }),
+        )],
+    );
+    let arbitrary_400 = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(arbitrary_400.health.state, HealthState::Degraded);
+    let snapshot = &arbitrary_400.receipt.inputs.project_snapshots[PROD_PROJECT];
+    assert_eq!(
+        snapshot.network_restrictions_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(
+        snapshot.ssl_enforcement_error,
+        Some(SourceError::Unavailable)
+    );
+
+    // 3) Documented HTTP 400 plan/HA refusals and HTTP 402 -> PlanGated (`out_of_licence`),
+    //    keeping connection health Verified.
+    fake.seed_healthy_pro();
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "Project is not allowed to set up network restrictions" }),
+        )],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/ssl-enforcement"),
+        vec![Page::status_body(
+            StatusCode::BAD_REQUEST,
+            json!({ "message": "SSL enforcement cannot be modified on High Availability projects" }),
+        )],
+    );
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::status(StatusCode::PAYMENT_REQUIRED)],
+    );
+    let documented = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(documented.health.state, HealthState::Verified);
+    let snapshot = &documented.receipt.inputs.project_snapshots[PROD_PROJECT];
+    assert_eq!(
+        snapshot.network_restrictions_error,
+        Some(SourceError::PlanGated)
+    );
+    assert_eq!(snapshot.ssl_enforcement_error, Some(SourceError::PlanGated));
+    assert_eq!(snapshot.backups_error, Some(SourceError::PlanGated));
+    let map = by_rule(&documented.results);
+    for rule_id in [
+        NETWORK_RESTRICTIONS_APPLIED.id,
+        SSL_ENFORCEMENT_ENABLED.id,
+        DATABASE_BACKUPS_ENABLED.id,
+        DATABASE_PITR_ENABLED.id,
+    ] {
+        assert_eq!(
+            map[rule_id].collection().coverage.reasons(),
+            &[CoverageReason::OutOfLicence],
+            "{rule_id}"
+        );
+    }
+    verify_all_portable(&documented.results);
+}
+
+#[tokio::test]
+async fn auth_mfa_nullable_flags_degrade_unless_every_factor_is_explicitly_disabled() {
+    let fake = FakeSupabase::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+
+    // 1) TOTP flags null while paid Phone & WebAuthn factors are false -> InsufficientEvidence
+    //    (NEVER Failed).
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![Page::ok(json!({
+            "mfa_totp_enroll_enabled": null,
+            "mfa_totp_verify_enabled": true,
+            "mfa_phone_enroll_enabled": false,
+            "mfa_phone_verify_enabled": false,
+            "mfa_web_authn_enroll_enabled": false,
+            "mfa_web_authn_verify_enabled": false,
+            "mfa_max_enrolled_factors": 10
+        }))],
+    );
+    let totp_null = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let check = by_rule(&totp_null.results)[AUTH_MFA_ENABLED.id];
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    verify_all_portable(&totp_null.results);
+
+    // 2) TOTP disabled, Phone disabled, WebAuthn null -> InsufficientEvidence (WebAuthn unknown).
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![Page::ok(json!({
+            "mfa_totp_enroll_enabled": false,
+            "mfa_totp_verify_enabled": false,
+            "mfa_phone_enroll_enabled": false,
+            "mfa_phone_verify_enabled": false,
+            "mfa_web_authn_enroll_enabled": null,
+            "mfa_web_authn_verify_enabled": null,
+            "mfa_max_enrolled_factors": 10
+        }))],
+    );
+    let webauthn_null = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&webauthn_null.results)[AUTH_MFA_ENABLED.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 3) Every factor explicitly disabled (enroll OR verify false on each) -> Failed.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![Page::ok(json!({
+            "mfa_totp_enroll_enabled": true,
+            "mfa_totp_verify_enabled": false,
+            "mfa_phone_enroll_enabled": false,
+            "mfa_phone_verify_enabled": true,
+            "mfa_web_authn_enroll_enabled": false,
+            "mfa_web_authn_verify_enabled": false,
+            "mfa_max_enrolled_factors": 10
+        }))],
+    );
+    let all_disabled = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&all_disabled.results)[AUTH_MFA_ENABLED.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 4) mfa_max_enrolled_factors < 1 fails even if factor flags are null.
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![Page::ok(json!({
+            "mfa_totp_enroll_enabled": null,
+            "mfa_totp_verify_enabled": null,
+            "mfa_phone_enroll_enabled": null,
+            "mfa_phone_verify_enabled": null,
+            "mfa_web_authn_enroll_enabled": null,
+            "mfa_web_authn_verify_enabled": null,
+            "mfa_max_enrolled_factors": 0
+        }))],
+    );
+    let zero_factors = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&zero_factors.results)[AUTH_MFA_ENABLED.id].outcome(),
+        Outcome::Failed
+    );
+    verify_all_portable(&zero_factors.results);
+}
+
+#[tokio::test]
+async fn paused_projects_advisor_markers_network_rate_limit_reset_and_wrappers() {
+    // 1) Paused (`INACTIVE`) non-branch project is not queried and degrades all 8 project checks
+    //    to InsufficientEvidence (`source_unavailable`), while decoding `inserted_at`.
+    let fake = FakeSupabase::start().await;
+    let paused_ref = "proj-paused-02";
+    fake.set(
+        &format!("/v1/organizations/{ORG_SLUG}/projects?offset=0&limit=100"),
+        vec![Page::ok(json!({
+            "projects": [project_entry(paused_ref, "Staging Paused", "INACTIVE", false)],
+            "pagination": { "count": 1, "limit": 100, "offset": 0 }
+        }))],
+    );
+    let (_dir, file) = token_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        ORG_SLUG,
+        fake.origin.clone(),
+        file,
+        Duration::from_millis(1),
+    );
+    let paused = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        paused.receipt.inputs.projects[0].inserted_at.as_deref(),
+        Some("2025-01-10T00:00:00Z")
+    );
+    assert_eq!(
+        fake.hits(&format!("/v1/projects/{paused_ref}/network-restrictions")),
+        0
+    );
+    assert_eq!(
+        fake.hits(&format!("/v1/projects/{paused_ref}/advisors/security")),
+        0
+    );
+    let map = by_rule(&paused.results);
+    for rule_id in [
+        NETWORK_RESTRICTIONS_APPLIED.id,
+        SSL_ENFORCEMENT_ENABLED.id,
+        DATABASE_BACKUPS_ENABLED.id,
+        SECURITY_ADVISOR_RLS_PROTECTED.id,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id,
+        STORAGE_BUCKETS_NOT_PUBLIC.id,
+        DATABASE_PITR_ENABLED.id,
+        AUTH_MFA_ENABLED.id,
+    ] {
+        let check = map[rule_id];
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "{rule_id}"
+        );
+    }
+    verify_all_portable(&paused.results);
+
+    // 2) Security Advisor `advisor_check_unavailable` and `project_not_active` markers ->
+    //    InsufficientEvidence (`source_unavailable`).
+    fake.seed_healthy_pro();
+    for marker in ["advisor_check_unavailable", "project_not_active"] {
+        fake.set(
+            &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+            vec![Page::ok(json!({
+                "lints": [{
+                    "name": marker,
+                    "title": marker,
+                    "level": "INFO",
+                    "categories": null
+                }]
+            }))],
+        );
+        let marked = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+        let map = by_rule(&marked.results);
+        for rule_id in [
+            SECURITY_ADVISOR_RLS_PROTECTED.id,
+            SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id,
+        ] {
+            let check = map[rule_id];
+            assert_eq!(
+                check.outcome(),
+                Outcome::InsufficientEvidence,
+                "{marker} / {rule_id}"
+            );
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[CoverageReason::SourceUnavailable],
+                "{marker} / {rule_id}"
+            );
+        }
+    }
+
+    // 3) Network restrictions: `status: "stored"` -> Failed; `::/0` -> Failed; `dbAllowedCidrsV6:
+    //    null` -> Passed; empty `config: {}` (no CIDR lists) -> InsufficientEvidence.
+    fake.seed_healthy_pro();
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::ok(json!({
+            "entitlement": "allowed",
+            "status": "stored",
+            "config": { "dbAllowedCidrs": ["203.0.113.0/24"], "dbAllowedCidrsV6": [] }
+        }))],
+    );
+    let stored = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&stored.results)[NETWORK_RESTRICTIONS_APPLIED.id].outcome(),
+        Outcome::Failed
+    );
+
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::ok(json!({
+            "entitlement": "allowed",
+            "status": "applied",
+            "config": { "dbAllowedCidrs": ["203.0.113.0/24"], "dbAllowedCidrsV6": ["::/0"] }
+        }))],
+    );
+    let open_v6 = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&open_v6.results)[NETWORK_RESTRICTIONS_APPLIED.id].outcome(),
+        Outcome::Failed
+    );
+
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::ok(json!({
+            "entitlement": "allowed",
+            "status": "applied",
+            "config": { "dbAllowedCidrs": ["203.0.113.0/24"], "dbAllowedCidrsV6": null }
+        }))],
+    );
+    let null_v6 = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&null_v6.results)[NETWORK_RESTRICTIONS_APPLIED.id].outcome(),
+        Outcome::Passed
+    );
+
+    fake.set(
+        &format!("/v1/projects/{PROD_PROJECT}/network-restrictions"),
+        vec![Page::ok(json!({
+            "entitlement": "allowed",
+            "status": "applied",
+            "config": {}
+        }))],
+    );
+    let empty_cfg = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&empty_cfg.results)[NETWORK_RESTRICTIONS_APPLIED.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 4) End-to-end 429 retry honoring `X-RateLimit-Reset` (without `Retry-After`) and stopping
+    //    when wait exceeds deadline.
+    let fake_rl = FakeSupabase::start().await;
+    fake_rl.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS).header("x-ratelimit-reset", "0"),
+            Page::ok(auth_config_payload(true, true, 10)),
+        ],
+    );
+    let (_dir, file_rl) = token_file();
+    let config_rl = Config::fixture_with_backoff(
+        WORKSPACE,
+        ORG_SLUG,
+        fake_rl.origin.clone(),
+        file_rl,
+        Duration::from_millis(1),
+    );
+    let retried = observe(&config_rl, None, &RunSettings::defaults(), super::deadline()).await;
+    assert_eq!(
+        by_rule(&retried.results)[AUTH_MFA_ENABLED.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        fake_rl.hits(&format!("/v1/projects/{PROD_PROJECT}/config/auth")),
+        2
+    );
+
+    let fake_rl_over = FakeSupabase::start().await;
+    fake_rl_over.set(
+        &format!("/v1/projects/{PROD_PROJECT}/config/auth"),
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("x-ratelimit-reset", "99999")],
+    );
+    let (_dir, file_rl_over) = token_file();
+    let config_rl_over = Config::fixture_with_backoff(
+        WORKSPACE,
+        ORG_SLUG,
+        fake_rl_over.origin.clone(),
+        file_rl_over,
+        Duration::from_millis(1),
+    );
+    let over_deadline = observe(
+        &config_rl_over,
+        None,
+        &RunSettings::defaults(),
+        super::deadline(),
+    )
+    .await;
+    let auth_rl = by_rule(&over_deadline.results)[AUTH_MFA_ENABLED.id];
+    assert_eq!(auth_rl.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        auth_rl.collection().coverage.reasons(),
+        &[CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        fake_rl_over.hits(&format!("/v1/projects/{PROD_PROJECT}/config/auth")),
+        1
+    );
+
+    // 5) Missing required list wrappers (`data`/`links`, `projects`, `lints`, `backups`) decode as
+    //    `SourceError::InvalidResponse` -> InsufficientEvidence, NEVER Passed or Failed.
+    let fake_wrap = FakeSupabase::start().await;
+    fake_wrap.set(
+        &format!("/v2/organizations/{ORG_SLUG}/members?page%5Bsize%5D=100"),
+        vec![Page::ok(json!({ "data": [] }))],
+    );
+    fake_wrap.set(
+        &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
+        vec![Page::ok(json!({}))],
+    );
+    fake_wrap.set(
+        &format!("/v1/projects/{PROD_PROJECT}/database/backups"),
+        vec![Page::ok(json!({
+            "region": "us-east-1",
+            "walg_enabled": false,
+            "pitr_enabled": false,
+            "physical_backup_data": null
+        }))],
+    );
+    let (_dir, file_wrap) = token_file();
+    let config_wrap = Config::fixture(WORKSPACE, ORG_SLUG, fake_wrap.origin.clone(), file_wrap);
+    let bad_wrap = observe(
+        &config_wrap,
+        None,
+        &RunSettings::defaults(),
+        super::deadline(),
+    )
+    .await;
+    assert_eq!(
+        bad_wrap.receipt.inputs.members_error,
+        Some(SourceError::InvalidResponse)
+    );
+    let snap = &bad_wrap.receipt.inputs.project_snapshots[PROD_PROJECT];
+    assert_eq!(
+        snap.security_advisors_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(snap.backups_error, Some(SourceError::InvalidResponse));
+    let map = by_rule(&bad_wrap.results);
+    for rule_id in [
+        ORG_ADMINS_MFA.id,
+        ORG_MEMBERS_MFA.id,
+        SECURITY_ADVISOR_RLS_PROTECTED.id,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.id,
+        DATABASE_BACKUPS_ENABLED.id,
+        DATABASE_PITR_ENABLED.id,
+    ] {
+        assert_eq!(
+            map[rule_id].outcome(),
+            Outcome::InsufficientEvidence,
+            "{rule_id}"
+        );
+    }
+    verify_all_portable(&bad_wrap.results);
 }

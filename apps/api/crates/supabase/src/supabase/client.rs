@@ -10,14 +10,14 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{
-    AdvisorLint, AuthConfig, BackupEntry, Backups, MemberRole, NetworkRestrictions, OrgMember,
-    Organization, PhysicalBackupData, Project, SecurityAdvisorReport, SourceError, SslEnforcement,
-    StorageBucket,
+    AdvisorLint, AuthConfig, BackupEntry, Backups, MemberRole, MemberRoleProject,
+    NetworkRestrictions, OrgMember, Organization, PhysicalBackupData, Project,
+    SecurityAdvisorReport, SourceError, SslEnforcement, StorageBucket,
 };
 
 /// The production Supabase Management API origin.
@@ -76,8 +76,9 @@ pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     Some((at - now).to_std().unwrap_or(Duration::ZERO))
 }
 
-/// Parses an `X-RateLimit-Reset` header value: Unix epoch seconds (when >= 1_000_000_000) or
-/// delay-seconds / HTTP-date via [`retry_after`].
+/// Parses an `X-RateLimit-Reset` header value: seconds remaining until reset (per
+/// https://supabase.com/docs/reference/api/introduction), Unix epoch seconds (when >= 1_000_000_000),
+/// or HTTP-date via [`retry_after`].
 pub(crate) fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     let value = value.trim();
     if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -107,25 +108,75 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     at.with_year(year).map(|at| at.and_utc())
 }
 
+/// Decodes an optional JSON array where both omitted keys and explicit `null` map to an empty `Vec`.
+fn null_as_empty_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<Vec<T>>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
+/// Error body envelope returned by Supabase Management API 400 responses.
+/// Inspected only in memory to classify documented plan/High Availability refusals; never logged
+/// or persisted.
+#[derive(Deserialize)]
+struct RawErrorBody {
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
 enum FetchError {
-    Status(StatusCode),
+    Status(StatusCode, Vec<u8>),
     Source(SourceError),
 }
 
 impl FetchError {
-    fn into_source(self, bad_request_is_plan_gate: bool) -> SourceError {
+    fn into_source(self) -> SourceError {
         match self {
             Self::Source(error) => error,
-            Self::Status(StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND)
-                if bad_request_is_plan_gate =>
+            Self::Status(_, _) => SourceError::Unavailable,
+        }
+    }
+
+    /// Maps documented HTTP 400 plan/entitlement or High Availability refusals on
+    /// `/network-restrictions` and `/ssl-enforcement` to [`SourceError::PlanGated`], while keeping
+    /// HTTP 404 and arbitrary HTTP 400 responses as [`SourceError::Unavailable`].
+    ///
+    /// Verified against:
+    /// - https://api.supabase.com/api/v1-json
+    /// - https://raw.githubusercontent.com/supabase/supabase/master/apps/studio/data/network-restrictions/network-restrictions-query.ts
+    /// - https://raw.githubusercontent.com/supabase/supabase/master/apps/studio/data/ssl-enforcement/ssl-enforcement-query.ts
+    /// - https://raw.githubusercontent.com/supabase/supabase/master/apps/studio/components/interfaces/Settings/Database/SSLConfiguration.tsx
+    fn into_source_with_bad_request_gate(self, expected_phrase: &str) -> SourceError {
+        match self {
+            Self::Source(error) => error,
+            Self::Status(StatusCode::BAD_REQUEST, body)
+                if is_documented_plan_or_ha_refusal(&body, expected_phrase) =>
             {
                 SourceError::PlanGated
             }
-            Self::Status(_) => SourceError::Unavailable,
+            Self::Status(_, _) => SourceError::Unavailable,
         }
     }
 }
 
+fn is_documented_plan_or_ha_refusal(body: &[u8], expected_phrase: &str) -> bool {
+    let Ok(raw) = serde_json::from_slice::<RawErrorBody>(body) else {
+        return false;
+    };
+    let matches_text = |text: &str| {
+        let lower = text.to_ascii_lowercase();
+        lower.contains(expected_phrase) || lower.contains("high availability")
+    };
+    raw.message.as_deref().is_some_and(matches_text)
+        || raw.error.as_deref().is_some_and(matches_text)
+}
+
+/// Organization metadata from `GET /v1/organizations/{slug}` (`v1-get-an-organization`).
+/// Spec: https://api.supabase.com/api/v1-json (`x-fga-permissions: organization_admin_read`).
 #[derive(Deserialize)]
 struct RawOrganization {
     #[serde(default)]
@@ -138,11 +189,13 @@ struct RawOrganization {
     plan: Option<String>,
 }
 
+/// Paginated organization members page from `GET /v2/organizations/{slug}/members`
+/// (`v2-list-organization-members`). Both `data` and `links` are required in
+/// https://api.supabase.com/api/v2-json.
 #[derive(Deserialize)]
 struct RawV2MembersPage {
     data: Vec<RawV2Member>,
-    #[serde(default)]
-    links: Option<RawLinks>,
+    links: RawLinks,
 }
 
 #[derive(Deserialize)]
@@ -167,8 +220,17 @@ struct RawV2MemberAttributes {
     mfa_enabled: Option<bool>,
     #[serde(default)]
     is_sso_user: Option<bool>,
-    #[serde(default)]
     roles: Vec<RawV2MemberRole>,
+}
+
+/// Project scope object inside `attributes.roles[].projects[]` from
+/// `GET /v2/organizations/{slug}/members`.
+/// Spec: https://api.supabase.com/api/v2-json (`v2-list-organization-members`).
+#[derive(Deserialize)]
+struct RawV2MemberRoleProject {
+    #[serde(rename = "ref")]
+    ref_id: String,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -176,8 +238,7 @@ struct RawV2MemberRole {
     name: String,
     #[serde(default)]
     scope: Option<String>,
-    #[serde(default)]
-    projects: Vec<String>,
+    projects: Vec<RawV2MemberRoleProject>,
 }
 
 #[derive(Deserialize)]
@@ -200,6 +261,9 @@ struct RawProjectsPagination {
     offset: Option<usize>,
 }
 
+/// Paginated project listing from `GET /v1/organizations/{slug}/projects`
+/// (`v1-get-all-projects-for-organization`). Both `projects` and `pagination` are required in
+/// https://api.supabase.com/api/v1-json.
 #[derive(Deserialize)]
 struct RawProjectsEnvelope {
     projects: Vec<RawProject>,
@@ -213,12 +277,12 @@ enum RawProjectsResponse {
     List(Vec<RawProject>),
 }
 
+/// Project entry from `GET /v1/organizations/{slug}/projects` (`v1-get-all-projects-for-organization`).
+/// Spec: https://api.supabase.com/api/v1-json (uses `ref` and `inserted_at`, not `id`/`created_at`).
 #[derive(Deserialize)]
 struct RawProject {
-    #[serde(default, rename = "ref")]
-    ref_field: Option<String>,
-    #[serde(default)]
-    id: Option<String>,
+    #[serde(rename = "ref")]
+    ref_field: String,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -228,15 +292,15 @@ struct RawProject {
     #[serde(default)]
     is_branch: Option<bool>,
     #[serde(default)]
-    created_at: Option<DateTime<Utc>>,
+    inserted_at: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct RawNetworkRestrictionsConfig {
     #[serde(default, rename = "dbAllowedCidrs", alias = "db_allowed_cidrs")]
-    db_allowed_cidrs: Vec<String>,
+    db_allowed_cidrs: Option<Vec<String>>,
     #[serde(default, rename = "dbAllowedCidrsV6", alias = "db_allowed_cidrs_v6")]
-    db_allowed_cidrs_v6: Vec<String>,
+    db_allowed_cidrs_v6: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -287,6 +351,9 @@ struct RawBackupEntry {
     inserted_at: Option<String>,
 }
 
+/// Response from `GET /v1/projects/{ref}/database/backups` (`v1-list-all-backups`).
+/// Spec: https://api.supabase.com/api/v1-json — returns `region`, `walg_enabled`, `pitr_enabled`,
+/// `backups` (required array), and `physical_backup_data`.
 #[derive(Deserialize)]
 struct RawBackups {
     #[serde(default)]
@@ -296,10 +363,7 @@ struct RawBackups {
     #[serde(default)]
     pitr_enabled: Option<bool>,
     #[serde(default)]
-    pitr_addon_provisioned: Option<bool>,
-    #[serde(default)]
     physical_backup_data: Option<RawPhysicalBackupData>,
-    #[serde(default)]
     backups: Vec<RawBackupEntry>,
 }
 
@@ -320,7 +384,7 @@ struct RawAdvisorLint {
     title: Option<String>,
     #[serde(default)]
     level: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     categories: Vec<String>,
     #[serde(default)]
     detail: Option<String>,
@@ -332,6 +396,8 @@ struct RawAdvisorLint {
     remediation: Option<String>,
 }
 
+/// Response from `GET /v1/projects/{ref}/advisors/security` (`v1-get-security-advisors`).
+/// `lints` is required in https://api.supabase.com/api/v1-json.
 #[derive(Deserialize)]
 struct RawSecurityAdvisorReport {
     lints: Vec<RawAdvisorLint>,
@@ -345,6 +411,9 @@ struct RawStorageBucket {
     public: Option<bool>,
 }
 
+/// Non-secret MFA flags from `GET /v1/projects/{ref}/config/auth` (`v1-get-auth-service-config`).
+/// All MFA fields are `nullable: true` in https://api.supabase.com/api/v1-json; secret fields
+/// (`jwt_secret`, `smtp_pass`, OAuth client secrets) are intentionally never decoded.
 #[derive(Deserialize)]
 struct RawAuthConfig {
     #[serde(default)]
@@ -361,10 +430,6 @@ struct RawAuthConfig {
     mfa_web_authn_verify_enabled: Option<bool>,
     #[serde(default)]
     mfa_max_enrolled_factors: Option<i64>,
-    #[serde(default)]
-    disable_signup: Option<bool>,
-    #[serde(default)]
-    external_email_enabled: Option<bool>,
 }
 
 /// Read-only HTTP client for the Supabase Management API at one origin.
@@ -485,7 +550,17 @@ impl Supabase {
                 | StatusCode::METHOD_NOT_ALLOWED
                 | StatusCode::GONE
                 | StatusCode::NOT_IMPLEMENTED) => {
-                    return Err(FetchError::Status(status));
+                    let body = if status == StatusCode::BAD_REQUEST {
+                        tokio::time::timeout_at(deadline, response.bytes())
+                            .await
+                            .ok()
+                            .and_then(Result::ok)
+                            .map(|bytes| bytes.to_vec())
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    return Err(FetchError::Status(status, body));
                 }
                 _ => return Err(FetchError::Source(SourceError::Unavailable)),
             }
@@ -505,7 +580,7 @@ impl Supabase {
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| err.into_source(false))?;
+            .map_err(FetchError::into_source)?;
         let raw: RawOrganization =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(Organization {
@@ -565,14 +640,21 @@ impl Supabase {
                                 .map(|role| MemberRole {
                                     name: role.name,
                                     scope: role.scope,
-                                    projects: role.projects,
+                                    projects: role
+                                        .projects
+                                        .into_iter()
+                                        .map(|project| MemberRoleProject {
+                                            ref_id: project.ref_id,
+                                            name: project.name,
+                                        })
+                                        .collect(),
                                 })
                                 .collect(),
                         }
                     }));
                     let next = page
                         .links
-                        .and_then(|links| links.next)
+                        .next
                         .map(|link| link.trim().to_owned())
                         .filter(|link| !link.is_empty());
                     let Some(next) = next else {
@@ -598,13 +680,14 @@ impl Supabase {
                     | StatusCode::METHOD_NOT_ALLOWED
                     | StatusCode::GONE
                     | StatusCode::NOT_IMPLEMENTED,
+                    _,
                 )) if first => {
                     return self.members_v1(slug, token, deadline).await;
                 }
                 Err(error) if first => {
                     return Listing {
                         items,
-                        error: Some(error.into_source(false)),
+                        error: Some(error.into_source()),
                     };
                 }
                 Err(FetchError::Source(SourceError::RateLimited)) => {
@@ -634,7 +717,7 @@ impl Supabase {
             Err(err) => {
                 return Listing {
                     items: Vec::new(),
-                    error: Some(err.into_source(false)),
+                    error: Some(err.into_source()),
                 };
             }
         };
@@ -697,7 +780,7 @@ impl Supabase {
                 Err(error) if first => {
                     return Listing {
                         items,
-                        error: Some(error.into_source(false)),
+                        error: Some(error.into_source()),
                     };
                 }
                 Err(FetchError::Source(SourceError::RateLimited)) => {
@@ -787,12 +870,18 @@ impl Supabase {
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| err.into_source(true))?;
+            .map_err(|err| {
+                err.into_source_with_bad_request_gate("not allowed to set up network restrictions")
+            })?;
         let raw: RawNetworkRestrictions =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         let (has_config, db_allowed_cidrs, db_allowed_cidrs_v6) = match raw.config {
-            Some(cfg) => (true, cfg.db_allowed_cidrs, cfg.db_allowed_cidrs_v6),
-            None => (false, Vec::new(), Vec::new()),
+            Some(cfg) if cfg.db_allowed_cidrs.is_some() || cfg.db_allowed_cidrs_v6.is_some() => (
+                true,
+                cfg.db_allowed_cidrs.unwrap_or_default(),
+                cfg.db_allowed_cidrs_v6.unwrap_or_default(),
+            ),
+            _ => (false, Vec::new(), Vec::new()),
         };
         Ok(NetworkRestrictions {
             entitlement: raw.entitlement,
@@ -816,7 +905,9 @@ impl Supabase {
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| err.into_source(true))?;
+            .map_err(|err| {
+                err.into_source_with_bad_request_gate("not allowed to configure ssl enforcements")
+            })?;
         let raw: RawSslEnforcement =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(SslEnforcement {
@@ -834,21 +925,20 @@ impl Supabase {
         if !valid_path_segment(project_ref) {
             return Err(SourceError::InvalidResponse);
         }
+        // Spec: https://api.supabase.com/api/v1-json (`v1-list-all-backups`) — HTTP 400 is not a
+        // documented plan gate (Free-plan gating is checked via `/v1/organizations/{slug}` and HTTP
+        // 402 via `fetch_raw`).
         let url = self.endpoint(&format!("/v1/projects/{project_ref}/database/backups"));
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| match err {
-                FetchError::Status(StatusCode::BAD_REQUEST) => SourceError::PlanGated,
-                other => other.into_source(false),
-            })?;
+            .map_err(FetchError::into_source)?;
         let raw: RawBackups =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(Backups {
             region: raw.region,
             walg_enabled: raw.walg_enabled,
             pitr_enabled: raw.pitr_enabled,
-            pitr_addon_provisioned: raw.pitr_addon_provisioned,
             physical_backup_data: raw.physical_backup_data.map(|data| PhysicalBackupData {
                 earliest_physical_backup_date_unix: data.earliest_physical_backup_date_unix,
                 latest_physical_backup_date_unix: data.latest_physical_backup_date_unix,
@@ -875,14 +965,14 @@ impl Supabase {
         if !valid_path_segment(project_ref) {
             return Err(SourceError::InvalidResponse);
         }
+        // Spec: https://api.supabase.com/api/v1-json (`v1-get-security-advisors`) — Security Advisor
+        // is available on all plans (Free–Enterprise), so HTTP 400 is an operational error
+        // (`SourceError::Unavailable`), never `PlanGated`.
         let url = self.endpoint(&format!("/v1/projects/{project_ref}/advisors/security"));
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| match err {
-                FetchError::Status(StatusCode::BAD_REQUEST) => SourceError::PlanGated,
-                other => other.into_source(false),
-            })?;
+            .map_err(FetchError::into_source)?;
         let raw: RawSecurityAdvisorReport =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(SecurityAdvisorReport {
@@ -925,7 +1015,7 @@ impl Supabase {
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| err.into_source(false))?;
+            .map_err(FetchError::into_source)?;
         let raw: Vec<RawStorageBucket> =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(raw
@@ -951,7 +1041,7 @@ impl Supabase {
         let bytes = self
             .fetch_raw(url, token, deadline)
             .await
-            .map_err(|err| err.into_source(false))?;
+            .map_err(FetchError::into_source)?;
         let raw: RawAuthConfig =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(AuthConfig {
@@ -962,8 +1052,6 @@ impl Supabase {
             mfa_web_authn_enroll_enabled: raw.mfa_web_authn_enroll_enabled,
             mfa_web_authn_verify_enabled: raw.mfa_web_authn_verify_enabled,
             mfa_max_enrolled_factors: raw.mfa_max_enrolled_factors,
-            disable_signup: raw.disable_signup,
-            external_email_enabled: raw.external_email_enabled,
         })
     }
 }
@@ -971,19 +1059,17 @@ impl Supabase {
 fn convert_projects(raw_projects: Vec<RawProject>) -> Result<Vec<Project>, SourceError> {
     let mut converted = Vec::with_capacity(raw_projects.len());
     for raw in raw_projects {
-        let ref_id = raw
-            .ref_field
-            .or(raw.id)
-            .map(|value| value.trim().to_owned())
-            .filter(|value| valid_path_segment(value))
-            .ok_or(SourceError::InvalidResponse)?;
+        let ref_id = raw.ref_field.trim().to_owned();
+        if !valid_path_segment(&ref_id) {
+            return Err(SourceError::InvalidResponse);
+        }
         converted.push(Project {
             ref_id,
             name: raw.name,
             region: raw.region,
             status: raw.status,
             is_branch: raw.is_branch,
-            created_at: raw.created_at,
+            inserted_at: raw.inserted_at,
         });
     }
     Ok(converted)

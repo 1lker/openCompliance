@@ -169,10 +169,23 @@ pub fn member_v2(
         .iter()
         .map(|name| json!({ "name": name, "scope": "organization", "projects": [] }))
         .collect();
+    member_v2_custom(id, Some(email), mfa_enabled, is_sso_user, roles)
+}
+
+/// Builds a v2 member entry with nullable `primary_email` and explicit `roles` objects
+/// matching https://api.supabase.com/api/v2-json (`v2-list-organization-members`).
+pub fn member_v2_custom(
+    id: &str,
+    email: Option<&str>,
+    mfa_enabled: Option<bool>,
+    is_sso_user: bool,
+    roles: Vec<Value>,
+) -> Value {
     let mut attributes = json!({
         "username": id,
         "primary_email": email,
         "is_sso_user": is_sso_user,
+        "avatar_url": null,
         "roles": roles,
     });
     if let Some(mfa) = mfa_enabled {
@@ -185,16 +198,18 @@ pub fn member_v2(
     })
 }
 
+/// Builds a project entry matching `GET /v1/organizations/{slug}/projects`
+/// (`v1-get-all-projects-for-organization`, https://api.supabase.com/api/v1-json).
 pub fn project_entry(ref_id: &str, name: &str, status: &str, is_branch: bool) -> Value {
     json!({
-        "id": ref_id,
         "ref": ref_id,
         "name": name,
-        "organization_slug": ORG_SLUG,
+        "cloud_provider": "AWS",
         "region": "us-east-1",
         "status": status,
         "is_branch": is_branch,
-        "created_at": "2025-01-10T00:00:00Z"
+        "inserted_at": "2025-01-10T00:00:00Z",
+        "databases": []
     })
 }
 

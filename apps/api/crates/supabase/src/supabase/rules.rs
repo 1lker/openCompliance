@@ -21,8 +21,13 @@ use crate::{
 };
 
 /// Fine-grained read-only Scoped PAT permissions (`x-fga-permissions`).
+/// Verified against https://api.supabase.com/api/v1-json, https://api.supabase.com/api/v2-json,
+/// and https://supabase.com/docs/guides/platform/personal-access-tokens.
 pub const MEMBERS_READ: &str = "members_read";
-pub const ORGANIZATIONS_READ: &str = "organizations_read";
+/// `GET /v1/organizations/{slug}` (`v1-get-an-organization`) requires `organization_admin_read`
+/// ("Organization settings (Read only)"), not `organizations_read` (which authorizes only
+/// `GET /v1/organizations`).
+pub const ORGANIZATION_ADMIN_READ: &str = "organization_admin_read";
 pub const ORGANIZATION_PROJECTS_READ: &str = "organization_projects_read";
 pub const NETWORK_RESTRICTIONS_READ: &str = "database_network_restrictions_read";
 pub const SSL_CONFIG_READ: &str = "database_ssl_config_read";
@@ -34,7 +39,7 @@ pub const AUTH_CONFIG_READ: &str = "auth_config_read";
 /// Every read-only permission the Supabase connector uses.
 pub const PERMISSIONS: [&str; 9] = [
     MEMBERS_READ,
-    ORGANIZATIONS_READ,
+    ORGANIZATION_ADMIN_READ,
     ORGANIZATION_PROJECTS_READ,
     NETWORK_RESTRICTIONS_READ,
     SSL_CONFIG_READ,
@@ -68,12 +73,15 @@ const RLS_EXPOSURE_LINTS: [&str; 14] = [
     "authenticated_dynamic_sql_function_executable",
 ];
 
-/// Security Advisor lints whose remediation requires a paid plan or paid add-on on the Free plan.
-const FREE_PLAN_GATED_LINTS: [&str; 4] = [
+/// Security Advisor lints whose remediation requires a paid plan, add-on, or configurable tier.
+/// Lint names verified against https://api.supabase.com/api/v1-json (`v1-get-security-advisors`)
+/// and plan gates against https://supabase.com/pricing.md.
+const FREE_PLAN_GATED_LINTS: [&str; 5] = [
     "pitr_not_enabled",
     "auth_leaked_password_protection",
     "network_restrictions_not_set",
     "no_backup_admin",
+    "ssl_not_enforced",
 ];
 
 const fn rule(
@@ -145,7 +153,11 @@ pub const DATABASE_BACKUPS_ENABLED: RuleIdentity = rule(
     "supabase-database-backups-enabled",
     "supabase-database-backups-enabled@1",
     "supabase-database-backups",
-    &[ORGANIZATIONS_READ, ORGANIZATION_PROJECTS_READ, BACKUPS_READ],
+    &[
+        ORGANIZATION_ADMIN_READ,
+        ORGANIZATION_PROJECTS_READ,
+        BACKUPS_READ,
+    ],
     "Automated database backups are active and completing without failure",
     "Every active non-branch Supabase project on a paid plan has healthy PITR backups or completed automated daily backups with no failed latest backup.",
 );
@@ -163,7 +175,11 @@ pub const SECURITY_ADVISOR_NO_CRITICAL_FINDINGS: RuleIdentity = rule(
     "supabase-security-advisor-no-critical-findings",
     "supabase-security-advisor-no-critical-findings@1",
     "supabase-advisor-critical",
-    &[ORGANIZATION_PROJECTS_READ, ADVISORS_READ],
+    &[
+        ORGANIZATION_ADMIN_READ,
+        ORGANIZATION_PROJECTS_READ,
+        ADVISORS_READ,
+    ],
     "No unresolved ERROR-level Supabase Security Advisor findings remain open",
     "Every active non-branch Supabase project has zero unresolved non-plan-gated ERROR-level Security Advisor findings.",
 );
@@ -181,9 +197,13 @@ pub const DATABASE_PITR_ENABLED: RuleIdentity = rule(
     "supabase-database-pitr-enabled",
     "supabase-database-pitr-enabled@1",
     "supabase-database-pitr",
-    &[ORGANIZATIONS_READ, ORGANIZATION_PROJECTS_READ, BACKUPS_READ],
+    &[
+        ORGANIZATION_ADMIN_READ,
+        ORGANIZATION_PROJECTS_READ,
+        BACKUPS_READ,
+    ],
     "Point-in-Time Recovery (PITR) is active and healthy on provisioned projects",
-    "Every active non-branch Supabase project with the Point-in-Time Recovery add-on provisioned has PITR and WAL-G enabled with valid physical backup timestamps.",
+    "Every active non-branch Supabase project with Point-in-Time Recovery enabled has WAL-G active with valid physical backup timestamps.",
 );
 
 pub const AUTH_MFA_ENABLED: RuleIdentity = rule(
@@ -245,7 +265,7 @@ pub const CATALOG: [CatalogRule; 11] = [
             checks: "Reads every Supabase organization member and the latest complete people roster recorded by an HR connector, matching each leaver's work email against member primary emails without regard to case. Multiple Supabase accounts (such as SSO and non-SSO) sharing one leaver's email all count as unremoved access for that leaver. When nobody who left is due yet, the result is not applicable.",
             passes_when: "The member list and HR roster were read in full, at least one leaver was judged, and every leaver past their end date plus Leaver grace days has no remaining Supabase organization membership.",
             fails_when: "Any leaver past their end date plus Leaver grace days still has one or more active memberships in the Supabase organization.",
-            insufficient_when: "The Supabase member list could not be read in full or is empty, no complete HR people roster is recorded, a leaver lacks a work email, multiple HR people share the matched email, or a leaver is still a member after their end date while Leaver grace days or their end date is unset.",
+            insufficient_when: "The Supabase member list could not be read in full or is empty, any Supabase member lacks a primary email so unmatched leavers cannot be confirmed removed, no complete HR people roster is recorded, a leaver lacks a work email, multiple HR people share the matched email, or a leaver is still a member after their end date while Leaver grace days or their end date is unset.",
         }],
     },
     CatalogRule {
@@ -275,13 +295,13 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: DATABASE_BACKUPS_ENABLED,
         resource_scope: "Every active non-branch project in the connected Supabase organization on a paid plan (preview branches are skipped).",
-        how_to_fix: "Upgrade production organizations to Pro, Team or Enterprise for automated daily backups (or enable PITR), and investigate any failed backup jobs. When evidence is insufficient, grant organizations_read, organization_projects_read and backups_read.",
+        how_to_fix: "Upgrade production organizations to Pro, Team or Enterprise for automated daily backups (or enable PITR), and investigate any failed backup jobs. When evidence is insufficient, grant organization_admin_read, organization_projects_read and backups_read.",
         versions: &[RuleVersion {
             version: DATABASE_BACKUPS_ENABLED.version,
             checks: "Reads the organization plan and each active non-branch project's backup state via GET /v1/projects/{ref}/database/backups, verifying either healthy PITR physical backups or completed daily backups with no failed latest backup.",
             passes_when: "The organization is on a paid plan and every active non-branch project either has healthy PITR with WAL-G and valid physical backup timestamps, or has at least one COMPLETED backup and its newest non-PENDING backup is COMPLETED.",
             fails_when: "An active non-branch project on a paid plan has no COMPLETED backup, has a FAILED newest non-PENDING backup, or has PITR enabled with unhealthy WAL-G or physical backup timestamps.",
-            insufficient_when: "The organization is on the Free plan (out of licence), projects are not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organizations_read, organization_projects_read or backups_read).",
+            insufficient_when: "The organization is on the Free plan (out of licence), projects are not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organization_admin_read, organization_projects_read or backups_read).",
         }],
     },
     CatalogRule {
@@ -299,13 +319,13 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
         resource_scope: "Every active non-branch project in the connected Supabase organization (preview branches are skipped).",
-        how_to_fix: "Review and remediate every open ERROR-level Security Advisor finding in the Supabase Dashboard. When evidence is insufficient, grant organization_projects_read and advisors_read (and organizations_read for plan context).",
+        how_to_fix: "Review and remediate every open ERROR-level Security Advisor finding in the Supabase Dashboard. When evidence is insufficient, grant organization_admin_read, organization_projects_read and advisors_read.",
         versions: &[RuleVersion {
             version: SECURITY_ADVISOR_NO_CRITICAL_FINDINGS.version,
             checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons.",
             passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
             fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
-            insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+            insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
         }],
     },
     CatalogRule {
@@ -323,13 +343,13 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: DATABASE_PITR_ENABLED,
         resource_scope: "Every active non-branch project in the connected Supabase organization with the Point-in-Time Recovery add-on (preview branches are skipped).",
-        how_to_fix: "Enable the Point-in-Time Recovery add-on under Project Settings -> Add-ons on Pro, Team or Enterprise plans and verify WAL-G archival timestamps populate. When evidence is insufficient, grant organizations_read, organization_projects_read and backups_read, or provision the PITR add-on.",
+        how_to_fix: "Enable the Point-in-Time Recovery add-on under Project Settings -> Add-ons on Pro, Team or Enterprise plans and verify WAL-G archival timestamps populate. When evidence is insufficient, grant organization_admin_read, organization_projects_read and backups_read, or enable the PITR add-on.",
         versions: &[RuleVersion {
             version: DATABASE_PITR_ENABLED.version,
             checks: "Reads the organization plan and each active non-branch project's backup state via GET /v1/projects/{ref}/database/backups to confirm PITR and WAL-G are enabled with valid physical backup timestamps.",
             passes_when: "The organization is on a paid plan and every active non-branch project has pitr_enabled true, walg_enabled true, and valid physical_backup_data earliest and latest Unix timestamps.",
-            fails_when: "An active non-branch project has PITR enabled or provisioned yet WAL-G is disabled, pitr_enabled is false while provisioned, or physical_backup_data lacks valid earliest and latest timestamps.",
-            insufficient_when: "The organization is on the Free plan or the paid PITR add-on is not provisioned on a project (out of licence), a project is not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organizations_read, organization_projects_read or backups_read).",
+            fails_when: "An active non-branch project has pitr_enabled true yet walg_enabled is false or physical_backup_data lacks valid earliest and latest Unix timestamps.",
+            insufficient_when: "The organization is on the Free plan or pitr_enabled is false (paid PITR add-on not enabled, out of licence), a project is not ACTIVE_HEALTHY, or organization, project or backup endpoints could not be read (missing organization_admin_read, organization_projects_read or backups_read).",
         }],
     },
     CatalogRule {
@@ -437,7 +457,7 @@ pub enum SourceError {
     Authentication,
     /// HTTP 403: token lacks the required read-only FGA permission or role.
     PermissionDenied,
-    /// HTTP 400/402/404 plan, add-on, High Availability or legacy project restriction.
+    /// HTTP 402 or documented HTTP 400 plan, add-on, or High Availability refusal.
     PlanGated,
     /// HTTP 429: Management API rate limit exceeded.
     RateLimited,
@@ -508,13 +528,22 @@ pub struct Organization {
     pub plan: Option<String>,
 }
 
+/// One project scope on a v2 role assignment (`attributes.roles[].projects[]`).
+/// Spec: https://api.supabase.com/api/v2-json (`v2-list-organization-members`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MemberRoleProject {
+    pub ref_id: String,
+    pub name: String,
+}
+
 /// One role assignment held by a Supabase organization member.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MemberRole {
     pub name: String,
     pub scope: Option<String>,
-    pub projects: Vec<String>,
+    pub projects: Vec<MemberRoleProject>,
 }
 
 /// Normalized Supabase organization member from v2 (primary) or v1 (fallback).
@@ -529,7 +558,8 @@ pub struct OrgMember {
     pub roles: Vec<MemberRole>,
 }
 
-/// Normalized Supabase project summary from `GET /v1/organizations/{slug}/projects`.
+/// Normalized Supabase project summary from `GET /v1/organizations/{slug}/projects`
+/// (`v1-get-all-projects-for-organization`, https://api.supabase.com/api/v1-json).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Project {
@@ -538,7 +568,7 @@ pub struct Project {
     pub region: Option<String>,
     pub status: Option<String>,
     pub is_branch: Option<bool>,
-    pub created_at: Option<DateTime<Utc>>,
+    pub inserted_at: Option<String>,
 }
 
 /// Normalized `GET /v1/projects/{ref}/network-restrictions` response.
@@ -578,15 +608,14 @@ pub struct PhysicalBackupData {
     pub latest_physical_backup_date_unix: Option<i64>,
 }
 
-/// Normalized `GET /v1/projects/{ref}/database/backups` response.
+/// Normalized `GET /v1/projects/{ref}/database/backups` response
+/// (`v1-list-all-backups`, https://api.supabase.com/api/v1-json).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Backups {
     pub region: Option<String>,
     pub walg_enabled: Option<bool>,
     pub pitr_enabled: Option<bool>,
-    #[serde(default)]
-    pub pitr_addon_provisioned: Option<bool>,
     pub physical_backup_data: Option<PhysicalBackupData>,
     pub backups: Vec<BackupEntry>,
 }
@@ -621,7 +650,8 @@ pub struct StorageBucket {
     pub public: Option<bool>,
 }
 
-/// Non-secret MFA flags decoded from `GET /v1/projects/{ref}/config/auth`.
+/// Non-secret MFA flags decoded from `GET /v1/projects/{ref}/config/auth`
+/// (`v1-get-auth-service-config`, https://api.supabase.com/api/v1-json).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AuthConfig {
@@ -632,8 +662,6 @@ pub struct AuthConfig {
     pub mfa_web_authn_enroll_enabled: Option<bool>,
     pub mfa_web_authn_verify_enabled: Option<bool>,
     pub mfa_max_enrolled_factors: Option<i64>,
-    pub disable_signup: Option<bool>,
-    pub external_email_enabled: Option<bool>,
 }
 
 /// Per-project read-only readings collected for one active non-branch project.
@@ -802,7 +830,7 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 9] {
             top_level(!inputs.members.is_empty(), inputs.members_error),
         ),
         (
-            ORGANIZATIONS_READ,
+            ORGANIZATION_ADMIN_READ,
             top_level(inputs.organization.is_some(), inputs.organization_error),
         ),
         (
@@ -1279,6 +1307,9 @@ pub enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+    /// No email-bearing Supabase member matched, but one or more Supabase members lacked a primary
+    /// email so removal could not be confirmed.
+    MissingMemberEmail,
 }
 
 impl LeaverStanding {
@@ -1289,7 +1320,11 @@ impl LeaverStanding {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
+            Self::GraceNotSet
+                | Self::NoEndDate
+                | Self::NoWorkEmail
+                | Self::Ambiguous
+                | Self::MissingMemberEmail
         )
     }
 
@@ -1526,10 +1561,15 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         );
     }
 
-    // Group Supabase members by normalized primary email. Multiple Supabase member records
-    // sharing one leaver's email (such as SSO + legacy non-SSO accounts) all represent unremoved
-    // access for that leaver.
+    // Group Supabase members by normalized primary email. In https://api.supabase.com/api/v2-json
+    // (`v2-list-organization-members`), `attributes.primary_email` is `nullable: true`, and in
+    // https://api.supabase.com/api/v1-json (`v1-list-organization-members`), `email` is optional.
+    // Track email-less members instead of dropping them so unmatched leavers settle to
+    // `insufficient_evidence` (`source_unavailable`) rather than `passed`. Multiple Supabase
+    // member records sharing one leaver's email (such as SSO + legacy non-SSO accounts) all
+    // represent unremoved access for that leaver.
     let mut members_by_email: BTreeMap<String, Vec<&OrgMember>> = BTreeMap::new();
+    let mut members_without_email: Vec<&OrgMember> = Vec::new();
     for member in &members {
         if let Some(email) = member
             .primary_email
@@ -1538,8 +1578,11 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             .filter(|email| !email.is_empty())
         {
             members_by_email.entry(email).or_default().push(*member);
+        } else {
+            members_without_email.push(*member);
         }
     }
+    let email_less_count = members_without_email.len();
     // Count how many distinct HR roster people share each work email: >1 is Ambiguous.
     let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &recorded.roster.people {
@@ -1579,7 +1622,11 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             }
             let matched = members_by_email.get(&key).cloned().unwrap_or_default();
             let standing = if matched.is_empty() {
-                LeaverStanding::Removed
+                if email_less_count == 0 {
+                    LeaverStanding::Removed
+                } else {
+                    LeaverStanding::MissingMemberEmail
+                }
             } else {
                 still_member_standing(person.end_date, grace, today)
             };
@@ -1636,21 +1683,29 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     *judged.still_active.entry(end).or_default() += 1;
                 }
             }
-            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
+            LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::NoEndDate
+            | LeaverStanding::MissingMemberEmail => {
                 undecided_count = undecided_count.saturating_add(1);
                 judged.undecided = judged.undecided.saturating_add(1);
             }
         }
     }
 
-    let evaluated = leaver_verdict(leavers.iter().map(|l| l.standing));
-    let coverage = if waiting > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
-    } else {
-        Coverage::complete()
-    };
-    let source = hr_source_name(recorded.provider);
     let total = leavers.len();
+    let evaluated = leaver_verdict(leavers.iter().map(|l| l.standing));
+    let mut coverage = Coverage::complete();
+    if waiting > 0 {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+    }
+    if total > 0 && email_less_count > 0 {
+        coverage = coverage.and(
+            !members_by_email.is_empty(),
+            CoverageReason::SourceUnavailable,
+        );
+    }
+    let source = hr_source_name(recorded.provider);
     let mut base_facts = vec![
         roster_observation(inputs, recorded),
         observation(
@@ -1664,6 +1719,29 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             format!("{SOURCE} and the {source} people roster"),
         ),
     ];
+    if email_less_count > 0 {
+        let listed_ids: Vec<&str> = members_without_email
+            .iter()
+            .take(5)
+            .map(|m| m.id.as_str())
+            .collect();
+        let more = email_less_count.saturating_sub(listed_ids.len());
+        let suffix = if more > 0 {
+            format!(" (+{more} more)")
+        } else {
+            String::new()
+        };
+        base_facts.push(observation(
+            inputs,
+            "gap-members-missing-email",
+            "Evidence gap",
+            format!(
+                "{email_less_count} Supabase organization member(s) lacked a primary email ({}{suffix}), so unmatched departed personnel cannot be confirmed removed.",
+                listed_ids.join(", "),
+            ),
+            SOURCE,
+        ));
+    }
     if waiting > 0 {
         base_facts.push(observation(
             inputs,
@@ -1748,6 +1826,12 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                         "Undecided",
                         format!(
                             "{email} is shared by multiple people on the {source} roster, so membership cannot be attributed to one person."
+                        ),
+                    ),
+                    LeaverStanding::MissingMemberEmail => (
+                        "Undecided",
+                        format!(
+                            "{email} matched no email-bearing Supabase member, but {email_less_count} Supabase member(s) lacked a primary email so removal cannot be confirmed."
                         ),
                     ),
                 };
@@ -2156,7 +2240,7 @@ fn plan_gate_result(
                 inputs,
                 "gap-org",
                 "Evidence gap",
-                error_detail(ORGANIZATIONS_READ, err, "organization plan"),
+                error_detail(ORGANIZATION_ADMIN_READ, err, "organization plan"),
                 SOURCE,
             )],
             description,
@@ -2419,42 +2503,146 @@ fn evaluate_security_advisor_rls(workspace: &str, inputs: &Inputs) -> CheckResul
     )
 }
 
-fn lint_plan_gated(
+enum AdvisorLintDisposition {
+    Active,
+    OutOfLicence,
+    Unverified(CoverageReason, String),
+}
+
+fn org_plan_unverified(inputs: &Inputs) -> (CoverageReason, String) {
+    match inputs.organization_error {
+        Some(err) => (
+            coverage_reason(err),
+            error_detail(ORGANIZATION_ADMIN_READ, err, "organization plan"),
+        ),
+        None => (
+            CoverageReason::SourceUnavailable,
+            "Organization plan could not be determined.".to_owned(),
+        ),
+    }
+}
+
+fn coverage_reason_priority(reason: CoverageReason) -> u8 {
+    match reason {
+        CoverageReason::MissingPermission => 0,
+        CoverageReason::RateLimit => 1,
+        CoverageReason::PaginationGap => 2,
+        CoverageReason::SourceUnavailable => 3,
+        CoverageReason::UnconfirmedRoster => 4,
+        CoverageReason::OutOfLicence => 5,
+    }
+}
+
+/// Classifies an ERROR-level Security Advisor lint against verified organization plan tier and
+/// per-project readings. Potentially plan- or add-on-gated lints never fail when eligibility could
+/// not be verified (`PlanTier::Unknown` or operational endpoint errors).
+///
+/// Verified against https://api.supabase.com/api/v1-json (`v1-get-security-advisors`) and
+/// https://supabase.com/pricing.md.
+fn classify_advisor_lint(
     lint_name: &str,
     tier: PlanTier,
+    inputs: &Inputs,
     snapshot: &ProjectSnapshot,
-) -> Option<&'static str> {
-    if tier == PlanTier::Free
-        && FREE_PLAN_GATED_LINTS
-            .iter()
-            .any(|name| lint_name.eq_ignore_ascii_case(name))
-    {
-        return Some("Free plan does not include this paid feature");
+) -> AdvisorLintDisposition {
+    let is_plan_gated_lint = FREE_PLAN_GATED_LINTS
+        .iter()
+        .any(|name| lint_name.eq_ignore_ascii_case(name));
+    if !is_plan_gated_lint {
+        return AdvisorLintDisposition::Active;
     }
-    if lint_name.eq_ignore_ascii_case("pitr_not_enabled")
-        && (snapshot.backups_error == Some(SourceError::PlanGated)
-            || snapshot.backups.as_ref().is_some_and(|b| {
-                b.pitr_enabled == Some(false) && b.pitr_addon_provisioned != Some(true)
-            }))
-    {
-        return Some("PITR paid add-on is not provisioned on this project");
+    if tier == PlanTier::Free {
+        return AdvisorLintDisposition::OutOfLicence;
     }
-    if lint_name.eq_ignore_ascii_case("network_restrictions_not_set")
-        && (snapshot.network_restrictions_error == Some(SourceError::PlanGated)
-            || snapshot.network_restrictions.as_ref().is_some_and(|nr| {
-                nr.entitlement
-                    .as_deref()
-                    .is_some_and(|e| e.trim().eq_ignore_ascii_case("disallowed"))
-            }))
-    {
-        return Some("Network restrictions are disallowed on this project's plan");
+    if lint_name.eq_ignore_ascii_case("pitr_not_enabled") {
+        if snapshot.backups_error == Some(SourceError::PlanGated) {
+            return AdvisorLintDisposition::OutOfLicence;
+        }
+        if let Some(err) = snapshot.backups_error {
+            return AdvisorLintDisposition::Unverified(
+                coverage_reason(err),
+                error_detail(BACKUPS_READ, err, "database backups"),
+            );
+        }
+        return match snapshot.backups.as_ref().and_then(|b| b.pitr_enabled) {
+            Some(false) => AdvisorLintDisposition::OutOfLicence,
+            Some(true) => {
+                if tier == PlanTier::Unknown {
+                    let (reason, detail) = org_plan_unverified(inputs);
+                    AdvisorLintDisposition::Unverified(reason, detail)
+                } else {
+                    AdvisorLintDisposition::Active
+                }
+            }
+            None => AdvisorLintDisposition::Unverified(
+                CoverageReason::SourceUnavailable,
+                "Database backups did not report pitr_enabled.".to_owned(),
+            ),
+        };
     }
-    if lint_name.eq_ignore_ascii_case("ssl_not_enforced")
-        && snapshot.ssl_enforcement_error == Some(SourceError::PlanGated)
-    {
-        return Some("SSL enforcement is not configurable on this project's tier");
+    if lint_name.eq_ignore_ascii_case("network_restrictions_not_set") {
+        if snapshot.network_restrictions_error == Some(SourceError::PlanGated) {
+            return AdvisorLintDisposition::OutOfLicence;
+        }
+        if let Some(err) = snapshot.network_restrictions_error {
+            return AdvisorLintDisposition::Unverified(
+                coverage_reason(err),
+                error_detail(NETWORK_RESTRICTIONS_READ, err, "network restrictions"),
+            );
+        }
+        return match snapshot
+            .network_restrictions
+            .as_ref()
+            .and_then(|nr| nr.entitlement.as_deref())
+            .map(str::trim)
+        {
+            Some(entitlement) if entitlement.eq_ignore_ascii_case("disallowed") => {
+                AdvisorLintDisposition::OutOfLicence
+            }
+            Some(entitlement) if entitlement.eq_ignore_ascii_case("allowed") => {
+                if tier == PlanTier::Unknown {
+                    let (reason, detail) = org_plan_unverified(inputs);
+                    AdvisorLintDisposition::Unverified(reason, detail)
+                } else {
+                    AdvisorLintDisposition::Active
+                }
+            }
+            _ => AdvisorLintDisposition::Unverified(
+                CoverageReason::SourceUnavailable,
+                "Network restrictions entitlement could not be determined.".to_owned(),
+            ),
+        };
     }
-    None
+    if lint_name.eq_ignore_ascii_case("ssl_not_enforced") {
+        if snapshot.ssl_enforcement_error == Some(SourceError::PlanGated) {
+            return AdvisorLintDisposition::OutOfLicence;
+        }
+        if let Some(err) = snapshot.ssl_enforcement_error {
+            return AdvisorLintDisposition::Unverified(
+                coverage_reason(err),
+                error_detail(SSL_CONFIG_READ, err, "SSL enforcement configuration"),
+            );
+        }
+        if snapshot.ssl_enforcement.is_none() {
+            return AdvisorLintDisposition::Unverified(
+                CoverageReason::SourceUnavailable,
+                "SSL enforcement configuration was not read for this project.".to_owned(),
+            );
+        }
+        return if tier == PlanTier::Unknown {
+            let (reason, detail) = org_plan_unverified(inputs);
+            AdvisorLintDisposition::Unverified(reason, detail)
+        } else {
+            AdvisorLintDisposition::Active
+        };
+    }
+    // Paid-plan-only lints (`auth_leaked_password_protection`, `no_backup_admin`):
+    if tier == PlanTier::Unknown {
+        let (reason, detail) = org_plan_unverified(inputs);
+        AdvisorLintDisposition::Unverified(reason, detail)
+    } else {
+        AdvisorLintDisposition::Active
+    }
 }
 
 fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> CheckResult {
@@ -2495,6 +2683,7 @@ fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> Check
                 );
             }
             let mut active_findings = Vec::new();
+            let mut unverified_findings: Vec<(String, CoverageReason, String)> = Vec::new();
             let mut gated_findings = Vec::new();
             for lint in &report.lints {
                 if !is_error_level(lint) || !is_security_category(lint) {
@@ -2507,10 +2696,12 @@ fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> Check
                     }
                     _ => name.to_owned(),
                 };
-                if lint_plan_gated(name, tier, snapshot).is_some() {
-                    gated_findings.push(label);
-                } else {
-                    active_findings.push(label);
+                match classify_advisor_lint(name, tier, inputs, snapshot) {
+                    AdvisorLintDisposition::Active => active_findings.push(label),
+                    AdvisorLintDisposition::OutOfLicence => gated_findings.push(label),
+                    AdvisorLintDisposition::Unverified(reason, detail) => {
+                        unverified_findings.push((label, reason, detail));
+                    }
                 }
             }
             if !active_findings.is_empty() {
@@ -2519,6 +2710,30 @@ fn evaluate_security_advisor_critical(workspace: &str, inputs: &Inputs) -> Check
                     active_findings.len(),
                     active_findings.join(", ")
                 ))
+            } else if !unverified_findings.is_empty() {
+                let reason = unverified_findings
+                    .iter()
+                    .map(|(_, reason, _)| *reason)
+                    .min_by_key(|reason| coverage_reason_priority(*reason))
+                    .unwrap_or(CoverageReason::SourceUnavailable);
+                let labels: Vec<&str> = unverified_findings
+                    .iter()
+                    .map(|(label, _, _)| label.as_str())
+                    .collect();
+                let details: Vec<&str> = unverified_findings
+                    .iter()
+                    .map(|(_, _, detail)| detail.as_str())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                ProjectVerdict::Insufficient(
+                    reason,
+                    format!(
+                        "Could not verify plan/add-on eligibility for potentially plan-gated ERROR-level finding(s) ({}): {}",
+                        labels.join(", "),
+                        details.join(" ")
+                    ),
+                )
             } else if !gated_findings.is_empty() {
                 ProjectVerdict::Insufficient(
                     CoverageReason::OutOfLicence,
@@ -2892,20 +3107,11 @@ fn evaluate_database_pitr(workspace: &str, inputs: &Inputs) -> CheckResult {
                         )
                     }
                 }
-                Some(false) => {
-                    if backups.pitr_addon_provisioned == Some(true) {
-                        ProjectVerdict::Failed(
-                            "PITR add-on is provisioned for this project, but pitr_enabled is false."
-                                .to_owned(),
-                        )
-                    } else {
-                        ProjectVerdict::Insufficient(
-                            CoverageReason::OutOfLicence,
-                            "Paid PITR add-on is not provisioned on this project (pitr_enabled is false)."
-                                .to_owned(),
-                        )
-                    }
-                }
+                Some(false) => ProjectVerdict::Insufficient(
+                    CoverageReason::OutOfLicence,
+                    "Paid PITR add-on is not enabled on this project (pitr_enabled is false)."
+                        .to_owned(),
+                ),
                 None => ProjectVerdict::Insufficient(
                     CoverageReason::SourceUnavailable,
                     "Database backups response lacked pitr_enabled.".to_owned(),
@@ -2952,12 +3158,25 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
                     "mfa_max_enrolled_factors is {max_factors} (must be at least 1)."
                 ));
             }
-            let totp_enabled = auth.mfa_totp_enroll_enabled == Some(true)
-                && auth.mfa_totp_verify_enabled == Some(true);
-            let phone_enabled = auth.mfa_phone_enroll_enabled == Some(true)
-                && auth.mfa_phone_verify_enabled == Some(true);
-            let web_authn_enabled = auth.mfa_web_authn_enroll_enabled == Some(true)
-                && auth.mfa_web_authn_verify_enabled == Some(true);
+            // All `mfa_*` fields on `GET /v1/projects/{ref}/config/auth` are `nullable: true` in
+            // https://api.supabase.com/api/v1-json (`v1-get-auth-service-config`). Paid Phone and
+            // WebAuthn factors commonly report `false`, so fail only when every factor is
+            // explicitly known to be disabled (`enroll` or `verify` is `Some(false)` for each),
+            // never when another factor's flags are `null`/absent.
+            let factor_enabled = |enroll: Option<bool>, verify: Option<bool>| {
+                enroll == Some(true) && verify == Some(true)
+            };
+            let factor_disabled = |enroll: Option<bool>, verify: Option<bool>| {
+                enroll == Some(false) || verify == Some(false)
+            };
+            let totp_enabled =
+                factor_enabled(auth.mfa_totp_enroll_enabled, auth.mfa_totp_verify_enabled);
+            let phone_enabled =
+                factor_enabled(auth.mfa_phone_enroll_enabled, auth.mfa_phone_verify_enabled);
+            let web_authn_enabled = factor_enabled(
+                auth.mfa_web_authn_enroll_enabled,
+                auth.mfa_web_authn_verify_enabled,
+            );
 
             let mut enabled_factors = Vec::new();
             if totp_enabled {
@@ -2975,20 +3194,23 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
                     enabled_factors.join(", ")
                 ));
             }
-            let explicitly_disabled = auth.mfa_totp_enroll_enabled == Some(false)
-                || auth.mfa_totp_verify_enabled == Some(false)
-                || auth.mfa_phone_enroll_enabled == Some(false)
-                || auth.mfa_phone_verify_enabled == Some(false)
-                || auth.mfa_web_authn_enroll_enabled == Some(false)
-                || auth.mfa_web_authn_verify_enabled == Some(false);
-            if explicitly_disabled {
+            let totp_disabled =
+                factor_disabled(auth.mfa_totp_enroll_enabled, auth.mfa_totp_verify_enabled);
+            let web_authn_disabled = factor_disabled(
+                auth.mfa_web_authn_enroll_enabled,
+                auth.mfa_web_authn_verify_enabled,
+            );
+            let phone_disabled =
+                factor_disabled(auth.mfa_phone_enroll_enabled, auth.mfa_phone_verify_enabled);
+            if totp_disabled && web_authn_disabled && phone_disabled {
                 ProjectVerdict::Failed(
-                    "No Auth MFA factor has both enrollment and verification enabled.".to_owned(),
+                    "Every Auth MFA factor (TOTP, WebAuthn, Phone) has enrollment or verification disabled."
+                        .to_owned(),
                 )
             } else {
                 ProjectVerdict::Insufficient(
                     CoverageReason::SourceUnavailable,
-                    "Auth configuration response did not include MFA enrollment/verification flags."
+                    "Auth configuration response had null or missing MFA enrollment/verification flags so MFA status could not be determined."
                         .to_owned(),
                 )
             }

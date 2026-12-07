@@ -19,9 +19,9 @@ use super::{
     rules::{
         ADVISORS_READ, AUTH_MFA_ENABLED, DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED,
         INTENTIONALLY_PUBLIC_BUCKETS, LEAVER_GRACE_DAYS, NETWORK_RESTRICTIONS_APPLIED,
-        ORG_LEAVERS_REMOVED, Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
-        SECURITY_ADVISOR_RLS_PROTECTED, SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC,
-        STORAGE_READ,
+        ORG_LEAVERS_REMOVED, ORGANIZATION_ADMIN_READ, Receipt,
+        SECURITY_ADVISOR_NO_CRITICAL_FINDINGS, SECURITY_ADVISOR_RLS_PROTECTED,
+        SSL_ENFORCEMENT_ENABLED, STORAGE_BUCKETS_NOT_PUBLIC, STORAGE_READ,
     },
     test_support::{
         FakeSupabase, ORG_SLUG, PROD_PROJECT, Page, TOKEN, auth_config_payload, hr_person,
@@ -319,6 +319,20 @@ async fn an_operator_runs_supabase_checks_and_every_check_replays_offline_withou
     assert_eq!(before["target"], ORG_SLUG);
     assert_eq!(before["latestRun"], Value::Null);
     assert_eq!(before["permissions"].as_array().unwrap().len(), 9);
+    assert!(
+        before["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|perm| perm["permission"] == ORGANIZATION_ADMIN_READ)
+    );
+    assert!(
+        before["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|perm| perm["permission"] != "organizations_read")
+    );
     assert!(
         before["permissions"]
             .as_array()
