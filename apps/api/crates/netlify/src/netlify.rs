@@ -507,7 +507,14 @@ pub async fn store_run(
     for result in &check_results {
         let check_id = store::record(connection, &config.workspace, result).await?;
         let collection = result.collection();
-        if collection.coverage.state() != CoverageState::Complete {
+        let check_complete = collection.coverage.state() == CoverageState::Complete
+            || (!collection.coverage.reasons().is_empty()
+                && collection
+                    .coverage
+                    .reasons()
+                    .iter()
+                    .all(|reason| *reason == CoverageReason::OutOfLicence));
+        if !check_complete {
             all_complete = false;
         }
         summaries.push(CheckSummary {

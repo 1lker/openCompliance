@@ -982,20 +982,16 @@ impl Inputs {
     }
 
     pub fn target(&self) -> Target {
-        let id = self
-            .account
-            .as_ref()
-            .map(|account| account.id.trim())
-            .filter(|id| !id.is_empty())
-            .unwrap_or(&self.account_slug)
-            .to_owned();
         let name = self
             .account
             .as_ref()
             .and_then(|account| given(&account.name))
             .unwrap_or(&self.account_slug)
             .to_owned();
-        Target { id, name }
+        Target {
+            id: self.account_slug.clone(),
+            name,
+        }
     }
 
     pub fn settings_for(&self, rule: &RuleParameters) -> Settings {

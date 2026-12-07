@@ -547,7 +547,14 @@ pub async fn store_run(
         if first_check_id.is_none() {
             first_check_id = Some(check_id);
         }
-        complete &= result.collection().coverage.state() == CoverageState::Complete;
+        let coverage = &result.collection().coverage;
+        let check_complete = coverage.state() == CoverageState::Complete
+            || (!coverage.reasons().is_empty()
+                && coverage
+                    .reasons()
+                    .iter()
+                    .all(|reason| *reason == CoverageReason::OutOfLicence));
+        complete &= check_complete;
     }
     health::record_change(
         connection,

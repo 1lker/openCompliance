@@ -507,9 +507,15 @@ pub async fn store_run(
         });
     }
     let complete = collected.failure.is_none()
-        && results
-            .iter()
-            .all(|result| result.collection().coverage.state() == CoverageState::Complete);
+        && results.iter().all(|result| {
+            let coverage = &result.collection().coverage;
+            coverage.state() == CoverageState::Complete
+                || (!coverage.reasons().is_empty()
+                    && coverage
+                        .reasons()
+                        .iter()
+                        .all(|reason| *reason == CoverageReason::OutOfLicence))
+        });
     health::record_change(
         connection,
         &config.workspace,

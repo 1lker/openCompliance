@@ -427,6 +427,15 @@ async fn operator_runs_netlify_checks_replays_offline_and_leaks_no_token_or_env_
             .fetch_all(&pool)
             .await
             .unwrap();
+    let target_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT target_id FROM connector_check_records
+          WHERE workspace_id = $1 AND provider = 'netlify'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(target_ids, vec![ACCOUNT_SLUG.to_owned()]);
 
     let mut audit_surfaces = vec![
         before.to_string(),

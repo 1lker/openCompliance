@@ -107,6 +107,25 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn token_connector<T>(
+        result: io::Result<Option<Arc<T>>>,
+        token_file: impl FnOnce(&T) -> String,
+        parse_token: impl FnOnce(&str) -> bool,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        let readable = tokio::fs::read_to_string(Path::new(&token_file(&config)))
+            .await
+            .ok()
+            .is_some_and(|raw| parse_token(&raw));
+        if readable {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -147,6 +166,10 @@ pub(crate) struct Report {
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
+    supabase: OptionalConfiguration,
+    vercel: OptionalConfiguration,
+    cloudflare: OptionalConfiguration,
+    netlify: OptionalConfiguration,
 }
 
 impl Report {
@@ -167,6 +190,10 @@ impl Report {
             && self.entra.valid()
             && self.okta.valid()
             && self.rippling.valid()
+            && self.supabase.valid()
+            && self.vercel.valid()
+            && self.cloudflare.valid()
+            && self.netlify.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -289,39 +316,75 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling) = match runtime_access_configuration() {
-        Ok(runtime) if runtime.seed_example => (
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-            OptionalConfiguration::Disabled,
-        ),
-        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                let oidc = matches!(mode, AuthenticationMode::Oidc);
-                tokio::join!(
-                    OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
-                    OptionalConfiguration::okta(crate::okta_connector::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                    OptionalConfiguration::rippling(crate::rippling::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
-                )
-            }
+    let (entra, okta, rippling, supabase, vercel, cloudflare, netlify) =
+        match runtime_access_configuration() {
+            Ok(runtime) if runtime.seed_example => (
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+            ),
+            Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+                Ok(mode) => {
+                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    tokio::join!(
+                        OptionalConfiguration::entra(crate::entra::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::okta(crate::okta_connector::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::rippling(crate::rippling::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::token_connector(
+                            crate::supabase::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::supabase::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::vercel::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::vercel::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::cloudflare::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::cloudflare::client::Token::new(raw).is_some(),
+                        ),
+                        OptionalConfiguration::token_connector(
+                            crate::netlify::Config::load(&runtime.policy, oidc),
+                            |config| config.token_file(),
+                            |raw| crate::netlify::client::Token::new(raw).is_some(),
+                        ),
+                    )
+                }
+                Err(_) => (
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                ),
+            },
             Err(_) => (
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
-        },
-        Err(_) => (
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-            OptionalConfiguration::NotChecked,
-        ),
-    };
+        };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -348,6 +411,10 @@ pub(crate) async fn inspect() -> Report {
         entra,
         okta,
         rippling,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
     }
 }
 
@@ -477,6 +544,10 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            supabase: OptionalConfiguration::Disabled,
+            vercel: OptionalConfiguration::Disabled,
+            cloudflare: OptionalConfiguration::Disabled,
+            netlify: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
@@ -487,5 +558,57 @@ mod tests {
             serde_json::to_value(&invalid).unwrap()["googleCloud"],
             "invalid"
         );
+    }
+
+    #[test]
+    fn invalid_platform_connector_configurations_show_in_the_offline_report() {
+        let base = || Report {
+            access: Access::Valid,
+            authentication: Authentication::OidcConfigured,
+            github: OptionalConfiguration::Disabled,
+            prowler: OptionalConfiguration::Disabled,
+            due_soon_window: OptionalConfiguration::Disabled,
+            notifications: OptionalConfiguration::Disabled,
+            google_workspace: OptionalConfiguration::Disabled,
+            google_cloud: OptionalConfiguration::Disabled,
+            slack: OptionalConfiguration::Disabled,
+            evidence_store: OptionalConfiguration::Disabled,
+            database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
+            entra: OptionalConfiguration::Disabled,
+            okta: OptionalConfiguration::Disabled,
+            rippling: OptionalConfiguration::Disabled,
+            supabase: OptionalConfiguration::Configured,
+            vercel: OptionalConfiguration::Configured,
+            cloudflare: OptionalConfiguration::Configured,
+            netlify: OptionalConfiguration::Configured,
+        };
+        assert!(base().ready());
+
+        for (field, report) in [
+            ("supabase", {
+                let mut r = base();
+                r.supabase = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("vercel", {
+                let mut r = base();
+                r.vercel = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("cloudflare", {
+                let mut r = base();
+                r.cloudflare = OptionalConfiguration::Invalid;
+                r
+            }),
+            ("netlify", {
+                let mut r = base();
+                r.netlify = OptionalConfiguration::Invalid;
+                r
+            }),
+        ] {
+            assert!(!report.ready(), "{field}");
+            assert_eq!(serde_json::to_value(&report).unwrap()[field], "invalid");
+        }
     }
 }
