@@ -315,6 +315,12 @@ mod governance {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::incidents`, with the incident register tests that drive the router.
+mod incidents {
+    pub(crate) use open_compliance_audit::incidents::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::trust_center`, with the Trust Center tests that drive the router.
 mod trust_center {
     pub(crate) use open_compliance_audit::trust_center::*;
@@ -332,6 +338,13 @@ mod vendors {
         crate::control_register::TEXT_MAX, crate::control_register::TODAY_UTC,
         axum::http::StatusCode, chrono::Utc,
     };
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_audit::data_subject_requests`, with the DSR API integration tests that drive
+/// the router.
+mod data_subject_requests {
+    pub(crate) use open_compliance_audit::data_subject_requests::*;
     #[cfg(test)]
     mod tests;
 }
@@ -457,7 +470,7 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -800,6 +813,43 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         governance::nonconformities::list_revisions,
         governance::nonconformities::append_revision,
         governance::nonconformities::record_effectiveness_review,
+        incidents::routes::list,
+        incidents::routes::create,
+        incidents::routes::get_settings,
+        incidents::routes::update_settings,
+        incidents::routes::list_follow_up_items,
+        incidents::routes::detail,
+        incidents::routes::update,
+        incidents::routes::change_state,
+        incidents::routes::change_owner,
+        incidents::routes::change_severity,
+        incidents::routes::list_timeline,
+        incidents::routes::append_timeline,
+        incidents::routes::upsert_breach,
+        incidents::routes::close,
+        incidents::routes::complete_follow_up,
+        incidents::routes::pin_engagement,
+        incidents::routes::unpin_engagement,
+        incidents::routes::activity,
+        data_subject_requests::list,
+        data_subject_requests::create,
+        data_subject_requests::detail,
+        data_subject_requests::list_events,
+        data_subject_requests::requester,
+        data_subject_requests::update,
+        data_subject_requests::change_owner,
+        data_subject_requests::update_identity,
+        data_subject_requests::pause_clock,
+        data_subject_requests::resume_clock,
+        data_subject_requests::extend_deadline,
+        data_subject_requests::update_workflow,
+        data_subject_requests::record_response,
+        data_subject_requests::anonymise,
+        data_subject_requests::run_retention,
+        data_subject_requests::update_settings,
+        data_subject_requests::export,
+        data_subject_requests::select_for_engagement,
+        data_subject_requests::remove_from_engagement,
         trust_center::overview,
         trust_center::update_settings,
         trust_center::publish_document,
@@ -812,6 +862,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         ApiError,
         my_work::WorkState,
         vendors::VendorView,
+        incidents::ExerciseFilter,
         audit_engagement::handoff::Handoff
     )),
     info(title = "Open Compliance API")
@@ -3337,6 +3388,217 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 governance::nonconformities::record_effectiveness_review,
             )
             .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::list,
+            )
+            .post(Members(MANAGE_PROGRAM), incidents::routes::create)
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/settings",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::get_settings,
+            ),
+        )
+        .route(
+            "/incidents/settings",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::update_settings)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/follow-ups",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::list_follow_up_items,
+            ),
+        )
+        .route(
+            "/incidents/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::detail,
+            ),
+        )
+        .route(
+            "/incidents/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::update)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/state",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_state)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/owner",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_owner)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/severity",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_severity)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/timeline",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::list_timeline,
+            )
+            .post(Members(MANAGE_PROGRAM), incidents::routes::append_timeline)
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/breach",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::upsert_breach)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/close",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::close)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/follow-ups/{follow_up_id}/complete",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::complete_follow_up,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/engagements",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::pin_engagement)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/engagements/{engagement_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::unpin_engagement,
+            ),
+        )
+        .route(
+            "/incidents/{id}/activity",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::activity,
+            ),
+        )
+        .route(
+            "/data-subject-requests",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::list,
+            )
+            .post(Members(PRIVACY), data_subject_requests::create)
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/data-subject-requests/settings",
+            route_guard::put(Members(PRIVACY), data_subject_requests::update_settings)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/retention/run",
+            route_guard::post(Members(PRIVACY), data_subject_requests::run_retention)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/export",
+            route_guard::post(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::export,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::detail,
+            )
+            .put(Members(PRIVACY), data_subject_requests::update)
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/data-subject-requests/{id}/events",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::list_events,
+            ),
+        )
+        .route(
+            "/data-subject-requests/{id}/requester",
+            route_guard::get(Members(PRIVACY), data_subject_requests::requester),
+        )
+        .route(
+            "/data-subject-requests/{id}/owner",
+            route_guard::post(Members(PRIVACY), data_subject_requests::change_owner)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/identity",
+            route_guard::post(Members(PRIVACY), data_subject_requests::update_identity)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/pause",
+            route_guard::post(Members(PRIVACY), data_subject_requests::pause_clock)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/resume",
+            route_guard::post(Members(PRIVACY), data_subject_requests::resume_clock)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/extension",
+            route_guard::post(Members(PRIVACY), data_subject_requests::extend_deadline)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/workflow",
+            route_guard::post(Members(PRIVACY), data_subject_requests::update_workflow)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::WORKFLOW_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/response",
+            route_guard::post(Members(PRIVACY), data_subject_requests::record_response)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::RESPONSE_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/anonymise",
+            route_guard::post(Members(PRIVACY), data_subject_requests::anonymise)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/engagements",
+            route_guard::post(
+                Members(PRIVACY),
+                data_subject_requests::select_for_engagement,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/engagements/{engagementId}",
+            route_guard::delete(
+                Members(PRIVACY),
+                data_subject_requests::remove_from_engagement,
+            ),
         )
         .route(
             "/trust-center",

@@ -3,8 +3,10 @@
 //! `identity` and `remediation`.
 
 pub mod audit_engagement;
+pub mod data_subject_requests;
 pub mod governance;
 pub mod handoff_package;
+pub mod incidents;
 pub mod platform_migration;
 pub mod trust_center;
 pub mod vendors;

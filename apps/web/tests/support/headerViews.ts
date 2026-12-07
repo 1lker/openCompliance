@@ -406,6 +406,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/internal-audits(?:\?|$)/, { audits: [], total: 0, nextBefore: null }],
     [/\/api\/management-reviews(?:\?|$)/, { reviews: [], total: 0, nextBefore: null }],
     [/\/api\/nonconformities(?:\?|$)/, { nonconformities: [], total: 0, nextBefore: null }],
+    [/\/api\/incidents(?:\?|$)/, {
+      asOf: "2026-12-03T09:00:00Z", total: 0, nextBefore: null,
+      summary: {
+        totalIncidents: 0, openIncidents: 0, criticalOrHighOpen: 0, openBreaches: 0,
+        breachDecisionPending: 0, breachesPastDeadline: 0, breachesDueSoon: 0, exerciseCount: 0,
+      },
+      settings: { breachDueSoonHours: null, severityTiers: [], art33Checklist: [], art34Checklist: [] },
+      incidents: [],
+    }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
     [/\/api\/migrations(?:\?|$)/, {
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
@@ -420,6 +429,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    [/\/api\/data-subject-requests(?:\?|$)/, {
+      canReadRequesterDetails: true,
+      canManage: true,
+      settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
+      counts: { total: 0, open: 0, onTrack: 0, dueSoon: 0, overdue: 0, closedOnTime: 0, closedLate: 0, eligibleForRetention: 0 },
+      requests: [],
+      total: 0,
+      nextBefore: null,
+    }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {

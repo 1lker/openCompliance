@@ -15,6 +15,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
+    || requestedView === "incidents"
     || requestedView === "vendors"
     || requestedView === "applicability-statements"
     || requestedView === "policies"
@@ -40,6 +41,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "notifications"
     || requestedView === "tests"
     || requestedView === "connector-coverage"
+    || requestedView === "data-subject-requests"
     || requestedView === "trust-center"
     ? requestedView
     : "overview";
@@ -51,10 +53,10 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
-    || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
+    || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "trust-center" || view === "github";
+    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "data-subject-requests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -105,6 +107,8 @@ export function isRoleRestricted(
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
     ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling")

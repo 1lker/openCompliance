@@ -2180,6 +2180,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-subject-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDataSubjectRequests"];
+        put?: never;
+        post: operations["createDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportDataSubjectRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/retention/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runDataSubjectRequestRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateDataSubjectRequestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDataSubjectRequest"];
+        put: operations["updateDataSubjectRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/anonymise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["anonymiseDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/engagements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["selectDataSubjectRequestForEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/engagements/{engagementId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeDataSubjectRequestFromEngagement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDataSubjectRequestEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["extendDataSubjectRequestDeadline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateDataSubjectRequestIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeDataSubjectRequestOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pauseDataSubjectRequestClock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/requester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDataSubjectRequestRequester"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordDataSubjectRequestResponse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resumeDataSubjectRequestClock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-subject-requests/{id}/workflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateDataSubjectRequestWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -2670,6 +2942,230 @@ export interface paths {
         get: operations["getHealthReady"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIncidents"];
+        put?: never;
+        post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIncidentFollowUps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIncidentSettings"];
+        put: operations["updateIncidentSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIncident"];
+        put: operations["updateIncident"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIncidentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/breach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["upsertIncidentBreach"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["closeIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/engagements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pinIncidentToEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/engagements/{engagement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unpinIncidentFromEngagement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/follow-ups/{follow_up_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeIncidentFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeIncidentOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/severity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeIncidentSeverity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeIncidentState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIncidentTimeline"];
+        put?: never;
+        post: operations["appendIncidentTimeline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5011,6 +5507,18 @@ export interface components {
          * @enum {string}
          */
         ApiTokenState: "active" | "expired" | "revoked";
+        AppendTimelineEntry: {
+            body: string;
+            correctionOfEntryId?: string | null;
+            csfFunction?: null | components["schemas"]["CsfFunction"];
+            entryKind: components["schemas"]["TimelineEntryKind"];
+            memberId: string;
+            /** Format: date-time */
+            occurredAt?: string | null;
+            requestId: string;
+            summary: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         Applicability: "applicable" | "excluded";
         ApplicabilityEntryInput: {
@@ -5071,6 +5579,8 @@ export interface components {
             /** @description Required when the vendor receives personal data and has no data processing agreement reference. */
             dpaExemptionReason?: string | null;
         };
+        /** @enum {string} */
+        Art34ExemptionBasis: "encryption_unintelligible" | "risk_mitigated" | "disproportionate_effort_public_notice";
         AssignPolicyAcknowledgement: {
             memberId: string;
             recipientMemberId: string;
@@ -5692,6 +6202,60 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        BreachAssessment: {
+            /** Format: int64 */
+            approximateDataSubjects: number | null;
+            /** Format: int64 */
+            approximateRecords: number | null;
+            art33Checklist: string[];
+            art34Checklist: string[];
+            /** Format: date-time */
+            authorityDecidedAt: string | null;
+            authorityDecidedBy: null | components["schemas"]["PersonRef"];
+            authorityDecisionReasoning: string | null;
+            authorityNotificationDecision: components["schemas"]["NotificationDecision"];
+            authorityNotificationRef: string | null;
+            /** Format: date-time */
+            authorityNotifiedAt: string | null;
+            /** Format: date-time */
+            awareAt: string | null;
+            breachTypes: components["schemas"]["BreachCiaType"][];
+            clockState: components["schemas"]["BreachClockState"];
+            dataSubjectCategories: string[];
+            /** Format: date-time */
+            dataSubjectsDecidedAt: string | null;
+            dataSubjectsDecidedBy: null | components["schemas"]["PersonRef"];
+            dataSubjectsDecisionReasoning: string | null;
+            dataSubjectsExemptionBasis: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsNotificationDecision: components["schemas"]["NotificationDecision"];
+            /** Format: date-time */
+            dataSubjectsNotifiedAt: string | null;
+            delayReason: string | null;
+            dpoContact: string | null;
+            isLate: boolean;
+            likelyConsequences: string | null;
+            measuresTaken: string | null;
+            /** Format: date-time */
+            notificationDeadlineAt: string | null;
+            personalDataCategories: string[];
+            phasedUpdateRefs: string[];
+            processingRole: components["schemas"]["BreachProcessingRole"];
+            /** Format: date-time */
+            processorControllerInformedAt: string | null;
+            restrictedFieldsRedacted: boolean;
+            riskToIndividuals: null | components["schemas"]["BreachRiskLevel"];
+        };
+        /** @enum {string} */
+        BreachCiaType: "confidentiality" | "integrity" | "availability";
+        /**
+         * @description Server-computed GDPR Art. 33(1) 72-hour notification clock state.
+         * @enum {string}
+         */
+        BreachClockState: "unstarted" | "pending" | "due_soon" | "past_deadline" | "notified_on_time" | "notified_late" | "not_required";
+        /** @enum {string} */
+        BreachProcessingRole: "controller" | "processor" | "both";
+        /** @enum {string} */
+        BreachRiskLevel: "unlikely" | "likely" | "high_risk";
         BulkDueDate: {
             /** Format: date */
             dueOn: string;
@@ -5726,7 +6290,7 @@ export interface components {
          * @description What a route requires of an internal member.
          * @enum {string}
          */
-        Capability: "workspace_administration" | "program_management" | "contribution" | "approval" | "test_settings";
+        Capability: "workspace_administration" | "program_management" | "contribution" | "approval" | "test_settings" | "privacy";
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -5822,6 +6386,32 @@ export interface components {
          * @enum {string}
          */
         CertificationBasis: "stated_by_vendor";
+        ChangeDsrOwner: {
+            memberId: string;
+            ownerMemberId: string;
+            workspaceId: string;
+        };
+        ChangeIncidentOwner: {
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        ChangeIncidentSeverity: {
+            memberId: string;
+            reason?: string | null;
+            requestId: string;
+            severity: components["schemas"]["IncidentSeverity"];
+            workspaceId: string;
+        };
+        ChangeIncidentState: {
+            csfFunction?: null | components["schemas"]["CsfFunction"];
+            memberId: string;
+            reason?: string | null;
+            requestId: string;
+            state: components["schemas"]["IncidentState"];
+            workspaceId: string;
+        };
         ChangeRole: {
             memberId: string;
             /**
@@ -6044,6 +6634,11 @@ export interface components {
              */
             total: number;
         };
+        ChecklistStep: {
+            citation: string;
+            id: string;
+            label: string;
+        };
         /**
          * @description Whether every citation points to a source the model was given.
          * @enum {string}
@@ -6054,6 +6649,23 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        CloseIncident: {
+            correctiveActions: string;
+            followUpItems?: components["schemas"]["CloseIncidentFollowUpInput"][];
+            lessonsLearned?: string | null;
+            memberId: string;
+            requestId: string;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            rootCause: string;
+            workspaceId: string;
+        };
+        CloseIncidentFollowUpInput: {
+            /** Format: date */
+            dueOn?: string | null;
+            ownerMemberId: string;
+            title: string;
+        };
         CloseRemediationTask: {
             memberId: string;
             /** @description Why the task can close, up to 2,000 characters. */
@@ -6086,6 +6698,12 @@ export interface components {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
+        };
+        CompleteFollowUp: {
+            memberId: string;
+            note?: string | null;
+            requestId: string;
+            workspaceId: string;
         };
         CompleteManagementReview: {
             /** Format: int32 */
@@ -6893,6 +7511,24 @@ export interface components {
             requestId: string;
             title: string;
         };
+        CreateDataSubjectRequest: {
+            affectedSystemIds?: string[];
+            identityVerificationMethod?: string | null;
+            identityVerificationStatus?: components["schemas"]["DsrVerificationStatus"];
+            intakeChannel: components["schemas"]["DsrIntakeChannel"];
+            memberId: string;
+            ownerMemberId: string;
+            processingRole: components["schemas"]["DsrProcessingRole"];
+            /** Format: date */
+            receivedOn: string;
+            requestId: string;
+            requestTypes: components["schemas"]["DsrRightType"][];
+            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterRef?: string | null;
+            requesterType: components["schemas"]["DsrRequesterType"];
+            summary: string;
+            workspaceId: string;
+        };
         CreateEvidenceRequest: {
             /** @description An active operator or participant. */
             assigneeMemberId: string;
@@ -6933,6 +7569,33 @@ export interface components {
             rootCause?: string | null;
             severity: components["schemas"]["Severity"];
             title?: string | null;
+            workspaceId: string;
+        };
+        CreateIncident: {
+            affectedSystemIds?: string[];
+            /**
+             * Format: date-time
+             * @description Optional initial awareness time (UTC) when `kind` is `personal_data_breach` or `both`.
+             */
+            awareAt?: string | null;
+            csfFunction?: null | components["schemas"]["CsfFunction"];
+            description: string;
+            /** Format: date-time */
+            detectedAt: string;
+            isExercise?: boolean;
+            kind: components["schemas"]["IncidentKind"];
+            linkedControlIds?: string[];
+            linkedDocumentIds?: string[];
+            linkedRiskIds?: string[];
+            memberId: string;
+            ownerMemberId: string;
+            processingRole?: null | components["schemas"]["BreachProcessingRole"];
+            /** Format: date-time */
+            reportedAt?: string | null;
+            reporterMemberId?: string | null;
+            requestId: string;
+            severity: components["schemas"]["IncidentSeverity"];
+            title: string;
             workspaceId: string;
         };
         CreateInternalAudit: {
@@ -7078,6 +7741,11 @@ export interface components {
             privateKey: string;
             slug: string;
         };
+        /**
+         * @description NIST SP 800-61 Rev. 3 / CSF 2.0 functions.
+         * @enum {string}
+         */
+        CsfFunction: "govern" | "identify" | "protect" | "detect" | "respond" | "recover";
         /** @description A custom rule in the catalog. Its results are self-reported. */
         CustomCatalogEntry: {
             /**
@@ -7209,6 +7877,108 @@ export interface components {
             tiers: {
                 [key: string]: components["schemas"]["Tier"];
             };
+        };
+        /**
+         * @description Complete DSR record. `requesterDetails` is populated ONLY when the caller holds `privacy:workspace`
+         *     and the request has not been anonymised; otherwise it is omitted.
+         */
+        DataSubjectRequestDetail: components["schemas"]["DataSubjectRequestSummary"] & {
+            activePause: null | components["schemas"]["DsrClockPause"];
+            affectedSystems: components["schemas"]["DsrAffectedSystem"][];
+            anonymisedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date */
+            art19NotifiedOn: string | null;
+            art19RecipientsNote: string | null;
+            closedBy: null | components["schemas"]["PersonRef"];
+            createdBy: components["schemas"]["PersonRef"];
+            deadlineRuleSummary: string;
+            /** Format: date */
+            effectiveDueOnAtClose: string | null;
+            events: components["schemas"]["DsrAuditEvent"][];
+            eventsNextBefore: string | null;
+            /** Format: int64 */
+            eventsTotal: number;
+            /** Format: date */
+            extendedDueOn: string | null;
+            /**
+             * Format: date
+             * @description Pause-adjusted end of the initial one-month window during which an Art. 12(3) extension
+             *     notification may be sent (`initialDueOn + completedPauseDays`).
+             */
+            extensionNoticeDueOn: string;
+            /** Format: date */
+            extensionNotifiedOn: string | null;
+            extensionReason: string | null;
+            identityVerificationMethod: string | null;
+            /** Format: date */
+            identityVerifiedOn: string | null;
+            pauses: components["schemas"]["DsrClockPause"][];
+            refusalLegalBasis: string | null;
+            refusalReason: string | null;
+            requesterDetails?: null | components["schemas"]["RequesterDetails"];
+            responseEvidenceRef: string | null;
+            selectedEngagementIds: string[];
+            steps: components["schemas"]["DsrWorkflowSteps"];
+            thirdPartyRightsRedacted: boolean;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        DataSubjectRequestDetailResponse: {
+            access: components["schemas"]["Member"];
+            canManage: boolean;
+            canReadRequesterDetails: boolean;
+            request: components["schemas"]["DataSubjectRequestDetail"];
+            settings: components["schemas"]["DsrSettings"];
+        };
+        DataSubjectRequestPage: {
+            access: components["schemas"]["Member"];
+            canManage: boolean;
+            canReadRequesterDetails: boolean;
+            counts: components["schemas"]["DsrQueueCounts"];
+            nextBefore: string | null;
+            requests: components["schemas"]["DataSubjectRequestSummary"][];
+            settings: components["schemas"]["DsrSettings"];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Pseudonymised summary row returned on the register list. Never contains identifying PII. */
+        DataSubjectRequestSummary: {
+            /** Format: date-time */
+            anonymisedAt: string | null;
+            answeredLate: boolean;
+            art19Applicable: boolean;
+            art19NoticeStatus: components["schemas"]["DsrArt19Status"];
+            clockPaused: boolean;
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date */
+            effectiveDueOn: string;
+            extensionApplied: boolean;
+            /** Format: int32 */
+            extensionMonths: number;
+            id: string;
+            identityVerificationStatus: components["schemas"]["DsrVerificationStatus"];
+            /** Format: date */
+            initialDueOn: string;
+            intakeChannel: components["schemas"]["DsrIntakeChannel"];
+            outcome: null | components["schemas"]["DsrOutcome"];
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            processingRole: components["schemas"]["DsrProcessingRole"];
+            queueState: components["schemas"]["DsrQueueState"];
+            /** Format: date */
+            receivedOn: string;
+            requestTypes: components["schemas"]["DsrRightType"][];
+            requesterRef: string;
+            requesterType: components["schemas"]["DsrRequesterType"];
+            /** Format: date */
+            respondedOn: string | null;
+            summary: string;
+            /** Format: int64 */
+            totalPausedDays: number;
+            /** Format: date-time */
+            updatedAt: string;
         };
         /** @enum {string} */
         DatabaseCheck: "ok" | "unavailable";
@@ -7489,6 +8259,206 @@ export interface components {
         DraftStatus: "pending" | "approved" | "dismissed";
         /** @enum {string} */
         Drafting: "available" | "not_configured";
+        DsrActorBinding: {
+            memberId: string;
+            workspaceId: string;
+        };
+        DsrAffectedSystem: {
+            /** Format: date */
+            completedOn: string | null;
+            executionStatus: components["schemas"]["DsrSystemExecutionStatus"];
+            kind: string;
+            name: string;
+            note: string | null;
+            scopeEntryId: string;
+        };
+        /** @enum {string} */
+        DsrArt19Status: "not_applicable" | "pending" | "sent" | "impossible_or_disproportionate";
+        DsrAuditEvent: {
+            actor: components["schemas"]["PersonRef"];
+            detail: Record<string, never>;
+            id: string;
+            kind: components["schemas"]["DsrEventKind"];
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        DsrClockPause: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            note: string | null;
+            pausedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            pausedDays: number | null;
+            /** Format: date */
+            pausedOn: string;
+            reason: components["schemas"]["DsrPauseReason"];
+            resumedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date */
+            resumedOn: string | null;
+        };
+        /** @enum {string} */
+        DsrEventKind: "created" | "edited" | "owner_changed" | "identity_updated" | "clock_paused" | "clock_resumed" | "deadline_extended" | "workflow_updated" | "closed" | "anonymised" | "engagement_selected" | "engagement_removed";
+        DsrEventPage: {
+            access: components["schemas"]["Member"];
+            events: components["schemas"]["DsrAuditEvent"][];
+            nextBefore: string | null;
+            /** Format: int64 */
+            total: number;
+        };
+        DsrExportRow: {
+            /** Format: date-time */
+            anonymisedAt: string | null;
+            answeredLate: boolean;
+            art19Applicable: boolean;
+            art19NoticeStatus: components["schemas"]["DsrArt19Status"];
+            /** Format: date */
+            effectiveDueOn: string;
+            /** Format: date */
+            extendedDueOn: string | null;
+            /** Format: int32 */
+            extensionMonths: number;
+            /** Format: date */
+            extensionNotifiedOn: string | null;
+            id: string;
+            identityVerificationStatus: components["schemas"]["DsrVerificationStatus"];
+            /** Format: date */
+            initialDueOn: string;
+            intakeChannel: components["schemas"]["DsrIntakeChannel"];
+            outcome: null | components["schemas"]["DsrOutcome"];
+            processingRole: components["schemas"]["DsrProcessingRole"];
+            queueState: components["schemas"]["DsrQueueState"];
+            /** Format: date */
+            receivedOn: string;
+            requestTypes: components["schemas"]["DsrRightType"][];
+            requesterRef: string;
+            requesterType: components["schemas"]["DsrRequesterType"];
+            /** Format: date */
+            respondedOn: string | null;
+            responseEvidenceRef: string | null;
+            /** Format: int64 */
+            totalPausedDays: number;
+        };
+        /** @enum {string} */
+        DsrIntakeChannel: "email" | "web_form" | "support_ticket" | "postal" | "verbal" | "other";
+        /** @enum {string} */
+        DsrOutcome: "fulfilled" | "partially_fulfilled" | "refused" | "withdrawn";
+        /** @enum {string} */
+        DsrPauseReason: "identity_verification_wait";
+        /** @description Strictly pseudonymised period export for audit evidence and quarterly timeliness summaries. */
+        DsrPeriodExport: {
+            /** Format: date-time */
+            exportedAt: string;
+            /** Format: int32 */
+            formatVersion: number;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodUntil: string;
+            pseudonymisedOnly: boolean;
+            rows: components["schemas"]["DsrExportRow"][];
+            timelinessSummary: components["schemas"]["DsrTimelinessSummary"];
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        DsrProcessingRole: "controller" | "processor";
+        DsrQueueCounts: {
+            /** Format: int64 */
+            closedLate: number;
+            /** Format: int64 */
+            closedOnTime: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            eligibleForRetention: number;
+            /** Format: int64 */
+            onTrack: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @enum {string} */
+        DsrQueueState: "on_track" | "due_soon" | "overdue" | "closed_on_time" | "closed_late";
+        /** @enum {string} */
+        DsrRequesterType: "customer_user" | "employee" | "applicant" | "prospect" | "other";
+        DsrRetentionRunResult: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            anonymisedCount: number;
+            anonymisedIds: string[];
+            /** Format: date */
+            cutoffDate: string | null;
+            /** Format: int32 */
+            retentionDays: number | null;
+        };
+        /**
+         * @description The 7 GDPR Articles 15-22 data subject right types (from the DSR research playbook).
+         * @enum {string}
+         */
+        DsrRightType: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection" | "automated_decision_review";
+        DsrSettings: {
+            /**
+             * Format: int32
+             * @description Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+             */
+            dueSoonDays: number | null;
+            /**
+             * Format: int32
+             * @description Workspace-configured retention period in days after closure, or `null` when not set.
+             */
+            retentionDays: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        DsrSettingsResponse: {
+            access: components["schemas"]["Member"];
+            settings: components["schemas"]["DsrSettings"];
+        };
+        /** @enum {string} */
+        DsrSystemExecutionStatus: "pending" | "completed" | "not_applicable";
+        DsrSystemExecutionUpdate: {
+            /** Format: date */
+            completedOn?: string | null;
+            executionStatus: components["schemas"]["DsrSystemExecutionStatus"];
+            note?: string | null;
+            scopeEntryId: string;
+        };
+        DsrTimelinessSummary: {
+            /** Format: int64 */
+            anonymisedCount: number;
+            /** Format: int64 */
+            closedLate: number;
+            /** Format: int64 */
+            closedOnTime: number;
+            /** Format: int64 */
+            closedTotal: number;
+            /** Format: int64 */
+            extendedCount: number;
+            /** Format: double */
+            onTimeRatePercent: number | null;
+            /** Format: int64 */
+            openDueSoon: number;
+            /** Format: int64 */
+            openOnTrack: number;
+            /** Format: int64 */
+            openOverdue: number;
+            /** Format: int64 */
+            pausedCount: number;
+            /** Format: int64 */
+            totalReceived: number;
+        };
+        /** @enum {string} */
+        DsrVerificationStatus: "not_needed" | "pending" | "requested" | "verified" | "unable_to_verify";
+        DsrWorkflowSteps: {
+            assessmentDone: boolean;
+            deliveryDone: boolean;
+            executionDone: boolean;
+            intakeDone: boolean;
+            verificationDone: boolean;
+        };
         /** @description The default due date of each severity for one source, from the day it was discovered. */
         DueDateDefaults: {
             /** @description One default per severity, most severe first. */
@@ -8381,6 +9351,16 @@ export interface components {
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
+        /** @enum {string} */
+        ExerciseFilter: "exclude" | "only" | "include";
+        ExportDsrRequest: {
+            memberId: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodUntil: string;
+            workspaceId: string;
+        };
         ExportRequest: {
             workspaceId: string;
         };
@@ -8396,6 +9376,15 @@ export interface components {
             accessEndsOn: string;
             memberId: string;
             reason: string;
+            workspaceId: string;
+        };
+        ExtendDsrDeadline: {
+            /** Format: int32 */
+            additionalMonths: number;
+            /** Format: date */
+            extensionNotifiedOn?: string | null;
+            extensionReason?: string | null;
+            memberId: string;
             workspaceId: string;
         };
         FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
@@ -9338,6 +10327,281 @@ export interface components {
              */
             retiredOn: string | null;
         };
+        IncidentActivityEvent: {
+            auditEngagementId: string | null;
+            auditEngagementTitle: string | null;
+            id: string;
+            kind: string;
+            member: components["schemas"]["PersonRef"];
+            memberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        IncidentActivityPage: {
+            access: components["schemas"]["Member"];
+            events: components["schemas"]["IncidentActivityEvent"][];
+            nextBefore: string | null;
+        };
+        IncidentBreachSummary: {
+            authorityNotificationDecision: components["schemas"]["NotificationDecision"];
+            /** Format: date-time */
+            authorityNotifiedAt: string | null;
+            /** Format: date-time */
+            awareAt: string | null;
+            clockState: components["schemas"]["BreachClockState"];
+            dataSubjectsNotificationDecision: components["schemas"]["NotificationDecision"];
+            /** Format: date-time */
+            dataSubjectsNotifiedAt: string | null;
+            isLate: boolean;
+            /** Format: date-time */
+            notificationDeadlineAt: string | null;
+            processingRole: components["schemas"]["BreachProcessingRole"];
+            /** Format: date-time */
+            processorControllerInformedAt: string | null;
+            restrictedFieldsRedacted: boolean;
+        };
+        IncidentControlRef: {
+            id: string;
+            title: string;
+        };
+        IncidentDetail: {
+            affectedSystems: components["schemas"]["IncidentScopeEntry"][];
+            /** Format: int64 */
+            affectedSystemsCount: number;
+            breach: null | components["schemas"]["IncidentBreachSummary"];
+            breachAssessment: null | components["schemas"]["BreachAssessment"];
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            containedAt: string | null;
+            correctiveActions: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            csfFunction: null | components["schemas"]["CsfFunction"];
+            description: string;
+            /** Format: date-time */
+            detectedAt: string;
+            /** Format: int64 */
+            engagementCount: number;
+            engagements: components["schemas"]["IncidentEngagementPin"][];
+            followUpItems: components["schemas"]["IncidentFollowUp"][];
+            id: string;
+            isExercise: boolean;
+            kind: components["schemas"]["IncidentKind"];
+            lessonsLearned: string | null;
+            linkedControls: components["schemas"]["IncidentControlRef"][];
+            linkedDocuments: components["schemas"]["IncidentDocumentRef"][];
+            linkedRisks: components["schemas"]["IncidentRiskRef"][];
+            /** Format: int64 */
+            openFollowUpCount: number;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            reference: string;
+            /** Format: date-time */
+            reportedAt: string;
+            reporter: components["schemas"]["PersonRef"];
+            reporterMemberId: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            rootCause: string | null;
+            severity: components["schemas"]["IncidentSeverity"];
+            state: components["schemas"]["IncidentState"];
+            timeline: components["schemas"]["IncidentTimelineEntry"][];
+            /** Format: int64 */
+            timelineCount: number;
+            timelineNextBefore: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        IncidentDetailResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            incident: components["schemas"]["IncidentDetail"];
+            settings: components["schemas"]["IncidentWorkspaceSettings"];
+        };
+        IncidentDocumentRef: {
+            classification: components["schemas"]["Classification"];
+            id: string;
+            title: string;
+        };
+        IncidentEngagementPin: {
+            engagementId: string;
+            /** Format: date-time */
+            pinnedAt: string;
+            pinnedBy: components["schemas"]["PersonRef"];
+            redactRestrictedFields: boolean;
+            title: string;
+        };
+        IncidentFollowUp: {
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            completionNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            incidentId: string;
+            incidentReference: string;
+            incidentTitle: string;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            status: components["schemas"]["IncidentFollowUpStatus"];
+            title: string;
+        };
+        IncidentFollowUpPage: {
+            access: components["schemas"]["Member"];
+            followUps: components["schemas"]["IncidentFollowUp"][];
+            nextBefore: string | null;
+            /** Format: int64 */
+            total: number;
+        };
+        IncidentFollowUpResponse: {
+            access: components["schemas"]["Member"];
+            followUp: components["schemas"]["IncidentFollowUp"];
+        };
+        /** @enum {string} */
+        IncidentFollowUpStatus: "open" | "completed";
+        /** @enum {string} */
+        IncidentKind: "security" | "personal_data_breach" | "both";
+        IncidentPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            incidents: components["schemas"]["IncidentSummary"][];
+            nextBefore: string | null;
+            settings: components["schemas"]["IncidentWorkspaceSettings"];
+            summary: components["schemas"]["IncidentRegisterSummary"];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description Workspace incident register counts. All incident & breach counts strictly exclude exercises
+         *     (`is_exercise = false`); `exerciseCount` is reported separately.
+         */
+        IncidentRegisterSummary: {
+            /** Format: int64 */
+            breachDecisionPending: number;
+            /** Format: int64 */
+            breachesDueSoon: number;
+            /** Format: int64 */
+            breachesPastDeadline: number;
+            /** Format: int64 */
+            criticalOrHighOpen: number;
+            /** Format: int64 */
+            exerciseCount: number;
+            /** Format: int64 */
+            openBreaches: number;
+            /** Format: int64 */
+            openIncidents: number;
+            /** Format: int64 */
+            totalIncidents: number;
+        };
+        IncidentRiskRef: {
+            id: string;
+            title: string;
+        };
+        IncidentScopeEntry: {
+            id: string;
+            kind: string;
+            name: string;
+        };
+        IncidentSettingsResponse: {
+            access: components["schemas"]["Member"];
+            settings: components["schemas"]["IncidentWorkspaceSettings"];
+        };
+        /** @enum {string} */
+        IncidentSeverity: "critical" | "high" | "medium" | "low";
+        /** @enum {string} */
+        IncidentState: "open" | "investigating" | "contained" | "resolved" | "closed";
+        IncidentSummary: {
+            /** Format: int64 */
+            affectedSystemsCount: number;
+            breach: null | components["schemas"]["IncidentBreachSummary"];
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            containedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            csfFunction: null | components["schemas"]["CsfFunction"];
+            description: string;
+            /** Format: date-time */
+            detectedAt: string;
+            /** Format: int64 */
+            engagementCount: number;
+            id: string;
+            isExercise: boolean;
+            kind: components["schemas"]["IncidentKind"];
+            /** Format: int64 */
+            openFollowUpCount: number;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            reference: string;
+            /** Format: date-time */
+            reportedAt: string;
+            reporter: components["schemas"]["PersonRef"];
+            reporterMemberId: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            severity: components["schemas"]["IncidentSeverity"];
+            state: components["schemas"]["IncidentState"];
+            /** Format: int64 */
+            timelineCount: number;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IncidentTimelineEntry: {
+            author: components["schemas"]["PersonRef"];
+            authorMemberId: string;
+            /** @description Omitted (`null`) when `redacted` is true for an external reviewer. */
+            body: string | null;
+            correctionOfEntryId: string | null;
+            csfFunction: null | components["schemas"]["CsfFunction"];
+            entryKind: components["schemas"]["TimelineEntryKind"];
+            id: string;
+            incidentId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            redacted: boolean;
+            summary: string;
+        };
+        IncidentTimelineEntryResponse: {
+            access: components["schemas"]["Member"];
+            entry: components["schemas"]["IncidentTimelineEntry"];
+        };
+        IncidentTimelinePage: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["IncidentTimelineEntry"][];
+            nextBefore: string | null;
+        };
+        IncidentWorkspaceSettings: {
+            /** @description Statutory GDPR Art. 33 supervisory authority notification checklist (6 steps). */
+            art33Checklist: components["schemas"]["ChecklistStep"][];
+            /** @description Statutory GDPR Art. 34 data subject communication checklist (4 steps). */
+            art34Checklist: components["schemas"]["ChecklistStep"][];
+            /**
+             * Format: int32
+             * @description Hours before the 72-hour GDPR Art. 33(1) deadline that count as due soon; null disables
+             *     due-soon warnings.
+             */
+            breachDueSoonHours: number | null;
+            /** @description Editable workspace severity tiers (4 tiers; project-written defaults when not customized). */
+            severityTiers: components["schemas"]["SeverityTierSetting"][];
+        };
         IndependenceConflictError: {
             conflictedControls: components["schemas"]["ConflictedControl"][];
             error: string;
@@ -10268,6 +11532,8 @@ export interface components {
             entryId: string;
             title: string;
         };
+        /** @enum {string} */
+        NotificationDecision: "pending" | "notify" | "not_required";
         /** @description What the server is set up to send. Secrets, addresses and the webhook URL are never returned. */
         NotificationSettings: {
             /**
@@ -10766,6 +12032,14 @@ export interface components {
             sourceEdition?: string | null;
             sourceNote: string;
         };
+        PauseDsrClock: {
+            memberId: string;
+            note?: string | null;
+            /** Format: date */
+            pausedOn: string;
+            reason: components["schemas"]["DsrPauseReason"];
+            workspaceId: string;
+        };
         /**
          * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
          * @enum {string}
@@ -10881,6 +12155,14 @@ export interface components {
         PinGitHubWindowSample: {
             collectionRunId: string;
             samples: components["schemas"]["GitHubWindowSampleCheck"][];
+        };
+        PinIncidentEngagement: {
+            engagementId: string;
+            memberId: string;
+            /** @description Defaults to true: restricted breach details are redacted for reviewers by default. */
+            redactRestrictedFields?: boolean;
+            requestId: string;
+            workspaceId: string;
         };
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
@@ -11580,6 +12862,21 @@ export interface components {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
         };
+        RecordDsrResponse: {
+            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            /** Format: date */
+            art19NotifiedOn?: string | null;
+            art19RecipientsNote?: string | null;
+            memberId: string;
+            outcome: components["schemas"]["DsrOutcome"];
+            refusalLegalBasis?: string | null;
+            refusalReason?: string | null;
+            /** Format: date */
+            respondedOn: string;
+            responseEvidenceRef?: string | null;
+            thirdPartyRightsRedacted?: boolean | null;
+            workspaceId: string;
+        };
         RecordEffectivenessReview: {
             evidenceDocumentId?: string | null;
             /** Format: int32 */
@@ -11998,6 +13295,32 @@ export interface components {
             periodStart: string;
             reassignedFrom: null | components["schemas"]["PersonRef"];
         };
+        /**
+         * @description Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`
+         *     and physically deleted when a closed request is anonymised.
+         */
+        RequesterDetails: {
+            contactDetails: string | null;
+            contactEmail: string | null;
+            fullName: string | null;
+            identifyingNotes: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RequesterDetailsInput: {
+            contactDetails?: string | null;
+            contactEmail?: string | null;
+            fullName?: string | null;
+            identifyingNotes?: string | null;
+        };
+        RequesterDetailsResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            anonymisedAt: string | null;
+            dsrId: string;
+            requesterDetails: null | components["schemas"]["RequesterDetails"];
+            requesterRef: string;
+        };
         /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
         RequiredPolicy: {
             controlId: string;
@@ -12156,6 +13479,12 @@ export interface components {
         RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
+        };
+        ResumeDsrClock: {
+            memberId: string;
+            /** Format: date */
+            resumedOn: string;
+            workspaceId: string;
         };
         RetirePolicy: {
             memberId: string;
@@ -12971,6 +14300,11 @@ export interface components {
          * @enum {string}
          */
         ScopeStatus: "pending" | "active" | "retiring" | "retired";
+        SelectDsrEngagement: {
+            engagementId: string;
+            memberId: string;
+            workspaceId: string;
+        };
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
@@ -13264,6 +14598,14 @@ export interface components {
             /** Format: date */
             dueOn: string;
             severity: components["schemas"]["Severity"];
+        };
+        SeverityTierSetting: {
+            code: string;
+            criteria: string;
+            /** Format: int32 */
+            initialResponseSlaMinutes: number | null;
+            label: string;
+            severity: components["schemas"]["IncidentSeverity"];
         };
         SignIn: {
             code: string;
@@ -13927,6 +15269,8 @@ export interface components {
             questions: components["schemas"]["TierQuestion"][];
             tiers: components["schemas"]["TierRule"][];
         };
+        /** @enum {string} */
+        TimelineEntryKind: "detection" | "triage" | "containment" | "investigation" | "breach_assessment" | "notification" | "eradication" | "recovery" | "communication" | "correction" | "state_change" | "closure" | "note";
         TreatmentControlLink: {
             controlId: string;
             /** Format: int32 */
@@ -14055,6 +15399,47 @@ export interface components {
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
         };
+        UpdateDataSubjectRequest: {
+            affectedSystemIds?: string[];
+            intakeChannel: components["schemas"]["DsrIntakeChannel"];
+            memberId: string;
+            ownerMemberId: string;
+            processingRole: components["schemas"]["DsrProcessingRole"];
+            requestTypes: components["schemas"]["DsrRightType"][];
+            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterType: components["schemas"]["DsrRequesterType"];
+            summary: string;
+            workspaceId: string;
+        };
+        UpdateDsrIdentity: {
+            memberId: string;
+            method?: string | null;
+            status: components["schemas"]["DsrVerificationStatus"];
+            /** Format: date */
+            verifiedOn?: string | null;
+            workspaceId: string;
+        };
+        UpdateDsrSettings: {
+            memberId: string;
+            /** Format: int32 */
+            retentionDays?: number | null;
+            workspaceId: string;
+        };
+        UpdateDsrWorkflow: {
+            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            /** Format: date */
+            art19NotifiedOn?: string | null;
+            art19RecipientsNote?: string | null;
+            assessmentDone?: boolean | null;
+            deliveryDone?: boolean | null;
+            executionDone?: boolean | null;
+            intakeDone?: boolean | null;
+            memberId: string;
+            systemUpdates?: components["schemas"]["DsrSystemExecutionUpdate"][];
+            thirdPartyRightsRedacted?: boolean | null;
+            verificationDone?: boolean | null;
+            workspaceId: string;
+        };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
         UpdateGovernanceCadence: {
@@ -14071,6 +15456,35 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        UpdateIncident: {
+            affectedSystemIds?: string[];
+            csfFunction?: null | components["schemas"]["CsfFunction"];
+            description: string;
+            /** Format: date-time */
+            detectedAt: string;
+            isExercise: boolean;
+            kind: components["schemas"]["IncidentKind"];
+            linkedControlIds?: string[];
+            linkedDocumentIds?: string[];
+            linkedRiskIds?: string[];
+            memberId: string;
+            ownerMemberId: string;
+            /** Format: date-time */
+            reportedAt: string;
+            reporterMemberId: string;
+            requestId: string;
+            severity: components["schemas"]["IncidentSeverity"];
+            title: string;
+            workspaceId: string;
+        };
+        UpdateIncidentSettings: {
+            /** Format: int32 */
+            breachDueSoonHours?: number | null;
+            memberId: string;
+            requestId: string;
+            severityTiers: components["schemas"]["UpdateSeverityTierInput"][];
+            workspaceId: string;
+        };
         UpdatePolicyGovernance: {
             memberId: string;
             /** @description An operator in the same workspace. */
@@ -14081,6 +15495,13 @@ export interface components {
              */
             reviewIntervalMonths?: number | null;
             workspaceId: string;
+        };
+        UpdateSeverityTierInput: {
+            criteria: string;
+            /** Format: int32 */
+            initialResponseSlaMinutes?: number | null;
+            label: string;
+            severity: components["schemas"]["IncidentSeverity"];
         };
         /** @description Request body to update Trust Center display settings and toggle the subprocessor list. */
         UpdateTrustCenterSettings: {
@@ -14112,6 +15533,43 @@ export interface components {
             uploadedAt: string;
             /** Format: int32 */
             version: number;
+        };
+        UpsertBreachAssessment: {
+            /** Format: int64 */
+            approximateDataSubjects?: number | null;
+            /** Format: int64 */
+            approximateRecords?: number | null;
+            art33Checklist?: string[];
+            art34Checklist?: string[];
+            authorityDecisionReasoning?: string | null;
+            authorityNotificationDecision?: components["schemas"]["NotificationDecision"];
+            authorityNotificationRef?: string | null;
+            /** Format: date-time */
+            authorityNotifiedAt?: string | null;
+            /** Format: date-time */
+            awareAt?: string | null;
+            breachTypes?: components["schemas"]["BreachCiaType"][];
+            dataSubjectCategories?: string[];
+            dataSubjectsDecisionReasoning?: string | null;
+            dataSubjectsExemptionBasis?: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsNotificationDecision?: components["schemas"]["NotificationDecision"];
+            /** Format: date-time */
+            dataSubjectsNotifiedAt?: string | null;
+            delayReason?: string | null;
+            dpoContact?: string | null;
+            /** @description When true on a `security` incident, upgrades the incident's kind to `both`. */
+            flagAsBreach?: boolean;
+            likelyConsequences?: string | null;
+            measuresTaken?: string | null;
+            memberId: string;
+            personalDataCategories?: string[];
+            phasedUpdateRefs?: string[];
+            processingRole?: components["schemas"]["BreachProcessingRole"];
+            /** Format: date-time */
+            processorControllerInformedAt?: string | null;
+            requestId: string;
+            riskToIndividuals?: null | components["schemas"]["BreachRiskLevel"];
+            workspaceId: string;
         };
         Vendor: {
             approvalConditions: string | null;
@@ -25720,6 +27178,1422 @@ export interface operations {
             };
         };
     };
+    listDataSubjectRequests: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Filter by queue or closure timeliness state */
+                queueState?: components["schemas"]["DsrQueueState"];
+                /** @description Filter by GDPR right type */
+                requestType?: components["schemas"]["DsrRightType"];
+                /** @description Filter by identity verification status */
+                verificationStatus?: components["schemas"]["DsrVerificationStatus"];
+                /** @description Filter by recorded outcome */
+                outcome?: components["schemas"]["DsrOutcome"];
+                /** @description Case-insensitive search across pseudonymous requesterRef and summary */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 pseudonymised data subject requests, newest first, with queue counts and settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestPage"];
+                };
+            };
+            /** @description Invalid cursor or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read data subject requests; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject requests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDataSubjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Data subject request logged with its computed GDPR Art. 12(3) statutory deadline */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid request fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, owner, or affected system not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Duplicate requesterRef or reused requestId */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request could not be logged */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportDataSubjectRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportDsrRequest"];
+            };
+        };
+        responses: {
+            /** @description Strictly pseudonymised JSON attachment containing period DSR log rows and timeliness summary (never includes identifying requester details) */
+            200: {
+                headers: {
+                    /** @description Period-based attachment filename */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrPeriodExport"];
+                };
+            };
+            /** @description Invalid period or actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot export data subject requests; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export exceeds 8 MiB limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runDataSubjectRequestRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DsrActorBinding"];
+            };
+        };
+        responses: {
+            /** @description Anonymised all closed requests past the workspace retention period while keeping deadline audit trails */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrRetentionRunResult"];
+                };
+            };
+            /** @description Invalid actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention anonymisation failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateDataSubjectRequestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDsrSettings"];
+            };
+        };
+        responses: {
+            /** @description Workspace closed-request retention period updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrSettingsResponse"];
+                };
+            };
+            /** @description Invalid settings values */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Data subject request detail; identifying requester details are omitted unless the caller holds privacy:workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read data subject requests; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDataSubjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated open data subject request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid request fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request, owner, or affected system not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Closed data subject requests cannot be edited */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    anonymiseDataSubjectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DsrActorBinding"];
+            };
+        };
+        responses: {
+            /** @description Identifying requester details deleted while preserving the deadline and compliance audit trail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid ID or actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request is not closed or is already anonymised */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Anonymisation failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectDataSubjectRequestForEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectDsrEngagement"];
+            };
+        };
+        responses: {
+            /** @description Data subject request selected for read-only pseudonymised access in the audit engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid ID or actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request or audit engagement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement selection failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeDataSubjectRequestFromEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+                /** @description Audit engagement ID */
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Data subject request removed from the audit engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement removal failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDataSubjectRequestEvents: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 append-only audit trail events for a data subject request, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrEventPage"];
+                };
+            };
+            /** @description Invalid ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read data subject requests; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audit trail events could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extendDataSubjectRequestDeadline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendDsrDeadline"];
+            };
+        };
+        responses: {
+            /** @description GDPR Art. 12(3) extension of 1 or 2 calendar months recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Missing reason or notification date, invalid month count, or notification outside initial month */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Extension already applied or request already closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Extension could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateDataSubjectRequestIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDsrIdentity"];
+            };
+        };
+        responses: {
+            /** @description Identity verification status updated (automatically closes an active ID-wait pause when verified) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid verification status or date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request is already closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Identity verification could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeDataSubjectRequestOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDsrOwner"];
+            };
+        };
+        responses: {
+            /** @description Owner updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid ID or owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request or owner not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pauseDataSubjectRequestClock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseDsrClock"];
+            };
+        };
+        responses: {
+            /** @description Clock paused for a recorded identity-verification wait */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid pause reason or date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Clock already paused or request closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Clock pause could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getDataSubjectRequestRequester: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restricted identifying requester details (privacy capability only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequesterDetailsResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Requester details could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordDataSubjectRequestResponse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDsrResponse"];
+            };
+        };
+        responses: {
+            /** @description Outcome and response recorded; answeredLate permanently locked if respondedOn > effectiveDueOn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid response date or missing refusal reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request already closed or clock still paused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Response could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resumeDataSubjectRequestClock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeDsrClock"];
+            };
+        };
+        responses: {
+            /** @description Identity-verification wait pause ended and verified pause days added to effective deadline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid resume date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Clock is not paused or request closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Clock resume could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateDataSubjectRequestWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDsrWorkflow"];
+            };
+        };
+        responses: {
+            /** @description 5-step workflow progress, Art. 19 recipient notice, and per-system execution status updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
+                };
+            };
+            /** @description Invalid workflow fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request or affected system not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request already closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workflow could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocuments: {
         parameters: {
             query?: {
@@ -28283,6 +31157,1414 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    listIncidents: {
+        parameters: {
+            query?: {
+                /** @description Cursor from nextBefore on the preceding page */
+                before?: string;
+                /** @description Case-insensitive substring search (title and reference for reviewers; also description for operators) */
+                search?: string;
+                /** @description Comma-separated incident kinds: security, personal_data_breach, both */
+                kind?: string;
+                /** @description Comma-separated severities: critical, high, medium, low */
+                severity?: string;
+                /** @description Comma-separated states: open, investigating, contained, resolved, closed */
+                state?: string;
+                /** @description exclude (default, real incidents only), only (drills only), or include */
+                exercises?: components["schemas"]["ExerciseFilter"];
+                /** @description Comma-separated breach filters: open_breach, decision_pending, due_soon, past_deadline, notified_on_time, notified_late, not_required */
+                breachStatus?: string;
+                /** @description Filter by owner member ID */
+                owner?: string;
+                /** @description Filter to incidents pinned to this audit engagement */
+                engagementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentPage"];
+                };
+            };
+            /** @description Invalid filter or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incidents unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incidents could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncident"];
+            };
+        };
+        responses: {
+            /** @description Original incident returned for an identical idempotent request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Incident recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid incident fields or breach fields provided on a security-only incident */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, owner, reporter, or linked record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different inputs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIncidentFollowUps: {
+        parameters: {
+            query?: {
+                /** @description Cursor from nextBefore on the preceding page */
+                before?: string;
+                /** @description Filter by owner member ID */
+                owner?: string;
+                /** @description Filter by status: open or completed */
+                status?: string;
+                /** @description Filter to follow-up items of one incident */
+                incidentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owned follow-up items created from incident closing reviews, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentFollowUpPage"];
+                };
+            };
+            /** @description Invalid filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-ups unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-ups could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getIncidentSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Editable severity tiers, breach due-soon window, and GDPR Art. 33/34 checklists for the workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentSettingsResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident settings unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateIncidentSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncidentSettings"];
+            };
+        };
+        responses: {
+            /** @description Workspace incident severity tiers and breach due-soon window updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentSettingsResponse"];
+                };
+            };
+            /** @description Invalid severity tiers or due-soon hours */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incident record with linked items, breach assessment, follow-ups, engagements, and latest timeline entries; restricted breach fields are redacted by default for reviewers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid incident ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace or not selected in an open engagement of the reviewer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncident"];
+            };
+        };
+        responses: {
+            /** @description Incident updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid incident fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident, member, or linked record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIncidentActivity: {
+        parameters: {
+            query?: {
+                /** @description Cursor from nextBefore on the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Activity trail events recorded for this incident, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentActivityPage"];
+                };
+            };
+            /** @description Invalid incident ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace or not selected in an open engagement of the reviewer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    upsertIncidentBreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertBreachAssessment"];
+            };
+        };
+        responses: {
+            /** @description Personal data breach assessment saved with server-computed 72-hour deadline and clock state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid breach fields, security-only incident without flagAsBreach, missing decision reasoning, invalid notification timestamp order, or missing delay reason for a late notification */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident is closed or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Breach assessment could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    closeIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseIncident"];
+            };
+        };
+        responses: {
+            /** @description Incident closed with closing review and owned follow-up items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid closing review, missing breach notification decision/reasoning, or missing delay reason for late breach notification */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or follow-up owner not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident already closed or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be closed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pinIncidentToEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIncidentEngagement"];
+            };
+        };
+        responses: {
+            /** @description Existing engagement pin updated or replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Incident pinned to audit engagement with restricted breach fields redacted by default */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid incident or engagement ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or audit engagement not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be pinned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unpinIncidentFromEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+                /** @description Audit engagement ID */
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incident unpinned from audit engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid incident or engagement ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or engagement pin not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident could not be unpinned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeIncidentFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+                /** @description Follow-up item ID */
+                follow_up_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteFollowUp"];
+            };
+        };
+        responses: {
+            /** @description Follow-up item marked completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentFollowUpResponse"];
+                };
+            };
+            /** @description Invalid ID or note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or follow-up item not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-up already completed or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-up could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeIncidentOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeIncidentOwner"];
+            };
+        };
+        responses: {
+            /** @description Incident owner updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid owner member ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or owner not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident is closed or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeIncidentSeverity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeIncidentSeverity"];
+            };
+        };
+        responses: {
+            /** @description Incident severity updated and recorded on the timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid severity or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident is closed or request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Severity could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeIncidentState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeIncidentState"];
+            };
+        };
+        responses: {
+            /** @description Incident state updated and recorded on the timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetailResponse"];
+                };
+            };
+            /** @description Invalid state transition, closed asked via state route instead of close route, or missing reopen reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description State could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIncidentTimeline: {
+        parameters: {
+            query?: {
+                /** @description Cursor from nextBefore on the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 append-only timeline entries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentTimelinePage"];
+                };
+            };
+            /** @description Invalid incident ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident not found in this workspace or not selected in an open engagement of the reviewer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Timeline could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendIncidentTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Incident ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppendTimelineEntry"];
+            };
+        };
+        responses: {
+            /** @description Original entry returned for an identical idempotent request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentTimelineEntryResponse"];
+                };
+            };
+            /** @description Immutable timeline entry appended */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentTimelineEntryResponse"];
+                };
+            };
+            /** @description Invalid timeline entry fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incident or corrected timeline entry not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different inputs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Timeline entry could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

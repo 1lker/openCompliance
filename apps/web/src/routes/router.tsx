@@ -176,6 +176,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("peek", "risk", "tab"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
+  const incidentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.incidents,
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "before", "peek", "new"),
+    ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
+  });
+  const incidentDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.incidents}/$incidentId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("incidents", () => import("./screens/IncidentDetailScreen")),
+  });
   const applicabilityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["applicability-statements"],
@@ -326,6 +338,23 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const dataSubjectRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["data-subject-requests"],
+    validateSearch: searchParams(
+      "q",
+      "queueState",
+      "requestType",
+      "verificationStatus",
+      "outcome",
+      "before",
+      "peek",
+      "request",
+      "tab",
+      "new",
+    ),
+    ...screenOptions("data-subject-requests", () => import("./screens/DataSubjectRequestsScreen")),
+  });
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
@@ -361,6 +390,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       controlRecordRoute,
       programScopeRoute,
       riskRegisterRoute,
+      incidentsRoute,
+      incidentDetailRoute,
       applicabilityRoute,
       policiesRoute,
       assignedPoliciesRoute,
@@ -386,6 +417,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      dataSubjectRequestsRoute,
       trustCenterRoute,
       publicTrustCenterRoute,
       unknownPathRoute,

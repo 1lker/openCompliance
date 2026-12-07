@@ -23,6 +23,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   controls: "Sign in to view controls",
   "program-scope": "Sign in to view program scope",
   "risk-register": "Sign in to view the risk register",
+  incidents: "Sign in to view incidents",
   vendors: "Sign in to view vendors",
   "applicability-statements": "Sign in to view applicability statements",
   policies: "Sign in to view policies",
@@ -49,6 +50,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "connector-coverage": "Sign in to see connector coverage",
   "trust-center": "Sign in to manage the Trust Center",
   github: "Sign in to view the GitHub connection",
+  "data-subject-requests": "Sign in to view data subject requests",
 };
 
 export default function WorkspaceSignIn({

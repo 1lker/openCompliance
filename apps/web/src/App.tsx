@@ -204,6 +204,7 @@ function WorkspaceApp({
       (!verifyingNavigation && (
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
@@ -212,6 +213,7 @@ function WorkspaceApp({
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
       ))
       || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
     );

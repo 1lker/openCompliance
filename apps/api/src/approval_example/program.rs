@@ -125,6 +125,7 @@ pub(super) async fn seed(
     let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(&state.pool)
         .await?;
+    seed_dsrs(app, state, operator, &service, today).await?;
     send(
         app,
         operator,
@@ -903,5 +904,177 @@ async fn governance(
         .await?;
     }
 
+    Ok(())
+}
+
+/// Seeds four synthetic data subject requests covering on-track, due-soon, overdue, and
+/// permanently late closed states, and pins two to the example audit engagement so reviewers
+/// see selected pseudonymised rows.
+async fn seed_dsrs(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+    service_scope_id: &str,
+    today: NaiveDate,
+) -> Result<(), Box<dyn Error>> {
+    let on_track_received = today.checked_sub_days(Days::new(5)).unwrap_or(today);
+    let due_soon_received = today.checked_sub_days(Days::new(26)).unwrap_or(today);
+    let overdue_received = today.checked_sub_days(Days::new(40)).unwrap_or(today);
+    let closed_late_received = today.checked_sub_days(Days::new(65)).unwrap_or(today);
+    let closed_late_responded = today.checked_sub_days(Days::new(20)).unwrap_or(today);
+
+    let on_track = send(
+        app,
+        operator,
+        "/api/data-subject-requests",
+        write(
+            operator,
+            "example-dsr-on-track",
+            json!({
+                "requesterRef": "DSR-2026-0101",
+                "receivedOn": on_track_received,
+                "intakeChannel": "web_form",
+                "processingRole": "controller",
+                "requesterType": "customer_user",
+                "requestTypes": ["access"],
+                "summary": "Customer access request for account profile and activity copy (synthetic).",
+                "ownerMemberId": roster::OPERATOR,
+                "identityVerificationStatus": "verified",
+                "identityVerificationMethod": "Authenticated account session",
+                "affectedSystemIds": [service_scope_id],
+                "requesterDetails": {
+                    "fullName": "Alex Morgan (synthetic)",
+                    "contactEmail": "alex.morgan@example.invalid",
+                    "contactDetails": "Account ID cust-1042"
+                }
+            }),
+        ),
+    )
+    .await?;
+
+    send(
+        app,
+        operator,
+        "/api/data-subject-requests",
+        write(
+            operator,
+            "example-dsr-due-soon",
+            json!({
+                "requesterRef": "DSR-2026-0102",
+                "receivedOn": due_soon_received,
+                "intakeChannel": "email",
+                "processingRole": "controller",
+                "requesterType": "customer_user",
+                "requestTypes": ["erasure", "restriction"],
+                "summary": "Erasure and temporary restriction request across primary application stores (synthetic).",
+                "ownerMemberId": roster::OPERATOR,
+                "identityVerificationStatus": "verified",
+                "identityVerificationMethod": "Account email confirmation",
+                "affectedSystemIds": [service_scope_id],
+                "requesterDetails": {
+                    "fullName": "Samira Patel (synthetic)",
+                    "contactEmail": "samira.patel@example.invalid"
+                }
+            }),
+        ),
+    )
+    .await?;
+
+    send(
+        app,
+        operator,
+        "/api/data-subject-requests",
+        write(
+            operator,
+            "example-dsr-overdue",
+            json!({
+                "requesterRef": "DSR-2026-0103",
+                "receivedOn": overdue_received,
+                "intakeChannel": "support_ticket",
+                "processingRole": "controller",
+                "requesterType": "employee",
+                "requestTypes": ["rectification"],
+                "summary": "Rectification request for outdated directory and payroll profile fields (synthetic).",
+                "ownerMemberId": roster::OPERATOR,
+                "identityVerificationStatus": "requested",
+                "identityVerificationMethod": "Corporate directory verification",
+                "affectedSystemIds": [service_scope_id],
+                "requesterDetails": {
+                    "fullName": "Jordan Lee (synthetic)",
+                    "contactEmail": "jordan.lee@example.invalid"
+                }
+            }),
+        ),
+    )
+    .await?;
+
+    let closed_late = send(
+        app,
+        operator,
+        "/api/data-subject-requests",
+        write(
+            operator,
+            "example-dsr-closed-late",
+            json!({
+                "requesterRef": "DSR-2026-0104",
+                "receivedOn": closed_late_received,
+                "intakeChannel": "email",
+                "processingRole": "controller",
+                "requesterType": "customer_user",
+                "requestTypes": ["portability"],
+                "summary": "Machine-readable export of account records provided after statutory due date (synthetic).",
+                "ownerMemberId": roster::OPERATOR,
+                "identityVerificationStatus": "verified",
+                "identityVerificationMethod": "Authenticated account session",
+                "affectedSystemIds": [service_scope_id],
+                "requesterDetails": {
+                    "fullName": "Taylor Brooks (synthetic)",
+                    "contactEmail": "taylor.brooks@example.invalid"
+                }
+            }),
+        ),
+    )
+    .await?;
+
+    let closed_id = string(&closed_late["request"], "id")?;
+    if closed_late["request"]["closedAt"].is_null() {
+        send(
+            app,
+            operator,
+            &format!("/api/data-subject-requests/{closed_id}/response"),
+            json!({
+                "workspaceId": WORKSPACE,
+                "memberId": operator.member_id,
+                "outcome": "fulfilled",
+                "respondedOn": closed_late_responded,
+                "responseEvidenceRef": "dsr-delivery-receipt-2026-0104",
+                "thirdPartyRightsRedacted": true
+            }),
+        )
+        .await?;
+    }
+
+    if let Some(engagement_id) = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM audit_engagements WHERE workspace_id = $1 AND revoked_at IS NULL ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(WORKSPACE)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        let on_track_id = string(&on_track["request"], "id")?;
+        for dsr_id in [on_track_id, closed_id] {
+            send(
+                app,
+                operator,
+                &format!("/api/data-subject-requests/{dsr_id}/engagements"),
+                json!({
+                    "workspaceId": WORKSPACE,
+                    "memberId": operator.member_id,
+                    "engagementId": engagement_id,
+                }),
+            )
+            .await?;
+        }
+    }
     Ok(())
 }
