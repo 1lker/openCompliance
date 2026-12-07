@@ -1689,7 +1689,33 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
             .is_none()
     );
 
-    // Closing the engagement immediately removes the reviewer's access to sampled changes.
+    // Adding a second open engagement (with no changes sampled) keeps the reviewer's session live
+    // when the first engagement closes, directly proving our query excludes closed engagements.
+    let eng_other = "eng-change-other";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+              created_by_member_id, request_id, request_digest,
+              released_at, released_by_member_id)
+         VALUES ($1, $2, 'ISO 27001 Other Sample', DATE '2026-01-01', DATE '2026-12-31', 'auditor',
+                 'op1', 'eng-req-2', decode(repeat('22', 32), 'hex'),
+                 statement_timestamp(), 'op1')",
+    )
+    .bind(&ws1)
+    .bind(eng_other)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'auditor', true, 'op1')",
+    )
+    .bind(&ws1)
+    .bind(eng_other)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "UPDATE audit_engagements
          SET completed_at = statement_timestamp(), completed_by_member_id = 'op1'
@@ -1713,6 +1739,20 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
     .await;
     assert_eq!(rev_closed_c1.status, StatusCode::NOT_FOUND);
     assert_eq!(rev_closed_c1.text, rev_missing.text);
+
+    // Closing the reviewer's last open engagement also ends their session (401).
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET completed_at = statement_timestamp(), completed_by_member_id = 'op1'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&ws1)
+    .bind(eng_other)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rev_ended = send(&app, Method::GET, CHANGES, Auth::Session(&reviewer), None).await;
+    assert_eq!(rev_ended.status, StatusCode::UNAUTHORIZED);
 
     // Cross-workspace operator gets 404 with byte-identical body to missing ID.
     let cross_list = send(&app, Method::GET, CHANGES, Auth::Session(&op2), None).await;
