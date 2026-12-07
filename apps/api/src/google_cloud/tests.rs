@@ -2117,6 +2117,124 @@ async fn critical_audit_logs_data_access_pass_fail_exempted_union_and_gaps() {
             .iter()
             .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
     );
+
+    // Unread project policy still inspects inherited policies: an observed ancestor exemption
+    // fails with Partial coverage, keeps ancestor auditConfigs in evidence, and names both.
+    let mut unread_proj_org_exempt = compliant();
+    organization(&mut unread_proj_org_exempt);
+    unread_proj_org_exempt.set(url("policy"), Err(SourceError::PermissionDenied));
+    unread_proj_org_exempt.set(
+        format!("{RM}/organizations/1234:getIamPolicy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [{
+                    "logType": "DATA_READ",
+                    "exemptedMembers": ["user:exempt@northwind.example"]
+                }]
+            }]
+        })),
+    );
+    let listed =
+        collect::projects(&unread_proj_org_exempt, &Scope::Organization("1234".into())).await;
+    let partial_fail = read_project(&unread_proj_org_exempt, &listed.projects[0]).await;
+    let (outcome, coverage, reasons) = outcome_of(&partial_fail, rules::AUDIT_LOGS_DATA_ACCESS);
+    assert_eq!(outcome, Outcome::Failed);
+    assert_eq!(coverage, CoverageState::Partial);
+    assert_eq!(reasons, vec![CoverageReason::MissingPermission]);
+    let partial_fail_obs = observed(&partial_fail, rules::AUDIT_LOGS_DATA_ACCESS);
+    assert!(
+        partial_fail_obs
+            .iter()
+            .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
+    );
+    assert!(partial_fail_obs.iter().any(|(_, detail)| {
+        detail.contains("organizations/1234") && detail.contains("allServices")
+    }));
+    assert!(
+        partial_fail_obs
+            .iter()
+            .any(|(_, detail)| detail.contains("user:exempt@northwind.example"))
+    );
+
+    // Unread project policy plus an unread folder policy names both unread resources, preserves
+    // both CoverageReasons, and keeps readable ancestor auditConfigs with Partial coverage.
+    let mut multi_gap = compliant();
+    organization(&mut multi_gap);
+    multi_gap.set(url("policy"), Err(SourceError::PermissionDenied));
+    multi_gap.set(
+        format!("{RM}/folders/77:getIamPolicy"),
+        Err(SourceError::RateLimited),
+    );
+    multi_gap.set(
+        format!("{RM}/organizations/1234:getIamPolicy"),
+        Ok(json!({
+            "bindings": [],
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [
+                    { "logType": "ADMIN_READ" },
+                    { "logType": "DATA_READ" },
+                    { "logType": "DATA_WRITE" }
+                ]
+            }]
+        })),
+    );
+    let listed = collect::projects(&multi_gap, &Scope::Organization("1234".into())).await;
+    let multi_gap_results = read_project(&multi_gap, &listed.projects[0]).await;
+    let (outcome, coverage, reasons) =
+        outcome_of(&multi_gap_results, rules::AUDIT_LOGS_DATA_ACCESS);
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert_eq!(coverage, CoverageState::Partial);
+    assert!(reasons.contains(&CoverageReason::MissingPermission));
+    assert!(reasons.contains(&CoverageReason::RateLimit));
+    let multi_gap_obs = observed(&multi_gap_results, rules::AUDIT_LOGS_DATA_ACCESS);
+    assert!(
+        multi_gap_obs
+            .iter()
+            .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
+    );
+    assert!(multi_gap_obs.iter().any(|(_, detail)| detail.contains("folders/77")));
+    assert!(multi_gap_obs.iter().any(|(_, detail)| {
+        detail.contains("organizations/1234") && detail.contains("ADMIN_READ")
+    }));
+
+    // When project and all inherited policies fail to read, CoverageState stays Unknown while
+    // every unread resource and CoverageReason is preserved.
+    let mut all_unread = compliant();
+    organization(&mut all_unread);
+    all_unread.set(url("policy"), Err(SourceError::PermissionDenied));
+    all_unread.set(
+        format!("{RM}/folders/77:getIamPolicy"),
+        Err(SourceError::RateLimited),
+    );
+    all_unread.set(
+        format!("{RM}/organizations/1234:getIamPolicy"),
+        Err(SourceError::ApiDisabled),
+    );
+    let listed = collect::projects(&all_unread, &Scope::Organization("1234".into())).await;
+    let all_unread_results = read_project(&all_unread, &listed.projects[0]).await;
+    let (outcome, coverage, reasons) =
+        outcome_of(&all_unread_results, rules::AUDIT_LOGS_DATA_ACCESS);
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert_eq!(coverage, CoverageState::Unknown);
+    assert!(reasons.contains(&CoverageReason::MissingPermission));
+    assert!(reasons.contains(&CoverageReason::RateLimit));
+    assert!(reasons.contains(&CoverageReason::SourceUnavailable));
+    let all_unread_obs = observed(&all_unread_results, rules::AUDIT_LOGS_DATA_ACCESS);
+    for resource in [
+        format!("projects/{PROJECT}"),
+        "folders/77".to_owned(),
+        "organizations/1234".to_owned(),
+    ] {
+        assert!(
+            all_unread_obs
+                .iter()
+                .any(|(_, detail)| detail.contains(&resource)),
+            "missing {resource}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -2202,12 +2320,230 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
         );
     }
 
-    // Insufficient evidence when serviceAccounts.list or getIamPolicy is denied or rate-limited.
+    // Customer project IDs ending in -robot or starting with gcp-sa- are never excluded when
+    // returned by iam.serviceAccounts.list, or when cross-project without a service-agent format.
+    for (custom_project, email) in [
+        (
+            "acme-deploy-robot",
+            "ci@acme-deploy-robot.iam.gserviceaccount.com",
+        ),
+        ("gcp-sa-tools", "ci@gcp-sa-tools.iam.gserviceaccount.com"),
+        (
+            "gcp-sa-tools",
+            "service-123@gcp-sa-tools.iam.gserviceaccount.com",
+        ),
+    ] {
+        let mut custom_source = Recorded::default();
+        custom_source.set(
+            format!("{IAM}/projects/{custom_project}/serviceAccounts"),
+            Ok(json!({ "accounts": [{ "email": email }] })),
+        );
+        custom_source.set(
+            format!("{RM}/projects/{custom_project}:getIamPolicy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": "roles/owner",
+                    "members": [format!("serviceAccount:{email}")]
+                }]
+            })),
+        );
+        let custom_proj = Project {
+            id: custom_project.into(),
+            ..project()
+        };
+        let results = read_project(&custom_source, &custom_proj).await;
+        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES), "listed {email} must fail");
+        assert!(
+            observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains(email))
+        );
+    }
+    for email in [
+        "ci@acme-deploy-robot.iam.gserviceaccount.com",
+        "service-123@acme-deploy-robot.iam.gserviceaccount.com",
+        "ci@gcp-sa-tools.iam.gserviceaccount.com",
+    ] {
+        let mut cross_project = compliant();
+        cross_project.set(
+            url("policy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": "roles/storage.admin",
+                    "members": [format!("serviceAccount:{email}")]
+                }]
+            })),
+        );
+        let results = run(&cross_project, &Parameters::default()).await;
+        assert!(failed(&results, rules::IAM_SA_NO_ADMIN_ROLES), "cross-project {email} must fail");
+    }
+
+    // Default Compute Engine and App Engine service accounts count as user-managed wherever they
+    // appear: cross-project, inherited from folder/org, or when serviceAccounts.list fails.
+    for default_sa in [
+        "987654321-compute@developer.gserviceaccount.com",
+        "proj-b@appspot.gserviceaccount.com",
+    ] {
+        let mut cross = compliant();
+        cross.set(
+            url("policy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": "roles/owner",
+                    "members": [format!("serviceAccount:{default_sa}")]
+                }]
+            })),
+        );
+        let results = run(&cross, &Parameters::default()).await;
+        assert!(
+            failed(&results, rules::IAM_SA_NO_ADMIN_ROLES),
+            "cross-project default SA {default_sa} must fail"
+        );
+
+        for ancestor in ["folders/77", "organizations/1234"] {
+            let mut inherited_default = compliant();
+            organization(&mut inherited_default);
+            inherited_default.set(
+                format!("{RM}/{ancestor}:getIamPolicy"),
+                Ok(json!({
+                    "bindings": [{
+                        "role": "roles/editor",
+                        "members": [format!("serviceAccount:{default_sa}")]
+                    }]
+                })),
+            );
+            let listed =
+                collect::projects(&inherited_default, &Scope::Organization("1234".into())).await;
+            let results = read_project(&inherited_default, &listed.projects[0]).await;
+            assert!(
+                failed(&results, rules::IAM_SA_NO_ADMIN_ROLES),
+                "inherited {ancestor} default SA {default_sa} must fail"
+            );
+        }
+
+        let mut list_failed = compliant();
+        list_failed.set(url("accounts"), Err(SourceError::PermissionDenied));
+        list_failed.set(
+            url("policy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": "roles/storage.admin",
+                    "members": [format!("serviceAccount:{default_sa}")]
+                }]
+            })),
+        );
+        let results = run(&list_failed, &Parameters::default()).await;
+        let (outcome, coverage, reasons) = outcome_of(&results, rules::IAM_SA_NO_ADMIN_ROLES);
+        assert_eq!(outcome, Outcome::Failed, "{default_sa}");
+        assert_eq!(coverage, CoverageState::Partial, "{default_sa}");
+        assert_eq!(reasons, vec![CoverageReason::MissingPermission]);
+    }
+
+    // principalSet://.../type/ServiceAccount fails on Owner, Editor, or admin roles (project and
+    // inherited policies), while type/ServiceAgent stays excluded.
+    for (principal_set, role) in [
+        (
+            "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAccount",
+            "roles/owner",
+        ),
+        (
+            "principalSet://cloudresourcemanager.googleapis.com/folders/77/type/ServiceAccount",
+            "roles/editor",
+        ),
+        (
+            "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAccount",
+            "roles/storage.admin",
+        ),
+    ] {
+        let mut pset_fail = compliant();
+        pset_fail.set(
+            url("policy"),
+            Ok(json!({
+                "bindings": [{
+                    "role": role,
+                    "members": [principal_set]
+                }]
+            })),
+        );
+        let results = run(&pset_fail, &Parameters::default()).await;
+        assert!(
+            failed(&results, rules::IAM_SA_NO_ADMIN_ROLES),
+            "{principal_set} with {role} must fail"
+        );
+        assert!(
+            observed(&results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains(principal_set) && detail.contains(role))
+        );
+    }
+    let mut inherited_pset = compliant();
+    organization(&mut inherited_pset);
+    inherited_pset.set(
+        format!("{RM}/organizations/1234:getIamPolicy"),
+        Ok(json!({
+            "bindings": [{
+                "role": "roles/owner",
+                "members": [
+                    "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAccount"
+                ]
+            }]
+        })),
+    );
+    let listed = collect::projects(&inherited_pset, &Scope::Organization("1234".into())).await;
+    let inherited_pset_results = read_project(&inherited_pset, &listed.projects[0]).await;
+    assert!(failed(&inherited_pset_results, rules::IAM_SA_NO_ADMIN_ROLES));
+
+    let mut pset_agent_pass = compliant();
+    pset_agent_pass.set(
+        url("policy"),
+        Ok(json!({
+            "bindings": [{
+                "role": "roles/storage.admin",
+                "members": [
+                    "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent",
+                    "principalSet://cloudresourcemanager.googleapis.com/folders/77/type/ServiceAgent",
+                    "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAgent"
+                ]
+            }]
+        })),
+    );
+    assert!(passed(
+        &run(&pset_agent_pass, &Parameters::default()).await,
+        rules::IAM_SA_NO_ADMIN_ROLES
+    ));
+
+    // Partial coverage when inherited policies are readable despite unread project policy and
+    // unread serviceAccounts.list, and when a clean empty serviceAccounts.list was read.
+    let mut inherited_only = compliant();
+    organization(&mut inherited_only);
+    inherited_only.set(url("policy"), Err(SourceError::PermissionDenied));
+    inherited_only.set(url("accounts"), Err(SourceError::PermissionDenied));
+    let listed = collect::projects(&inherited_only, &Scope::Organization("1234".into())).await;
+    let inherited_only_results = read_project(&inherited_only, &listed.projects[0]).await;
+    let (outcome, coverage, reasons) =
+        outcome_of(&inherited_only_results, rules::IAM_SA_NO_ADMIN_ROLES);
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert_eq!(coverage, CoverageState::Partial);
+    assert_eq!(reasons, vec![CoverageReason::MissingPermission]);
+
+    let mut clean_empty_list = compliant();
+    clean_empty_list.set(url("policy"), Err(SourceError::PermissionDenied));
+    clean_empty_list.set(url("accounts"), Ok(json!({ "accounts": [] })));
+    let clean_empty_results = run(&clean_empty_list, &Parameters::default()).await;
+    let (outcome, coverage, reasons) =
+        outcome_of(&clean_empty_results, rules::IAM_SA_NO_ADMIN_ROLES);
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert_eq!(coverage, CoverageState::Partial);
+    assert_eq!(reasons, vec![CoverageReason::MissingPermission]);
+
+    // Insufficient evidence when serviceAccounts.list or getIamPolicy is denied, disabled, or
+    // rate-limited.
     for (error, reason) in [
         (
             SourceError::PermissionDenied,
             CoverageReason::MissingPermission,
         ),
+        (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
         (SourceError::RateLimited, CoverageReason::RateLimit),
     ] {
         let mut accounts_gap = compliant();
@@ -2220,11 +2556,13 @@ async fn critical_iam_sa_no_admin_roles_pass_fail_service_agents_and_gaps() {
 
         let mut policy_gap = compliant();
         policy_gap.set(url("policy"), Err(error));
-        assert!(insufficient(
-            &run(&policy_gap, &Parameters::default()).await,
-            rules::IAM_SA_NO_ADMIN_ROLES,
-            reason
-        ));
+        let policy_results = run(&policy_gap, &Parameters::default()).await;
+        assert!(insufficient(&policy_results, rules::IAM_SA_NO_ADMIN_ROLES, reason));
+        assert!(
+            observed(&policy_results, rules::IAM_SA_NO_ADMIN_ROLES)
+                .iter()
+                .any(|(_, detail)| detail.contains(&format!("projects/{PROJECT}")))
+        );
 
         let mut folder_gap = compliant();
         organization(&mut folder_gap);

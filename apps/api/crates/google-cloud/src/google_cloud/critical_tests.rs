@@ -579,44 +579,46 @@ impl AuditLogState {
 
 fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let project_resource = format!("projects/{}", snapshot.project.id);
-    let project_policy = match &snapshot.iam_policy {
-        Ok(policy) => policy,
-        Err(error) => {
-            return Evaluation {
-                outcome: Outcome::InsufficientEvidence,
-                coverage: coverage(false, &[*error]),
-                facts: vec![Fact {
-                    key: "project-policy-not-read".to_owned(),
-                    label: "Project allow policy not read",
-                    detail: format!(
-                        "The allow policy of {project_resource} could not be read: {}.",
-                        error.describe()
-                    ),
-                    source: RESOURCE_MANAGER_SOURCE,
-                }],
-            };
-        }
-    };
-
     let mut state = AuditLogState::default();
     let mut gaps = Vec::new();
+    let mut observed_any = false;
 
-    state.inspect_policy(
-        &project_resource,
-        "audit-configs-project".to_owned(),
-        project_policy,
-        RESOURCE_MANAGER_SOURCE,
-    );
+    match &snapshot.iam_policy {
+        Ok(project_policy) => {
+            observed_any = true;
+            state.inspect_policy(
+                &project_resource,
+                "audit-configs-project".to_owned(),
+                project_policy,
+                RESOURCE_MANAGER_SOURCE,
+            );
+        }
+        Err(error) => {
+            push_unique_gap(&mut gaps, *error);
+            state.facts.push(Fact {
+                key: "project-policy-not-read".to_owned(),
+                label: "Project allow policy not read",
+                detail: format!(
+                    "The allow policy of {project_resource} could not be read: {}.",
+                    error.describe()
+                ),
+                source: RESOURCE_MANAGER_SOURCE,
+            });
+        }
+    }
 
     if let Some(inherited) = &snapshot.inherited_policies {
         for (idx, InheritedPolicy { resource, policy }) in inherited.iter().enumerate() {
             match policy {
-                Ok(anc_policy) => state.inspect_policy(
-                    resource,
-                    format!("audit-configs-ancestor-{idx}"),
-                    anc_policy,
-                    INHERITED_POLICY_SOURCE,
-                ),
+                Ok(anc_policy) => {
+                    observed_any = true;
+                    state.inspect_policy(
+                        resource,
+                        format!("audit-configs-ancestor-{idx}"),
+                        anc_policy,
+                        INHERITED_POLICY_SOURCE,
+                    );
+                }
                 Err(error) => {
                     push_unique_gap(&mut gaps, *error);
                     state.facts.push(Fact {
@@ -667,22 +669,27 @@ fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
                 ),
                 source: RESOURCE_MANAGER_SOURCE,
             });
-        } else {
+        } else if observed_any {
+            let source = if snapshot.iam_policy.is_err() {
+                RESOURCE_MANAGER_SOURCE
+            } else {
+                INHERITED_POLICY_SOURCE
+            };
             state.facts.push(Fact {
                 key: "missing-log-types-incomplete".to_owned(),
                 label: "Data Access audit log types incomplete",
                 detail: format!(
-                    "Readable policies are missing allServices Data Access audit log type(s): {}, and one or more inherited folder or organization allow policies could not be read.",
+                    "Readable policies are missing allServices Data Access audit log type(s): {}, and one or more project, folder, or organization allow policies could not be read.",
                     missing.join(", ")
                 ),
-                source: INHERITED_POLICY_SOURCE,
+                source,
             });
         }
     }
 
     let failed = state.exempted_fail || (!missing.is_empty() && gaps.is_empty());
     let undecided = required.is_empty() || (!missing.is_empty() && !gaps.is_empty());
-    finalize(failed, undecided, true, &gaps, state.facts)
+    finalize(failed, undecided, observed_any, &gaps, state.facts)
 }
 
 // =========================================================================
@@ -695,24 +702,190 @@ fn is_admin_role(role: &str) -> bool {
     normalized == "roles/owner" || normalized == "roles/editor" || role_id.contains("admin")
 }
 
+fn is_ascii_digits(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_digits_then_identifier(value: &str) -> bool {
+    value
+        .split_once('-')
+        .is_some_and(|(number, id)| is_ascii_digits(number) && !id.is_empty())
+}
+
+fn has_prefixed_digits(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(is_ascii_digits)
+}
+
+fn has_prefixed_digits_id(value: &str, prefix: &str) -> bool {
+    value
+        .strip_prefix(prefix)
+        .is_some_and(is_digits_then_identifier)
+}
+
+fn is_service_scoped_local(local: &str) -> bool {
+    has_prefixed_digits(local, "service-")
+        || has_prefixed_digits(local, "service-org-")
+        || has_prefixed_digits(local, "service-folder-")
+}
+
+/// Non-`gcp-sa-*` `.iam.gserviceaccount.com` domains whose documented Google-managed service agent
+/// email format is `service-PROJECT_NUMBER@<domain>`.
+///
+/// Reference: https://docs.cloud.google.com/iam/docs/service-agents
+const FIXED_SERVICE_PROJECT_AGENT_DOMAINS: &[&str] = &[
+    "cloud-filer.iam.gserviceaccount.com",
+    "cloud-memcache-sa.iam.gserviceaccount.com",
+    "cloud-ml.iam.gserviceaccount.com",
+    "cloud-redis.iam.gserviceaccount.com",
+    "cloud-tpu.iam.gserviceaccount.com",
+    "cloudcomposer-accounts.iam.gserviceaccount.com",
+    "compute-system.iam.gserviceaccount.com",
+    "container-analysis.iam.gserviceaccount.com",
+    "container-engine-robot.iam.gserviceaccount.com",
+    "containerregistry.iam.gserviceaccount.com",
+    "dataflow-service-producer-prod.iam.gserviceaccount.com",
+    "dataproc-accounts.iam.gserviceaccount.com",
+    "dlp-api.iam.gserviceaccount.com",
+    "firebase-rules.iam.gserviceaccount.com",
+    "gae-api-prod.iam.gserviceaccount.com",
+    "gcf-admin-robot.iam.gserviceaccount.com",
+    "gcp-gae-service.iam.gserviceaccount.com",
+    "gcp-ri-aiplatform.iam.gserviceaccount.com",
+    "gcp-ri-contactcenterinsights.iam.gserviceaccount.com",
+    "gcp-ri-identitypool.iam.gserviceaccount.com",
+    "gs-project-accounts.iam.gserviceaccount.com",
+    "remotebuildexecution.iam.gserviceaccount.com",
+    "serverless-robot-prod.iam.gserviceaccount.com",
+    "service-consumer-management.iam.gserviceaccount.com",
+    "service-networking.iam.gserviceaccount.com",
+];
+
+fn matches_gcp_sa_special_local(local: &str, domain: &str) -> bool {
+    match domain {
+        "gcp-sa-accessapproval.iam.gserviceaccount.com" => {
+            has_prefixed_digits(local, "service-p")
+                || has_prefixed_digits(local, "service-f")
+                || has_prefixed_digits(local, "service-o")
+        }
+        "gcp-sa-alloydb.iam.gserviceaccount.com" => has_prefixed_digits_id(local, "c-"),
+        "gcp-sa-backupdr-pr.iam.gserviceaccount.com" => has_prefixed_digits_id(local, "vault-"),
+        "gcp-sa-biglakerestcatalog.iam.gserviceaccount.com" => {
+            has_prefixed_digits_id(local, "blirc-")
+        }
+        "gcp-sa-bigquery-condel.iam.gserviceaccount.com" => {
+            has_prefixed_digits_id(local, "bqcx-") || has_prefixed_digits_id(local, "connection-")
+        }
+        "gcp-sa-bigquery-consp.iam.gserviceaccount.com" => has_prefixed_digits_id(local, "bqcx-"),
+        "gcp-sa-bundles.iam.gserviceaccount.com" => has_prefixed_digits_id(local, "b"),
+        "gcp-sa-cloud-sql.iam.gserviceaccount.com"
+        | "gcp-sa-logging.iam.gserviceaccount.com"
+        | "gcp-sa-playbooks.iam.gserviceaccount.com" => {
+            has_prefixed_digits_id(local, "p")
+                || has_prefixed_digits_id(local, "f")
+                || has_prefixed_digits_id(local, "o")
+        }
+        "gcp-sa-discoveryengine.iam.gserviceaccount.com" => local
+            .strip_prefix("service-workspace-c")
+            .is_some_and(|id| !id.is_empty()),
+        "gcp-sa-ftp.iam.gserviceaccount.com"
+        | "gcp-sa-generativelanguage.iam.gserviceaccount.com" => {
+            has_prefixed_digits_id(local, "p-")
+        }
+        "gcp-sa-lakehouse.iam.gserviceaccount.com" => has_prefixed_digits(local, "lh-"),
+        "gcp-sa-riskmanager.iam.gserviceaccount.com" => {
+            has_prefixed_digits(local, "organizations-")
+        }
+        _ => false,
+    }
+}
+
+/// Matches only Google-managed service agent email formats documented by Google Cloud IAM.
+///
+/// Customer project IDs may start with `gcp-sa-` or end with `-robot`, so wildcard `-robot`
+/// domains are not excluded and `gcp-sa-*` domains require a documented service-agent local part.
+/// Accounts returned by `iam.serviceAccounts.list` are never excluded here because Google-managed
+/// service agents are not created in customer projects.
+///
+/// References:
+/// - https://docs.cloud.google.com/iam/docs/service-agents
+/// - https://docs.cloud.google.com/iam/docs/service-account-types#service-agents
 fn is_google_managed_service_agent(email: &str) -> bool {
     let normalized = email.trim().to_ascii_lowercase();
-    let Some((_, domain)) = normalized.split_once('@') else {
+    let Some((local, domain)) = normalized.split_once('@') else {
         return false;
     };
-    (domain.starts_with("gcp-sa-") && domain.ends_with(".iam.gserviceaccount.com"))
-        || matches!(
+    if local.is_empty() || domain.contains('@') {
+        return false;
+    }
+    match domain {
+        "cloudservices.gserviceaccount.com" | "cloudbuild.gserviceaccount.com" => {
+            is_ascii_digits(local)
+        }
+        "system.gserviceaccount.com" => true,
+        "bigquery-encryption.iam.gserviceaccount.com" => has_prefixed_digits(local, "bq-"),
+        "storage-transfer-service.iam.gserviceaccount.com" => {
+            has_prefixed_digits(local, "project-")
+        }
+        "security-center-api.iam.gserviceaccount.com" => {
+            has_prefixed_digits(local, "service-") || has_prefixed_digits(local, "service-org-")
+        }
+        _ if FIXED_SERVICE_PROJECT_AGENT_DOMAINS.contains(&domain) => {
+            has_prefixed_digits(local, "service-")
+        }
+        _ => {
+            let is_gcp_sa_domain = domain
+                .strip_prefix("gcp-sa-")
+                .and_then(|rest| rest.strip_suffix(".iam.gserviceaccount.com"))
+                .is_some_and(|service| !service.is_empty());
+            is_gcp_sa_domain
+                && (is_service_scoped_local(local) || matches_gcp_sa_special_local(local, domain))
+        }
+    }
+}
+
+/// Default Compute Engine (`<project-number>-compute@developer.gserviceaccount.com`) and App
+/// Engine (`<project-id>@appspot.gserviceaccount.com`) service accounts are user-managed service
+/// accounts wherever they appear (cross-project, inherited, or when `serviceAccounts.list` fails).
+///
+/// Reference: https://docs.cloud.google.com/iam/docs/service-account-types#default
+fn is_default_user_managed_sa(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && matches!(
             domain,
-            "containerregistry.iam.gserviceaccount.com"
-                | "security-center-api.iam.gserviceaccount.com"
-                | "cloudservices.gserviceaccount.com"
-                | "system.gserviceaccount.com"
-                | "compute-system.iam.gserviceaccount.com"
-                | "cloud-filer.iam.gserviceaccount.com"
-                | "cloudbuild.gserviceaccount.com"
-                | "serverless-robot-prod.iam.gserviceaccount.com"
+            "developer.gserviceaccount.com" | "appspot.gserviceaccount.com"
         )
-        || domain.ends_with("-robot.iam.gserviceaccount.com")
+}
+
+const CRM_PRINCIPAL_SET_PREFIX: &str = "principalset://cloudresourcemanager.googleapis.com/";
+
+/// Matches IAM allow-policy principal sets covering all user-managed service accounts in a
+/// project, folder, or organization (`type/ServiceAccount`), while excluding `type/ServiceAgent`.
+///
+/// References:
+/// - https://docs.cloud.google.com/iam/docs/principal-identifiers#allow
+/// - https://docs.cloud.google.com/iam/docs/principal-identifiers#deny
+fn is_service_account_principal_set(member: &str) -> bool {
+    let normalized = member.trim().to_ascii_lowercase();
+    let Some(rest) = normalized.strip_prefix(CRM_PRINCIPAL_SET_PREFIX) else {
+        return false;
+    };
+    let mut segments = rest.split('/');
+    let (Some(scope), Some(resource_id), Some(kind), Some(principal_type), None) = (
+        segments.next(),
+        segments.next(),
+        segments.next(),
+        segments.next(),
+        segments.next(),
+    ) else {
+        return false;
+    };
+    matches!(scope, "projects" | "folders" | "organizations")
+        && !resource_id.is_empty()
+        && kind == "type"
+        && principal_type == "serviceaccount"
 }
 
 fn parse_service_account_member(member: &str) -> Option<String> {
@@ -725,11 +898,19 @@ fn parse_service_account_member(member: &str) -> Option<String> {
 }
 
 fn is_user_created_sa(member: &str, listed_user_sas: &BTreeSet<String>) -> bool {
+    if is_service_account_principal_set(member) {
+        return true;
+    }
     let Some(email) = parse_service_account_member(member) else {
         return false;
     };
-    !is_google_managed_service_agent(&email)
-        && (listed_user_sas.contains(&email) || email.ends_with(".iam.gserviceaccount.com"))
+    if listed_user_sas.contains(&email) {
+        return true;
+    }
+    if is_default_user_managed_sa(&email) {
+        return true;
+    }
+    !is_google_managed_service_agent(&email) && email.ends_with(".iam.gserviceaccount.com")
 }
 
 struct SaAdminState {
@@ -778,10 +959,12 @@ impl SaAdminState {
 }
 
 fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
+    // `iam.serviceAccounts.list` returns only user-managed service accounts (never Google-managed
+    // service agents), so every listed email is kept unconditionally.
+    // Reference: https://docs.cloud.google.com/iam/docs/service-account-types#service-agents
     let listed_user_sas: BTreeSet<String> = listed(&snapshot.service_accounts)
         .filter_map(|sa| sa["email"].as_str())
         .filter_map(normalize_token_lower)
-        .filter(|email| !is_google_managed_service_agent(email))
         .collect();
 
     let mut gaps = Vec::new();
@@ -856,7 +1039,15 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
         });
     }
 
-    let observed_any = snapshot.iam_policy.is_ok() || !snapshot.service_accounts.items.is_empty();
+    let observed_inherited = snapshot
+        .inherited_policies
+        .as_ref()
+        .is_some_and(|policies| policies.iter().any(|entry| entry.policy.is_ok()));
+    let service_accounts_observed = !snapshot.service_accounts.items.is_empty()
+        || (snapshot.service_accounts.gaps.is_empty()
+            && snapshot.service_accounts.unreachable.is_empty());
+    let observed_any =
+        snapshot.iam_policy.is_ok() || observed_inherited || service_accounts_observed;
     finalize(state.failed, false, observed_any, &gaps, state.facts)
 }
 
@@ -2483,6 +2674,8 @@ mod tests {
         let mut listed = BTreeSet::new();
         listed.insert("123456-compute@developer.gserviceaccount.com".to_owned());
         listed.insert("app-worker@my-project.iam.gserviceaccount.com".to_owned());
+        listed.insert("service-123@gcp-sa-tools.iam.gserviceaccount.com".to_owned());
+        let empty = BTreeSet::new();
 
         // User-created service accounts (listed or .iam.gserviceaccount.com non-agent)
         assert!(is_user_created_sa(
@@ -2497,20 +2690,85 @@ mod tests {
             "serviceAccount:123456-compute@developer.gserviceaccount.com",
             &listed
         ));
+        // Accounts returned by iam.serviceAccounts.list are never excluded by agent heuristics.
+        assert!(is_user_created_sa(
+            "serviceAccount:service-123@gcp-sa-tools.iam.gserviceaccount.com",
+            &listed
+        ));
+        // Customer project IDs like acme-deploy-robot and gcp-sa-tools must not be excluded.
+        for customer_sa in [
+            "ci@acme-deploy-robot.iam.gserviceaccount.com",
+            "service-123@acme-deploy-robot.iam.gserviceaccount.com",
+            "ci@gcp-sa-tools.iam.gserviceaccount.com",
+        ] {
+            assert!(
+                !is_google_managed_service_agent(customer_sa),
+                "expected customer SA {customer_sa} not to match service-agent heuristics"
+            );
+            assert!(
+                is_user_created_sa(&format!("serviceAccount:{customer_sa}"), &empty),
+                "expected customer SA {customer_sa} to be flagged"
+            );
+        }
+
+        // Default Compute Engine and App Engine service accounts count as user-managed everywhere
+        // (even when absent from iam.serviceAccounts.list).
+        for default_sa in [
+            "987654321-compute@developer.gserviceaccount.com",
+            "proj-b@appspot.gserviceaccount.com",
+        ] {
+            assert!(
+                !is_google_managed_service_agent(default_sa),
+                "expected default SA {default_sa} not to be treated as service agent"
+            );
+            assert!(
+                is_user_created_sa(&format!("serviceAccount:{default_sa}"), &empty),
+                "expected unlisted default SA {default_sa} to be flagged"
+            );
+        }
+
+        // principalSet://.../type/ServiceAccount fails; type/ServiceAgent stays excluded.
+        for pset in [
+            "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAccount",
+            "principalSet://cloudresourcemanager.googleapis.com/folders/77/type/ServiceAccount",
+            "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAccount",
+            "PRINCIPALSET://cloudresourcemanager.googleapis.com/projects/123456789012/type/serviceaccount",
+        ] {
+            assert!(is_user_created_sa(pset, &empty), "expected {pset} to be flagged");
+        }
+        for excluded_pset in [
+            "principalSet://cloudresourcemanager.googleapis.com/projects/123456789012/type/ServiceAgent",
+            "principalSet://cloudresourcemanager.googleapis.com/folders/77/type/ServiceAgent",
+            "principalSet://cloudresourcemanager.googleapis.com/organizations/1234/type/ServiceAgent",
+            "principalSet://iam.googleapis.com/locations/global/workforcePools/pool/group/admins",
+            "principalSet://cloudresourcemanager.googleapis.com/projects//type/ServiceAccount",
+        ] {
+            assert!(
+                !is_user_created_sa(excluded_pset, &empty),
+                "expected {excluded_pset} not to be flagged"
+            );
+        }
 
         // Google-managed service agents must not be treated as user-created SAs
         for agent in [
             "service-123@gcp-sa-compute.iam.gserviceaccount.com",
             "service-123@gcp-sa-cloudasset.iam.gserviceaccount.com",
-            "123@containerregistry.iam.gserviceaccount.com",
+            "service-org-123@gcp-sa-scc-notification.iam.gserviceaccount.com",
+            "service-folder-456@gcp-sa-assuredworkloads.iam.gserviceaccount.com",
+            "p123456-abcde@gcp-sa-cloud-sql.iam.gserviceaccount.com",
+            "bqcx-123456-jujw@gcp-sa-bigquery-condel.iam.gserviceaccount.com",
+            "service-123@containerregistry.iam.gserviceaccount.com",
             "service-org-123@security-center-api.iam.gserviceaccount.com",
             "123@cloudservices.gserviceaccount.com",
-            "service-123@system.gserviceaccount.com",
+            "service-agent-manager@system.gserviceaccount.com",
             "service-123@compute-system.iam.gserviceaccount.com",
             "service-123@cloud-filer.iam.gserviceaccount.com",
             "123@cloudbuild.gserviceaccount.com",
             "service-123@serverless-robot-prod.iam.gserviceaccount.com",
             "service-123@container-engine-robot.iam.gserviceaccount.com",
+            "service-123@gcf-admin-robot.iam.gserviceaccount.com",
+            "bq-123456@bigquery-encryption.iam.gserviceaccount.com",
+            "project-123456@storage-transfer-service.iam.gserviceaccount.com",
         ] {
             assert!(
                 is_google_managed_service_agent(agent),
