@@ -40,6 +40,7 @@ pub struct ProwlerImportErrorBody {
 }
 
 /// HTTP failure carrying a status code and a [`ProwlerImportErrorBody`].
+#[derive(Debug)]
 pub struct ProwlerImportFailure(pub StatusCode, pub ProwlerImportErrorBody);
 
 impl ProwlerImportFailure {

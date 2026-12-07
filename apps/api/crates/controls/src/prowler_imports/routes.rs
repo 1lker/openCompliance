@@ -228,7 +228,7 @@ pub async fn import_scan(
     let file_name = normalize_file_name(query.file_name.as_deref())?;
     validate_json_content_type(&headers)?;
 
-    let evidence_store = state.evidence_store.as_deref().ok_or_else(|| {
+    let evidence_store = state.evidence_store.as_ref().ok_or_else(|| {
         ProwlerImportFailure::simple(
             StatusCode::SERVICE_UNAVAILABLE,
             "prowler_storage_unavailable",
@@ -488,7 +488,7 @@ pub async fn download_source(
     let scan_id = positive_id(&id)?;
     let (source_sha256, file_name) =
         store::read_scan_source_meta(&mut tx, &member.workspace_id, scan_id).await?;
-    let evidence_store = state.evidence_store.as_deref().ok_or_else(|| {
+    let evidence_store = state.evidence_store.as_ref().ok_or_else(|| {
         ProwlerImportFailure::simple(
             StatusCode::SERVICE_UNAVAILABLE,
             "prowler_storage_unavailable",

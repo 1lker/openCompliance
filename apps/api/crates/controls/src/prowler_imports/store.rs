@@ -1403,7 +1403,7 @@ pub async fn read_scan_source_meta(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?
-    .ok_or_else(not_found)
+    .ok_or_else(|| ProwlerImportFailure::from(not_found()))
 }
 
 #[derive(FromRow)]
@@ -1662,7 +1662,7 @@ pub async fn read_finding_verification(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    .ok_or_else(|| ProwlerImportFailure::from(not_found()))?;
 
     Ok(FindingVerificationReceipt {
         format: VERIFICATION_FORMAT_V1.to_owned(),
