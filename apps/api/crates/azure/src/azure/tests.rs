@@ -5938,7 +5938,9 @@ const SQL_SERVER_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11
 const NSG_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/nw-net/providers/Microsoft.Network/networkSecurityGroups/nw-edge-nsg";
 
 fn role_def_id(guid: &str) -> String {
-    format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{guid}")
+    format!(
+        "/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{guid}"
+    )
 }
 
 fn standard_role_definitions() -> Value {
@@ -6286,27 +6288,90 @@ async fn ian_219_rbac_owner_count_max_counting_dedup_groups_roles_and_observatio
         (
             "below max (2 owners)",
             json!([
-                role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-2", USER_2, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment(
+                    "own-1",
+                    USER_1,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-2",
+                    USER_2,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
             ]),
             Outcome::Passed,
         ),
         (
             "at max (3 owners)",
             json!([
-                role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-2", USER_2, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-3", USER_3, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment(
+                    "own-1",
+                    USER_1,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-2",
+                    USER_2,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-3",
+                    USER_3,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
             ]),
             Outcome::Passed,
         ),
         (
             "above max (4 distinct owners)",
             json!([
-                role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-2", USER_2, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-3", USER_3, "User", OWNER_ROLE_GUID, &sub_scope, created),
-                role_assignment("own-4", USER_4, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment(
+                    "own-1",
+                    USER_1,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-2",
+                    USER_2,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-3",
+                    USER_3,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
+                role_assignment(
+                    "own-4",
+                    USER_4,
+                    "User",
+                    OWNER_ROLE_GUID,
+                    &sub_scope,
+                    created
+                ),
             ]),
             Outcome::Failed,
         ),
@@ -6371,9 +6436,10 @@ async fn ian_219_rbac_owner_count_max_counting_dedup_groups_roles_and_observatio
         check.observations()
     );
     assert!(
-        check.observations().iter().any(|obs| {
-            obs.detail.contains(GROUP_1) && obs.detail.contains("Group")
-        }),
+        check
+            .observations()
+            .iter()
+            .any(|obs| { obs.detail.contains(GROUP_1) && obs.detail.contains("Group") }),
         "expected Group Owner observation; got: {:?}",
         check.observations()
     );
@@ -6510,7 +6576,9 @@ async fn ian_219_rbac_owner_count_max_gaps_and_partial_failure() {
 
     // Observed failure (> max) on page 1 followed by pagination gap on page 2 -> stays Failed
     // with Partial coverage + PaginationGap.
-    let page2_url = format!("{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?skiptoken=page2");
+    let page2_url = format!(
+        "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?skiptoken=page2"
+    );
     let mut mock = compliant_mock(now);
     mock.set(
         collect::subscription_role_assignments_url(SUBSCRIPTION),
@@ -6570,7 +6638,12 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     );
     mock.set_graph_user(
         USER_1,
-        Ok(graph_user(USER_1, "alice@northwind.example", "Member", true)),
+        Ok(graph_user(
+            USER_1,
+            "alice@northwind.example",
+            "Member",
+            true,
+        )),
     );
     mock.set_graph_user(
         USER_2,
@@ -6643,7 +6716,8 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
         check
             .observations()
             .iter()
-            .any(|obs| obs.detail.contains(critical::GRAPH_USER_READ_ALL) && obs.detail.contains(USER_1)),
+            .any(|obs| obs.detail.contains(critical::GRAPH_USER_READ_ALL)
+                && obs.detail.contains(USER_1)),
         "expected User.Read.All detail on 403; got: {:?}",
         check.observations()
     );
@@ -6667,9 +6741,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     assert!(
         check.observations().iter().any(|obs| {
             let lower = obs.detail.to_ascii_lowercase();
-            obs.detail.contains(USER_1)
-                && lower.contains("not found")
-                && lower.contains("deleted")
+            obs.detail.contains(USER_1) && lower.contains("not found") && lower.contains("deleted")
         }),
         "expected deleted / not found detail on 404; got: {:?}",
         check.observations()
@@ -6770,7 +6842,12 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     );
     mock.set_graph_user(
         USER_1,
-        Ok(graph_user(USER_1, "alice@northwind.example", "Member", true)),
+        Ok(graph_user(
+            USER_1,
+            "alice@northwind.example",
+            "Member",
+            true,
+        )),
     );
     let res = evaluate_all(&mock, &params, now).await;
     let check = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
@@ -6809,7 +6886,12 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
     );
     mock.set_graph_user(
         USER_1,
-        Ok(graph_user(USER_1, "reader@northwind.example", "Member", true)),
+        Ok(graph_user(
+            USER_1,
+            "reader@northwind.example",
+            "Member",
+            true,
+        )),
     );
     mock.set_graph_user(
         USER_2,
@@ -6822,7 +6904,12 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
     );
     mock.set_graph_user(
         USER_3,
-        Ok(graph_user(USER_3, "owner@northwind.example", "Member", true)),
+        Ok(graph_user(
+            USER_3,
+            "owner@northwind.example",
+            "Member",
+            true,
+        )),
     );
     let res = evaluate_all(&mock, &params, now).await;
     let check = find_rule(&res, critical::RBAC_NO_DISABLED_ACCOUNTS);
@@ -6897,13 +6984,21 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
 
     // Deleted user (404), expired Graph token (401), and rate limit (429) -> matching CoverageReason.
     for (label, err, expected_reason) in [
-        ("404 NotFound", SourceError::NotFound, CoverageReason::SourceUnavailable),
+        (
+            "404 NotFound",
+            SourceError::NotFound,
+            CoverageReason::SourceUnavailable,
+        ),
         (
             "401 CredentialExpired",
             SourceError::CredentialExpired,
             CoverageReason::SourceUnavailable,
         ),
-        ("429 RateLimited", SourceError::RateLimited, CoverageReason::RateLimit),
+        (
+            "429 RateLimited",
+            SourceError::RateLimited,
+            CoverageReason::RateLimit,
+        ),
     ] {
         let mut mock = compliant_mock(now);
         mock.set(
@@ -7191,7 +7286,10 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
         mock.list(
             "Microsoft.Network/networkSecurityGroups",
             collect::NETWORK_API,
-            nsg_with_rules(json!([{ "name": "wide-range", "properties": rule_props }]), json!([])),
+            nsg_with_rules(
+                json!([{ "name": "wide-range", "properties": rule_props }]),
+                json!([]),
+            ),
         );
         let res = evaluate_all(&mock, &params, now).await;
         assert_eq!(
@@ -7259,7 +7357,10 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
         [CoverageReason::MissingPermission]
     );
 
-    let nsg_url = provider_url("Microsoft.Network/networkSecurityGroups", collect::NETWORK_API);
+    let nsg_url = provider_url(
+        "Microsoft.Network/networkSecurityGroups",
+        collect::NETWORK_API,
+    );
     let mut mock = compliant_mock(now);
     mock.set(
         nsg_url.clone(),
@@ -7364,8 +7465,16 @@ async fn ian_219_sql_auditing_enabled_pass_secret_stripping_fail_and_gaps() {
             SourceError::PermissionDenied,
             CoverageReason::MissingPermission,
         ),
-        ("429 RateLimited", SourceError::RateLimited, CoverageReason::RateLimit),
-        ("404 NotFound", SourceError::NotFound, CoverageReason::SourceUnavailable),
+        (
+            "429 RateLimited",
+            SourceError::RateLimited,
+            CoverageReason::RateLimit,
+        ),
+        (
+            "404 NotFound",
+            SourceError::NotFound,
+            CoverageReason::SourceUnavailable,
+        ),
     ] {
         let mut mock = sql_server_mock(now);
         mock.set(collect::sql_auditing_url(SQL_SERVER_ID), Err(err));
@@ -7872,23 +7981,35 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     assert!(
         rbac.observations()
             .iter()
-            .any(|obs| obs.detail.contains("GroupMember.ReadBasic.All") && obs.detail.contains(GROUP_1)),
+            .any(|obs| obs.detail.contains("GroupMember.ReadBasic.All")
+                && obs.detail.contains(GROUP_1)),
         "expected GroupMember.ReadBasic.All on 403; got: {:?}",
         rbac.observations()
     );
 
     // 3. Group read fails with 404 NotFound, 401 CredentialExpired (NOT MissingPermission), 429 RateLimited.
     for (label, err, expected_reason) in [
-        ("404 NotFound", SourceError::NotFound, CoverageReason::SourceUnavailable),
+        (
+            "404 NotFound",
+            SourceError::NotFound,
+            CoverageReason::SourceUnavailable,
+        ),
         (
             "401 CredentialExpired",
             SourceError::CredentialExpired,
             CoverageReason::SourceUnavailable,
         ),
-        ("429 RateLimited", SourceError::RateLimited, CoverageReason::RateLimit),
+        (
+            "429 RateLimited",
+            SourceError::RateLimited,
+            CoverageReason::RateLimit,
+        ),
     ] {
         let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
-        dir.set_group(GROUP_1, GroupMembers::failed(GroupResolutionError::ReadFailed(err)));
+        dir.set_group(
+            GROUP_1,
+            GroupMembers::failed(GroupResolutionError::ReadFailed(err)),
+        );
         let res = evaluate_all_with_groups(
             &mock,
             &params,

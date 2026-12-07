@@ -956,7 +956,10 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
                 && props["access"]
                     .as_str()
                     .is_some_and(|acc| acc.trim().eq_ignore_ascii_case("Allow"));
-            let protocol = props["protocol"].as_str().map(str::trim).unwrap_or_default();
+            let protocol = props["protocol"]
+                .as_str()
+                .map(str::trim)
+                .unwrap_or_default();
             let port_protocol = protocol == "*"
                 || protocol.eq_ignore_ascii_case("Tcp")
                 || protocol.eq_ignore_ascii_case("Udp");

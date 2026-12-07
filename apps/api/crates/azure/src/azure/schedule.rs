@@ -280,11 +280,7 @@ pub(crate) async fn execute_logged(
     }
 }
 
-pub async fn run(
-    pool: PgPool,
-    config: Arc<Config>,
-    entra_groups: Option<Arc<dyn GroupDirectory>>,
-) {
+pub async fn run(pool: PgPool, config: Arc<Config>, entra_groups: Option<Arc<dyn GroupDirectory>>) {
     let client = match client() {
         Ok(client) => client,
         Err(_) => {

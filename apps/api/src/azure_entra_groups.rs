@@ -11,8 +11,7 @@ use serde_json::Value;
 
 use open_compliance_azure::azure::{
     groups::{
-        BoxFuture, GroupDirectory, GroupMember, GroupMemberKind, GroupMembers,
-        GroupResolutionError,
+        BoxFuture, GroupDirectory, GroupMember, GroupMemberKind, GroupMembers, GroupResolutionError,
     },
     schedule as azure_schedule,
     source::SourceError as AzureSourceError,

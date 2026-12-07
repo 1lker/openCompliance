@@ -251,7 +251,9 @@ pub fn sql_databases_url(server_id: &str) -> String {
 
 /// URL for reading an Azure SQL database's current Transparent Data Encryption setting.
 pub fn sql_tde_url(database_id: &str) -> String {
-    format!("{RESOURCE_MANAGER}{database_id}/transparentDataEncryption/current?api-version={SQL_API}")
+    format!(
+        "{RESOURCE_MANAGER}{database_id}/transparentDataEncryption/current?api-version={SQL_API}"
+    )
 }
 
 /// URL for listing direct and inherited Azure RBAC role assignments at a vault scope.

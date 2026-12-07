@@ -1929,7 +1929,10 @@ async fn entra_groups_resolve_paginates_skips_nested_groups_deduplicates_lowerca
 
     assert_eq!(group.members[0].id, "11111111-2222-3333-4444-5555555555aa");
     assert_eq!(group.members[0].kind, GroupMemberKind::User);
-    assert_eq!(group.members[0].display_name.as_deref(), Some("Priya Admin"));
+    assert_eq!(
+        group.members[0].display_name.as_deref(),
+        Some("Priya Admin")
+    );
 
     assert_eq!(group.members[1].id, "44444444-5555-6666-7777-8888888888bb");
     assert_eq!(group.members[1].kind, GroupMemberKind::ServicePrincipal);
@@ -1954,7 +1957,10 @@ async fn entra_groups_resolve_keeps_first_page_members_when_a_later_page_fails()
     let page2 = format!("{page1}&$skiptoken=page2");
 
     for (second_page, expected_error) in [
-        (Err(EntraSourceError::Refused), SourceError::PermissionDenied),
+        (
+            Err(EntraSourceError::Refused),
+            SourceError::PermissionDenied,
+        ),
         (Err(EntraSourceError::RateLimited), SourceError::RateLimited),
         (
             Ok(json!({ "value": [], "@odata.nextLink": page2 })),
@@ -3401,12 +3407,8 @@ mod routes {
         let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
             .await
             .unwrap();
-        let replayed = portable::verify(
-            &bytes[..],
-            &digest,
-            crate::test_catalog::replayable_rules(),
-        )
-        .unwrap();
+        let replayed =
+            portable::verify(&bytes[..], &digest, crate::test_catalog::replayable_rules()).unwrap();
         assert_eq!(replayed.check_id, check_id);
         let raw = String::from_utf8(bytes.to_vec()).unwrap();
         (replayed, raw)
@@ -3517,7 +3519,12 @@ mod routes {
             let test = test_result(&seen, rule.id);
             assert_eq!(test["result"], "passed", "{}", rule.id);
             assert_eq!(test["coverage"], "complete", "{}", rule.id);
-            assert_eq!(test["coverageReasons"], serde_json::json!([]), "{}", rule.id);
+            assert_eq!(
+                test["coverageReasons"],
+                serde_json::json!([]),
+                "{}",
+                rule.id
+            );
 
             let check_id = test["checkId"].as_str().unwrap();
             let (replayed, receipt_raw) =
@@ -3705,8 +3712,7 @@ mod routes {
             let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
             let tester = session(&pool, &workspace, "lena", Role::Tester).await;
             let participant = session(&pool, &workspace, "ines", Role::Participant).await;
-            let foreign_operator =
-                session(&pool, &foreign_workspace, "sam", Role::Operator).await;
+            let foreign_operator = session(&pool, &foreign_workspace, "sam", Role::Operator).await;
             let settings = settings_for(&workspace);
             let with = || Some(Extension(settings.clone()));
 
@@ -4067,7 +4073,10 @@ mod routes {
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
-            entra_fetch.set(entra_collect::members_url(BACKUP_GROUP_ID), Err(entra_error));
+            entra_fetch.set(
+                entra_collect::members_url(BACKUP_GROUP_ID),
+                Err(entra_error),
+            );
             let entra_fetch = Arc::new(entra_fetch);
             let entra_dir: Arc<dyn GroupDirectory> = Arc::new(RecordedEntraGroupDirectory::new(
                 &workspace,
@@ -4089,7 +4098,10 @@ mod routes {
             let test = test_result(&seen, BACKUP_VAULT_RBAC_CONTROLS.id);
             assert_eq!(test["result"], "insufficient_evidence");
             assert_eq!(test["coverage"], "unknown");
-            assert_eq!(test["coverageReasons"], serde_json::json!([expected_reason]));
+            assert_eq!(
+                test["coverageReasons"],
+                serde_json::json!([expected_reason])
+            );
 
             let (replayed, receipt) = export_and_replay(
                 &state,
