@@ -927,11 +927,8 @@ mod tests {
 
     /// Reviewed official public certification registries (non-PSL domains) that certification
     /// `sourceUrl` links may cite directly alongside the vendor's own site.
-    const CERTIFICATION_REGISTRIES: &[&str] = &[
-        "cloudsecurityalliance.org",
-        "globalcbpr.org",
-        "govramp.org",
-    ];
+    const CERTIFICATION_REGISTRIES: &[&str] =
+        &["cloudsecurityalliance.org", "globalcbpr.org", "govramp.org"];
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum ReviewedSite<'a> {
