@@ -694,9 +694,25 @@ mod tests {
             .iter()
             .find(|cert| cert.kind == "ISO/IEC 27018")
             .expect("netlify ISO/IEC 27018");
-        assert_eq!(iso_18.scope.as_deref(), Some("2019 edition"));
+        assert!(
+            iso_18
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("27018:2025"),
+            "netlify ISO/IEC 27018 scope should reflect the July 2026 certificate: {:?}",
+            iso_18.scope
+        );
         assert_eq!(iso_18.access, Some(CertificationAccess::Public));
-        assert_eq!(iso_18.period_or_expiry, None);
+        assert!(
+            iso_18
+                .period_or_expiry
+                .as_deref()
+                .unwrap_or_default()
+                .contains("2028-09-01"),
+            "netlify ISO/IEC 27018 expiry should reflect certificate #MMIND-25090201: {:?}",
+            iso_18.period_or_expiry
+        );
 
         // A 4 Dec value stays where it has one.
         let github = shipped_vendor(&catalog, "github");
@@ -880,6 +896,7 @@ mod tests {
         ("mailchimp", "intuit.com"),
         ("mailgun", "sinch.com"),
         ("neon", "databricks.com"),
+        ("netlify", "netlify.app"),
         ("notion", "notion.site"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
@@ -889,6 +906,7 @@ mod tests {
         ("slack", "salesforce.com"),
         ("statsig", "amplitude.com"),
         ("sterling", "fadv.com"),
+        ("supabase", "supabase.io"),
         ("trello", "atlassian.com"),
         ("vonage", "ericsson.com"),
         ("vonage", "vonage.com.au"),
@@ -2158,5 +2176,303 @@ mod tests {
                 "collection note {note:?} in the catalog"
             );
         }
+    }
+
+    #[test]
+    fn eight_platform_providers_carry_verified_connector_research_updates() {
+        let catalog = parse(SHIPPED).unwrap();
+        let checked_date = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+
+        for id in [
+            "supabase",
+            "vercel",
+            "cloudflare",
+            "netlify",
+            "heroku",
+            "render",
+            "digitalocean",
+            "mongodb-atlas",
+        ] {
+            let vendor = shipped_vendor(&catalog, id);
+            assert_eq!(vendor.last_checked, checked_date, "{id}: lastChecked");
+            assert!(
+                !vendor.certifications.is_empty(),
+                "{id}: expected certifications"
+            );
+            for cert in &vendor.certifications {
+                assert_eq!(cert.basis, CertificationBasis::StatedByVendor, "{id}");
+                assert_eq!(cert.date_read, checked_date, "{id}: {}", cert.kind);
+            }
+        }
+
+        let cert_kinds = |vendor: &CatalogVendor| -> BTreeSet<&str> {
+            vendor
+                .certifications
+                .iter()
+                .map(|cert| cert.kind.as_str())
+                .collect()
+        };
+
+        // Supabase (IAN-392)
+        let supabase = shipped_vendor(&catalog, "supabase");
+        assert_eq!(supabase.legal_entities.len(), 2);
+        assert_eq!(supabase.legal_entities[0].name, "Supabase Pte. Ltd.");
+        assert_eq!(supabase.legal_entities[0].country.as_deref(), Some("SG"));
+        assert_eq!(supabase.legal_entities[1].country.as_deref(), Some("US"));
+        assert_eq!(
+            supabase.trust_page_url.as_deref(),
+            Some("https://trust.supabase.io/")
+        );
+        assert_eq!(
+            supabase.dpa_url.as_deref(),
+            Some("https://supabase.com/legal/customer-resources/data-processing-addendum")
+        );
+        let supabase_soc2 = cert_by_kind(supabase, "SOC 2 Type II");
+        assert_eq!(supabase_soc2.access, Some(CertificationAccess::Gated));
+        assert!(
+            cert_by_kind(supabase, "ISO/IEC 27001")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("27001:2022")
+        );
+        assert_eq!(
+            cert_by_kind(supabase, "HIPAA BAA offered").source_url,
+            "https://supabase.com/legal/customer-resources/business-associate-agreement"
+        );
+
+        // Vercel (IAN-393)
+        let vercel = shipped_vendor(&catalog, "vercel");
+        assert_eq!(
+            vercel.security_page_url.as_deref(),
+            Some("https://vercel.com/docs/security/compliance")
+        );
+        assert_eq!(
+            vercel.privacy_policy_url.as_deref(),
+            Some("https://vercel.com/legal/privacy-notice")
+        );
+        assert_eq!(
+            vercel.subprocessors_url.as_deref(),
+            Some("https://security.vercel.com/subprocessors")
+        );
+        for required in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 42001",
+            "PCI DSS",
+            "HIPAA BAA offered",
+            "TISAX",
+        ] {
+            let _ = cert_by_kind(vercel, required);
+        }
+        assert_eq!(
+            cert_by_kind(vercel, "SOC 3").access,
+            Some(CertificationAccess::Public)
+        );
+        assert!(
+            cert_by_kind(vercel, "PCI DSS")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("v4.0")
+        );
+
+        // Cloudflare (IAN-394)
+        let cloudflare = shipped_vendor(&catalog, "cloudflare");
+        assert_eq!(
+            cloudflare
+                .hosting
+                .as_ref()
+                .and_then(|hosting| hosting.eu_data_residency_offered),
+            Some(true)
+        );
+        let cf_kinds = cert_kinds(cloudflare);
+        for required in [
+            "SOC 2 Type II",
+            "ISO/IEC 27001",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+            "PCI DSS (Level 1 Service Provider)",
+            "FedRAMP (High)",
+            "FedRAMP (Moderate)",
+            "C5",
+            "EU Cloud CoC (Level 2)",
+            "HIPAA BAA offered",
+            "ENS",
+            "Cyber Essentials",
+            "ISMAP",
+            "IRAP",
+        ] {
+            assert!(cf_kinds.contains(required), "cloudflare missing {required}");
+        }
+        for omitted in ["SOC 1 Type II", "SOC 3", "CSA STAR (Level 1)", "CSA STAR"] {
+            assert!(!cf_kinds.contains(omitted), "cloudflare must omit {omitted}");
+        }
+
+        // Netlify (IAN-395)
+        let netlify = shipped_vendor(&catalog, "netlify");
+        assert_eq!(netlify.legal_entities.len(), 6);
+        assert_eq!(netlify.legal_entities[0].name, "Netlify, Inc.");
+        assert!(netlify.security_contact.is_some());
+        assert_eq!(
+            cert_by_kind(netlify, "SOC 2 Type II").access,
+            Some(CertificationAccess::TrustPortal)
+        );
+        let netlify_iso27001 = cert_by_kind(netlify, "ISO/IEC 27001");
+        assert_eq!(netlify_iso27001.access, Some(CertificationAccess::Public));
+        assert!(
+            netlify_iso27001
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("MMIND-25090201")
+        );
+        assert!(
+            cert_by_kind(netlify, "PCI DSS")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("v4.0.1")
+        );
+
+        // Heroku (IAN-396)
+        let heroku = shipped_vendor(&catalog, "heroku");
+        assert_eq!(heroku.legal_entities.len(), 14);
+        assert_eq!(heroku.legal_entities[0].name, "Salesforce, Inc.");
+        assert!(heroku.dpa_url.is_some());
+        assert!(heroku.subprocessors_url.is_some());
+        assert!(heroku.security_contact.is_some());
+        assert_eq!(
+            cert_by_kind(heroku, "SOC 3").access,
+            Some(CertificationAccess::TrustPortal)
+        );
+        let heroku_kinds = cert_kinds(heroku);
+        for required in [
+            "SOC 1 Type II",
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "PCI DSS (Level 1 Service Provider)",
+            "HIPAA BAA offered",
+            "CSA STAR",
+            "ISO 22301",
+            "HDS",
+            "ISMAP",
+            "ISO 9001",
+            "Cyber Essentials",
+            "Cyber Essentials Plus",
+        ] {
+            assert!(heroku_kinds.contains(required), "heroku missing {required}");
+        }
+        assert!(
+            !heroku_kinds.iter().any(|kind| kind.starts_with("FedRAMP")),
+            "heroku must omit FedRAMP"
+        );
+
+        // Render (IAN-397)
+        let render = shipped_vendor(&catalog, "render");
+        assert_eq!(
+            render.trust_page_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        assert_eq!(
+            render.security_page_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        assert_eq!(
+            render.subprocessors_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        for gated in ["SOC 2 Type II", "SOC 3", "ISO/IEC 27001", "HIPAA BAA offered"] {
+            assert_eq!(
+                cert_by_kind(render, gated).access,
+                Some(CertificationAccess::Gated),
+                "render {gated}"
+            );
+        }
+
+        // DigitalOcean (IAN-398)
+        let digitalocean = shipped_vendor(&catalog, "digitalocean");
+        assert_eq!(
+            digitalocean.security_page_url.as_deref(),
+            Some("https://www.digitalocean.com/security")
+        );
+        let do_kinds = cert_kinds(digitalocean);
+        for required in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "PCI DSS (SAQ A)",
+            "CSA STAR (Level 1)",
+            "HIPAA BAA offered",
+        ] {
+            assert!(
+                do_kinds.contains(required),
+                "digitalocean missing {required}"
+            );
+        }
+        assert!(
+            !do_kinds.contains("ISO/IEC 27001"),
+            "digitalocean holds no platform-level ISO/IEC 27001"
+        );
+        let do_csa = cert_by_kind(digitalocean, "CSA STAR (Level 1)");
+        assert_eq!(
+            do_csa.source_url,
+            "https://cloudsecurityalliance.org/star/registry/digitalocean/services/digitalocean"
+        );
+        assert!(
+            do_csa
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated")
+        );
+
+        // MongoDB Atlas (IAN-399)
+        let mongodb = shipped_vendor(&catalog, "mongodb-atlas");
+        assert_eq!(mongodb.legal_entities.len(), 3);
+        let mongo_countries: BTreeSet<&str> = mongodb
+            .legal_entities
+            .iter()
+            .filter_map(|entity| entity.country.as_deref())
+            .collect();
+        assert_eq!(mongo_countries, BTreeSet::from(["BR", "IE", "US"]));
+        let mongo_kinds = cert_kinds(mongodb);
+        for required in [
+            "SOC 2 Type II",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "CSA STAR (Level 1 and Level 2)",
+            "PCI DSS",
+            "HIPAA BAA offered",
+            "FedRAMP (High)",
+            "TISAX",
+            "HDS",
+            "ISO 9001",
+            "IRAP",
+            "ENS",
+            "Cyber Essentials",
+        ] {
+            assert!(
+                mongo_kinds.contains(required),
+                "mongodb-atlas missing {required}"
+            );
+        }
+        assert_eq!(
+            cert_by_kind(mongodb, "ISO/IEC 27001").access,
+            Some(CertificationAccess::Public)
+        );
+        assert_eq!(
+            cert_by_kind(mongodb, "CSA STAR (Level 1 and Level 2)").source_url,
+            "https://cloudsecurityalliance.org/star/registry/mongodb/services/mongodb-cloud-platform"
+        );
+        assert_eq!(
+            cert_by_kind(mongodb, "TISAX").access,
+            Some(CertificationAccess::Gated)
+        );
     }
 }
