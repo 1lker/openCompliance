@@ -1928,7 +1928,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/crowdstrike-falcon/runs",
-            route_guard::post(Members(ADMINISTER), crowdstrike_falcon::routes::run_now),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                crowdstrike_falcon::routes::run_now,
+            ),
         )
         .route(
             "/connectors/crowdstrike-falcon/schedule",
@@ -1946,7 +1949,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/microsoft-defender-endpoint/runs",
-            route_guard::post(
+            route_guard::post_collecting(
                 Members(ADMINISTER),
                 microsoft_defender_endpoint::routes::run_now,
             ),

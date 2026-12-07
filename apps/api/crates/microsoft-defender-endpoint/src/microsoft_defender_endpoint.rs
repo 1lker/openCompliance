@@ -663,7 +663,11 @@ const TAKE: &str = "claim_fence = microsoft_defender_endpoint_check_schedules.cl
 
 /// Claims a due scheduled run for `workspace`, advancing `next_due_at` by one interval.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE microsoft_defender_endpoint_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
@@ -672,12 +676,14 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
-    }))
+    });
+    tx.commit().await?;
+    Ok(claim)
 }
 
 /// Claims the lease for a manual run in the caller's transaction; returns `None` while another
