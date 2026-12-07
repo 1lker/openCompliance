@@ -304,9 +304,7 @@ fn lex_rust_tokens<'a>(lines: &[(usize, &'a str)]) -> Vec<(usize, Token<'a>)> {
 
             let raw_start = if bytes[i] == b'r' {
                 Some(i + 1)
-            } else if matches!(bytes[i], b'b' | b'c')
-                && i + 1 < bytes.len()
-                && bytes[i + 1] == b'r'
+            } else if matches!(bytes[i], b'b' | b'c') && i + 1 < bytes.len() && bytes[i + 1] == b'r'
             {
                 Some(i + 2)
             } else {
@@ -2134,7 +2132,10 @@ async fn not_null_violation_returns_500_and_logs_error() {
 
     assert_eq!(
         (status, answer["error"].as_str()),
-        (StatusCode::INTERNAL_SERVER_ERROR, Some("access_unavailable")),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Some("access_unavailable")
+        ),
         "SQLSTATE 23502 returned {status} {answer}"
     );
     let logged = logs.text();
@@ -2468,7 +2469,10 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         .await;
         assert_eq!(
             (status, answer["error"].as_str()),
-            (StatusCode::INTERNAL_SERVER_ERROR, Some("access_unavailable")),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Some("access_unavailable")
+            ),
             "periods read CTE 22P02 returned {status} {answer}"
         );
         let logged = logs.text();
@@ -2476,6 +2480,104 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             logged.contains("ERROR") && logged.contains("access_unavailable"),
             "periods read CTE 22P02 must log tracing::error!; got: {logged:?}"
         );
+    }
+
+    // 8. remediation_tasks: server-computed `store::verify` update returns 500 and logs
+    //    (completing 6/6 separated mappers in Finding 323-2).
+    {
+        let (ef_status, ef_body) = send_json(
+            app,
+            Method::POST,
+            "/api/external-findings",
+            operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "req-rem-finding-500",
+                "title": "Remediation verify finding",
+                "scope": "API",
+                "testerMemberId": "tester",
+                "remediationOwnerMemberId": "priya"
+            }),
+        )
+        .await;
+        assert_eq!(ef_status, StatusCode::CREATED, "{ef_body}");
+        let finding_id = ef_body["id"].as_str().unwrap();
+
+        let (rem_status, rem_body) = send_json(
+            app,
+            Method::POST,
+            "/api/remediations",
+            operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "req-rem-open-500",
+                "sourceKind": "external_finding",
+                "sourceId": finding_id,
+                "ownerMemberId": "priya",
+                "severity": "high"
+            }),
+        )
+        .await;
+        assert_eq!(rem_status, StatusCode::OK, "{rem_body}");
+        let task_id = rem_body["id"].as_str().unwrap();
+
+        let fix_bytes = b"%PDF-1.7\n% remediation fix fixture\n".to_vec();
+        let fix_digest = evidence_store::sha256(&fix_bytes);
+        let fix_doc_path = format!(
+            "/api/remediations/{task_id}/documents?workspaceId={workspace}&memberId=priya\
+             &requestId=req-rem-doc-500&title=Fix&classification=internal\
+             &fileName=fix.pdf&sha256=sha256:{fix_digest}"
+        );
+        let (doc_status, doc_body) = send_raw(
+            app,
+            Method::POST,
+            &fix_doc_path,
+            operator,
+            "application/pdf",
+            fix_bytes,
+        )
+        .await;
+        assert_eq!(doc_status, StatusCode::CREATED, "{doc_body}");
+        let doc_id = doc_body["document"]["id"].as_str().unwrap();
+
+        let fix_path = format!("/api/remediations/{task_id}/fix");
+        let (fix_status, fix_body) = send_json(
+            app,
+            Method::POST,
+            &fix_path,
+            operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "documentId": doc_id,
+                "documentVersion": 1
+            }),
+        )
+        .await;
+        assert_eq!(fix_status, StatusCode::OK, "{fix_body}");
+
+        let verify_path = format!("/api/remediations/{task_id}/verify");
+        assert_constraint_returns_500_and_logs(
+            pool,
+            workspace,
+            app,
+            InternalConstraintCase {
+                label: "rem_task_verify",
+                table: "remediation_tasks",
+                check_expr: ws_reject.clone(),
+                method: Method::POST,
+                path: &verify_path,
+                cookie: operator,
+                body: json!({
+                    "workspaceId": workspace,
+                    "memberId": "priya"
+                }),
+                expected_code: "access_unavailable",
+            },
+        )
+        .await;
     }
 
     // --- Finding 323-3: server-computed and bodyless writes return 500 and log ---
@@ -2877,7 +2979,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         InternalConstraintCase {
             label: "dsr_retention",
             table: "data_subject_requests",
-            check_expr: ws_reject,
+            check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/data-subject-requests/retention/run",
             cookie: operator,
@@ -2889,6 +2991,65 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         },
     )
     .await;
+
+    // 23. vulnerabilities: `materialize_expired_acceptance_if_needed` writing `vulnerability_history`.
+    {
+        let (vuln_status, vuln_body) = send_json(
+            app,
+            Method::POST,
+            "/api/vulnerabilities",
+            operator,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "req-vuln-exp-500",
+                "source": "manual",
+                "title": "Expired acceptance fixture",
+                "description": "Triggers materialize_expired_acceptance_if_needed",
+                "severity": "high",
+                "foundAt": dates.past_week,
+                "ownerMemberId": "priya"
+            }),
+        )
+        .await;
+        assert_eq!(vuln_status, StatusCode::CREATED, "{vuln_body}");
+        let vuln_id = vuln_body["vulnerability"]["id"].as_str().unwrap();
+        let vuln_id_num: i64 = vuln_id.parse().unwrap();
+        sqlx::query(
+            "UPDATE vulnerabilities
+             SET status = 'accepted',
+                 accepted_expires_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(vuln_id_num)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        let vuln_fix_path = format!("/api/vulnerabilities/{vuln_id}/fix");
+        assert_constraint_returns_500_and_logs(
+            pool,
+            workspace,
+            app,
+            InternalConstraintCase {
+                label: "vuln_expired_history",
+                table: "vulnerability_history",
+                check_expr: ws_reject,
+                method: Method::POST,
+                path: &vuln_fix_path,
+                cookie: operator,
+                body: json!({
+                    "workspaceId": workspace,
+                    "memberId": "priya",
+                    "requestId": "req-vuln-fix-500",
+                    "evidenceNote": "Patched"
+                }),
+                expected_code: "access_unavailable",
+            },
+        )
+        .await;
+    }
 }
 
 async fn send_token_upload(
@@ -2975,7 +3136,11 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
         control_id,
         token,
         dates.past_week,
-        ("upload-key-1", "First", b"%PDF-1.7\n% first upload fixture\n".as_slice()),
+        (
+            "upload-key-1",
+            "First",
+            b"%PDF-1.7\n% first upload fixture\n".as_slice(),
+        ),
     )
     .await;
     assert_eq!(first_status, StatusCode::CREATED, "{first_body}");
@@ -2995,7 +3160,11 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
         control_id,
         token,
         dates.past_week,
-        ("upload-key-2", "Second", b"%PDF-1.7\n% second upload fixture\n".as_slice()),
+        (
+            "upload-key-2",
+            "Second",
+            b"%PDF-1.7\n% second upload fixture\n".as_slice(),
+        ),
     )
     .await;
     sqlx::query(&format!("DROP INDEX IF EXISTS {index}"))
@@ -3014,7 +3183,11 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
         control_id,
         token,
         dates.past_week,
-        ("upload-key-1", "Changed", b"%PDF-1.7\n% mismatched replay fixture\n".as_slice()),
+        (
+            "upload-key-1",
+            "Changed",
+            b"%PDF-1.7\n% mismatched replay fixture\n".as_slice(),
+        ),
     )
     .await;
     assert_eq!(
