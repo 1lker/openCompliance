@@ -278,6 +278,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'management_review_completed', 'management_review_created', 'management_review_revised',
     'nonconformity_created', 'nonconformity_effectiveness_reviewed',
     'nonconformity_revised',
+    'remediation_closed_without_proof',
+    'installation_identity_confirmed', 'restore_drill_recorded',
     'heroku_connected', 'heroku_disconnected', 'heroku_collected', 'heroku_schedule_configured',
     'render_connected', 'render_disconnected', 'render_collected', 'render_schedule_configured',
     'digitalocean_connected', 'digitalocean_disconnected', 'digitalocean_collected',

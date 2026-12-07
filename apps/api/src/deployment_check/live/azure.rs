@@ -12,11 +12,18 @@ use crate::azure::{
     source::{Arm, Fetch},
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
+use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
 
-pub(super) async fn probes(setup: &Setup<Arc<Config>>, scope: Scope<'_>) -> Vec<Probe> {
+pub(super) async fn probes(
+    setup: &Setup<Arc<Config>>,
+    scope: Scope<'_>,
+    paused: bool,
+) -> Vec<Probe> {
     match setup {
         Setup::Ready(config) if scope.includes(&config.workspace) => {
+            if paused {
+                return vec![paused_probe(ProbeId::AzureConnection)];
+            }
             vec![connection(config).await]
         }
         Setup::Invalid => vec![Probe::skipped(

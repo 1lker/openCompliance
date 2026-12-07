@@ -334,6 +334,7 @@ fn dated_evidence(
     };
     let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
     let link_revision = on_revision("link") + &on.recorded("link.linked_at");
+    let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -348,7 +349,16 @@ fn dated_evidence(
                 (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
          FROM control_evidence_links link
          WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
-           AND link.result<>'not_applicable'"
+           AND link.result<>'not_applicable'
+         UNION ALL
+         SELECT drill_link.control_revision,
+                daterange((drill.performed_at AT TIME ZONE 'UTC')::date,(drill.performed_at AT TIME ZONE 'UTC')::date,'[]'),
+                (drill.performed_at AT TIME ZONE 'UTC')::date, TRUE
+         FROM control_restore_drill_links drill_link
+         JOIN restore_drills drill
+           ON (drill.workspace_id,drill.id)=(drill_link.workspace_id,drill_link.restore_drill_id)
+         WHERE (drill_link.workspace_id,drill_link.control_id)=({workspace},{control}){drill_revision}
+           AND drill.verify_recovery_passed"
     )
 }
 

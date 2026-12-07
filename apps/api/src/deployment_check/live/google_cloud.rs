@@ -6,7 +6,7 @@ use crate::google_cloud::{
     schedule,
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
+use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
 
 const SHARED_SIGN_IN: &str = "Google Cloud holds provider credentials, so it needs shared OIDC sign-in. Configure shared sign-in, then restart and run this check again.";
 const PUBLIC_DEMO: &str = "Google Cloud is off in public demo mode. Remove the OPEN_COMPLIANCE_GCP_* settings or turn the public demo off.";
@@ -17,9 +17,13 @@ pub(super) async fn probes(
     scope: Scope<'_>,
     public_demo: bool,
     shared_oidc: bool,
+    paused: bool,
 ) -> Vec<Probe> {
     match setup {
         Setup::Ready(config) if scope.includes(&config.workspace) => {
+            if paused {
+                return vec![paused_probe(ProbeId::GoogleCloud)];
+            }
             let outcome = match schedule::client() {
                 Ok(client) => auth::tokens(&client, &config.credentials).await.map(|_| ()),
                 Err(_) => Err(AuthError::Unavailable),
@@ -78,27 +82,31 @@ mod tests {
 
     #[tokio::test]
     async fn setup_check_names_why_google_cloud_is_refused() {
-        let refused = |public_demo, shared_oidc| async move {
-            let probes = probes(
-                &Setup::Invalid,
-                Scope::Installation,
-                public_demo,
-                shared_oidc,
-            )
-            .await;
-            (probes[0].status, probes[0].code)
-        };
-        assert_eq!(refused(true, true).await, (Status::Failed, "public_demo"));
-        assert_eq!(
-            refused(false, false).await,
-            (Status::Failed, "shared_sign_in_required")
-        );
-        assert_eq!(
-            refused(false, true).await,
-            (Status::Failed, "invalid_configuration")
-        );
-        let disabled = probes(&Setup::Disabled, Scope::Installation, false, true).await;
-        assert_eq!(disabled[0].status, Status::Skipped);
+        for paused in [false, true] {
+            let refused = |public_demo, shared_oidc| async move {
+                let probes = probes(
+                    &Setup::Invalid,
+                    Scope::Installation,
+                    public_demo,
+                    shared_oidc,
+                    paused,
+                )
+                .await;
+                (probes[0].status, probes[0].code)
+            };
+            assert_eq!(refused(true, true).await, (Status::Failed, "public_demo"));
+            assert_eq!(
+                refused(false, false).await,
+                (Status::Failed, "shared_sign_in_required")
+            );
+            assert_eq!(
+                refused(false, true).await,
+                (Status::Failed, "invalid_configuration")
+            );
+            let disabled = probes(&Setup::Disabled, Scope::Installation, false, true, paused).await;
+            assert_eq!(disabled[0].status, Status::Skipped);
+            assert_eq!(disabled[0].code, "not_enabled");
+        }
         assert_eq!(
             outcome_probe(Err(AuthError::Refused)).code,
             "credential_refused"

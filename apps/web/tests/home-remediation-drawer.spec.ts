@@ -344,3 +344,45 @@ test("Home opens a sent-back and recorded external-finding remediation row for i
   await expect(drawer).toHaveCount(0);
   expect(postedFixes).toEqual([{ workspaceId: "northwind", memberId: "cara", documentId: "93", documentVersion: 1 }]);
 });
+
+test("Home opens a closed_without_proof remediation task in the drawer without throwing 500", async ({ page }) => {
+  const disconnectedAt = "2026-12-05T10:00:00Z";
+  const closedAt = "2026-12-05T11:00:00Z";
+  const reason = "Connector disconnected while retiring the repository.";
+  const closedTask = {
+    ...externalFindingTask(),
+    sourceKind: "connector_check",
+    sourceId: "chk-closed-1",
+    checkId: "chk-closed-1",
+    provider: "github",
+    connectorDisconnected: true,
+    connectorDisconnectedAt: disconnectedAt,
+    closedConnectorDisconnectedAt: disconnectedAt,
+    status: "closed_without_proof",
+    closedBy: "without_proof",
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    closureNote: reason,
+    verifiedAt: closedAt,
+    verifiedBy: mia,
+    history: [
+      { kind: "assigned", actor: mia, owner: cara, recordedAt: "2026-12-01T09:05:00Z" },
+      { kind: "closed_without_proof", actor: mia, owner: null, recordedAt: closedAt, note: reason },
+    ],
+  };
+
+  await routeHome(page, complianceManager, () => [queueItem("open_check")]);
+  await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: closedTask }));
+
+  await page.goto("/");
+  await queue(page).getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: TASK_TITLE });
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(drawer.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Due", { exact: true })).toHaveCount(0);
+  const historyList = drawer.getByRole("list", { name: "Task history" });
+  await expect(historyList).toContainText("Closed without proof");
+  await expect(historyList).toContainText(reason);
+});

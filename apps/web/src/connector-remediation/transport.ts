@@ -15,7 +15,8 @@ export type RemediationSourceKind =
   | "external_finding"
   | "review_disposition"
   | "vendor_finding"
-  | "control_review";
+  | "control_review"
+  | "nonconformity";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
@@ -24,8 +25,8 @@ export const severities: readonly Severity[] = ["critical", "high", "medium", "l
 export type FixDocument = { id: string; version: number; title: string; uploadedThrough?: string };
 
 export type RemediationHistoryEntry = {
-  /** "fixed": the assignee recorded the fix document; "returned": program management sent it back; "verified": the task closed. */
-  kind: "assigned" | "fixed" | "returned" | "verified";
+  /** "fixed": the assignee recorded the fix document; "returned": program management sent it back; "verified": the task closed; "closed_without_proof": program management closed a disconnected connector's task with a note. */
+  kind: "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
   actor: PersonRecord | null;
   owner: PersonRecord | null;
   recordedAt: string;
@@ -66,6 +67,9 @@ export type RemediationTask = {
   title: string;
   targetName: string | null;
   provider: string | null;
+  connectorDisconnected?: boolean;
+  connectorDisconnectedAt?: string | null;
+  closedConnectorDisconnectedAt?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -75,8 +79,8 @@ export type RemediationTask = {
   dueReason: string | null;
   overdue: boolean;
   /** "fixed": the fix document is recorded and waits for program management to verify it; the task still counts as open. */
-  status: "open" | "fixed" | "verified";
-  closedBy: "run" | "evidence" | "decision" | null;
+  status: "open" | "fixed" | "verified" | "closed_without_proof";
+  closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
   fixDocument: FixDocument | null;
@@ -94,7 +98,7 @@ export type RemediationTask = {
 };
 
 const tasksPath = "/api/remediations";
-const closedBy = ["run", "evidence", "decision"] as const;
+const closedBy = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const dueDatesPath = "/api/remediations/due-dates";
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -134,12 +138,17 @@ function decodeFixDocument(value: unknown): FixDocument | null {
   };
 }
 
+function isOptionalText(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === "string";
+}
+
 function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
   if (!isRecord(value)
-    || (value.kind !== "assigned" && value.kind !== "fixed" && value.kind !== "returned" && value.kind !== "verified")
+    || (value.kind !== "assigned" && value.kind !== "fixed" && value.kind !== "returned"
+      && value.kind !== "verified" && value.kind !== "closed_without_proof")
     || !isOptionalPerson(value.actor) || !isOptionalPerson(value.owner) || typeof value.recordedAt !== "string"
     || (value.severity !== undefined && !isSeverity(value.severity))
-    || (value.note !== undefined && value.note !== null && typeof value.note !== "string")) {
+    || !isOptionalText(value.note)) {
     throw new RemediationApiError(500);
   }
   return {
@@ -165,9 +174,16 @@ function isVendorSource(value: unknown): value is VendorSource {
 function decodeTask(value: unknown): RemediationTask {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.sourceKind !== "string"
     || typeof value.sourceId !== "string"
-    || (value.status !== "open" && value.status !== "fixed" && value.status !== "verified")
+    || (value.status !== "open" && value.status !== "fixed" && value.status !== "verified"
+      && value.status !== "closed_without_proof")
     || typeof value.unowned !== "boolean" || typeof value.failedAt !== "string" || !isOptionalPerson(value.owner)
     || !isOptionalPerson(value.verifiedBy) || !isOptionalPerson(value.fixedBy) || (value.history != null && !Array.isArray(value.history))) {
+    throw new RemediationApiError(500);
+  }
+  const { connectorDisconnected, connectorDisconnectedAt, closedConnectorDisconnectedAt } = value;
+  if ((connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
+    || !isOptionalText(connectorDisconnectedAt)
+    || !isOptionalText(closedConnectorDisconnectedAt)) {
     throw new RemediationApiError(500);
   }
   const history = ((value.history ?? []) as unknown[]).map(decodeHistoryEntry);
@@ -181,6 +197,9 @@ function decodeTask(value: unknown): RemediationTask {
     title: text(value.title) ?? "",
     targetName: text(value.targetName),
     provider: text(value.provider),
+    ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
+    ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
+    ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),
     failedAt: value.failedAt,
     owner: value.owner ?? null,
     unowned: value.unowned,

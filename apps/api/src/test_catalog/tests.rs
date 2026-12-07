@@ -1503,7 +1503,8 @@ async fn a_reviewer_keeps_a_selected_organization_check_the_current_installation
     let app = app(&pool, Some(&workspace));
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
-    let [recorded_before, other_installation, current] = ORGANIZATION_RULES;
+    let [recorded_before, other_installation, current, ..] = ORGANIZATION_RULES;
+    let tested_org_rules = [recorded_before, other_installation, current];
     // A result recorded before results carried their installation, one read through another
     // installation, and one read through the connection's own.
     let day = "2026-11-18T09:00:00Z";
@@ -1527,7 +1528,7 @@ async fn a_reviewer_keeps_a_selected_organization_check_the_current_installation
             .map(|entry| entry["ruleId"].as_str().unwrap().to_owned())
             .collect()
     };
-    let selected: BTreeSet<String> = ORGANIZATION_RULES
+    let selected: BTreeSet<String> = tested_org_rules
         .iter()
         .map(|rule| rule.id.to_owned())
         .collect();
@@ -1540,7 +1541,7 @@ async fn a_reviewer_keeps_a_selected_organization_check_the_current_installation
     assert_eq!(entry(&catalog, recorded_before.id)["scopes"], json!([]));
     assert_eq!(entry(&catalog, other_installation.id)["scopes"], json!([]));
     assert_eq!(entry(&catalog, current.id)["scopes"][0]["checkId"], now);
-    for rule in ORGANIZATION_RULES {
+    for rule in tested_org_rules {
         let (status, detail) =
             get(&app, &format!("/api/test-catalog/{}", rule.id), &reviewer).await;
         assert_eq!(status, StatusCode::OK, "{}", rule.id);
@@ -1553,7 +1554,7 @@ async fn a_reviewer_keeps_a_selected_organization_check_the_current_installation
     let (status, catalog) = get(&unconfigured, "/api/test-catalog", &reviewer).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(shown(&catalog), selected);
-    for rule in ORGANIZATION_RULES {
+    for rule in tested_org_rules {
         assert_eq!(entry(&catalog, rule.id)["scopes"], json!([]), "{}", rule.id);
     }
 

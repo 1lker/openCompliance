@@ -1848,28 +1848,28 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     };
     let h_demo = heroku::load_with(&demo_policy, true, &lookup_ws_only, enc);
     assert_probe(
-        &heroku::probes(&h_demo, Scope::Installation).await[0],
+        &heroku::probes(&h_demo, Scope::Installation, false).await[0],
         ProbeId::HerokuConnection,
         Status::Failed,
         "public_demo",
     );
     let r_noidc = render::load_with(&policy, false, &lookup_ws_only, enc);
     assert_probe(
-        &render::probes(&r_noidc, Scope::Installation).await[0],
+        &render::probes(&r_noidc, Scope::Installation, false).await[0],
         ProbeId::RenderConnection,
         Status::Failed,
         "shared_sign_in_required",
     );
     let d_missing = digitalocean::load_with(&policy, true, &lookup_ws_only, enc);
     assert_probe(
-        &digitalocean::probes(&d_missing, Scope::Installation).await[0],
+        &digitalocean::probes(&d_missing, Scope::Installation, false).await[0],
         ProbeId::DigitaloceanConnection,
         Status::Failed,
         "token_file_missing",
     );
     let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_ws_only, enc);
     assert_probe(
-        &mongodb_atlas::probes(&a_missing, Scope::Installation).await[0],
+        &mongodb_atlas::probes(&a_missing, Scope::Installation, false).await[0],
         ProbeId::MongodbAtlasConnection,
         Status::Failed,
         "client_secret_file_missing",
@@ -1882,7 +1882,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     };
     let h_no_enc = heroku::load_with(&policy, true, &lookup_heroku_no_enc, no_enc);
     assert_probe(
-        &heroku::probes(&h_no_enc, Scope::Installation).await[0],
+        &heroku::probes(&h_no_enc, Scope::Installation, false).await[0],
         ProbeId::HerokuConnection,
         Status::Failed,
         "encryption_secret_missing",
@@ -1977,27 +1977,54 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     let serialized = async {
         let mut collected = Vec::new();
 
+        // Paused restored installation -> Skipped(collection_paused) without calling upstream
+        assert_probe(
+            &heroku::probes(&h_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::HerokuConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &render::probes(&r_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::RenderConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::DigitaloceanConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+        assert_probe(
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), true).await[0],
+            ProbeId::MongodbAtlasConnection,
+            Status::Skipped,
+            "collection_paused",
+        );
+
         // 200 -> Verified (and Configured for Atlas without env client_id)
         status_code.store(200, Ordering::SeqCst);
-        let hp = heroku::probes(&h_cfg, Scope::Workspace("northwind")).await;
+        let hp = heroku::probes(&h_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(&hp[0], ProbeId::HerokuConnection, Status::Ok, "verified");
-        let rp = render::probes(&r_cfg, Scope::Workspace("northwind")).await;
+        let rp = render::probes(&r_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(&rp[0], ProbeId::RenderConnection, Status::Ok, "verified");
-        let dp = digitalocean::probes(&d_cfg, Scope::Workspace("northwind")).await;
+        let dp = digitalocean::probes(&d_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(
             &dp[0],
             ProbeId::DigitaloceanConnection,
             Status::Ok,
             "verified",
         );
-        let ap = mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind")).await;
+        let ap = mongodb_atlas::probes(&a_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(
             &ap[0],
             ProbeId::MongodbAtlasConnection,
             Status::Ok,
             "verified",
         );
-        let ap_conf = mongodb_atlas::probes(&a_file_only_cfg, Scope::Workspace("northwind")).await;
+        let ap_conf =
+            mongodb_atlas::probes(&a_file_only_cfg, Scope::Workspace("northwind"), false).await;
         assert_probe(
             &ap_conf[0],
             ProbeId::MongodbAtlasConnection,
@@ -2012,25 +2039,25 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
         // Other workspace -> Skipped
         assert_probe(
-            &heroku::probes(&h_cfg, Scope::Workspace("other")).await[0],
+            &heroku::probes(&h_cfg, Scope::Workspace("other"), false).await[0],
             ProbeId::HerokuConnection,
             Status::Skipped,
             "not_enabled",
         );
         assert_probe(
-            &render::probes(&r_cfg, Scope::Workspace("other")).await[0],
+            &render::probes(&r_cfg, Scope::Workspace("other"), false).await[0],
             ProbeId::RenderConnection,
             Status::Skipped,
             "not_enabled",
         );
         assert_probe(
-            &digitalocean::probes(&d_cfg, Scope::Workspace("other")).await[0],
+            &digitalocean::probes(&d_cfg, Scope::Workspace("other"), false).await[0],
             ProbeId::DigitaloceanConnection,
             Status::Skipped,
             "not_enabled",
         );
         assert_probe(
-            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("other")).await[0],
+            &mongodb_atlas::probes(&a_cfg, Scope::Workspace("other"), false).await[0],
             ProbeId::MongodbAtlasConnection,
             Status::Skipped,
             "not_enabled",
@@ -2040,21 +2067,25 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         status_code.store(401, Ordering::SeqCst);
         for (probe, id) in [
             (
-                heroku::probes(&h_cfg, Scope::Installation).await.remove(0),
+                heroku::probes(&h_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
                 ProbeId::HerokuConnection,
             ),
             (
-                render::probes(&r_cfg, Scope::Installation).await.remove(0),
+                render::probes(&r_cfg, Scope::Installation, false)
+                    .await
+                    .remove(0),
                 ProbeId::RenderConnection,
             ),
             (
-                digitalocean::probes(&d_cfg, Scope::Installation)
+                digitalocean::probes(&d_cfg, Scope::Installation, false)
                     .await
                     .remove(0),
                 ProbeId::DigitaloceanConnection,
             ),
             (
-                mongodb_atlas::probes(&a_cfg, Scope::Installation)
+                mongodb_atlas::probes(&a_cfg, Scope::Installation, false)
                     .await
                     .remove(0),
                 ProbeId::MongodbAtlasConnection,
@@ -2067,25 +2098,25 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         // 503 -> *_unreachable
         status_code.store(503, Ordering::SeqCst);
         assert_probe(
-            &heroku::probes(&h_cfg, Scope::Installation).await[0],
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
             ProbeId::HerokuConnection,
             Status::Failed,
             "heroku_unreachable",
         );
         assert_probe(
-            &render::probes(&r_cfg, Scope::Installation).await[0],
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
             ProbeId::RenderConnection,
             Status::Failed,
             "render_unreachable",
         );
         assert_probe(
-            &digitalocean::probes(&d_cfg, Scope::Installation).await[0],
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
             ProbeId::DigitaloceanConnection,
             Status::Failed,
             "digitalocean_unreachable",
         );
         assert_probe(
-            &mongodb_atlas::probes(&a_cfg, Scope::Installation).await[0],
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
             ProbeId::MongodbAtlasConnection,
             Status::Failed,
             "mongodb_atlas_unreachable",
@@ -2097,25 +2128,25 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         std::fs::remove_file(&do_file).unwrap();
         std::fs::remove_file(&atlas_file).unwrap();
         assert_probe(
-            &heroku::probes(&h_cfg, Scope::Installation).await[0],
+            &heroku::probes(&h_cfg, Scope::Installation, false).await[0],
             ProbeId::HerokuConnection,
             Status::Failed,
             "token_unreadable",
         );
         assert_probe(
-            &render::probes(&r_cfg, Scope::Installation).await[0],
+            &render::probes(&r_cfg, Scope::Installation, false).await[0],
             ProbeId::RenderConnection,
             Status::Failed,
             "token_unreadable",
         );
         assert_probe(
-            &digitalocean::probes(&d_cfg, Scope::Installation).await[0],
+            &digitalocean::probes(&d_cfg, Scope::Installation, false).await[0],
             ProbeId::DigitaloceanConnection,
             Status::Failed,
             "token_unreadable",
         );
         assert_probe(
-            &mongodb_atlas::probes(&a_cfg, Scope::Installation).await[0],
+            &mongodb_atlas::probes(&a_cfg, Scope::Installation, false).await[0],
             ProbeId::MongodbAtlasConnection,
             Status::Failed,
             "client_secret_unreadable",

@@ -1,19 +1,60 @@
 # Backup, restore, and upgrade
 
-The bundled PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
+The PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, restore-drill records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
 
-Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application. The bundled recovery script refuses the external database overlay, a file-configured database URL, or a URL that points away from the bundled service. Use the [external PostgreSQL procedure](#recover-external-postgresql-and-its-evidence-volume) for those deployments.
+Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application.
+
+`scripts/workspace-recovery.sh` supports:
+- **Bundled Compose PostgreSQL** (`compose.yaml`, optionally with `compose.evidence-store.yaml`)
+- **External PostgreSQL via Compose** (`compose.yaml` + `compose.external-postgres.yaml`, or an external `DATABASE_URL` / `DATABASE_URL_FILE`)
+- **Direct external PostgreSQL** (`--database-url-file PATH`, optionally with `--evidence-dir PATH`, requiring `psql`, `pg_dump`, `pg_restore`, and Python 3 without Docker Compose)
+
+### Supported external PostgreSQL major versions
+
+PostgreSQL requires `pg_dump` to be the same or a newer major version than the server it backs up ([PostgreSQL `pg_dump` documentation](https://www.postgresql.org/docs/current/app-pgdump.html)). Before writing any backup files or modifying a restore target, `scripts/workspace-recovery.sh` reads `SHOW server_version_num` from the external server, selects a matching client, and refuses clearly if no compatible client is available.
+
+- **Supported external PostgreSQL major versions (Compose Docker client):** **15, 16, 17, and 18** (all actively supported releases per the [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning/)). In Compose external mode, the script runs the matching `postgres:<major>-alpine` client image (and mounts any `sslrootcert`, `sslcert`, or `sslkey` files configured on `services.app` read-only into that container).
+- **Host PostgreSQL client (direct mode or loopback external hosts):** requires host `psql`, `pg_dump`, and `pg_restore` of the server's major version or newer.
 
 ## Take a backup
 
-Run the helper on the deployment host with Python 3 and the same project, Compose files, and environment used to start the bundled database. PostgreSQL takes a consistent snapshot while the app continues running. [PostgreSQL backup documentation](https://www.postgresql.org/docs/16/app-pgdump.html)
+Run the helper on the deployment host with Python 3 and the same project, Compose files, and environment used to start the deployment. PostgreSQL takes a consistent snapshot while the app continues running. [PostgreSQL backup documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
+
+### Bundled Compose PostgreSQL
 
 ```sh
-scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-02 \
+scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
   -p open-compliance -f compose.yaml
 ```
 
-The helper creates a new directory containing `database.dump` and a versioned SHA-256 manifest. Keep both files together. Record the application release, PostgreSQL major version, Compose files, database volume, and secret references alongside the backup. The bundled database uses PostgreSQL 16. Use a trusted copy of your own backup when restoring. The checksum detects changed bytes.
+### External PostgreSQL (Compose overlay)
+
+```sh
+OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/secrets/database_url \
+  scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
+  -p open-compliance -f compose.yaml -f compose.external-postgres.yaml
+```
+
+### External PostgreSQL (direct without Compose)
+
+```sh
+scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
+  --database-url-file /secure/secrets/database_url
+```
+
+For separated private evidence storage in direct mode, add `--evidence-dir /var/lib/open-compliance/evidence`.
+
+### Backup manifest and secret references
+
+The helper creates a new directory containing `database.dump`, optional `evidence.tar`, and a JSON manifest (`open-compliance-postgres-v3`) containing:
+- `format`: `open-compliance-postgres-v3`
+- `storageMode`: `inline` or `external`
+- `databaseDigest`: SHA-256 of `database.dump`
+- `evidenceDigest`: SHA-256 of `evidence.tar` (when `storageMode` is `external`)
+- `backupTakenAt`: UTC timestamp when the backup was taken
+- `secretReferences`: list of secret reference **names** used by the deployment (environment secret names, Compose secret declarations on `app` and `proxy`, and `connector_inventory.secret_reference` names). **No secret values are ever written to the manifest.**
+
+Legacy single-line v1 (`open-compliance-postgres-v1`) and v2 (`open-compliance-postgres-evidence-v2`) manifests remain accepted on restore.
 
 ### Keep normalized evidence on a separate volume
 
@@ -21,88 +62,74 @@ Add `-f compose.evidence-store.yaml` after your other Compose files when buildin
 
 Pass the same overlay to the backup helper. The snapshot contains `database.dump`, `evidence.tar`, and one manifest that binds their digests. Keep the three files together. The helper takes the database snapshot first, then archives the immutable artifacts and checks that every database reference is present.
 
-## Restore and verify an upgrade
+## Restore without duplicate collection
 
-Use a separate Compose project and a new database volume. Keep the restored service on loopback while checking it. Start only the database, restore, then start the app from the release you are upgrading to. The app applies SQLx migrations at startup.
+Every restored or cloned database starts with **collection paused** (`mode = unconfirmed`), recording the source backup timestamp (`restoredFromBackupAt`) and digest (`sourceBackupDigest`). While paused:
+- Every background connector schedule, catch-up loop, evidence-schedule job, and notification delivery worker skips work and makes **zero provider requests**.
+- Every interactive connector run, verification, capture, secret validation, and live connector setup probe refuses or skips with `collection_paused` (`HTTP 409`) so a drill copy or unconfirmed restore cannot collect alongside production.
+- Even if a database is cloned or restored outside `scripts/workspace-recovery.sh` (for example, via managed cloud snapshots or raw `pg_restore` into a new database, cluster, or `APP_ORIGIN`), startup detects the environment fingerprint change and automatically transitions the instance into `unconfirmed` paused mode before starting any scheduler.
+
+### Restore a backup
+
+Use a separate Compose project and a new empty database (and new evidence volume if split). Keep the restored service on loopback while checking it. Stop `app` before restoring.
 
 ```sh
+# Bundled Compose PostgreSQL
 docker compose -p open-compliance-recovered -f compose.yaml up -d --wait db
-
-scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-02 \
+scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \
   -p open-compliance-recovered -f compose.yaml
 
-OPEN_COMPLIANCE_PORT=3100 docker compose -p open-compliance-recovered -f compose.yaml up -d --build app
-curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3100/api/health
+# External PostgreSQL (Compose overlay)
+OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/secrets/target_database_url \
+  scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \
+  -p open-compliance-recovered -f compose.yaml -f compose.external-postgres.yaml
+
+# External PostgreSQL (direct without Compose)
+scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \
+  --database-url-file /secure/secrets/target_database_url
 ```
 
-Pass every Compose override to each command. Check their volume names before starting the recovery project. Restore your authentication settings from your secret manager before starting a protected installation. Confirm evidence dates as an operator, then check reviewer grants and identity links against your current access list. Open a restored audit engagement as its assigned reviewer and compare its handoff with a download from the same source snapshot. Check capture history and rerun a representative [verification bundle offline](../README.md#verify-an-evidence-bundle-offline) before switching traffic. Keep the source database or its pre-upgrade snapshot and the previous release available for rollback.
-
-For a snapshot with `evidence.tar`, add `-f compose.evidence-store.yaml` to the recovery project commands. Build the target app image using `docker compose build app` with the same project and files. Use a new evidence volume alongside the new database volume. Restore verifies and publishes the evidence volume before loading the database. If the database load rolls back, the retry verifies the files in place and reuses them.
-
-Restore checks the version, the digest, and the archive contents before applying it in one PostgreSQL transaction. It rejects archived sign-in credentials. If an archive fails to restore, the transaction rolls back. Start the app after the restore succeeds. [PostgreSQL restore documentation](https://www.postgresql.org/docs/16/app-pgrestore.html)
-
-Run `scripts/test-workspace-recovery.sh` for the database upgrade and `scripts/test-separated-evidence-recovery.sh` for recovery with a separate evidence volume. Both use synthetic data in disposable Docker projects.
+Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and `evidence.tar`), rejects archived transient sign-in tables (`sessions`, `access_codes`, `oidc_login_attempts`), checks external PostgreSQL major-version compatibility before writing anything, verifies the target database is empty, applies `pg_restore --no-owner --no-privileges` and records the paused `unconfirmed` state (with backup timestamp and digest) atomically inside one `psql --single-transaction` transaction, and prints any `secretReferences` from the manifest that are missing on the target (names only, never secret values; unmounted target `*_FILE` paths fail safe and are reported missing). Because restore and pause commit in the same transaction, no concurrent reader can observe the restored copy as active `production`, and any error rolls back the entire restore.
 
 ## Verify an isolated restore
 
-With the restored database and any private evidence volume ready, use the same project, configuration, and Compose files as the restore. If the backup matches a release that includes `verify-recovery`, run that release's command before starting the app. For an older backup, start the upgrade only in the isolated project with connectors and public ingress disabled. Let startup apply migrations, stop the app and its jobs, then run the upgraded image's verifier before opening traffic. Clear any transient sign-in state on the isolated target before verification. The base Compose example assumes that the app image has already been built.
+With the restored database and any private evidence volume ready, run `verify-recovery` before opening traffic:
 
 ```sh
 docker compose -p open-compliance-recovered -f compose.yaml run --rm --no-deps --pull never -T app verify-recovery
 ```
 
-Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command checks the ledger, saved sessions, access codes, and pending OIDC exchanges in one read-only PostgreSQL snapshot. It reads and hashes every private capture artifact and every stored document version referenced by that snapshot. The report gives one JSON object with status labels. Continue the cutover only after an exit of 0. The command performs no migrations, seeding, connector requests, or database and evidence writes.
+Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command is strictly read-only and makes zero connector requests.
 
-Check the target and release if the database state is `unavailable`, `empty`, `pending`, or `incompatible`. If transient sign-in is `present`, recover without those records or clear them on the isolated target. `store_required` means the snapshot references private files and needs its paired volume. `invalid_store` indicates an invalid or inaccessible private directory. `unverified` means a referenced file could not be read and verified. Restore its original bytes from the paired archive and rerun the check. This command covers app-managed private capture files. The signed-in recovery exercise still checks reviewer access, handoffs, and offline replay.
+## Confirm instance identity (`production` vs `drill`)
 
-## Recover external PostgreSQL and its evidence volume
-
-Use your database provider's restore tools with a new target database and a separate Compose project. For a cutover, fence all source app instances and job writers before taking the final database snapshot. Record the app release, database snapshot ID or dump SHA-256, and evidence archive SHA-256 together. Capture PostgreSQL first, then archive the immutable private files. Keep the source stopped until you've selected the active deployment.
-
-With private PostgreSQL client service profiles and a private backup directory already configured, this logical backup example keeps the application schema and excludes transient sign-in rows. [PostgreSQL backup documentation](https://www.postgresql.org/docs/16/app-pgdump.html)
+Inspect the paused state at any time without modifying the database:
 
 ```sh
-umask 077
-PGSERVICE=open-compliance-source pg_dump --format=custom \
-  --exclude-table-data=public.sessions --exclude-table-data=public.access_codes \
-  --exclude-table-data=public.oidc_login_attempts --file="$backup/database.dump"
+open-compliance-api instance-identity
 ```
 
-For separate evidence storage, use the same Compose files as the source deployment and the source PostgreSQL URL file. Build or pin the matching app image before archiving and recovering.
+Only a workspace administrator (or an operator with database CLI access) can confirm whether the restored instance is `production` or a `drill` copy:
+- **Drill copy (keeps collection paused permanently):**
+  - CLI: `open-compliance-api confirm-instance drill`
+  - API: `POST /api/installation/identity` with `{"workspaceId": "...", "memberId": "...", "mode": "drill"}` (requires `workspace_administration:workspace`)
+  - Drill mode is final: a database confirmed as `drill` stays paused permanently and refuses any later `production` confirmation (`409 drill_mode_permanent`, CLI exit 1). To obtain a production copy, restore the backup again into a clean target database and confirm it as `production`.
+- **Production cutover (resumes collection):**
+  - First stop the old production instance so only one instance collects.
+  - CLI: `open-compliance-api confirm-instance production`
+  - API: `POST /api/installation/identity` with `{"workspaceId": "...", "memberId": "...", "mode": "production"}` (requires `workspace_administration:workspace`)
 
-```sh
-OPEN_COMPLIANCE_DATABASE_URL_FILE="$source_url_file" \
-  docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml \
-  -f compose.evidence-store.yaml run --rm --no-deps --pull never -T app archive-evidence >"$backup/evidence.tar"
-```
+Reading identity via API (`GET /api/installation/identity`) also requires `workspace_administration:workspace`.
 
-Verify the dump checksum against the backup record. Restore into an empty database owned by the target application role. [PostgreSQL restore documentation](https://www.postgresql.org/docs/16/app-pgrestore.html)
+## Record restore drills as control evidence
 
-```sh
-pg_restore --dbname='service=open-compliance-target' \
-  --single-transaction --no-owner --no-acl "$backup/database.dump"
-```
+After running a restore drill and `verify-recovery`, an administrator can record the drill result (`who`, `when`, `sourceBackupDigest`, `verifyRecoveryResult`, `durationSeconds`, and optional `notes`):
+- `POST /api/recovery/drills` (administrator only) records the drill and emits a `restore_drill_recorded` entry in Workspace Activity (`GET /api/workspace/activity`).
+- `GET /api/recovery/drills` and `GET /api/recovery/drills/{id}` allow administrators, compliance managers, and control owners to review drill records. **External reviewers are refused (`403 role_not_allowed`).**
+- `POST /api/controls/{id}/restore-drills` and `GET /api/controls/{id}/restore-drills` attach a drill record to a control as evidence (refused to reviewers). Attached drills whose `verifyRecoveryResult` passed count toward control evidence freshness and readiness.
 
-A provider snapshot can contain previous sign-in rows. After confirming you are connected to the isolated restored database, remove only those rows in one transaction and retain membership, reviewer grants, identity links, and the saved authentication policy. Users must sign in again.
+## Testing recovery
 
-```sql
-BEGIN;
-DELETE FROM public.sessions;
-DELETE FROM public.access_codes;
-DELETE FROM public.oidc_login_attempts;
-COMMIT;
-```
-
-Configure the [external PostgreSQL overlay](../README.md#use-external-postgresql) with the recovered PostgreSQL URL file. Keep the fresh target volume separate from the source. Publish the archive into that volume with the paired SHA-256 from your backup record, then verify the pair.
-
-```sh
-OPEN_COMPLIANCE_DATABASE_URL_FILE="$target_url_file" \
-  docker compose -p open-compliance-recovered -f compose.yaml -f compose.external-postgres.yaml \
-  -f compose.evidence-store.yaml run --rm --no-deps --pull never -T app restore-evidence "$evidence_sha256" <"$backup/evidence.tar"
-
-OPEN_COMPLIANCE_DATABASE_URL_FILE="$target_url_file" \
-  docker compose -p open-compliance-recovered -f compose.yaml -f compose.external-postgres.yaml \
-  -f compose.evidence-store.yaml run --rm --no-deps --pull never -T app verify-recovery
-```
-
-For inline storage, skip the archive and use the same verifier without the evidence-store overlay. After verification, rehearse the signed-in recovery checks in isolation with connectors disabled. Verify the intended settings with `check-deployment` before routing traffic, then send traffic and scheduled collection only to the selected target. Roll back to the fenced source pair before accepting production changes on the target. After new production writes, plan a new transfer before switching back so neither history is lost.
+- `scripts/test-workspace-recovery.sh` tests bundled PostgreSQL upgrade, manifest checks, transient credential rejection, paused post-restore state, permanent `drill` confirmation refusal, external PostgreSQL overlay recovery, and starting a restored Compose project against a synthetic outbound source to assert its request log stays empty until confirmation.
+- `scripts/test-separated-evidence-recovery.sh` tests split database + evidence volume recovery, external PostgreSQL separated-evidence recovery, and offline replay.
+- `apps/api/tests/cli/installation_recovery.rs` and `apps/api/tests/cli/recovery_script_fixes.rs` exercise external PostgreSQL backup/restore via `scripts/workspace-recovery.sh`, atomic restore-pause transaction isolation, secret-manifest coverage against `apps/api`, TLS mount resolution, Docker network handling, malformed URL redaction, direct evidence-store parity, and unsupported PostgreSQL major-version refusal.

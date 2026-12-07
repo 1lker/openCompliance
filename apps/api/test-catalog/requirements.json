@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated encrypted backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault IAM, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS/runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
   "rules": [
     {
       "rule": "aws-access-analyzer-enabled",
@@ -3295,13 +3295,48 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_coverage_and_jobs"
       },
-      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810).",
+      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810). Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3312,13 +3347,48 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_restore_jobs"
       },
-      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval.",
+      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1515"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.6"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3329,13 +3399,48 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_immutability_lock"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention.",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention. Irreversible retention locks and permanent soft delete preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1708"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3346,8 +3451,22 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_rbac_controls"
       },
-      "review": "Evidences that direct and inherited Azure RBAC assignments on Recovery Services and Data Protection backup vaults grant backup access, restore, modify or delete privileges only to approved backup administrator principals, blocking both non-backup privileged accounts and unprivileged accounts.",
+      "review": "Evidences that direct and inherited Azure RBAC assignments on Recovery Services and Data Protection backup vaults grant backup access, restore, modify or delete privileges only to approved backup administrator principals, blocking both non-backup privileged accounts and unprivileged accounts. Restricting backup vault read, restore, modify and delete privileges to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -3359,6 +3478,30 @@
             "ISM-1813",
             "ISM-1814"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2",
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -3368,13 +3511,48 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_security_and_resilience"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability.",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability. Backup vault storage redundancy, Cross-Region Restore, soft delete retention and enabled immutability directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup resilience, protection and deletion recovery), NIS2 backup copy separation and resilience (CIR-4.2.2) and DORA segregated secure backups (DORA-ART-12(1)-(3)); unlike the AWS and Google Cloud siblings, this check does not inspect vault encryption, so it does not carry NIS2 CIR-9.2 or DORA RTS-1774-ART-6 or RTS-1774-ART-35.",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1811"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3469,7 +3647,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_defender_vulnerability_scanning_coverage"
       },
-      "review": "Evidences that Defender for Cloud vulnerability scanning plans and coverage assessments are healthy and Azure VMs are scanned at least daily when online or internet-facing and at least fortnightly when internal.",
+      "review": "Evidences that Defender for Cloud vulnerability scanning plans and coverage assessments are healthy and Azure VMs are scanned at least daily when online or internet-facing and at least fortnightly when internal. For the EU and UK packs, automated recurring vulnerability scans across Azure workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3480,6 +3658,21 @@
             "ISM-1701",
             "ISM-1702"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
         }
       ]
     },
@@ -3489,7 +3682,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_defender_vulnerability_sla"
       },
-      "review": "Evidences that Unhealthy patchable Defender for Cloud vulnerability sub-assessments and pending Update Manager OS patches on Azure online services, internet-facing VMs and internal VMs stay within ISM remediation timeframes (48 hours critical, 14 days non-critical online and internet-facing, 30 days internal).",
+      "review": "Evidences that Unhealthy patchable Defender for Cloud vulnerability sub-assessments and pending Update Manager OS patches on Azure online services, internet-facing VMs and internal VMs stay within ISM remediation timeframes (48 hours critical, 14 days non-critical online and internet-facing, 30 days internal). For the EU and UK packs, verifying timely remediation of patchable vulnerabilities and pending OS patches directly evidences NIS2 vulnerability management (CIR-6.10.1) and DORA vulnerability remediation monitoring (RTS-1774-ART-10, RTS-1774-ART-34); internal servers allow 30 days for non-critical high-severity flaws, so it does not meet Cyber Essentials 14-day patching (CE-3.4).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3503,6 +3696,21 @@
             "ISM-1696",
             "ISM-1877",
             "ISM-1902"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]
@@ -3573,7 +3781,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_machine_config_windows_hardening"
       },
-      "review": "Evidences that every internet-facing and internal Azure VM reports Compliant for the operator's required application control and Windows hardening Machine Configuration packages (PowerShell 2.0, Constrained Language Mode, IE11 and .NET Framework 3.5).",
+      "review": "Evidences that every internet-facing and internal Azure VM reports Compliant for the operator's required application control and Windows hardening Machine Configuration packages (PowerShell 2.0, Constrained Language Mode, IE11 and .NET Framework 3.5). For the EU and UK packs, verifying compliance with application allow-listing and Windows legacy-component hardening packages directly evidences NIS2 security-configuration monitoring and protection against unauthorised software (CIR-6.3.1, CIR-6.9.2), DORA secure configuration baselines and authorised-software controls (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials removing unnecessary software and application allow listing (CE-2.3, CE-5.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3586,6 +3794,30 @@
             "ISM-1654",
             "ISM-1655"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1",
+            "CIR-6.9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.3",
+            "CE-5.3"
+          ]
         }
       ]
     },
@@ -3595,7 +3827,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_monitor_dcr_windows_event_logging"
       },
-      "review": "Evidences that every Windows Azure VM is associated with an Azure Monitor Data Collection Rule forwarding allowed and blocked application control channels, PowerShell Operational events and transcript log files, and Security process creation Event ID 4688 to a central Log Analytics workspace.",
+      "review": "Evidences that every Windows Azure VM is associated with an Azure Monitor Data Collection Rule forwarding allowed and blocked application control channels, PowerShell Operational events and transcript log files, and Security process creation Event ID 4688 to a central Log Analytics workspace. For the EU and UK packs, forwarding Windows application-control, PowerShell and process-creation event logs to Log Analytics directly evidences NIS2 system activity logging (CIR-3.2.1) and DORA ICT operations logging (RTS-1774-ART-12, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3604,6 +3836,67 @@
             "ISM-1660",
             "ISM-1623",
             "ISM-1889"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-nsg-no-all-ports-from-internet",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-nsg-no-all-ports-from-internet"
+      },
+      "review": "Evidences that no network security group admits all ports from the internet at the network boundary. For the EU and UK packs, restricting internet access to exposed network ports directly evidences NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35), but not Cyber Essentials default-deny firewall rules (CE-1.4).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
           ]
         }
       ]
@@ -3701,6 +3994,189 @@
       ]
     },
     {
+      "rule": "azure-rbac-no-disabled-accounts",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-rbac-no-disabled-accounts"
+      },
+      "review": "Evidences that no sign-in-blocked (disabled) user account retains an Azure RBAC role assignment on a subscription, management group above it, resource group, or individual resource, so access rights are revoked when accounts are disabled; asset return and post-termination duties are not read. For the EU packs, removing role assignments from disabled accounts directly evidences NIS2 access-rights management (CIR-11.2.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-rbac-no-guest-owners",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-rbac-no-guest-owners"
+      },
+      "review": "Evidences that no guest or external user account (including external B2B accounts with userType Member) holds the privileged Owner role on a subscription, management group above it, resource group, or individual resource. For the EU packs, restricting privileged Owner access to internal accounts directly evidences NIS2 access-rights and privileged-account restriction (CIR-11.2.2, CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-rbac-owner-count-max",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-rbac-owner-count-max"
+      },
+      "review": "Evidences that the number of distinct principals holding the privileged Owner role at or above each subscription stays within the configured maximum. For the EU packs, bounding privileged Owner accounts directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-sql-auditing-enabled",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-sql-auditing-enabled"
+      },
+      "review": "Evidences that server-level auditing is enabled on every Azure SQL server. For the EU and UK packs, database audit logging directly evidences NIS2 monitoring and logging (CIR-3.2.1), DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-sql-public-network",
       "source": {
         "file": "tests-azure.json",
@@ -3757,6 +4233,74 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-sql-tde-enabled",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-sql-tde-enabled"
+      },
+      "review": "Evidences that transparent data encryption is enabled at rest on every user Azure SQL database. For the EU and UK packs, database encryption at rest directly evidences NIS2 cryptography (CIR-9.2), DORA encryption controls (RTS-1774-ART-6, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
             "RTS-1774-ART-35"
           ]
         },
@@ -3989,13 +4533,27 @@
         "file": "tests-essential-eight.json",
         "test": "azure_unsupported_online_service_runtimes"
       },
-      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions match the operator's supported online service runtimes and that no Defender end-of-support assessment is unhealthy.",
+      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions match the operator's supported online service runtimes and that no Defender end-of-support assessment is unhealthy. For the EU and UK packs, verifying that active App Service runtimes and AKS clusters run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1905"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-3.2"
           ]
         }
       ]
@@ -4006,7 +4564,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_vm_os_version_and_eol"
       },
-      "review": "Evidences that every Azure VM runs a vendor-supported operating system within the operator's configured latest or previous (N or N-1) OS release list.",
+      "review": "Evidences that every Azure VM runs a vendor-supported operating system within the operator's configured latest or previous (N or N-1) OS release list. For the EU and UK packs, verifying that active Azure VMs run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -4014,6 +4572,20 @@
           "requirements": [
             "ISM-1407",
             "ISM-1501"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-3.2"
           ]
         }
       ]
@@ -6123,6 +6695,62 @@
       ]
     },
     {
+      "rule": "github.accounts-linked-to-current-people",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-accounts-linked-to-current-people"
+      },
+      "review": "Evidences that every GitHub organization member, outside collaborator and pending invitation belongs to a current person on the complete HR people roster (or a leaver within the operator's grace days) or an approved service account, so access is removed when people leave. Returning equipment and post-employment duties are not read. For the EU and UK packs, removing leavers' and unlinked accounts directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.change-approval",
       "source": {
         "file": "tests-github.json",
@@ -6283,6 +6911,45 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-16"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.default-code-security-configuration",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-default-code-security-configuration"
+      },
+      "review": "Evidences that the organization sets default code security configurations enabling the operator's required scanning features for new repositories and attaches configurations to selected repositories. Whether individual scanners actually ran on private repositories is evidenced by the per-repository scanning tests. For the EU and UK packs, enforcing baseline security configurations across repositories directly evidences NIS2 configuration management (CIR-6.3.1) and DORA data and system security controls (RTS-1774-ART-11, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         }
       ]
@@ -6628,6 +7295,46 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.org-owners-approved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-org-owners-approved"
+      },
+      "review": "Evidences that every GitHub organization member holding the owner (admin) role is on the operator's approved owner list. Privileged utility programs (A.8.18) are not read. For the EU and UK packs, restricting organization owners to approved administrators directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
           ]
         }
       ]
@@ -7032,6 +7739,45 @@
       ]
     },
     {
+      "rule": "github.security-issues-resolved-within-time",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-security-issues-resolved-within-time"
+      },
+      "review": "Evidences that GitHub issues carrying the operator's security label in every selected repository are resolved within the set time, checking both open issues and closed issues in the audit period with pull requests excluded. For the EU pack, tracking and remediating security issues within set timeframes directly evidences NIS2 vulnerability handling (CIR-6.10.1) and DORA vulnerability remediation (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.stale-approvals-dismissed",
       "source": {
         "file": "tests-github.json",
@@ -7066,6 +7812,59 @@
           "requirements": [
             "RTS-1774-ART-17",
             "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.audit-logs-data-access",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-audit-logs-data-access"
+      },
+      "review": "Evidences that Data Access audit logs are enabled for allServices across the project and inherited folder and organization policies with all required log types and no exemptedMembers. Directly evidences ISO/IEC 27001 logging (A.8.15), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 system activity logging (CIR-3.2.1), and DORA ICT operations logging (RTS-1774-ART-12, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -7342,6 +8141,69 @@
       ]
     },
     {
+      "rule": "google-cloud.bq-dataset-not-public",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-bq-dataset-not-public"
+      },
+      "review": "Evidences that no BigQuery dataset grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 access restriction and data-leakage prevention (A.8.3, A.8.12), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), and DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.bucket-not-public",
       "source": {
         "file": "tests-google-cloud.json",
@@ -7485,6 +8347,85 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.functions-no-public-invoker",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-functions-no-public-invoker"
+      },
+      "review": "Evidences that no HTTP Cloud Function (1st or 2nd gen) outside the intentionally public list is publicly invokable while exposed to the internet. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6), ISO/IEC 27001 access restriction (A.8.3), NIS2 access-rights restriction (CIR-11.2.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.fw-no-public-all-ports",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-fw-no-public-all-ports"
+      },
+      "review": "Evidences that no enabled ingress firewall rule outside the exempt list exposes disallowed ports to the internet or opens all TCP or UDP ports to non-private addresses. Directly evidences SOC 2 boundary protection (CC6.6), ISO/IEC 27001 network security (A.8.20), NIS2 network security (CIR-6.7.2), and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
           ]
         }
       ]
@@ -7654,6 +8595,105 @@
       ]
     },
     {
+      "rule": "google-cloud.iam-sa-no-admin-roles",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-iam-sa-no-admin-roles"
+      },
+      "review": "Evidences that no user-created service account holds Owner, Editor, or admin roles on the project or inherited folder and organization policies. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 privileged access restrictions (A.8.2), NIS2 privileged-account restrictions (CIR-11.3.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.kms-key-not-public",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-kms-key-not-public"
+      },
+      "review": "Evidences that no Cloud KMS key ring or cryptographic key grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 cryptography (A.8.24), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 key management (CIR-9.2), and DORA cryptographic key management (RTS-1774-ART-7, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-7",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.no-default-network",
       "source": {
         "file": "tests-google-cloud.json",
@@ -7743,6 +8783,46 @@
       ]
     },
     {
+      "rule": "google-cloud.run-no-public-invoker",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-run-no-public-invoker"
+      },
+      "review": "Evidences that no Cloud Run service outside the intentionally public list is publicly invokable while exposed to the internet. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6), ISO/IEC 27001 access restriction (A.8.3), NIS2 access-rights restriction (CIR-11.2.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.scc-vulnerability-sla",
       "source": {
         "file": "tests-google-cloud.json",
@@ -7772,6 +8852,58 @@
           "requirements": [
             "RTS-1774-ART-10",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.sql-automated-backups",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-sql-automated-backups"
+      },
+      "review": "Evidences that every primary Cloud SQL instance takes automated backups and meets any operator minimum retained-backup count. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -8256,7 +9388,7 @@
         "file": "tests-essential-eight.json",
         "test": "google_workspace_chrome_browser_policies"
       },
-      "review": "Evidences that every Google Workspace organizational unit enforces mandatory managed Chrome browser hardening policies, intrusive ads blocking with a force-installed approved ad-blocker, legacy plugin blocking, and non-overridable security settings.",
+      "review": "Evidences that every Google Workspace organizational unit enforces mandatory managed Chrome browser hardening policies, intrusive ads blocking with a force-installed approved ad-blocker, legacy plugin blocking, and non-overridable security settings. For the EU and UK packs, enforcing mandatory non-overridable Chrome browser hardening, default extension blocking and approved ad-blocker policies across every organizational unit directly evidences NIS2 security-configuration monitoring (CIR-6.3.1) and DORA secure configuration baselines, authorised software and non-overridable endpoint security controls (RTS-1774-ART-11, RTS-1774-ART-35).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -8267,6 +9399,21 @@
             "ISM-1486",
             "ISM-1585"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
         }
       ]
     },
@@ -8276,13 +9423,27 @@
         "file": "tests-essential-eight.json",
         "test": "gws_chrome_browser_version_and_extension_inventory"
       },
-      "review": "Evidences that active managed Chrome browsers run a vendor-supported major version and that no managed Chrome browser runs Adobe Flash Player or a flagged unsupported extension.",
+      "review": "Evidences that active managed Chrome browsers run a vendor-supported major version and that no managed Chrome browser runs Adobe Flash Player or a flagged unsupported extension. For the EU and UK packs, verifying that active managed Chrome browsers run vendor-supported major versions without Adobe Flash Player or flagged unsupported extensions directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported browsers, Flash and extensions from in-scope devices (CE-3.2), without checking software licensing (CE-3.1) or 14-day minor security patching (CE-3.4).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1704"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-3.2"
           ]
         }
       ]
@@ -8293,7 +9454,7 @@
         "file": "tests-essential-eight.json",
         "test": "gws_chromeos_and_mobile_os_version_eol"
       },
-      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run a supported N or N-1 operating system release.",
+      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run a supported N or N-1 operating system release. For the EU and UK packs, verifying that active managed ChromeOS and mobile devices remain within vendor support and run supported N or N-1 OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -8301,6 +9462,20 @@
           "requirements": [
             "ISM-1407",
             "ISM-1501"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-3.2"
           ]
         }
       ]
@@ -9865,8 +11040,22 @@
         "file": "tests-essential-eight.json",
         "test": "entra_backup_role_assignment_controls"
       },
-      "review": "Evidences that active, PIM-eligible, and group-inherited Microsoft Entra directory roles capable of accessing, restoring, modifying, or deleting Microsoft 365 or Entra backups are held only by approved backup administrator principals, excluding non-backup privileged and unprivileged accounts.",
+      "review": "Evidences that active, PIM-eligible, and group-inherited Microsoft Entra directory roles capable of accessing, restoring, modifying, or deleting Microsoft 365 or Entra backups are held only by approved backup administrator principals, excluding non-backup privileged and unprivileged accounts. Restricting Entra directory roles capable of accessing, restoring, modifying or deleting backups to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
@@ -9878,6 +11067,30 @@
             "ISM-1813",
             "ISM-1814"
           ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2",
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -9887,7 +11100,7 @@
         "file": "tests-essential-eight.json",
         "test": "entra_device_os_version_inventory"
       },
-      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system within the latest or previous (N or N-1) vendor release.",
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system within the latest or previous (N or N-1) vendor release. For the EU and UK packs, verifying that active enabled Entra directory devices run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -9895,6 +11108,20 @@
           "requirements": [
             "ISM-1407",
             "ISM-1501"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-3.2"
           ]
         }
       ]
@@ -9905,13 +11132,48 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_policies"
       },
-      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period.",
+      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period. Active Microsoft 365 Backup protection policies with enforced minimum retention across required workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -9922,13 +11184,48 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_restore_sessions"
       },
-      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval.",
+      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
       "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1515"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.6"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -12882,6 +14179,62 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.leavers-deactivated",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-leavers-deactivated"
+      },
+      "review": "Evidences that the Slack account of every person the HR roster records as having left is deactivated once the grace days after their end date have passed, so their access rights are revoked when they leave. Returning equipment and duties after leaving are not read. For the EU and UK packs, disabling leavers' accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4, not CIR-12.5 custodial asset return), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
           ]
         }
       ]

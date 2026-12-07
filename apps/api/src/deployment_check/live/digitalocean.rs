@@ -10,7 +10,9 @@ use crate::{
     server_secret::{self, EncryptionSecret},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace, paused_probe,
+};
 
 /// Why the deployment's DigitalOcean settings were refused before live verification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,9 +79,13 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
 pub(super) async fn probes(
     setup: &ConnectorSetup<Arc<Config>, Issue>,
     scope: Scope<'_>,
+    paused: bool,
 ) -> Vec<Probe> {
     match setup {
         ConnectorSetup::Ready(config) if scope.includes(config.workspace()) => {
+            if paused {
+                return vec![paused_probe(ProbeId::DigitaloceanConnection)];
+            }
             vec![check(config).await]
         }
         ConnectorSetup::Invalid { workspace, issue }
