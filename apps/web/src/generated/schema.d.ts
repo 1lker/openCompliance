@@ -1204,6 +1204,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/crowdstrike-falcon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readCrowdstrikeFalconConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/crowdstrike-falcon/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runCrowdstrikeFalconNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/crowdstrike-falcon/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureCrowdstrikeFalconSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/entra": {
         parameters: {
             query?: never;
@@ -1758,6 +1806,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["validateConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/microsoft-defender-endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readMicrosoftDefenderEndpointConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/microsoft-defender-endpoint/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runMicrosoftDefenderEndpointNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/microsoft-defender-endpoint/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureMicrosoftDefenderEndpointSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7884,7 +7980,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "crowdstrike_falcon" | "microsoft_defender_endpoint";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -8828,6 +8924,165 @@ export interface components {
             privateKey: string;
             slug: string;
         };
+        /** @description Full assessment stored in the receipt and returned on the connection view. */
+        CrowdstrikeFalconAssessment: {
+            computers: components["schemas"]["CrowdstrikeFalconComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            covered: number;
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            inScope: number;
+            /** @description Research names of unset parameters that block deciding. */
+            missingParameters: string[];
+            outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
+            /** @description Whether the latest device roster was complete. */
+            rosterComplete: boolean;
+            /** @description Human-readable name of the device connector that supplied the roster, if any. */
+            rosterSource: string | null;
+            /** Format: int32 */
+            stale: number;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unmatched: number;
+            /** @description Device IDs of in-scope computers that matched no Falcon host. */
+            unmatchedComputers: string[];
+            /** @description Falcon hosts that matched no in-scope computer. */
+            unmatchedHosts: components["schemas"]["CrowdstrikeFalconUnmatchedHost"][];
+            /** Format: int32 */
+            withoutSerial: number;
+        };
+        /** @description Per-computer result stored in the full DB receipt. */
+        CrowdstrikeFalconComputerResult: {
+            agentVersion: string | null;
+            deviceId: string;
+            hostname: string | null;
+            /** Format: date-time */
+            lastSeen: string | null;
+            matchedBy: null | components["schemas"]["CrowdstrikeFalconMatchedBy"];
+            matchedFalconDeviceId: string | null;
+            platform: components["schemas"]["DeviceRosterPlatform"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["CrowdstrikeFalconComputerStanding"];
+        };
+        /**
+         * @description What the rule established for one device on the roster.
+         * @enum {string}
+         */
+        CrowdstrikeFalconComputerStanding: "covered" | "stale" | "unmatched" | "ambiguous" | "last_seen_unknown" | "no_match_key" | "platform_unknown" | "excluded" | "out_of_scope" | "not_decided";
+        CrowdstrikeFalconConnection: {
+            access: components["schemas"]["Member"];
+            /** @description The tenant's CrowdStrike cloud base URL, such as `https://api.crowdstrike.com`. */
+            baseUrl: string | null;
+            /** @description Whether this workspace has a CrowdStrike Falcon tenant connected in deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["CrowdstrikeFalconRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["CrowdstrikeFalconParameters"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["CrowdstrikeFalconSchedule"];
+            scopes: components["schemas"]["CrowdstrikeFalconScope"][];
+        };
+        /**
+         * @description How a roster computer was matched to a CrowdStrike Falcon host.
+         * @enum {string}
+         */
+        CrowdstrikeFalconMatchedBy: "serial" | "hostname";
+        CrowdstrikeFalconOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        CrowdstrikeFalconOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`). */
+        CrowdstrikeFalconParameters: {
+            /** @description Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none). */
+            excludedSerialNumbers: string[] | null;
+            /**
+             * Format: int32
+             * @description Maximum allowed computers without a serial number; null while unset.
+             */
+            maxComputersWithoutSerial: number | null;
+            /**
+             * Format: int32
+             * @description Minimum of `max_computers_without_serial` range; must be `0` to decide (fails closed if `> 0`).
+             */
+            maxComputersWithoutSerialMin: number | null;
+            /**
+             * Format: int32
+             * @description Longest whole number of days since `last_seen`; null while unset.
+             */
+            maxDaysSinceLastSeen: number | null;
+        };
+        CrowdstrikeFalconRun: {
+            assessment: components["schemas"]["CrowdstrikeFalconAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["CrowdstrikeFalconRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["CrowdstrikeFalconRunTrigger"];
+        };
+        /**
+         * @description Why a run failed before reading hosts.
+         * @enum {string}
+         */
+        CrowdstrikeFalconRunFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        CrowdstrikeFalconRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's CrowdStrike Falcon schedule as an operator saved it. */
+        CrowdstrikeFalconSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        CrowdstrikeFalconScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        CrowdstrikeFalconScope: {
+            /**
+             * @description Whether the latest run's host listing was allowed under this scope; null before the first
+             *     run or when token issuance failed before CrowdStrike answered on scopes.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /** @description A Falcon host that matched no in-scope managed computer on the roster. */
+        CrowdstrikeFalconUnmatchedHost: {
+            agentVersion: string | null;
+            deviceId: string;
+            hostname: string | null;
+            /** Format: date-time */
+            lastSeen: string | null;
+            platformName: string | null;
+            serialNumber: string | null;
+        };
         /**
          * @description NIST SP 800-61 Rev. 3 / CSF 2.0 functions.
          * @enum {string}
@@ -9201,6 +9456,11 @@ export interface components {
             /** @description `pending`, `sent`, `failed` or `suppressed`. */
             status: string;
         };
+        /**
+         * @description The operating system platform of a managed device, mapped into one common vocabulary.
+         * @enum {string}
+         */
+        DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -12517,6 +12777,174 @@ export interface components {
             /** @description The presets of an internal member; empty for an external or deactivated member. */
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
+        };
+        /** @description Full assessment produced by [`assess`] and persisted inside the run's receipt. */
+        MicrosoftDefenderEndpointAssessment: {
+            computers: components["schemas"]["MicrosoftDefenderEndpointComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            notOnboarded: number;
+            /** Format: int32 */
+            onboarded: number;
+            outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
+            /** Format: date-time */
+            rosterAsOf: string | null;
+            rosterSource: string | null;
+            /** Format: int32 */
+            stale: number;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unmatched: number;
+            unmatchedComputers: components["schemas"]["MicrosoftDefenderEndpointUnmatchedComputer"][];
+            unmatchedMachines: components["schemas"]["MicrosoftDefenderEndpointUnmatchedMachine"][];
+        };
+        /** @description Evidence recorded for one managed device from the roster. */
+        MicrosoftDefenderEndpointComputerResult: {
+            deviceId: string;
+            entraDeviceId: string | null;
+            healthStatus: string | null;
+            /** Format: date-time */
+            lastSeen: string | null;
+            matchedBy: null | components["schemas"]["MicrosoftDefenderEndpointMatchedBy"];
+            matchedMachineId: string | null;
+            name: string | null;
+            onboardingStatus: string | null;
+            platform: components["schemas"]["DeviceRosterPlatform"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["MicrosoftDefenderEndpointComputerStanding"];
+        };
+        /**
+         * @description Per-computer evaluation standing.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointComputerStanding: "onboarded" | "not_onboarded" | "stale" | "unmatched" | "onboarding_unknown" | "last_seen_unknown" | "ambiguous" | "no_match_key" | "platform_unknown" | "excluded" | "out_of_scope";
+        MicrosoftDefenderEndpointConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            /** @description Whether this workspace has a Microsoft Defender for Endpoint tenant configured. */
+            configured: boolean;
+            credentialSource: null | components["schemas"]["MicrosoftDefenderEndpointCredentialSource"];
+            /**
+             * @description True when disconnected in the connector inventory: scheduled runs stop and Run now is
+             *     refused until reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["MicrosoftDefenderEndpointRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            permissions: components["schemas"]["MicrosoftDefenderEndpointPermission"][];
+            /** @description True while a run currently holds the workspace lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["MicrosoftDefenderEndpointSchedule"];
+            /** @description Current resolved settings for the sensor coverage rule. */
+            settings: components["schemas"]["MicrosoftDefenderEndpointSettings"];
+            tenantId: string | null;
+        };
+        /**
+         * @description How this connector's Entra app registration authenticates to the token endpoint.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointCredentialSource: "client_secret" | "client_certificate";
+        /**
+         * @description Key that matched a managed computer on the device roster to a Defender machine.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointMatchedBy: "entra_device_id" | "hostname";
+        MicrosoftDefenderEndpointOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Overall check outcome.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointOutcome: "passed" | "failed" | "insufficient_evidence";
+        MicrosoftDefenderEndpointPermission: {
+            /** @description Whether the latest run was allowed under this permission; null before Defender has answered. */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        MicrosoftDefenderEndpointRun: {
+            assessment: components["schemas"]["MicrosoftDefenderEndpointAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["MicrosoftDefenderEndpointRunTrigger"];
+        };
+        /**
+         * @description Why token acquisition failed before the Defender API could be called.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointRunFailure: "credential_unreadable" | "not_rsa_key" | "consent_missing" | "token_refused" | "rate_limited" | "token_unavailable";
+        /**
+         * @description Who initiated a collection run.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's Defender schedule as an operator saved it. */
+        MicrosoftDefenderEndpointSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs (`1..=168`).
+             */
+            intervalHours: number;
+        };
+        MicrosoftDefenderEndpointScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Effective settings for one evaluation of the Defender sensor coverage rule. */
+        MicrosoftDefenderEndpointSettings: {
+            /**
+             * @description `None` while `excluded_device_names` is unset; `Some(list)` once confirmed empty (`none`)
+             *     or populated by an operator.
+             */
+            excludedDeviceNames: string[] | null;
+            /**
+             * Format: int32
+             * @description Longest whole days since `lastSeen` for an onboarded machine to count as reporting.
+             */
+            maxDaysSinceLastSeen: number;
+        };
+        /** @description A managed computer on the device roster with no matching Defender machine. */
+        MicrosoftDefenderEndpointUnmatchedComputer: {
+            deviceId: string;
+            entraDeviceId: string | null;
+            name: string | null;
+            platform: components["schemas"]["DeviceRosterPlatform"];
+            serialNumber: string | null;
+        };
+        /** @description A Defender machine not uniquely matched to any managed computer on the device roster. */
+        MicrosoftDefenderEndpointUnmatchedMachine: {
+            aadDeviceId: string | null;
+            computerDnsName: string | null;
+            healthStatus: string | null;
+            /** Format: date-time */
+            lastSeen: string | null;
+            machineId: string;
+            onboardingStatus: string | null;
+            osPlatform: string | null;
         };
         /** @enum {string} */
         MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
@@ -24252,6 +24680,209 @@ export interface operations {
             };
         };
     };
+    readCrowdstrikeFalconConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's CrowdStrike Falcon connection, scopes, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runCrowdstrikeFalconNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrowdstrikeFalconOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No CrowdStrike Falcon tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (crowdstrike_falcon_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureCrowdstrikeFalconSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrowdstrikeFalconScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No CrowdStrike Falcon tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getEntraConnection: {
         parameters: {
             query?: never;
@@ -26210,7 +26841,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
                 provider: string;
             };
             cookie?: never;
@@ -26269,7 +26900,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
                 provider: string;
             };
             cookie?: never;
@@ -26319,7 +26950,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
                 provider: string;
             };
             cookie?: never;
@@ -26391,7 +27022,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
                 provider: string;
             };
             cookie?: never;
@@ -26472,7 +27103,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
                 provider: string;
             };
             cookie?: never;
@@ -26526,6 +27157,209 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readMicrosoftDefenderEndpointConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Microsoft Defender for Endpoint connection, required permissions, current settings, and latest sensor-coverage run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runMicrosoftDefenderEndpointNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MicrosoftDefenderEndpointOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Defender for Endpoint tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (microsoft_defender_endpoint_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureMicrosoftDefenderEndpointSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MicrosoftDefenderEndpointScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Microsoft Defender for Endpoint tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
