@@ -280,8 +280,7 @@ impl DefenderClient {
     pub async fn machines(&self, token: &AccessToken, deadline: Instant) -> Listing<Machine> {
         let mut url = self.api_origin.clone();
         url.set_path("/api/machines");
-        url.set_query(None);
-        url.query_pairs_mut().append_pair("$top", PAGE_SIZE);
+        url.set_query(Some(&format!("$top={PAGE_SIZE}")));
         url.set_fragment(None);
 
         let mut seen = BTreeSet::from([url.to_string()]);

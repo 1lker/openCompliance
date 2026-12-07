@@ -1,0 +1,966 @@
+//! CrowdStrike Falcon router and database integration tests against a disposable PostgreSQL
+//! database and synthetic local CrowdStrike Falcon and Rippling servers. No test calls live
+//! CrowdStrike or Rippling APIs.
+
+use std::path::Path;
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{
+    Config, RunError, claim_due, deadline,
+    rules::{MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt},
+    run_scheduled,
+    test_support::{
+        ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeFalcon, HOSTS_FIRST_PAGE, Page, host,
+        hosts_page, secret_file,
+    },
+};
+use crate::{
+    access::{self, Role},
+    connector_contract::portable,
+    control_register::starter_controls::library,
+    rippling::{
+        self,
+        test_support::{ANA, ENCRYPTED, FakeRippling, Page as RipplingPage, device, listing},
+    },
+    test_catalog::{
+        replay_judges, replayable_rules,
+        tests::{app, get, post, sign_in},
+    },
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    pool
+}
+
+async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn export_check(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (Vec<u8>, String) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (bytes, digest)
+}
+
+async fn recorded_falcon_runs(pool: &PgPool, workspace: &str, runs: i64) {
+    for _ in 0..200 {
+        if count(
+            pool,
+            "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= runs
+            && count(
+                pool,
+                "SELECT count(*) FROM crowdstrike_falcon_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                workspace,
+            )
+            .await
+                == 0
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the CrowdStrike Falcon run did not record");
+}
+
+async fn recorded_rippling_runs(pool: &PgPool, workspace: &str, runs: i64) {
+    for _ in 0..200 {
+        if count(
+            pool,
+            "SELECT count(*) FROM rippling_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= runs
+            && count(
+                pool,
+                "SELECT count(*) FROM rippling_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                workspace,
+            )
+            .await
+                == 0
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the Rippling run did not record");
+}
+
+async fn activate_iso_27001(deployment: &Router, cookie: &str, workspace: &str, member: &str) {
+    let (status, body) = post(
+        deployment,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        cookie,
+        json!({
+            "workspaceId": workspace,
+            "memberId": member,
+            "requestId": "activate-iso-27001",
+            "active": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn falcon_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let connector = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "crowdstrike_falcon")
+        .expect("crowdstrike_falcon missing from connector coverage");
+    connector["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ruleId"] == RULE.id)
+        .expect("crowdstrike-falcon-sensor-coverage missing from connector coverage")
+        .clone()
+}
+
+fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
+    for secret in secrets {
+        for text in haystacks {
+            assert!(
+                !text.contains(secret),
+                "unexpected secret leaked in stored or returned output"
+            );
+        }
+    }
+}
+
+#[test]
+fn setup_doc_documents_hosts_read_scope_and_falcon_settings() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
+    let start = doc
+        .find("## CrowdStrike Falcon setup")
+        .expect("CrowdStrike Falcon setup section missing");
+    let end = doc[start..]
+        .find("## Microsoft Defender for Endpoint setup")
+        .map(|offset| start + offset)
+        .unwrap_or(doc.len());
+    let section = &doc[start..end];
+
+    for expected in [
+        "Hosts: READ",
+        "POST /oauth2/token",
+        "GET /devices/combined/devices/v1",
+        "last_seen",
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE",
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+        "https://api.crowdstrike.com",
+        "https://api.us-2.crowdstrike.com",
+        "https://api.eu-1.crowdstrike.com",
+        "https://api.laggar.gcw.crowdstrike.com",
+        "maxDaysSinceLastSeen",
+        "maxComputersWithoutSerial",
+        "excludedSerialNumbers",
+        "malware-protection",
+    ] {
+        assert!(
+            section.contains(expected),
+            "docs/connector-setup.md CrowdStrike Falcon section missing {expected:?}"
+        );
+    }
+}
+
+/// Rippling feeds the shared device roster, CrowdStrike Falcon evaluates sensor coverage against
+/// it using operator test settings, the exported check replays offline to the same outcome,
+/// Connector coverage marks it covered, and the check pins to the Malware protection control.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware_protection() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake_rippling = FakeRippling::start().await;
+    let mut unmanaged = device("dev-unmanaged", "MACOS", Some(true), Some(1), ANA);
+    unmanaged["is_managed"] = json!(false);
+    fake_rippling.set(
+        "/devices/?limit=100",
+        vec![RipplingPage::ok(listing(
+            vec![
+                device("dev-mac", "MACOS", Some(true), Some(1), ANA),
+                device("dev-win", "WINDOWS", Some(true), Some(1), ANA),
+                unmanaged,
+                device("dev-phone", "IOS", Some(true), Some(1), ANA),
+            ],
+            None,
+        ))],
+    );
+    let (_rippling_dir, rippling_token) = rippling::test_support::token_file();
+    let rippling_config =
+        rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
+
+    let fake_falcon = FakeFalcon::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![
+                host("aid-mac-1", Some("sn-dev-mac"), Some("mac.corp"), Some(recent)),
+                host("aid-win-2", Some("SN-DEV-WIN"), Some("win.corp"), Some(recent)),
+            ],
+            None,
+            None,
+            Some(2),
+            Vec::new(),
+        ))],
+    );
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config =
+        Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, falcon_secret);
+
+    let deployment = app(&pool, None)
+        .layer(Extension(rippling_config))
+        .layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let shipped = library::shipped().unwrap();
+    let (status, adopted) = post(
+        &deployment,
+        "/api/starter-controls/adoptions",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "adopt-malware-protection",
+            "libraryVersion": shipped.version,
+            "packs": [{"framework": "iso-iec-27001", "edition": "2022"}],
+            "entryIds": ["malware-protection"],
+            "ownerMemberId": "priya",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+
+    let (status, catalog_detail) =
+        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    let control_id = catalog_detail["intendedControls"][0]["controlId"]
+        .as_str()
+        .expect("malware-protection control should be an intended control")
+        .to_owned();
+
+    // Run Rippling first so the workspace's shared device_rosters row is populated.
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_rippling_runs(&pool, &workspace, 1).await;
+
+    // Set max_days_since_last_seen to 7; leave max_computers_without_serial and
+    // excluded_serial_numbers unset (0 computers without serial, all covered -> passes).
+    let (status, saved) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    assert_eq!(running["running"], true);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+
+    let (status, connection) =
+        get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["configured"], true);
+    assert_eq!(connection["health"], "verified");
+    assert_eq!(connection["scopes"][0]["scope"], "Hosts: READ");
+    assert_eq!(connection["scopes"][0]["granted"], true);
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(connection["latestRun"]["trigger"], "manual");
+    assert_eq!(connection["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(connection["latestRun"]["assessment"]["covered"], 2);
+    assert_eq!(connection["latestRun"]["assessment"]["rosterSource"], "Rippling");
+    assert_eq!(connection["latestRun"]["assessment"]["rosterComplete"], true);
+    let check_id = connection["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Offline replay via portable::verify_judged and stored DB receipt.
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let stored_receipt: Value =
+        sqlx::query_scalar("SELECT receipt FROM crowdstrike_falcon_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
+
+    let stored_record: Value = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Connector coverage counts this decided run as covered.
+    let covered = falcon_coverage_test(&deployment, &operator).await;
+    assert_eq!(covered["covers"], true, "{covered}");
+
+    // Pin the check to the adopted malware-protection control.
+    let (status, review) = get(
+        &deployment,
+        &format!("/api/checks/{check_id}/review"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let evidence_digest = review["evidenceRevisionDigest"].as_str().unwrap();
+    let (status, link) = post(
+        &deployment,
+        &format!("/api/controls/{control_id}/evidence-links"),
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "expectedRevision": 1,
+            "checkId": check_id,
+            "evidenceRevisionDigest": evidence_digest,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    assert_eq!(link["link"]["result"], "passed");
+
+    let (_, after_pin) =
+        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    assert_eq!(after_pin["controls"][0]["controlId"], control_id.as_str());
+    assert_eq!(after_pin["controls"][0]["checkId"], check_id.as_str());
+
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'crowdstrike_falcon_collected'",
+            &workspace,
+        )
+        .await,
+        1
+    );
+
+    let exported_text = String::from_utf8(bytes).unwrap();
+    assert_no_secrets_leaked(
+        &[
+            connection.to_string(),
+            exported_text,
+            stored_receipt.to_string(),
+            stored_record.to_string(),
+        ],
+        &[CLIENT_SECRET, ACCESS_TOKEN],
+    );
+}
+
+/// Missing or incomplete device rosters, unset Falcon settings, and missing `Hosts: READ` all
+/// record insufficient evidence (never a pass), replay offline, and do not count as covered.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_evidence_and_not_covered()
+{
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake_rippling = FakeRippling::start().await;
+    fake_rippling.only_encrypted();
+    let (_rippling_dir, rippling_token) = rippling::test_support::token_file();
+    let rippling_config =
+        rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
+
+    let fake_falcon = FakeFalcon::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-enc-1",
+                Some(&format!("SN-{ENCRYPTED}")),
+                Some("enc.corp"),
+                Some(recent),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config =
+        Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, falcon_secret);
+
+    let deployment = app(&pool, None)
+        .layer(Extension(rippling_config))
+        .layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // Set max_days_since_last_seen = 7, with no device roster recorded yet.
+    let settings_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+    );
+    let (status, _) = put(
+        &deployment,
+        &settings_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Run 1: no device roster -> insufficient_evidence, Falcon health still verified, not covered.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+
+    let (_, no_roster) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(no_roster["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(no_roster["latestRun"]["assessment"]["rosterSource"], Value::Null);
+    assert_eq!(no_roster["latestRun"]["assessment"]["rosterComplete"], false);
+    assert_eq!(no_roster["health"], "verified");
+    let no_roster_check = no_roster["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, no_roster_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    assert!(
+        String::from_utf8(bytes)
+            .unwrap()
+            .to_ascii_lowercase()
+            .contains("device roster")
+    );
+    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+
+    // Populate a complete Rippling device roster, then clear max_days_since_last_seen.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_rippling_runs(&pool, &workspace, 1).await;
+
+    let (status, _) = put(
+        &deployment,
+        &settings_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Run 2: unset max_days_since_last_seen -> insufficient_evidence naming maxDaysSinceLastSeen.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+
+    let (_, unset) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(unset["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        unset["latestRun"]["assessment"]["missingParameters"],
+        json!(["maxDaysSinceLastSeen"])
+    );
+    assert_eq!(unset["health"], "verified");
+    let unset_check = unset["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, unset_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+
+    // Restore max_days_since_last_seen = 7, then break Rippling /devices/ -> incomplete roster.
+    let (status, _) = put(
+        &deployment,
+        &settings_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    fake_rippling.set(
+        "/devices/?limit=100",
+        vec![RipplingPage::status(StatusCode::BAD_GATEWAY)],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_rippling_runs(&pool, &workspace, 2).await;
+
+    // Run 3: incomplete Rippling device roster -> insufficient_evidence naming Rippling.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 3).await;
+
+    let (_, incomplete) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(incomplete["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(incomplete["latestRun"]["assessment"]["rosterSource"], "Rippling");
+    assert_eq!(incomplete["latestRun"]["assessment"]["rosterComplete"], false);
+    assert_eq!(incomplete["health"], "verified");
+    let incomplete_check = incomplete["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, incomplete_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.contains("Rippling"), "{text}");
+    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+
+    // Run 4: missing Hosts: READ (HTTP 403) -> degraded health, names Hosts: READ, replays offline.
+    fake_falcon.deny_hosts_scope();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 4).await;
+
+    let (_, denied) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(denied["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(denied["health"], "degraded");
+    assert_eq!(denied["scopes"][0]["granted"], false);
+    let denied_check = denied["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, denied_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    assert!(String::from_utf8(bytes).unwrap().contains("Hosts: READ"));
+}
+
+/// Non-operators get 403, mismatched members get 403, another workspace sees an unconfigured
+/// connection identically to none, disconnecting stops manual and scheduled runs while retaining
+/// history, and expired credentials mark health revoked without leaking any secret or token.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn permissions_cross_workspace_disconnect_schedule_and_secret_redaction_boundaries() {
+    let pool = pool().await;
+    let owner = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+
+    let fake = FakeFalcon::start().await;
+    fake.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(Vec::new(), None, None, Some(0), Vec::new()))],
+    );
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(&owner, fake.origin.clone(), CLIENT_ID, secret_path.clone());
+
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let unconfigured = app(&pool, None);
+
+    let priya = sign_in(&pool, &deployment, &owner, "priya", Role::Operator).await;
+    let rahul = sign_in(&pool, &deployment, &owner, "rahul", Role::Reviewer).await;
+    let tomas = sign_in(&pool, &deployment, &owner, "tomas", Role::Tester).await;
+    let ines = sign_in(&pool, &deployment, &owner, "ines", Role::Participant).await;
+    let omar = sign_in(&pool, &deployment, &other, "omar", Role::Operator).await;
+
+    // Non-operator roles receive 403 on all three Falcon routes before hitting Falcon.
+    for (member, cookie) in [("rahul", &rahul), ("tomas", &tomas), ("ines", &ines)] {
+        let (status, _) = get(&deployment, "/api/connectors/crowdstrike-falcon", cookie).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} GET");
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/runs",
+            cookie,
+            json!({ "workspaceId": owner, "memberId": member }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} POST runs");
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/schedule",
+            cookie,
+            json!({
+                "workspaceId": owner,
+                "memberId": member,
+                "intervalHours": 24,
+                "enabled": true,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} POST schedule");
+    }
+    assert_eq!(fake.token_hits(), 0);
+
+    // Mismatched member/workspace in body -> 403 permission_denied.
+    let (status, err) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &priya,
+        json!({ "workspaceId": owner, "memberId": "someone-else" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["error"], "permission_denied");
+    let (status, err) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &priya,
+        json!({
+            "workspaceId": other,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(err["error"], "permission_denied");
+
+    // Cross-workspace operator sees byte-identical responses to an unconfigured deployment.
+    let seen_get = get(&deployment, "/api/connectors/crowdstrike-falcon", &omar).await;
+    let none_get = get(&unconfigured, "/api/connectors/crowdstrike-falcon", &omar).await;
+    assert_eq!(seen_get.0, StatusCode::OK);
+    assert_eq!(seen_get, none_get);
+    assert_eq!(seen_get.1["configured"], false);
+
+    let omar_run = json!({ "workspaceId": other, "memberId": "omar" });
+    let seen_run = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &omar,
+        omar_run.clone(),
+    )
+    .await;
+    let none_run = post(
+        &unconfigured,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &omar,
+        omar_run,
+    )
+    .await;
+    assert_eq!(seen_run.0, StatusCode::NOT_FOUND);
+    assert_eq!(seen_run.1["error"], "not_found");
+    assert_eq!(seen_run, none_run);
+
+    let omar_sched = json!({
+        "workspaceId": other,
+        "memberId": "omar",
+        "intervalHours": 24,
+        "enabled": true,
+    });
+    let seen_sched = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &omar,
+        omar_sched.clone(),
+    )
+    .await;
+    let none_sched = post(
+        &unconfigured,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &omar,
+        omar_sched,
+    )
+    .await;
+    assert_eq!(seen_sched.0, StatusCode::NOT_FOUND);
+    assert_eq!(seen_sched.1["error"], "not_found");
+    assert_eq!(seen_sched, none_sched);
+
+    // Connector inventory lists CrowdStrike Falcon without exposing the secret.
+    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let listed = inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "crowdstrike_falcon")
+        .expect("crowdstrike_falcon missing from inventory");
+    assert_eq!(listed["collection"], "connected");
+    assert_eq!(listed["secretReference"]["source"], "file");
+    assert_eq!(
+        listed["secretReference"]["reference"],
+        secret_path.display().to_string()
+    );
+    assert!(!inventory.to_string().contains(CLIENT_SECRET));
+
+    // Save schedule and record one manual run before disconnecting.
+    let (status, scheduled) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &priya,
+        json!({
+            "workspaceId": owner,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    assert_eq!(
+        scheduled["schedule"],
+        json!({ "enabled": true, "intervalHours": 24 })
+    );
+    assert!(scheduled["nextRunAt"].is_string());
+
+    let priya_body = json!({ "workspaceId": owner, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &priya,
+        priya_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &owner, 1).await;
+    let (_, before_disconnect) =
+        get(&deployment, "/api/connectors/crowdstrike-falcon", &priya).await;
+    let first_check_id = before_disconnect["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let hits_before_disconnect = fake.token_hits();
+
+    // Disconnect stops manual runs, enabling the schedule, and scheduled execution while preserving
+    // historical runs and checks.
+    let (status, disconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/crowdstrike_falcon/disconnect",
+        &priya,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    assert_eq!(disconnected["connector"]["collection"], "disconnected");
+
+    let (_, while_disconnected) =
+        get(&deployment, "/api/connectors/crowdstrike-falcon", &priya).await;
+    assert_eq!(while_disconnected["disconnected"], true);
+    assert_eq!(while_disconnected["nextRunAt"], Value::Null);
+    assert_eq!(
+        while_disconnected["latestRun"]["checkId"],
+        first_check_id.as_str()
+    );
+
+    let (status, err) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &priya,
+        priya_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["error"], "connector_disconnected");
+
+    let (status, err) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &priya,
+        json!({
+            "workspaceId": owner,
+            "memberId": "priya",
+            "intervalHours": 12,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["error"], "connector_disconnected");
+
+    sqlx::query(
+        "UPDATE crowdstrike_falcon_check_schedules
+         SET next_due_at = statement_timestamp() - interval '1 hour', lease_until = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claim = claim_due(&pool, &owner).await.unwrap().unwrap();
+    let scheduled_outcome = run_scheduled(&pool, &config, &claim, deadline()).await;
+    assert!(matches!(scheduled_outcome, Err(RunError::Disconnected)));
+    assert_eq!(fake.token_hits(), hits_before_disconnect);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
+            &owner,
+        )
+        .await,
+        1
+    );
+
+    // Reconnecting restores manual runs, and refused credentials mark health revoked.
+    let (status, reconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/crowdstrike_falcon/reconnect",
+        &priya,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reconnected}");
+    assert_eq!(reconnected["connector"]["collection"], "connected");
+
+    fake.refuse_client();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &priya,
+        priya_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &owner, 2).await;
+
+    let (_, after_revoked) = get(&deployment, "/api/connectors/crowdstrike-falcon", &priya).await;
+    assert_eq!(after_revoked["latestRun"]["failure"], "token_refused");
+    assert_eq!(after_revoked["health"], "revoked");
+    assert_eq!(after_revoked["scopes"][0]["granted"], Value::Null);
+
+    let receipts: Vec<Value> =
+        sqlx::query_scalar("SELECT receipt FROM crowdstrike_falcon_runs WHERE workspace_id = $1")
+            .bind(&owner)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let records: Vec<Value> =
+        sqlx::query_scalar("SELECT record FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&owner)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mut haystacks = vec![
+        inventory.to_string(),
+        after_revoked.to_string(),
+        while_disconnected.to_string(),
+    ];
+    haystacks.extend(receipts.into_iter().map(|value| value.to_string()));
+    haystacks.extend(records.into_iter().map(|value| value.to_string()));
+    assert_no_secrets_leaked(&haystacks, &[CLIENT_SECRET, ACCESS_TOKEN]);
+}

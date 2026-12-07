@@ -160,6 +160,20 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_crowdstrike_falcon::crowdstrike_falcon`, with the CrowdStrike Falcon tests
+/// that drive the router.
+mod crowdstrike_falcon {
+    pub(crate) use open_compliance_crowdstrike_falcon::crowdstrike_falcon::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint`, with the Microsoft
+/// Defender for Endpoint tests that drive the router.
+mod microsoft_defender_endpoint {
+    pub(crate) use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -469,14 +483,12 @@ use open_compliance_core::{
 };
 #[cfg(test)]
 use open_compliance_core::{capabilities, server_secret};
-use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_github::{github_inventory, github_store, portable_bundle};
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_transport};
 use open_compliance_google::google_schedule;
 use open_compliance_identity::oidc_routes;
-use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
 use open_compliance_views::{

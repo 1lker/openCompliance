@@ -802,7 +802,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 })
                 .collect();
             tentative[index] = Some(match matching_hosts.as_slice() {
-                [host] => MatchCandidate::Matched(*host, MatchedBy::Hostname),
+                [host] => MatchCandidate::Matched(host, MatchedBy::Hostname),
                 [] => MatchCandidate::Unmatched,
                 _ => MatchCandidate::Ambiguous(
                     "Multiple CrowdStrike Falcon hosts share this hostname.",
