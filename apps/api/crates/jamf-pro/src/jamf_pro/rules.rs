@@ -799,11 +799,8 @@ fn antimalware_standing(
                 .as_deref()
                 .map(|v| format!(" ({v})"))
                 .unwrap_or_default();
-            (
-                AntimalwareStanding::Installed,
-                Some(matched),
-                format!("Approved application {label}{version} is installed."),
-            )
+            let detail = format!("Approved application {label}{version} is installed.");
+            (AntimalwareStanding::Installed, Some(matched), detail)
         }
         None => (
             AntimalwareStanding::Missing,

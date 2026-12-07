@@ -10,7 +10,6 @@ use chrono::{DateTime, Utc};
 use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError, list_all};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 use super::constants::{
     CONFIGURATION_READ, MANAGED_DEVICES_READ, Platform, valid_intune_id,
@@ -21,9 +20,8 @@ use crate::connector_contract::CoverageReason;
 ///
 /// Strictly separates expired/invalid credentials (HTTP 401), missing permissions (HTTP 403),
 /// Microsoft Graph throttling (HTTP 429), failed/truncated pages, and transient source errors.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = IntuneSourceError)]
 pub enum SourceError {
     /// Microsoft Graph returned HTTP 401 or an expired/invalid token error code, or Entra refused
     /// the app credential. Distinct from a missing permission.
@@ -74,75 +72,54 @@ impl SourceError {
 ///
 /// Holds only the evidence fields required by IAN-221; never holds BitLocker or FileVault
 /// recovery keys.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneManagedDevice)]
 pub struct ManagedDevice {
     pub id: String,
-    #[schema(required = true)]
     pub device_name: Option<String>,
-    #[schema(required = true)]
     pub serial_number: Option<String>,
-    #[schema(required = true)]
     pub operating_system: Option<String>,
-    #[schema(required = true)]
     pub os_version: Option<String>,
-    #[schema(required = true)]
     pub is_encrypted: Option<bool>,
-    #[schema(required = true)]
     pub user_principal_name: Option<String>,
-    #[schema(required = true)]
     pub last_sync_date_time: Option<DateTime<Utc>>,
     /// True when Graph returned a non-null `lastSyncDateTime` value that could not be parsed as
     /// RFC 3339, so the device stays undecided rather than passing.
     pub last_sync_unparseable: bool,
-    #[schema(required = true)]
     pub managed_device_owner_type: Option<String>,
-    #[schema(required = true)]
     pub management_agent: Option<String>,
 }
 
 /// One Microsoft Intune device compliance policy from
 /// `GET /v1.0/deviceManagement/deviceCompliancePolicies`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneCompliancePolicy)]
 pub struct CompliancePolicy {
     pub id: String,
-    #[schema(required = true)]
     pub display_name: Option<String>,
-    #[schema(required = true)]
     pub odata_type: Option<String>,
 }
 
 /// One per-device status record from
 /// `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceStatuses`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntunePolicyDeviceStatus)]
 pub struct PolicyDeviceStatus {
     pub id: String,
-    #[schema(required = true)]
     pub device_id: Option<String>,
-    #[schema(required = true)]
     pub device_display_name: Option<String>,
-    #[schema(required = true)]
     pub user_principal_name: Option<String>,
-    #[schema(required = true)]
     pub status: Option<String>,
-    #[schema(required = true)]
     pub last_reported_date_time: Option<DateTime<Utc>>,
     pub last_reported_unparseable: bool,
 }
 
 /// One per-setting summary record from
 /// `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceSettingStateSummaries`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneSettingStateSummary)]
 pub struct SettingStateSummary {
     pub id: String,
-    #[schema(required = true)]
     pub setting_name: Option<String>,
     pub compliant_device_count: u32,
     pub non_compliant_device_count: u32,
@@ -153,70 +130,52 @@ pub struct SettingStateSummary {
 }
 
 /// Collected per-policy status and setting summary data for one operator-selected policy.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneSelectedPolicyEvidence)]
 pub struct SelectedPolicyEvidence {
     pub policy_id: String,
-    #[schema(required = true)]
     pub display_name: Option<String>,
-    #[schema(required = true)]
     pub odata_type: Option<String>,
     pub device_statuses: Vec<PolicyDeviceStatus>,
-    #[schema(required = true)]
     pub device_statuses_error: Option<SourceError>,
     pub setting_summaries: Vec<SettingStateSummary>,
-    #[schema(required = true)]
     pub setting_summaries_error: Option<SourceError>,
 }
 
 /// Microsoft Defender protection state from
 /// `GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneWindowsProtectionState)]
 pub struct WindowsProtectionState {
     pub device_id: String,
-    #[schema(required = true)]
     pub malware_protection_enabled: Option<bool>,
-    #[schema(required = true)]
     pub real_time_protection_enabled: Option<bool>,
-    #[schema(required = true)]
     pub tamper_protection_enabled: Option<bool>,
-    #[schema(required = true)]
     pub signature_update_overdue: Option<bool>,
-    #[schema(required = true)]
     pub quick_scan_overdue: Option<bool>,
-    #[schema(required = true)]
     pub product_status: Option<String>,
-    #[schema(required = true)]
     pub signature_version: Option<String>,
-    #[schema(required = true)]
     pub last_reported_date_time: Option<DateTime<Utc>>,
     pub last_reported_unparseable: bool,
 }
 
 /// Everything one Microsoft Intune run read from Microsoft Graph v1.0.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneSnapshot)]
 pub struct Snapshot {
     pub tenant_id: String,
     pub observed_at: DateTime<Utc>,
     /// Application permissions that Microsoft Graph refused (HTTP 403), sorted and deduplicated.
     pub missing_permissions: Vec<String>,
     pub managed_devices: Vec<ManagedDevice>,
-    #[schema(required = true)]
     pub managed_devices_error: Option<SourceError>,
     pub compliance_policies: Vec<CompliancePolicy>,
-    #[schema(required = true)]
     pub compliance_policies_error: Option<SourceError>,
     /// Per-policy statuses and setting summaries read for each operator-selected policy ID.
     pub selected_policies: Vec<SelectedPolicyEvidence>,
     /// Protection state read for each Windows managed device (`None` when Graph returned 404 or
     /// empty protection state).
     pub protection_states: BTreeMap<String, Option<WindowsProtectionState>>,
-    #[schema(required = true)]
     pub protection_states_error: Option<SourceError>,
 }
 

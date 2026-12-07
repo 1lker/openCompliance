@@ -335,9 +335,8 @@ pub struct ReplayOutcomes {
 /// The complete stored record of one Intune run: its Graph v1.0 inputs, the operator parameters
 /// in force when the run ran, and the three rule assessments. Replays offline without network or
 /// database access.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IntuneReceipt)]
 pub struct Receipt {
     pub receipt_version: String,
     pub inputs: Snapshot,
