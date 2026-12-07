@@ -2812,6 +2812,268 @@ async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() 
     test.server.abort();
 }
 
+#[test]
+fn alerts_format_authentication_gaps_with_shared_unread_detail() {
+    use chrono::Utc;
+    use open_compliance_connectors::test_settings::Settings;
+
+    let now = Utc::now();
+    let target = Target {
+        id: REPOSITORY.to_string(),
+        name: "northwind/payments-api".to_owned(),
+    };
+    let rule = &crate::github_tests::alerts::RULES[0];
+    let settings = Settings::defaults(crate::github_tests::alerts::PARAMETERS[0].parameters);
+    let result = crate::github_tests::alerts::result(
+        "northwind",
+        rule,
+        target,
+        Err(Gap::authentication()),
+        &settings,
+        now,
+        now,
+    );
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    let expected = evaluate::unread(&Gap::authentication());
+    assert!(
+        expected.contains("GitHub refused the credentials"),
+        "{expected}"
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == expected),
+        "expected shared unread detail {expected:?} in {:?}",
+        result.observations()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster() {
+    use chrono::{Duration as ChronoDuration, NaiveDate, Utc};
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        hr_roster::{self, Person, Roster, Status},
+    };
+
+    use crate::github_tests::linked_people::{
+        ACCOUNT_LINKS, APPROVED_SERVICE_ACCOUNTS, LEAVER_GRACE_DAYS,
+    };
+
+    let rule = rules::ACCOUNTS_LINKED_TO_PEOPLE.id;
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.members = vec![
+            (1, "priya-shah", "enabled"),
+            (2, "tomas-berg", "enabled"),
+        ];
+        github.outside_collaborators = Vec::new();
+        github.invitations = Vec::new();
+    });
+    let test = harness(&source).await;
+
+    let set = |param: &'static str, change: Value| {
+        let router = &test.router;
+        let operator = &test.operator;
+        async move {
+            let (status, body) = call(
+                router,
+                operator,
+                Method::PUT,
+                &format!("/api/test-catalog/{rule}/settings/{param}"),
+                Some(change),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{param}: {body}");
+        }
+    };
+    set(
+        ACCOUNT_LINKS.key,
+        json!({
+            "state": "operator",
+            "value": {
+                "kind": "names",
+                "names": [
+                    "priya-shah:priya@northwind.example",
+                    "tomas-berg:tomas@northwind.example"
+                ]
+            }
+        }),
+    )
+    .await;
+    set(APPROVED_SERVICE_ACCOUNTS.key, json!({"state": "none"})).await;
+    set(
+        LEAVER_GRACE_DAYS.key,
+        json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+    )
+    .await;
+
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/schedule",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator", "intervalHours": 24, "enabled": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let foreign = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&foreign)
+        .execute(&test.pool)
+        .await
+        .unwrap();
+
+    let now = Utc::now();
+    let start_date = (now - ChronoDuration::days(365)).date_naive();
+    let person = |id: &str, email: &str, status: Status, end_date: Option<NaiveDate>| Person {
+        id: id.to_owned(),
+        status,
+        source_status: match status {
+            Status::Active => "ACTIVE",
+            Status::Leaver => "TERMINATED",
+            _ => "OTHER",
+        }
+        .to_owned(),
+        start_date: Some(start_date),
+        end_date,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: Some("Engineering".to_owned()),
+        title: Some("Engineer".to_owned()),
+    };
+
+    let record_roster = |workspace: String, as_of: chrono::DateTime<Utc>, people: Vec<Person>| {
+        let pool = test.pool.clone();
+        async move {
+            let mut conn = pool.acquire().await.unwrap();
+            hr_roster::record(
+                &mut conn,
+                &workspace,
+                Provider::Rippling,
+                &Roster {
+                    as_of,
+                    complete: true,
+                    people,
+                },
+            )
+            .await
+            .unwrap();
+        }
+    };
+
+    let schedule_settings = github_schedule::settings().unwrap();
+    let run_scheduled = || {
+        let pool = &test.pool;
+        let workspace = &test.workspace;
+        let state = &test.state;
+        let router = &test.router;
+        let operator = &test.operator;
+        let schedule_settings = &schedule_settings;
+        async move {
+            sqlx::query(
+                "UPDATE github_check_schedules
+                 SET next_due_at = LEAST(next_due_at, statement_timestamp()), lease_expires_at = NULL
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .execute(pool)
+            .await
+            .unwrap();
+            assert!(github_schedule::run_once(state, schedule_settings).await.unwrap());
+            let (status, report) =
+                call(router, operator, Method::GET, "/api/connectors/github/tests", None).await;
+            assert_eq!(status, StatusCode::OK, "{report}");
+            outcome_by_rule(&report["organization"])[rule].clone()
+        }
+    };
+
+    // 1. Only the foreign workspace has a complete (and newer) roster: this workspace has none,
+    // so the scheduled run must NOT read the foreign workspace's roster.
+    record_roster(
+        foreign.clone(),
+        now + ChronoDuration::minutes(5),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person("f-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "insufficient_evidence");
+    let without_roster = alerts::latest_check(&test, rule).await;
+
+    // 2. Record an all-active roster for this workspace while the foreign workspace has an even
+    // newer roster marking Tomas as a leaver past grace -> scheduled run uses ONLY this workspace's
+    // roster and passes.
+    let left_60 = (now - ChronoDuration::days(60)).date_naive();
+    record_roster(
+        test.workspace.clone(),
+        now - ChronoDuration::minutes(5),
+        vec![
+            person("w-1", "priya@northwind.example", Status::Active, None),
+            person("w-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    record_roster(
+        foreign.clone(),
+        now + ChronoDuration::minutes(10),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person("f-2", "tomas@northwind.example", Status::Leaver, Some(left_60)),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "passed");
+    let passed_check = alerts::latest_check(&test, rule).await;
+
+    // 3. Record Tomas as a leaver past grace in this workspace while the foreign workspace has an
+    // even newer all-active roster -> scheduled run fails on this workspace's roster.
+    let left_30 = (now - ChronoDuration::days(30)).date_naive();
+    record_roster(
+        test.workspace.clone(),
+        now,
+        vec![
+            person("w-1", "priya@northwind.example", Status::Active, None),
+            person("w-2", "tomas@northwind.example", Status::Leaver, Some(left_30)),
+        ],
+    )
+    .await;
+    record_roster(
+        foreign,
+        now + ChronoDuration::minutes(15),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person("f-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "failed");
+    let failed_check = alerts::latest_check(&test, rule).await;
+
+    // 4. Clearing live settings leaves every scheduled check replaying deterministically offline.
+    set(ACCOUNT_LINKS.key, json!({"state": "cleared"})).await;
+    set(APPROVED_SERVICE_ACCOUNTS.key, json!({"state": "cleared"})).await;
+    set(LEAVER_GRACE_DAYS.key, json!({"state": "cleared"})).await;
+    assert_eq!(
+        alerts::replay_export(&test, &without_roster).await.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        alerts::replay_export(&test, &passed_check).await.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        alerts::replay_export(&test, &failed_check).await.outcome,
+        Outcome::Failed
+    );
+
+    test.server.abort();
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn only_operators_of_the_workspace_read_run_and_convert() {

@@ -72,11 +72,12 @@ fn open_issue(number: u64, labels: &[&str], age: Duration) -> SecurityIssue {
     }
 }
 
-fn closed_issue(
+fn closed_issue_with_reason(
     number: u64,
     labels: &[&str],
     opened_ago: Duration,
     open_for: Duration,
+    state_reason: Option<&str>,
 ) -> SecurityIssue {
     let created_at = now() - opened_ago;
     SecurityIssue {
@@ -84,13 +85,22 @@ fn closed_issue(
         title: format!("Resolved security finding #{number}"),
         labels: labels.iter().map(|label| (*label).to_owned()).collect(),
         state: "closed".to_owned(),
-        state_reason: Some("completed".to_owned()),
+        state_reason: state_reason.map(str::to_owned),
         created_at,
         closed_at: Some(created_at + open_for),
         html_url: Some(format!(
             "https://github.com/northwind/payments-api/issues/{number}"
         )),
     }
+}
+
+fn closed_issue(
+    number: u64,
+    labels: &[&str],
+    opened_ago: Duration,
+    open_for: Duration,
+) -> SecurityIssue {
+    closed_issue_with_reason(number, labels, opened_ago, open_for, Some("completed"))
 }
 
 fn with_issues(
@@ -153,6 +163,14 @@ fn closed_and_open_issues_within_resolution_time_pass_and_replay_offline() {
             Duration::days(15),
             Duration::days(7),
         ),
+        // Closed within SLA as not_planned still counts and records its state_reason.
+        closed_issue_with_reason(
+            14,
+            &["p0-security"],
+            Duration::days(10),
+            Duration::days(4),
+            Some("not_planned"),
+        ),
         // Open within the 7-day SLA.
         open_issue(11, &["P0-SECURITY"], Duration::days(3)),
         // Unrelated overdue issue without the security label is ignored.
@@ -189,6 +207,16 @@ fn closed_and_open_issues_within_resolution_time_pass_and_replay_offline() {
             issue_10.detail
         );
     }
+    let issue_14 = result
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "security-issue-14")
+        .expect("matching not_planned issue #14 recorded");
+    assert!(
+        issue_14.detail.contains("closed (not_planned)"),
+        "{}",
+        issue_14.detail
+    );
     assert!(
         result
             .observations()
@@ -279,6 +307,38 @@ fn overdue_open_and_late_closed_issues_fail_with_metadata_and_replay_offline() {
             obs_42.detail.contains(expected),
             "{expected}: {}",
             obs_42.detail
+        );
+    }
+
+    // Closed late with state_reason `not_planned`, `duplicate`, or `null` is still timed from
+    // `created_at` to `closed_at`, fails, records its state_reason, and replays offline.
+    for (number, reason, expected_state) in [
+        (45, Some("not_planned"), "state: closed (not_planned);"),
+        (46, Some("duplicate"), "state: closed (duplicate);"),
+        (47, None, "state: closed;"),
+    ] {
+        let late = with_issues(
+            Some(true),
+            Some(Ok(vec![closed_issue_with_reason(
+                number,
+                &["security"],
+                Duration::days(20),
+                Duration::days(7) + Duration::seconds(1),
+                reason,
+            )])),
+        );
+        let late_result = judged(Ok(&late), &configured);
+        assert_eq!(late_result.outcome(), Outcome::Failed, "{reason:?}");
+        assert_eq!(replayed(&late_result), Outcome::Failed, "{reason:?}");
+        let obs = late_result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == format!("security-issue-{number}"))
+            .expect("late closed issue recorded");
+        assert!(
+            obs.detail.contains(expected_state),
+            "expected {expected_state} in {}",
+            obs.detail
         );
     }
 
@@ -560,6 +620,25 @@ fn parse_issue_skips_pull_requests_drops_bodies_and_rejects_malformed_records() 
         parsed.html_url.as_deref(),
         Some("https://github.com/northwind/payments-api/issues/100")
     );
+
+    // Closed issues with `not_planned`, `duplicate`, and `null` state_reason parse cleanly.
+    for (reason_json, expected_reason) in [
+        (json!("not_planned"), Some("not_planned")),
+        (json!("duplicate"), Some("duplicate")),
+        (json!(null), None),
+    ] {
+        let candidate = json!({
+            "number": 101,
+            "title": "Closed security finding",
+            "labels": [{"name": "security"}],
+            "state": "closed",
+            "state_reason": reason_json,
+            "created_at": "2026-11-10T08:00:00Z",
+            "closed_at": "2026-11-12T08:00:00Z",
+        });
+        let parsed_reason = security_issues::parse_issue(&candidate).expect("closed issue parses");
+        assert_eq!(parsed_reason.state_reason.as_deref(), expected_reason);
+    }
 
     // Exported portable JSON never contains body or comment fields.
     let repo = with_issues(Some(true), Some(Ok(vec![parsed])));
@@ -862,6 +941,73 @@ fn replay_uses_recorded_settings_and_refuses_impossible_or_tampered_inputs() {
 
 #[test]
 fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
+    // Mix thousands of within-SLA issues BEFORE overdue open and overdue closed issues so export
+    // trimming must prioritize overdue issues first rather than dropping them behind compliant ones.
+    let mut mixed: Vec<SecurityIssue> = (1..=1500)
+        .map(|number| open_issue(number, &["security"], Duration::days(2)))
+        .chain((1501..=3000).map(|number| {
+            closed_issue(number, &["security"], Duration::days(10), Duration::days(2))
+        }))
+        .collect();
+    for number in 3001..=3005 {
+        mixed.push(open_issue(number, &["security"], Duration::days(45)));
+    }
+    for (number, reason) in [
+        (3006, Some("not_planned")),
+        (3007, Some("duplicate")),
+        (3008, None),
+        (3009, Some("completed")),
+        (3010, Some("not_planned")),
+    ] {
+        mixed.push(closed_issue_with_reason(
+            number,
+            &["security"],
+            Duration::days(25),
+            Duration::days(12),
+            reason,
+        ));
+    }
+    let mixed_total = mixed.len();
+    let mixed_repo = with_issues(Some(true), Some(Ok(mixed)));
+    let mixed_result = judged(
+        Ok(&mixed_repo),
+        &settings(Some("security"), Some(7), Some(30), None),
+    );
+    assert_eq!(mixed_result.outcome(), Outcome::Failed);
+    assert!(portable::fits(WORKSPACE, &mixed_result));
+    assert_eq!(replayed(&mixed_result), Outcome::Failed);
+    let listed_keys: Vec<&str> = mixed_result
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("security-issue-"))
+        .map(|fact| fact.key.as_str())
+        .collect();
+    assert!(
+        listed_keys.len() > 10 && listed_keys.len() < mixed_total,
+        "{}",
+        listed_keys.len()
+    );
+    // Every overdue open and closed issue must be retained at the front of the listed issues.
+    let first_ten: std::collections::BTreeSet<&str> =
+        listed_keys.iter().take(10).copied().collect();
+    for overdue_number in 3001..=3010 {
+        let key = format!("security-issue-{overdue_number}");
+        assert!(
+            first_ten.contains(key.as_str()),
+            "overdue issue {key} was displaced from first 10 listed issues: {first_ten:?}"
+        );
+    }
+    assert!(mixed_result.observations().iter().any(|fact| {
+        fact.key == "security-issue-3006" && fact.detail.contains("closed (not_planned)")
+    }));
+    assert!(mixed_result.observations().iter().any(|fact| {
+        fact.key == "security-issues-not-listed"
+            && fact
+                .detail
+                .starts_with(&(mixed_total - listed_keys.len()).to_string())
+    }));
+
+    // Even when all 3,000 issues are overdue, the record stays within the portable export bound.
     let overdue: Vec<SecurityIssue> = (1..=3000)
         .map(|number| open_issue(number, &["security"], Duration::days(45)))
         .collect();
@@ -989,14 +1135,18 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
                 Some("2026-11-12T12:00:00Z"),
                 "2026-11-12T12:00:00Z",
             ),
-            issue_record(
-                6,
-                &["security"],
-                "closed",
-                "2026-11-14T12:00:00Z",
-                Some("2026-11-16T12:00:00Z"),
-                "2026-11-16T12:00:00Z",
-            ),
+            json!({
+                "number": 6,
+                "title": "Issue #6",
+                "labels": [{"name": "security"}],
+                "state": "closed",
+                "state_reason": "not_planned",
+                "created_at": "2026-11-14T12:00:00Z",
+                "closed_at": "2026-11-16T12:00:00Z",
+                "updated_at": "2026-11-16T12:00:00Z",
+                "html_url": "https://github.com/northwind/payments-api/issues/6",
+                "body": "SENSITIVE-ISSUE-BODY-MUST-NEVER-BE-STORED"
+            }),
             issue_record(
                 7,
                 &["security"],
@@ -1037,6 +1187,14 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
     assert!(
         !numbers.contains(&4),
         "pull request #4 must be skipped: {numbers:?}"
+    );
+    assert_eq!(
+        listed
+            .iter()
+            .find(|issue| issue.number == 6)
+            .and_then(|issue| issue.state_reason.as_deref()),
+        Some("not_planned"),
+        "closed issue #6 should preserve state_reason=not_planned"
     );
 
     let cfg = settings(Some("security"), Some(7), Some(30), None);
