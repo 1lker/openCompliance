@@ -135,9 +135,6 @@ SECRET_PATTERN = re.compile(
 )
 APP_ENV_PREFIXES = ("OPEN_COMPLIANCE_", "GITHUB_APP_", "DATABASE_URL")
 
-def pg_escape(value: str) -> str:
-    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
-
 def write_pg_service(url_value: str, path: str) -> None:
     parsed = urlsplit(url_value.strip())
     if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
@@ -161,7 +158,7 @@ def write_pg_service(url_value: str, path: str) -> None:
         for key, value in params:
             if "\n" in value or "\r" in value or "\0" in value:
                 sys.exit("Invalid control character in PostgreSQL connection parameter.")
-            handle.write(f"{key}={pg_escape(value)}\n")
+            handle.write(f"{key}={value}\n")
 
 with open(url_file, "r", encoding="utf-8") as handle:
     raw_url = handle.read().strip()
@@ -284,9 +281,6 @@ def points_to_bundled_database(value, database):
         and not (url.query or url.fragment)
     )
 
-def pg_escape(value: str) -> str:
-    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
-
 def write_pg_service(url_value: str, path: str) -> str:
     parsed = urlsplit(url_value.strip())
     if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
@@ -310,7 +304,7 @@ def write_pg_service(url_value: str, path: str) -> str:
         for key, value in params:
             if "\n" in value or "\r" in value or "\0" in value:
                 sys.exit("Invalid control character in PostgreSQL connection parameter.")
-            handle.write(f"{key}={pg_escape(value)}\n")
+            handle.write(f"{key}={value}\n")
     return parsed.hostname
 
 def resolve_container_file_path(model, service, container_path):
