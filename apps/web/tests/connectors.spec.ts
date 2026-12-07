@@ -6,6 +6,7 @@ import type { components } from "../src/generated/schema";
 import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
@@ -536,7 +537,7 @@ test("Rippling disconnects and reconnects through the inventory from its actions
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
 });
 
-test("JumpCloud disconnects and reconnects through the inventory from its actions menu", async ({ page }) => {
+test("JumpCloud disconnects and reconnects through the inventory from its actions menu", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, jumpcloud]);
   const posted: string[] = [];
   await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
@@ -547,23 +548,37 @@ test("JumpCloud disconnects and reconnects through the inventory from its action
         ...jumpcloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
         disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
       }
-      : jumpcloud;
+      : {
+        ...jumpcloud, collection: "connected", health: "unchecked", nextRunAt: null,
+        disconnected: null,
+      };
     return route.fulfill({ json: { access: operator, connector } });
   });
   await openMenu(page, "JumpCloud");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Disconnect JumpCloud?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/sealed.*API key/i);
+  await expect(dialog).toContainText(/schedule/i);
+  await expect(dialog).toContainText(/JumpCloud page/i);
   await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(dialog).toBeHidden();
   await expect(connectorRow(page, "JumpCloud")).toContainText("Priya Shah");
   expect(posted).toEqual(["/api/connectors/inventory/jumpcloud/disconnect"]);
+  await dismissToasts(page);
 
   await openMenu(page, "JumpCloud");
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
   await expect.poll(() => posted).toEqual([
     "/api/connectors/inventory/jumpcloud/disconnect", "/api/connectors/inventory/jumpcloud/reconnect",
   ]);
+  await expect(notifications(page).getByText(/JumpCloud page/i)).toBeVisible();
+  await expect(notifications(page)).not.toContainText("JumpCloud is connected again.");
   await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "on");
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Not checked yet");
+  if (hasColumns(page, 1024)) {
+    await expect(connectorRow(page, "JumpCloud")).toContainText("Next run: not scheduled");
+  }
 });
 
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {

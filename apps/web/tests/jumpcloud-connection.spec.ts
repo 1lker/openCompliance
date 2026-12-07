@@ -7,7 +7,7 @@ import type {
 } from "../src/jumpcloud-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
@@ -151,7 +151,7 @@ async function openActionsMenu(page: Page) {
   await page.getByRole("button", { name: "JumpCloud connection actions" }).click();
 }
 
-test("shows the shared not-set-up view when JumpCloud is not configured on the server", async ({ page }) => {
+test("shows the shared not-set-up view when JumpCloud is not configured on the server", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(basePath, (route) => route.fulfill({
     json: makeConnection({ configured: false, region: null, health: "not_configured", connection: null, latestRun: null }),
@@ -162,6 +162,10 @@ test("shows the shared not-set-up view when JumpCloud is not configured on the s
   await expectNotSetUp(group, { isOperator: true });
   await expect(page.getByRole("button", { name: "Connect JumpCloud" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
+
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("connects single-org and MSP JumpCloud tenants without sending an API key and handles 409 and 502 errors", async ({ page }) => {
@@ -233,7 +237,7 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   ]);
 });
 
-test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", async ({ page }) => {
+test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const mspRun = makeRun();
   mspRun.receipt.inputs.providerId = "prov-northwind";
@@ -278,6 +282,7 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
   for (const checkId of ["jc-chk-admin-mfa", "jc-chk-users-mfa", "jc-chk-leavers", "jc-chk-insights"]) {
     await expect(testsRegion.locator(`a[href="/evidence?check=${checkId}"]`)).toBeVisible();
   }
+  await expect(testsRegion).toContainText("One active provider administrator lacks MFA.");
 
   const adminsRegion = page.getByRole("region", { name: "Administrators" });
   await expect(adminsRegion.getByRole("row")).toHaveCount(1 + providerAdmins.length);
@@ -285,6 +290,11 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
   await expect(adminsRegion).toContainText("marcus.lee@northwind.example");
   await expect(adminsRegion).toContainText("sam.carter@northwind.example");
   await expect(adminsRegion).toContainText("adm-4");
+  await expect(adminsRegion).toContainText("Enrolled");
+  await expect(adminsRegion).toContainText("Not enrolled");
+  await expect(adminsRegion).toContainText("Suspended");
+  await expect(adminsRegion).toContainText("Not counted");
+  await expect(adminsRegion).toContainText("Not reported");
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("64d1f2a01234567890abcdef");
@@ -391,14 +401,21 @@ test("verifies, updates preserving schedule, runs now, edits and disables schedu
   // Verify returns 409 on first attempt, 200 on second.
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  await expect(notifications(page).getByText(/refused.*API key/i)).toBeVisible();
   await expect(notifications(page)).not.toContainText("jumpcloud_api_key_refused");
+  await expect(page.getByText("jumpcloud_api_key_refused")).toHaveCount(0);
+  await dismissToasts(page);
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Verify connection" }).click();
-  await expect(notifications(page)).toContainText("verified");
+  await expect(notifications(page).getByText(/verified/i)).toBeVisible();
+  await dismissToasts(page);
 
   // Run now handles 409 jumpcloud_run_in_progress, then succeeds on retry.
   await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByText(/already in progress/i)).toBeVisible();
   await expect(notifications(page)).not.toContainText("jumpcloud_run_in_progress");
+  await expect(page.getByText("jumpcloud_run_in_progress")).toHaveCount(0);
+  await dismissToasts(page);
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
 
@@ -532,4 +549,159 @@ test("enforces 401 sign-in expiry, 403 refusal, 404 disconnect-race handling, an
   });
   await page.goto("/jumpcloud");
   await expect(page.getByRole("heading", { level: 1, name: "Sign in to view the JumpCloud connection" })).toBeVisible();
+});
+
+test("handles 409 collection_paused across connect, verify, run, and disconnect, and confirms dirty-close discard on the connect drawer", async ({ page }) => {
+  await mockSession(page, operator);
+  const state = makeConnection();
+  let connectAttempts = 0;
+
+  await page.route(basePath, (route) => route.fulfill({ json: state }));
+  await page.route("**/api/connectors/jumpcloud/verify", (route) =>
+    route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route("**/api/connectors/jumpcloud/runs", (route) =>
+    route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route("**/api/connectors/jumpcloud/connect", (route) => {
+    connectAttempts += 1;
+    return route.fulfill({ status: 409, json: { error: "collection_paused" } });
+  });
+  await page.route("**/api/connectors/jumpcloud/disconnect", (route) =>
+    route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+
+  await page.goto("/jumpcloud");
+
+  // Verify connection shows human-readable paused toast without raw code.
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  await expect(notifications(page).getByText(/collection is paused/i)).toBeVisible();
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+  await dismissToasts(page);
+
+  // Run again shows human-readable paused toast without raw code or generic failure retry.
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page).getByText(/collection is paused/i)).toBeVisible();
+  await expect(notifications(page)).not.toContainText(/could not run/i);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+  await dismissToasts(page);
+
+  // Update connection shows paused alert inside the drawer and asks to discard dirty edits on cancel.
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Update connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
+  await drawer.getByLabel("Provider ID").fill("prov-paused");
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+  await expect(drawerAlert).toContainText(/collection is paused/i);
+  await expect(drawer).not.toContainText("collection_paused");
+  expect(connectAttempts).toBe(1);
+
+  // Dirty close opens Discard changes?, Keep editing keeps typed input, Discard changes closes without saving.
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discardDialog).toBeHidden();
+  await expect(drawer.getByLabel("Provider ID")).toHaveValue("prov-paused");
+
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  expect(connectAttempts).toBe(1);
+
+  // Disconnect dialog stays open and explains collection is paused without raw code.
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const disconnectDialog = page.getByRole("alertdialog", { name: "Disconnect JumpCloud?" });
+  await disconnectDialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(disconnectDialog).toBeVisible();
+  await expect(disconnectDialog).toContainText(/collection is paused/i);
+  await expect(disconnectDialog).not.toContainText("collection_paused");
+});
+
+test("preserves typed organization and provider IDs when Update connection hits 409 connector_disconnected", async ({ page }) => {
+  await mockSession(page, operator);
+  let state = makeConnection({
+    connection: {
+      ...makeConnection().connection!,
+      orgId: "org-1",
+      sendOrgHeader: true,
+      providerId: "prov-1",
+    },
+  });
+  let reads = 0;
+
+  await page.route(basePath, (route) => {
+    reads += 1;
+    return route.fulfill({ json: state });
+  });
+  await page.route("**/api/connectors/jumpcloud/connect", (route) => {
+    state = makeConnection({
+      health: "not_configured",
+      disconnected: true,
+      connection: null,
+      latestRun: makeRun(),
+    });
+    return route.fulfill({ status: 409, json: { error: "connector_disconnected" } });
+  });
+
+  await page.goto("/jumpcloud");
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Update connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Update JumpCloud connection" });
+  await expect(drawer.getByLabel("Organization ID")).toHaveValue("org-1");
+  await expect(drawer.getByLabel("Provider ID")).toHaveValue("prov-1");
+
+  await drawer.getByLabel("Organization ID").fill("org-2");
+  await drawer.getByLabel("Provider ID").fill("prov-2");
+  const readsBeforeSubmit = reads;
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+
+  // Conflict triggers refresh() reloading details = null, yet the open drawer keeps typed input intact.
+  await expect.poll(() => reads).toBeGreaterThan(readsBeforeSubmit);
+  const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
+  await expect(drawerAlert).toContainText(/disconnected/i);
+  await expect(drawer).not.toContainText("connector_disconnected");
+  await expect(drawer.getByLabel("Organization ID")).toHaveValue("org-2");
+  await expect(drawer.getByLabel("Provider ID")).toHaveValue("prov-2");
+});
+
+test("suppresses stale run failure notices and disconnected copy when no connection is active or after a verified update", async ({ page }) => {
+  await mockSession(page, operator);
+  // (1) Reconnected via inventory (disconnected: false, connection: null) with a prior failed run.
+  const priorFailedRun = makeRun({ complete: false, failure: "key_refused" });
+  priorFailedRun.receipt.inputs.missingScopes = ["users.readonly"];
+  priorFailedRun.receipt.inputs.insightsError = "payment_required";
+  let state = makeConnection({
+    health: "not_configured",
+    disconnected: false,
+    connection: null,
+    latestRun: priorFailedRun,
+  });
+  await page.route(basePath, (route) => route.fulfill({ json: state }));
+
+  const main = page.getByRole("main");
+  await page.goto("/jumpcloud");
+  await expect(page.getByRole("button", { name: "Connect JumpCloud" })).toBeEnabled();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("status").filter({ hasText: /users\.readonly|402/i })).toHaveCount(0);
+  const testsRegion = page.getByRole("region", { name: "Tests" });
+  await expect(testsRegion).toBeVisible();
+  await expect(testsRegion).not.toContainText(/after JumpCloud is disconnected/i);
+  await expect(testsRegion).toContainText(/Connect JumpCloud/i);
+
+  // (2) Operator fixes key file and updates connection (health: verified, connectedAt > latestRun.finishedAt).
+  state = makeConnection({
+    health: "verified",
+    disconnected: false,
+    connection: {
+      ...makeConnection().connection!,
+      connectedAt: "2026-12-06T11:00:00Z",
+    },
+    latestRun: makeRun({ complete: false, failure: "key_refused", finishedAt: "2026-12-06T09:00:00Z" }),
+  });
+  await page.goto("/jumpcloud");
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("status").filter({ hasText: /run again/i })).toBeVisible();
+  await expect(main.getByText(/update the connection/i)).toHaveCount(0);
 });
