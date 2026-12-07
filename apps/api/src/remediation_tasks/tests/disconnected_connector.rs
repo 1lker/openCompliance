@@ -1363,7 +1363,20 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
     assert_eq!(status, StatusCode::OK, "{replay_t1}");
     assert_eq!(replay_t1["id"], t1_id.as_str());
 
-    // Reconnect GitHub without any passing run, then record two post-reconnect failures c2 and c3.
+    // Reconnect GitHub without any passing run, backdate T1's closure to 33 days ago (simulating
+    // Day 1 -> Day 12 close -> Day 45 reconnect), then record two post-reconnect failures c2 and c3.
+    sqlx::query(
+        "UPDATE remediation_tasks
+         SET verified_at = statement_timestamp() - interval '33 days',
+             closed_connector_disconnected_at = statement_timestamp() - interval '33 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(t1_id.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
     let (status, _) = f
         .call(
             "/api/connectors/inventory/github/reconnect",
@@ -1373,7 +1386,7 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
         .await;
     assert_eq!(status, StatusCode::OK);
 
-    let c2_time = Utc::now() + Duration::seconds(5);
+    let c2_time = Utc::now() - Duration::hours(2);
     let c2 = f
         .record_rule_run(BRANCH_PROTECTED, "987", "northwind/api", c2_time, Outcome::Failed)
         .await;
@@ -1382,7 +1395,7 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
             BRANCH_PROTECTED,
             "987",
             "northwind/api",
-            c2_time + Duration::seconds(10),
+            c2_time + Duration::hours(1),
             Outcome::Failed,
         )
         .await;

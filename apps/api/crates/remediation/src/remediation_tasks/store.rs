@@ -1709,11 +1709,15 @@ pub async fn closures_without_proof(
            AND task.failure_check_id IS NOT NULL
            AND (
                task.failure_check_id = $2
+               OR task.first_failure_check_id = $2
                OR (
                    task.source_kind = 'connector_check'
                    AND task.source_id = connector_check_subject($1, $2)
                    AND selected.status = 'failed'
-                   AND selected.checked_at <= task.verified_at
+                   AND (
+                       selected.checked_at <= task.verified_at
+                       OR (failure.checked_at IS NOT NULL AND selected.checked_at <= failure.checked_at)
+                   )
                    AND (first_failure.checked_at IS NULL OR selected.checked_at >= first_failure.checked_at)
                )
            )
