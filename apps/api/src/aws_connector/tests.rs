@@ -265,7 +265,7 @@ async fn run_now_starts_a_run_that_records_every_test_and_the_health_it_found() 
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK, "{check_id}");
         let digest = exported.headers()["x-content-sha256"]

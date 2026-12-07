@@ -14,14 +14,16 @@ use super::{
         Freshness, freshness_join,
         periods::{PersonRef, person},
     },
-    invalid, manual_evidence_on, not_found, positive_id,
+    manual_evidence_on,
     program_scope::ScopeKind,
     restore_drill_evidence_on,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     custom_rules::check_not_reported,
+    errors::{self, invalid, not_found},
+    validation::positive_id,
 };
 
 #[derive(Deserialize)]
@@ -158,8 +160,8 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ReadinessQuery>, QueryRejection>,
-) -> Result<Json<ControlEvidenceReadiness>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<ControlEvidenceReadiness>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let scope_entry_id = positive_id(&query.scope_entry_id)?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -309,9 +311,9 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let DbJson(mut controls) = snapshot.controls;
     let next_before = if controls.len() > PAGE_SIZE {
         controls.truncate(PAGE_SIZE);

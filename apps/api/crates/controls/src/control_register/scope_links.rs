@@ -12,15 +12,16 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+    ControlQuery, PAGE_SIZE,
     program_scope::{ScopeEntry, lock_active_entry},
     revisions::{current_revision, require_control},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors::{self, conflict, forbidden, invalid, not_found},
     people::{PersonRef, person_sql},
+    validation::positive_id,
 };
 
 const FIELDS: &str = concat!(
@@ -42,12 +43,12 @@ pub struct AttachScopeEntry {
 }
 
 impl AttachScopeEntry {
-    fn validate(&self, member: &Member) -> Result<i64, ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<i64, AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if self.expected_revision < 1 {
             return Err(invalid());
@@ -104,8 +105,8 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ScopeAssignmentPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<ScopeAssignmentPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -121,14 +122,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if links.len() > PAGE_SIZE {
         links.truncate(PAGE_SIZE);
         links.last().map(|link| link.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeAssignmentPage {
         access: member,
         links,
@@ -155,8 +156,8 @@ pub async fn attach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AttachScopeEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<ScopeAssignmentResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ScopeAssignmentResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let entry_id = input.validate(&member)?;
@@ -172,13 +173,13 @@ pub async fn attach(
     .bind(entry_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         let link = sqlx::query_as(&format!(
             "WITH added AS (
@@ -193,10 +194,10 @@ pub async fn attach(
         .bind(&member.member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         (StatusCode::CREATED, link)
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ScopeAssignmentResponse {

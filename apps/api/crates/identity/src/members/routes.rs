@@ -4,7 +4,7 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
@@ -18,9 +18,9 @@ use super::{
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, AccessPolicy, Member},
-    api_error, assignment_members,
+    assignment_members, errors,
     members::example_roster as roster,
     valid_id,
 };
@@ -31,16 +31,16 @@ pub struct DirectoryQuery {
     after: Option<String>,
 }
 
-fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiFailure> {
+fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, AppError> {
     payload
         .map(|Json(value)| value)
-        .map_err(|_| access::invalid())
+        .map_err(|_| errors::invalid())
 }
 
-fn target(member_id: &str) -> Result<&str, ApiFailure> {
+fn target(member_id: &str) -> Result<&str, AppError> {
     valid_id(member_id)
         .then_some(member_id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
+        .ok_or_else(errors::not_found)
 }
 
 /// Example roster members stay as the example defines them.
@@ -48,7 +48,7 @@ fn changeable<'a>(
     policy: &AccessPolicy,
     actor: &Member,
     member: &'a str,
-) -> Result<&'a str, ApiFailure> {
+) -> Result<&'a str, AppError> {
     if roster::is_roster_member(policy, &actor.workspace_id, member) {
         return Err(MemberError::ExampleRosterMember.into());
     }
@@ -74,13 +74,13 @@ async fn finish(
     actor: Member,
     member: &str,
     code: Option<store::IssuedCode>,
-) -> Result<Json<MemberChange>, ApiFailure> {
+) -> Result<Json<MemberChange>, AppError> {
     let member = mark_roster(
         &state.access,
         &actor.workspace_id,
         store::row(&mut tx, &actor.workspace_id, member).await?,
     );
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MemberChange {
         access: actor,
         member,
@@ -107,11 +107,11 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DirectoryQuery>, QueryRejection>,
-) -> Result<Json<MemberDirectory>, ApiFailure> {
+) -> Result<Json<MemberDirectory>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| access::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
-        return Err(access::invalid());
+        return Err(errors::invalid());
     }
     let page_size = assignment_members::PAGE_SIZE;
     let mut members = store::page(
@@ -122,7 +122,7 @@ pub async fn list(
         (page_size + 1) as i64,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_after = if members.len() > page_size {
         members.truncate(page_size);
         members.last().map(|member| member.member_id.clone())
@@ -133,7 +133,7 @@ pub async fn list(
         .into_iter()
         .map(|member| mark_roster(&state.access, &actor.workspace_id, member))
         .collect();
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MemberDirectory {
         access: actor,
         sign_in_method: sign_in_method(&state),
@@ -159,7 +159,7 @@ pub async fn add(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<AddMember>, JsonRejection>,
-) -> Result<Json<MemberChange>, ApiFailure> {
+) -> Result<Json<MemberChange>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let ValidAdd {
         member: input,
@@ -172,7 +172,7 @@ pub async fn add(
             issuer: &policy.issuer,
             subject,
         },
-        _ => return Err(access::invalid()),
+        _ => return Err(errors::invalid()),
     };
     let request = Request::Add {
         member_id: &input.member_id,
@@ -217,7 +217,7 @@ pub async fn reissue_code(
     Path(member_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<Json<MemberChange>, ApiFailure> {
+) -> Result<Json<MemberChange>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
@@ -261,7 +261,7 @@ pub async fn change_role(
     Path(member_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeRole>, JsonRejection>,
-) -> Result<Json<MemberChange>, ApiFailure> {
+) -> Result<Json<MemberChange>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let ChangeRole {
         workspace_id,
@@ -317,7 +317,7 @@ pub async fn deactivate(
     Path(member_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<Json<MemberChange>, ApiFailure> {
+) -> Result<Json<MemberChange>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;

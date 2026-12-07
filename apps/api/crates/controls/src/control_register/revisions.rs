@@ -16,14 +16,15 @@ use super::{
     ControlResponse, CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_derived_joins,
     control_fields, due_soon_days,
     evidence_schedule::{EvidenceCadence, EvidenceInterval},
-    finish_write, invalid, not_found, positive_id, record_activity,
+    finish_write, record_activity,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
+    errors::{self, conflict, invalid, not_found},
     people::PersonRef,
+    validation::positive_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -266,8 +267,8 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<RevisionPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<RevisionPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -303,9 +304,9 @@ pub async fn list(
     .bind(due_soon_days(window))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (revisions, next_before) = build_revision_page(rows);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RevisionPage {
         access: member,
         revisions,
@@ -334,8 +335,8 @@ pub async fn append(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ReviseControl>, JsonRejection>,
-) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
     let id = positive_id(&id)?;
     let Json(mut request) = payload.map_err(|_| invalid())?;
@@ -354,18 +355,18 @@ pub async fn append(
         if saved.revision - 1 != request.expected_revision
             || review_recorded(&mut tx, &member, id, saved.revision).await?
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         return finish_write(tx, member, saved, &input.definition, StatusCode::OK).await;
     }
 
     let current = current_revision(&mut tx, &member, id).await?;
     if current != request.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let revision = current
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
@@ -384,7 +385,7 @@ pub async fn append(
     .await?;
     let control = by_revision_request(&mut tx, &member, id, &input.request_id, due_soon)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
@@ -397,7 +398,7 @@ pub(super) async fn insert_revision(
     revision: i32,
     definition: &ControlDefinition,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     definition
         .evidence
         .require_assignee(&mut *connection, &member.workspace_id)
@@ -414,7 +415,7 @@ pub(super) async fn insert_revision_row(
     revision: i32,
     definition: &ControlDefinition,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
@@ -428,7 +429,7 @@ pub(super) async fn insert_revision_row(
     .bind(request_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -438,7 +439,7 @@ pub(super) async fn request_recorded(
     member: &Member,
     id: i64,
     request_id: &str,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM program_control_revisions
                         WHERE workspace_id=$1 AND control_id=$2 AND revised_by_member_id=$3
@@ -450,7 +451,7 @@ pub(super) async fn request_recorded(
     .bind(request_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Whether a review recorded revision `revision` of control `id`: such a revision is no edit to
@@ -460,7 +461,7 @@ async fn review_recorded(
     member: &Member,
     id: i64,
     revision: i32,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM program_control_reviews
                         WHERE workspace_id=$1 AND control_id=$2 AND result_revision=$3)",
@@ -470,14 +471,14 @@ async fn review_recorded(
     .bind(revision)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(crate) async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     sqlx::query_scalar(
         "SELECT COALESCE(max(revision), 1) FROM program_control_revisions
          WHERE workspace_id=$1 AND control_id=$2",
@@ -486,7 +487,7 @@ pub(crate) async fn current_revision(
     .bind(id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(crate) async fn require_control(
@@ -494,7 +495,7 @@ pub(crate) async fn require_control(
     member: &Member,
     id: i64,
     lock: bool,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let lock = if lock { "FOR UPDATE" } else { "" };
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT true FROM program_controls WHERE workspace_id=$1 AND id=$2 {lock}"
@@ -503,7 +504,7 @@ pub(crate) async fn require_control(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
@@ -515,7 +516,7 @@ pub(crate) async fn require_own_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let Some(own) = member.contribution_scope() else {
         return Ok(());
     };
@@ -527,12 +528,12 @@ pub(crate) async fn require_own_control(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .flatten();
     if owner.as_deref() == Some(own) {
         Ok(())
     } else {
-        Err(crate::route_guard::wrong_role())
+        Err(crate::route_guard::wrong_role_error())
     }
 }
 
@@ -542,7 +543,7 @@ async fn by_revision_request(
     id: i64,
     request_id: &str,
     due_soon: Option<i32>,
-) -> Result<Option<Control>, ApiFailure> {
+) -> Result<Option<Control>, AppError> {
     let control_fields = control_fields("$5::int");
     let derived_joins = control_derived_joins();
     sqlx::query_as(&format!(
@@ -561,7 +562,7 @@ async fn by_revision_request(
     .bind(due_soon)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[cfg(test)]

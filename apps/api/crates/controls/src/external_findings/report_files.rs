@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use super::{invalid_request, not_found, scoped_finding};
+use super::scoped_finding;
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors::{conflict, database_input, database_unavailable, invalid, not_found},
     evidence_documents::{self, Received, settings::DocumentLimits},
 };
 
@@ -89,13 +89,13 @@ pub async fn upload(
     headers: HeaderMap,
     query: Result<Query<NewReportFile>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<ReportFile>), ApiFailure> {
+) -> Result<(StatusCode, Json<ReportFile>), AppError> {
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
     let (tx, _) = upload_scope(&state, &headers, &id, input.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    let input = input.ok_or_else(invalid_request)?;
+    tx.commit().await.map_err(database_unavailable)?;
+    let input = input.ok_or_else(invalid)?;
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
     let received =
@@ -146,14 +146,14 @@ pub async fn upload(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         let Some(file) = file else {
             let file = by_request(&mut tx, &member, &id, &input.request_id)
                 .await?
-                .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+                .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
             return replay(tx, file, &received);
         };
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         Ok((StatusCode::CREATED, Json(file)))
     }
     .await;
@@ -169,9 +169,9 @@ async fn upload_scope(
     headers: &HeaderMap,
     finding_id: &str,
     input: Option<&NewReportFile>,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let (mut tx, member) = access::guard(state, headers).await?;
-    let input = input.ok_or_else(invalid_request)?;
+    let input = input.ok_or_else(invalid)?;
     evidence_documents::bind_request(
         &member,
         &input.workspace_id,
@@ -186,9 +186,9 @@ fn replay(
     tx: Transaction<'static, Postgres>,
     file: ReportFile,
     received: &Received,
-) -> Result<(StatusCode, Json<ReportFile>), ApiFailure> {
+) -> Result<(StatusCode, Json<ReportFile>), AppError> {
     if !file.matches(received) {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     drop(tx);
     Ok((StatusCode::OK, Json(file)))
@@ -201,7 +201,7 @@ async fn by_request(
     member: &Member,
     finding_id: &str,
     request_id: &str,
-) -> Result<Option<ReportFile>, ApiFailure> {
+) -> Result<Option<ReportFile>, AppError> {
     let found = sqlx::query_as::<_, RequestedFile>(&format!(
         "SELECT f.finding_id, {FILE_FIELDS} FROM external_finding_report_files f
          WHERE f.workspace_id = $1 AND f.uploaded_by_member_id = $2 AND f.request_id = $3"
@@ -211,10 +211,10 @@ async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     match found {
         Some(found) if found.finding_id == finding_id => Ok(Some(found.file)),
-        Some(_) => Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
         None => Ok(None),
     }
 }
@@ -237,11 +237,11 @@ pub async fn download(
     State(state): State<AppState>,
     Path((id, report_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     scoped_finding(&mut tx, &member, &id, false).await?;
     let response = stored(&state, &mut tx, &member, None, &id, &report_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(response)
 }
 
@@ -255,7 +255,7 @@ pub async fn stored(
     engagement_id: Option<&str>,
     finding_id: &str,
     report_id: &str,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (file_id, digest, content_type, file_name) =
         sqlx::query_as::<_, (i64, String, String, String)>(
             "SELECT f.id, f.content_digest, f.content_type, f.file_name
@@ -269,7 +269,7 @@ pub async fn stored(
         .bind(report_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
         .ok_or_else(not_found)?;
     let store = evidence_documents::storage(state)?;
     let bytes = evidence_documents::read_stored(store, &digest).await?;
@@ -287,7 +287,7 @@ pub async fn stored(
     .bind(file_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,

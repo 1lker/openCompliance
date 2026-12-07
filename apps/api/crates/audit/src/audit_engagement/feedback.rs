@@ -13,15 +13,18 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, conflict,
-    engagement_in_scope, event, invalid, not_found, selected_check, selected_report, team,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, engagement_in_scope,
+    event, selected_check, selected_report, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     check_review_store::Disposition,
+    errors::{self, conflict, invalid, not_found},
+    limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
+    validation::{multiline_text, positive_id},
 };
 
 /// The columns of a feedback event, without its author by name.
@@ -136,7 +139,7 @@ impl AuditFeedbackAction {
         }
     }
 
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         match self {
             Self::Disposition {
                 selection,
@@ -245,7 +248,7 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
-) -> Result<Json<AuditFeedbackPage>, ApiFailure> {
+) -> Result<Json<AuditFeedbackPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let before = parse_cursor(cursor)?;
@@ -257,7 +260,7 @@ pub async fn list(
         AuditTarget::Engagement(&id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut entries);
     Ok(Json(AuditFeedbackPage {
         access: member,
@@ -281,7 +284,7 @@ pub async fn thread(
     Path((id, follow_up_id)): Path<(String, String)>,
     headers: HeaderMap,
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
-) -> Result<Json<AuditFeedbackThread>, ApiFailure> {
+) -> Result<Json<AuditFeedbackThread>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let parent = positive_id(&follow_up_id).map_err(|_| not_found())?;
@@ -296,7 +299,7 @@ pub async fn thread(
         AuditTarget::Feedback(&id, &follow_up_id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut entries);
     people::as_seen_by(member.role, [&mut follow_up]);
     Ok(Json(AuditFeedbackThread {
@@ -329,7 +332,7 @@ pub async fn record(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<WriteAuditFeedback>, JsonRejection>,
-) -> Result<(StatusCode, Json<AuditFeedbackEvent>), ApiFailure> {
+) -> Result<(StatusCode, Json<AuditFeedbackEvent>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.validate(&member)?;
@@ -355,13 +358,13 @@ pub async fn record(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((prior_id, prior_digest)) = prior {
         if prior_digest.as_slice() != digest {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let mut previous = load_event(&mut tx, &member, &id, prior_id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut previous]);
         return Ok((StatusCode::OK, Json(previous)));
     }
@@ -431,7 +434,7 @@ pub async fn record(
         .bind(digest.as_slice())
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     event(
         &mut tx,
         &member,
@@ -439,7 +442,7 @@ pub async fn record(
         AuditTarget::Feedback(&id, &stored.id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut stored]);
     Ok((StatusCode::CREATED, Json(stored)))
 }
@@ -449,7 +452,7 @@ pub(super) async fn handoff_history(
     workspace: &str,
     engagement: &str,
     limit: i64,
-) -> Result<Vec<AuditFeedbackEvent>, ApiFailure> {
+) -> Result<Vec<AuditFeedbackEvent>, AppError> {
     let query = format!(
         "SELECT {HANDOFF_EVENT_FIELDS} FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2
@@ -461,7 +464,7 @@ pub(super) async fn handoff_history(
         .bind(limit)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 async fn page(
@@ -470,7 +473,7 @@ async fn page(
     engagement: &str,
     before: Option<i64>,
     parent: Option<i64>,
-) -> Result<(Vec<AuditFeedbackEvent>, Option<String>), ApiFailure> {
+) -> Result<(Vec<AuditFeedbackEvent>, Option<String>), AppError> {
     let query = format!(
         "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2
@@ -485,7 +488,7 @@ async fn page(
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
         entries.last().map(|entry| entry.id.clone())
@@ -500,7 +503,7 @@ async fn load_event(
     member: &Member,
     engagement: &str,
     id: i64,
-) -> Result<AuditFeedbackEvent, ApiFailure> {
+) -> Result<AuditFeedbackEvent, AppError> {
     let query = format!(
         "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3"
@@ -511,7 +514,7 @@ async fn load_event(
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)
 }
 
@@ -520,7 +523,7 @@ async fn load_follow_up(
     member: &Member,
     engagement: &str,
     id: i64,
-) -> Result<AuditFeedbackEvent, ApiFailure> {
+) -> Result<AuditFeedbackEvent, AppError> {
     let entry = load_event(connection, member, engagement, id).await?;
     if entry.kind != AuditFeedbackKind::FollowUp {
         return Err(not_found());
@@ -533,7 +536,7 @@ async fn is_resolved(
     member: &Member,
     engagement: &str,
     parent: i64,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2 AND follow_up_id = $3 AND kind = 'resolution')",
@@ -543,7 +546,7 @@ async fn is_resolved(
     .bind(parent)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn open_follow_up(
@@ -551,11 +554,11 @@ async fn open_follow_up(
     member: &Member,
     engagement: &str,
     id: &str,
-) -> Result<(i64, FeedbackSelection), ApiFailure> {
+) -> Result<(i64, FeedbackSelection), AppError> {
     let parent = positive_id(id)?;
     let entry = load_follow_up(connection, member, engagement, parent).await?;
     if is_resolved(connection, member, engagement, parent).await? {
-        return Err(conflict("follow_up_resolved"));
+        return Err(conflict(ErrorCode::FollowUpResolved));
     }
     Ok((parent, entry.selection))
 }
@@ -565,7 +568,7 @@ async fn verify_selection(
     member: &Member,
     engagement: &AuditEngagement,
     selection: &FeedbackSelection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     match selection {
         FeedbackSelection::Existing(AuditSelection::Check {
             check_id,
@@ -602,29 +605,12 @@ async fn verify_selection(
 
 fn parse_cursor(
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
-) -> Result<Option<i64>, ApiFailure> {
+) -> Result<Option<i64>, AppError> {
     let Query(cursor) = cursor.map_err(|_| invalid())?;
     cursor.before.as_deref().map(positive_id).transpose()
 }
 
-fn positive_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && id.to_string() == value)
-        .ok_or_else(invalid)
-}
-
-fn normalize_message(message: &mut String) -> Result<(), ApiFailure> {
-    let value = message.trim();
-    if value.is_empty()
-        || value.chars().count() > 2000
-        || value
-            .chars()
-            .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
-    {
-        return Err(invalid());
-    }
-    *message = value.to_owned();
+fn normalize_message(message: &mut String) -> Result<(), AppError> {
+    *message = multiline_text(message, limits::TEXT_MAX, ErrorCode::InvalidRequest)?;
     Ok(())
 }

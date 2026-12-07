@@ -13,12 +13,12 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{ScopeEntryResponse, bind_session, lock_for_update, reason, register_entry, valid_day};
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{
         PAGE_SIZE, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid, not_found, positive_id,
     },
+    errors,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -68,7 +68,7 @@ async fn latest_period(
     connection: &mut PgConnection,
     member: &Member,
     entry_id: i64,
-) -> Result<PeriodRow, ApiFailure> {
+) -> Result<PeriodRow, AppError> {
     sqlx::query_as(&format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND scope_entry_id=$2 ORDER BY id DESC LIMIT 1"
@@ -77,7 +77,7 @@ async fn latest_period(
     .bind(entry_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -100,7 +100,7 @@ pub async fn retire(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RetireScopeEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ScopeEntryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -123,26 +123,23 @@ pub async fn retire(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = replay {
         if saved.scope_entry_id != id
             || saved.id != period_id
             || saved.retired_on != Some(retired_on)
             || saved.retirement_reason.as_deref() != Some(reason.as_str())
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let latest = latest_period(&mut tx, &member, id).await?;
         if latest.id != period_id || latest.retired_on.is_some() {
-            return Err(api_error(StatusCode::CONFLICT, "period_changed"));
+            return Err(errors::conflict(ErrorCode::PeriodChanged));
         }
         if retired_on < latest.in_scope_from {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "retirement_before_in_scope_from",
-            ));
+            return Err(errors::invalid_code(ErrorCode::RetirementBeforeInScopeFrom));
         }
         sqlx::query(
             "UPDATE program_scope_periods
@@ -159,11 +156,11 @@ pub async fn retire(
         .bind(&input.request_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ScopeEntryResponse {
@@ -192,7 +189,7 @@ pub async fn reenter(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReenterScopeEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ScopeEntryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -215,7 +212,7 @@ pub async fn reenter(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = replay {
         let previous = sqlx::query_scalar::<_, i64>(
             "SELECT max(id) FROM program_scope_periods
@@ -226,19 +223,19 @@ pub async fn reenter(
         .bind(saved.id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if saved.scope_entry_id != id
             || previous != expected_period_id
             || saved.in_scope_from != in_scope_from
             || saved.entry_reason.as_deref() != Some(reason.as_str())
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let latest = latest_period(&mut tx, &member, id).await?;
         if latest.id != expected_period_id {
-            return Err(api_error(StatusCode::CONFLICT, "period_changed"));
+            return Err(errors::conflict(ErrorCode::PeriodChanged));
         }
         let still_in_scope = sqlx::query_scalar::<_, bool>(
             "SELECT program_scope_entry_in_scope($1, $2, program_scope_today(), 'infinity')",
@@ -247,15 +244,12 @@ pub async fn reenter(
         .bind(id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         let Some(retired_on) = latest.retired_on.filter(|_| !still_in_scope) else {
-            return Err(api_error(StatusCode::CONFLICT, "scope_entry_in_scope"));
+            return Err(errors::conflict(ErrorCode::ScopeEntryInScope));
         };
         if in_scope_from < retired_on {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "in_scope_from_before_retirement",
-            ));
+            return Err(errors::invalid_code(ErrorCode::InScopeFromBeforeRetirement));
         }
         sqlx::query(
             "INSERT INTO program_scope_periods
@@ -270,11 +264,11 @@ pub async fn reenter(
         .bind(&input.request_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ScopeEntryResponse {
@@ -321,7 +315,7 @@ pub async fn coverage(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<CoverageQuery>, QueryRejection>,
-) -> Result<Json<ScopeCoverage>, ApiFailure> {
+) -> Result<Json<ScopeCoverage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -330,7 +324,7 @@ pub async fn coverage(
         return Err(invalid());
     }
     let in_scope = in_scope(&mut tx, &member, id, from, until).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeCoverage {
         access: member,
         scope_entry_id: id.to_string(),
@@ -348,7 +342,7 @@ pub(crate) async fn in_scope(
     id: i64,
     from: NaiveDate,
     until: NaiveDate,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT program_scope_entry_in_scope(workspace_id, id, $3, $4)
          FROM program_scope_entries WHERE workspace_id=$1 AND id=$2",
@@ -359,7 +353,7 @@ pub(crate) async fn in_scope(
     .bind(until)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -406,7 +400,7 @@ pub async fn open_work(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<ScopeOpenWork>, ApiFailure> {
+) -> Result<Json<ScopeOpenWork>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let row = sqlx::query_as::<_, OpenWorkRow>(&format!(
@@ -447,9 +441,9 @@ pub async fn open_work(
     .bind(PAGE_SIZE as i64)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeOpenWork {
         access: member,
         evidence_requests: row.requests,

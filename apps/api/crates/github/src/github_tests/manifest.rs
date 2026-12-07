@@ -7,14 +7,14 @@
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, AppError, AppState, ErrorCode, access, errors,
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
     github_transport::{GitHubTransport, SourceError},
@@ -30,7 +30,7 @@ pub const MANIFEST: &str = include_str!(concat!(
 const CODE_MAX: usize = 64;
 /// The error code when GitHub refuses the code, for example because it was already used or
 /// has expired.
-pub const CODE_REFUSED: &str = "github_code_refused";
+pub const CODE_REFUSED: &str = ErrorCode::GithubCodeRefused.as_str();
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +85,7 @@ pub fn manifest() -> serde_json::Value {
 pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<ManifestResponse>, ApiFailure> {
+) -> Result<Json<ManifestResponse>, AppError> {
     access::current_member(&state, &headers).await?;
     Ok(Json(ManifestResponse {
         manifest: manifest(),
@@ -116,35 +116,39 @@ pub async fn convert(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ConversionRequest>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| access::invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if member.member_id != payload.member_id || member.workspace_id != payload.workspace_id {
         return Err(denied());
     }
     if !valid_code(&payload.code) {
-        return Err(access::invalid());
+        return Err(errors::invalid());
     }
     let fallback;
     let transport = match github_routes::connection(&state) {
         Some(connection) => connection.transport(),
         None => {
             fallback = GitHubTransport::new()
-                .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_unavailable"))?;
+                .map_err(|_| AppError::bad_gateway(ErrorCode::SourceUnavailable))?;
             &fallback
         }
     };
     let created = tokio::time::timeout(PREPARE_TIMEOUT, transport.convert_manifest(&payload.code))
         .await
-        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?;
+        .map_err(|_| AppError::bad_gateway(ErrorCode::SourceTimeout))?;
     // Recheck the operator before disclosing the key.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let created = created.map_err(|error| match error {
-        SourceError::ScopeDenied => api_error(StatusCode::BAD_GATEWAY, CODE_REFUSED),
+        SourceError::ScopeDenied => AppError::bad_gateway(ErrorCode::GithubCodeRefused),
         error => source_error(error),
     })?;
     let mut response = Json(CreatedAppResponse {

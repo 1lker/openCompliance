@@ -106,8 +106,8 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                     .1
                     .into_owned()
             };
-            let old = nonce(run().await.map_err(|e| e.0).unwrap());
-            let fresh = nonce(run().await.map_err(|e| e.0).unwrap());
+            let old = nonce(run().await.map_err(|e| e.status()).unwrap());
+            let fresh = nonce(run().await.map_err(|e| e.status()).unwrap());
             let input = Callback {
                 state: fresh,
                 code: "fixture".into(),
@@ -158,7 +158,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             assert_eq!(
                 latest(State(state.clone()), owner.clone())
                     .await
-                    .map_err(|e| e.0)
+                    .map_err(|e| e.status())
                     .unwrap()
                     .latest
                     .as_ref()
@@ -169,7 +169,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             assert!(
                 latest(State(state.clone()), foreign.clone())
                     .await
-                    .map_err(|e| e.0)
+                    .map_err(|e| e.status())
                     .unwrap()
                     .latest
                     .is_none()
@@ -200,7 +200,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                 owner.clone(),
             )
             .await
-            .map_err(|e| e.0)
+            .map_err(|e| e.status())
             .unwrap();
             let digest = exported.headers()["x-content-sha256"]
                 .to_str()
@@ -216,7 +216,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                 export(State(state.clone()), id, foreign)
                     .await
                     .unwrap_err()
-                    .0,
+                    .status(),
                 StatusCode::NOT_FOUND
             );
             // A policy writer may start after the operator session is read. Consent must
@@ -229,7 +229,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                         owner.clone(),
                     )
                     .await
-                    .map_err(|e| e.0)
+                    .map_err(|e| e.status())
                     .unwrap(),
                 ),
                 code: "fixture".into(),

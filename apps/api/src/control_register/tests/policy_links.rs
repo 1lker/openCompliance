@@ -57,7 +57,7 @@ async fn setup() -> Setup {
 fn shipped() -> &'static Library {
     match library::shipped() {
         Ok(library) => library,
-        Err((status, _)) => panic!("{status}"),
+        Err(error) => panic!("{}", error.status()),
     }
 }
 
