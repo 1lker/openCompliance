@@ -462,7 +462,7 @@ async fn overview_in(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
-                   record.provider, {self_reported} AS self_reported,
+                   record.provider, record.target_id, {self_reported} AS self_reported,
                    custom_result.check_id IS NOT NULL AS custom_rule_result
             FROM checks
             LEFT JOIN connector_check_records record
@@ -480,7 +480,8 @@ async fn overview_in(
                count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
                count(DISTINCT repository COLLATE "C")
                    FILTER (WHERE provider IS DISTINCT FROM 'google_workspace'
-                                 AND NOT custom_rule_result) AS repository_count,
+                                 AND NOT custom_rule_result
+                                 AND (target_id IS NULL OR target_id NOT LIKE 'prowler:%')) AS repository_count,
                count(DISTINCT repository COLLATE "C")
                    FILTER (WHERE provider = 'google_workspace') AS tenant_count,
                max(checked_at) AS latest_checked_at,

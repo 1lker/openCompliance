@@ -185,7 +185,8 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
            nonconformity.id::text AS nonconformity_id,
            connector_disconnected_at(
                task.workspace_id,
-               CASE WHEN task.source_kind='connector_check' THEN record.provider
+               CASE WHEN task.source_kind='connector_check'
+                         AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
                     WHEN task.source_kind='github_scheduled_check' THEN 'github' END
            ) AS connector_disconnected_at
     FROM remediation_tasks task
