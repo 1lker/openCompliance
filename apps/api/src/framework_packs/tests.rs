@@ -731,7 +731,7 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["framework"] == "nist-sp-800-53")
+        .find(|item| item["origin"] == "custom" && item["framework"] == "nist-sp-800-53")
         .unwrap();
     assert_eq!(
         (
@@ -1332,12 +1332,22 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
         [
             "aicpa-soc2-security",
             "au-essential-eight",
+            "ccpa-cpra",
+            "cmmc",
             "eu-ai-act",
             "eu-cra",
             "eu-dora",
             "eu-gdpr",
             "eu-nis2",
+            "fedramp",
+            "ftc-safeguards",
+            "hipaa-security-rule",
             "iso-iec-27001",
+            "nist-ai-rmf",
+            "nist-csf",
+            "nist-sp-800-171",
+            "nist-sp-800-53",
+            "nydfs-500",
             "tr-big-rehberi",
             "tr-kvkk",
             "uk-cyber-essentials",
@@ -1493,6 +1503,82 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             StatusCode::CONFLICT,
             json!({"error":"requirement_is_section"})
         )
+    );
+
+    // US packs carry baselines, levels, risk classes, and parent requirements marked mappable.
+    let sp80053 = "/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0";
+    let (_, sp_view) = call(&app, &format!("{sp80053}/requirements"), Some(&operator), None).await;
+    assert_eq!(sp_view["counts"], json!({"noControl": 1014, "mapped": 0}));
+    assert_eq!(
+        requirement(&sp_view, "AC-2")["details"]["baselines"],
+        json!(["low", "moderate", "high"])
+    );
+    for (request, identifier) in [("map-sp-ac-2", "AC-2"), ("map-sp-ac-2-1", "AC-2(1)")] {
+        let (status, mapped) = call(
+            &app,
+            &format!("{sp80053}/mappings"),
+            Some(&operator),
+            Some(map(request, identifier)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{identifier}: {mapped}");
+    }
+    assert_eq!(
+        call(
+            &app,
+            &format!("{sp80053}/mappings"),
+            Some(&operator),
+            Some(map("map-sp-ac", "AC"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"requirement_is_section"})
+        )
+    );
+
+    let hipaa = "/api/framework-packs/shipped/hipaa-security-rule/45cfr164c-2020";
+    let (status, mapped) = call(
+        &app,
+        &format!("{hipaa}/mappings"),
+        Some(&operator),
+        Some(map("map-hipaa-std", "164.308(a)(1)(i)")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{hipaa}/mappings"),
+            Some(&operator),
+            Some(map("map-hipaa-defs", "164.304"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"requirement_is_section"})
+        )
+    );
+
+    let (_, cmmc_view) = call(
+        &app,
+        "/api/framework-packs/shipped/cmmc/2.0-32cfr170/requirements",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(requirement(&cmmc_view, "AC.L2-3.1.1")["details"]["level"], "L2");
+
+    let (_, fedramp_view) = call(
+        &app,
+        "/api/framework-packs/shipped/fedramp/cr26-v33/requirements",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        requirement(&fedramp_view, "IVV-CSF-PCA")["details"]["riskClass"],
+        "Rev5 (B,C,D)"
     );
 
     // A custom pack that borrows a shipped framework's id is not a pack whose codes we assigned.

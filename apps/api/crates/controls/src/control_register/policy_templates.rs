@@ -575,8 +575,22 @@ mod tests {
     /// The packs whose required policies a template restates: the requirements it maps in that
     /// pack are the pack's own list, and the basis names the first four of them and counts the
     /// rest. The older packs word their basis by hand.
-    const TEMPLATE_RESTATES_PACK_LIST: [&str; 5] =
-        ["eu-nis2", "eu-dora", "eu-ai-act", "eu-cra", "uk-gdpr"];
+    const TEMPLATE_RESTATES_PACK_LIST: [&str; 14] = [
+        "eu-nis2",
+        "eu-dora",
+        "eu-ai-act",
+        "eu-cra",
+        "uk-gdpr",
+        "nist-csf",
+        "nist-sp-800-53",
+        "nist-sp-800-171",
+        "cmmc",
+        "fedramp",
+        "nist-ai-rmf",
+        "hipaa-security-rule",
+        "nydfs-500",
+        "ftc-safeguards",
+    ];
 
     #[test]
     fn a_template_restates_the_requirements_a_pack_lists_and_its_basis_names_them() {
@@ -628,7 +642,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 29);
+        assert_eq!(checked, 90);
     }
 
     #[test]

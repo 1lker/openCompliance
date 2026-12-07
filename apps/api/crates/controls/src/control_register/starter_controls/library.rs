@@ -494,6 +494,59 @@ mod tests {
     }
 
     #[test]
+    fn the_us_packs_keep_their_reviewed_links_and_gaps() {
+        let library = parse(SHIPPED).unwrap();
+        for (framework, edition, covered, total, links) in [
+            ("nist-csf", "2.0", 78, 106, 133),
+            ("nist-sp-800-53", "r5-5.2.0", 126, 1014, 148),
+            ("nist-sp-800-171", "r3", 71, 97, 112),
+            ("cmmc", "2.0-32cfr170", 107, 149, 169),
+            ("fedramp", "cr26-v33", 66, 289, 115),
+            ("nist-ai-rmf", "1.0", 21, 72, 38),
+            ("hipaa-security-rule", "45cfr164c-2020", 51, 74, 92),
+            ("ccpa-cpra", "2026", 48, 67, 75),
+            ("nydfs-500", "23nycrr500-2023", 55, 75, 93),
+            ("ftc-safeguards", "16cfr314-2024", 36, 43, 67),
+        ] {
+            let pack = catalogue::find(framework, edition).unwrap();
+            let linked: usize = library
+                .entries
+                .iter()
+                .map(|entry| entry.codes(framework, edition).len())
+                .sum();
+            assert_eq!(
+                (coverage(&library, pack, ""), linked),
+                ((covered, total), links),
+                "{framework}"
+            );
+        }
+        // Out-of-scope and non-direct requirements stay unmapped gaps rather than guessed links.
+        for (entry, framework, edition, code) in [
+            ("data-protection-policy", "ccpa-cpra", "2026", "CCR-7011"),
+            ("data-protection-policy", "nist-sp-800-53", "r5-5.2.0", "PT-1"),
+            ("encryption", "fedramp", "cr26-v33", "CMU-CSO-UVM"),
+            ("encryption", "cmmc", "2.0-32cfr170", "SC.L2-3.13.11"),
+            ("risk-assessment", "nist-ai-rmf", "1.0", "GOVERN 3.1"),
+        ] {
+            let found = library.entry(entry).unwrap();
+            assert!(
+                !found.codes(framework, edition).iter().any(|c| c == code),
+                "{entry} should not map {framework} {code}"
+            );
+        }
+        // Non-Provider FedRAMP rules (Agency, FedRAMP PMO, Assessor/Marketplace) carry no starter control.
+        for non_provider in ["AGU-AGC-AIP", "REC-IAS-ACC", "MKT-FRP-SOF"] {
+            assert!(
+                library
+                    .entries
+                    .iter()
+                    .all(|entry| !entry.codes("fedramp", "cr26-v33").iter().any(|c| c == non_provider)),
+                "non-provider FedRAMP rule {non_provider} should stay unmapped"
+            );
+        }
+    }
+
+    #[test]
     fn a_code_missing_from_its_pack_or_a_section_fails_validation() {
         let library = parse(SHIPPED).unwrap();
         for code in ["CC99.9", "CC6", "A.5"] {
