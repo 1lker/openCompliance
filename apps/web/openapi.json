@@ -14604,6 +14604,197 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/restore-drills": {
+      "get": {
+        "tags": [
+          "restore_drills"
+        ],
+        "operationId": "listControlRestoreDrills",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 restore drills attached to this control, newest attachments first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlRestoreDrillPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Attached restore drills could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "restore_drills"
+        ],
+        "operationId": "attachControlRestoreDrill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRestoreDrill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This restore drill is already attached to the control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlRestoreDrillResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Restore drill attached as evidence to the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlRestoreDrillResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or restore drill ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or control ownership refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or restore drill unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Restore drill link could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/review-interval": {
       "put": {
         "tags": [
@@ -22460,6 +22651,136 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/installation/identity": {
+      "get": {
+        "tags": [
+          "installation_identity"
+        ],
+        "operationId": "readInstallationIdentity",
+        "responses": {
+          "200": {
+            "description": "Current installation identity and collection pause state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationIdentityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Installation identity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "installation_identity"
+        ],
+        "operationId": "confirmInstallationIdentity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInstallationIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Installation identity confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationIdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid confirmation request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrator or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Installation identity could not be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/internal-audits": {
@@ -33187,6 +33508,259 @@
         "x-required-capability": "public"
       }
     },
+    "/api/recovery/drills": {
+      "get": {
+        "tags": [
+          "restore_drills"
+        ],
+        "operationId": "listRestoreDrills",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 restore-drill records in this workspace, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDrillPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Restore drills could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "restore_drills"
+        ],
+        "operationId": "recordRestoreDrill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRestoreDrill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Matching restore drill already recorded for this requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDrillResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Restore drill recorded in workspace activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDrillResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid restore drill payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrator or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different restore drill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Restore drill could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/recovery/drills/{id}": {
+      "get": {
+        "tags": [
+          "restore_drills"
+        ],
+        "operationId": "readRestoreDrill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Restore drill ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded restore drill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDrillResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid restore drill ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Restore drill unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Restore drill could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -33860,7 +34434,7 @@
         },
         "responses": {
           "200": {
-            "description": "Task closed by decision with the note, or replayed with the same note",
+            "description": "Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note",
             "content": {
               "application/json": {
                 "schema": {
@@ -33910,7 +34484,7 @@
             }
           },
           "409": {
-            "description": "The source closes by a passing run or by fix evidence, or the task closed with another note",
+            "description": "The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note",
             "content": {
               "application/json": {
                 "schema": {
@@ -41105,6 +41679,17 @@
             ],
             "description": "Stored report file a report file download read."
           },
+          "restoreDrill": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityRestoreDrill",
+                "description": "The restore drill recorded by a `restore_drill_recorded` event."
+              }
+            ]
+          },
           "reviewer": {
             "oneOf": [
               {
@@ -41259,6 +41844,41 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ActivityRestoreDrill": {
+        "type": "object",
+        "required": [
+          "id",
+          "performedAt",
+          "sourceBackupDigest",
+          "verifyRecoveryPassed",
+          "durationSeconds"
+        ],
+        "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceBackupDigest": {
+            "type": "string"
+          },
+          "verifyRecoveryPassed": {
+            "type": "boolean"
           }
         }
       },
@@ -42658,6 +43278,27 @@
         },
         "additionalProperties": false
       },
+      "AttachRestoreDrill": {
+        "type": "object",
+        "description": "Request body to attach an existing restore drill to a control.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "restoreDrillId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "restoreDrillId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AttachScopeEntry": {
         "type": "object",
         "required": [
@@ -42715,6 +43356,7 @@
           "overdueReviews",
           "expiredExceptions",
           "overdueRemediations",
+          "disconnectedRemediations",
           "missingOwners",
           "scopeEvidenceGaps",
           "policyReviews",
@@ -42730,6 +43372,10 @@
           "auditorFollowUps": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Unresolved reviewer follow-ups."
+          },
+          "disconnectedRemediations": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open connector remediation tasks whose connector is currently disconnected."
           },
           "expiredExceptions": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -42817,6 +43463,18 @@
               "string",
               "null"
             ]
+          },
+          "connectorDisconnected": {
+            "type": "boolean",
+            "description": "True when the remediation task's connector is currently disconnected."
+          },
+          "connectorDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the remediation task's connector was disconnected; present when `connector_disconnected` is true."
           },
           "controlId": {
             "type": [
@@ -42969,6 +43627,13 @@
                     "description": "The exception recorded on this exact check revision: its proposer, owner, reason and\nexpiry, and once decided its approver, the role they decided as and whether they approved\nit without an independent approver. Read-only here: management decides it, never the\naudit team. Null when the revision has none."
                   }
                 ]
+              },
+              "remediationClosuresWithoutProof": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RemediationClosureWithoutProof"
+                },
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
               }
             }
           }
@@ -47064,7 +47729,8 @@
           "run",
           "evidence",
           "decision",
-          "effectiveness_review"
+          "effectiveness_review",
+          "without_proof"
         ]
       },
       "ClosedTimeliness": {
@@ -47272,6 +47938,35 @@
               "type": "string"
             }
           }
+        ]
+      },
+      "ConfirmInstallationIdentity": {
+        "type": "object",
+        "description": "Request body for confirming installation identity.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "mode"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConfirmableInstallationMode"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmableInstallationMode": {
+        "type": "string",
+        "description": "Identity modes an administrator may confirm an installation as.",
+        "enum": [
+          "production",
+          "drill"
         ]
       },
       "ConflictedControl": {
@@ -48889,6 +49584,123 @@
           },
           "control": {
             "$ref": "#/components/schemas/Control"
+          }
+        }
+      },
+      "ControlRestoreDrillLink": {
+        "type": "object",
+        "description": "A restore drill attached to a control as evidence.",
+        "required": [
+          "id",
+          "controlRevision",
+          "restoreDrillId",
+          "attachedAt",
+          "attachedByMemberId",
+          "attachedBy",
+          "performedAt",
+          "performedByMemberId",
+          "performedBy",
+          "sourceBackupDigest",
+          "verifyRecoveryPassed",
+          "verifyRecoveryReport",
+          "durationSeconds",
+          "recordedAt"
+        ],
+        "properties": {
+          "attachedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attachedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "attachedByMemberId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "performedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "performedByMemberId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "restoreDrillId": {
+            "type": "string"
+          },
+          "sourceBackupDigest": {
+            "type": "string"
+          },
+          "verifyRecoveryPassed": {
+            "type": "boolean"
+          },
+          "verifyRecoveryReport": {
+            "$ref": "#/components/schemas/RecoveryVerificationReport"
+          }
+        }
+      },
+      "ControlRestoreDrillPage": {
+        "type": "object",
+        "description": "Cursor-paged list of restore drills attached to a control.",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlRestoreDrillLink"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ControlRestoreDrillResponse": {
+        "type": "object",
+        "description": "API response containing one control restore-drill attachment.",
+        "required": [
+          "access",
+          "link"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "link": {
+            "$ref": "#/components/schemas/ControlRestoreDrillLink"
           }
         }
       },
@@ -57415,13 +58227,21 @@
             ]
           },
           "status": {
-            "$ref": "#/components/schemas/RemediationTaskStatus"
+            "$ref": "#/components/schemas/FindingRemediationStatus"
           },
           "unowned": {
             "type": "boolean",
             "description": "True when the owner is no longer a current operator, so the item needs a new owner."
           }
         }
+      },
+      "FindingRemediationStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "fixed",
+          "verified"
+        ]
       },
       "FindingRequestBinding": {
         "type": "object",
@@ -60349,7 +61169,8 @@
           "assigned",
           "fixed",
           "returned",
-          "verified"
+          "verified",
+          "closed_without_proof"
         ]
       },
       "HolderKind": {
@@ -61774,6 +62595,80 @@
             "type": "string"
           }
         }
+      },
+      "InstallationIdentity": {
+        "type": "object",
+        "description": "Current installation identity and pause state.",
+        "required": [
+          "mode",
+          "collectionPaused"
+        ],
+        "properties": {
+          "collectionPaused": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/InstallationMode"
+          },
+          "restoredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "restoredFromBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sourceBackupDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InstallationIdentityResponse": {
+        "type": "object",
+        "description": "API response for reading or confirming installation identity.",
+        "required": [
+          "access",
+          "identity"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/InstallationIdentity"
+          }
+        }
+      },
+      "InstallationMode": {
+        "type": "string",
+        "description": "Current identity mode of this Open Compliance installation.",
+        "enum": [
+          "production",
+          "drill",
+          "unconfirmed"
+        ]
       },
       "InternalAuditDetail": {
         "type": "object",
@@ -71216,6 +72111,51 @@
           }
         ]
       },
+      "RecordRestoreDrill": {
+        "type": "object",
+        "description": "Request body to record a restore drill.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "performedAt",
+          "sourceBackupDigest",
+          "verifyRecoveryResult",
+          "durationSeconds"
+        ],
+        "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "sourceBackupDigest": {
+            "type": "string"
+          },
+          "verifyRecoveryResult": {
+            "$ref": "#/components/schemas/RecoveryVerificationReport"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordVendorReview": {
         "allOf": [
           {
@@ -71457,6 +72397,59 @@
           "unverified",
           "recorded"
         ]
+      },
+      "RecoveryDatabaseState": {
+        "type": "string",
+        "description": "Database ledger state reported by `verify-recovery`.",
+        "enum": [
+          "unavailable",
+          "empty",
+          "pending",
+          "incompatible",
+          "current"
+        ]
+      },
+      "RecoveryPrivateEvidence": {
+        "type": "string",
+        "description": "Private evidence verification state reported by `verify-recovery`.",
+        "enum": [
+          "verified",
+          "not_referenced",
+          "store_required",
+          "invalid_store",
+          "unverified",
+          "not_checked"
+        ]
+      },
+      "RecoveryTransientSignIn": {
+        "type": "string",
+        "description": "Transient sign-in state reported by `verify-recovery`.",
+        "enum": [
+          "absent",
+          "present",
+          "not_checked"
+        ]
+      },
+      "RecoveryVerificationReport": {
+        "type": "object",
+        "description": "Structured output of `open-compliance-api verify-recovery`, also accepted when recording a\nrestore drill.",
+        "required": [
+          "database",
+          "transientSignIn",
+          "privateEvidence"
+        ],
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/RecoveryDatabaseState"
+          },
+          "privateEvidence": {
+            "$ref": "#/components/schemas/RecoveryPrivateEvidence"
+          },
+          "transientSignIn": {
+            "$ref": "#/components/schemas/RecoveryTransientSignIn"
+          }
+        },
+        "additionalProperties": false
       },
       "ReenterScopeEntry": {
         "type": "object",
@@ -71727,6 +72720,59 @@
         },
         "additionalProperties": false
       },
+      "RemediationClosureWithoutProof": {
+        "type": "object",
+        "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
+        "required": [
+          "taskId",
+          "failureCheckId",
+          "failedAt",
+          "openedAt",
+          "closedAt",
+          "closedBy",
+          "reason"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "connectorDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "failedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failureCheckId": {
+            "type": "string"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        }
+      },
       "RemediationHistoryEntry": {
         "type": "object",
         "required": [
@@ -71867,6 +72913,7 @@
           "sourceKind",
           "sourceId",
           "title",
+          "connectorDisconnected",
           "failedAt",
           "unowned",
           "overdue",
@@ -71906,12 +72953,32 @@
               }
             ]
           },
+          "closedConnectorDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For a task closed without proof while its connector was disconnected, the disconnect\ntimestamp recorded at closure (preserved even if the connector reconnects later)."
+          },
           "closureNote": {
             "type": [
               "string",
               "null"
             ],
             "description": "Why the task was closed, for a task closed by decision."
+          },
+          "connectorDisconnected": {
+            "type": "boolean",
+            "description": "True when the task depends on a connector for proof and that connector is currently\ndisconnected."
+          },
+          "connectorDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the task's connector was disconnected; null while connected or for non-connector tasks."
           },
           "defaultDueOn": {
             "type": [
@@ -72119,7 +73186,8 @@
         "enum": [
           "open",
           "fixed",
-          "verified"
+          "verified",
+          "closed_without_proof"
         ]
       },
       "ReopenEngagement": {
@@ -73047,6 +74115,101 @@
             }
           }
         ]
+      },
+      "RestoreDrill": {
+        "type": "object",
+        "description": "A recorded workspace restore drill.",
+        "required": [
+          "id",
+          "performedAt",
+          "performedByMemberId",
+          "performedBy",
+          "sourceBackupDigest",
+          "verifyRecoveryPassed",
+          "verifyRecoveryReport",
+          "durationSeconds",
+          "recordedAt"
+        ],
+        "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "performedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "performedByMemberId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceBackupDigest": {
+            "type": "string"
+          },
+          "verifyRecoveryPassed": {
+            "type": "boolean"
+          },
+          "verifyRecoveryReport": {
+            "$ref": "#/components/schemas/RecoveryVerificationReport"
+          }
+        }
+      },
+      "RestoreDrillPage": {
+        "type": "object",
+        "description": "Cursor-paged list of restore drills for a workspace.",
+        "required": [
+          "access",
+          "drills",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "drills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreDrill"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RestoreDrillResponse": {
+        "type": "object",
+        "description": "API response containing one restore drill.",
+        "required": [
+          "access",
+          "drill"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "drill": {
+            "$ref": "#/components/schemas/RestoreDrill"
+          }
+        }
       },
       "ResumeDsrClock": {
         "type": "object",
@@ -76075,6 +77238,13 @@
                     "description": "The exception recorded on this check revision: its proposer, reason and expiry, and once\ndecided its approver, the role they decided as, and whether they approved it without an\nindependent approver. People are named without their membership status."
                   }
                 ]
+              },
+              "remediationClosuresWithoutProof": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RemediationClosureWithoutProof"
+                },
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
               }
             }
           }
@@ -83084,6 +84254,18 @@
               "string",
               "null"
             ]
+          },
+          "connectorDisconnected": {
+            "type": "boolean",
+            "description": "True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects."
+          },
+          "connectorDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a remediation task's connector was disconnected; present when `connector_disconnected` is true."
           },
           "count": {
             "type": "integer",

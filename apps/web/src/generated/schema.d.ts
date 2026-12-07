@@ -2308,6 +2308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/restore-drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlRestoreDrills"];
+        put?: never;
+        post: operations["attachControlRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/review-interval": {
         parameters: {
             query?: never;
@@ -3390,6 +3406,22 @@ export interface paths {
         get: operations["listIncidentTimeline"];
         put?: never;
         post: operations["appendIncidentTimeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/installation/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInstallationIdentity"];
+        put?: never;
+        post: operations["confirmInstallationIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4745,6 +4777,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recovery/drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRestoreDrills"];
+        put?: never;
+        post: operations["recordRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recovery/drills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRestoreDrill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -5911,6 +5975,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
+            restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
             reviewer: null | components["schemas"]["PersonRef"];
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
@@ -5944,6 +6009,16 @@ export interface components {
             access: components["schemas"]["Member"];
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
+        };
+        ActivityRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
         };
         ActivityRiskAcceptance: {
             proposedBy: components["schemas"]["PersonRef"];
@@ -6388,6 +6463,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body to attach an existing restore drill to a control. */
+        AttachRestoreDrill: {
+            memberId: string;
+            restoreDrillId: string;
+            workspaceId: string;
+        };
         AttachScopeEntry: {
             /** Format: int32 */
             expectedRevision: number;
@@ -6409,6 +6490,8 @@ export interface components {
         AttentionGroups: {
             /** @description Unresolved reviewer follow-ups. */
             auditorFollowUps: components["schemas"]["AttentionGroup"];
+            /** @description Open connector remediation tasks whose connector is currently disconnected. */
+            disconnectedRemediations: components["schemas"]["AttentionGroup"];
             /** @description Approved exceptions past expiry whose check still fails and has no verified retest. */
             expiredExceptions: components["schemas"]["AttentionGroup"];
             /**
@@ -6441,6 +6524,13 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
+            /** @description True when the remediation task's connector is currently disconnected. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When the remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * @description The control an evidence request asks evidence for, or whose review opened a remediation
              *     task.
@@ -6480,6 +6570,11 @@ export interface components {
             access: components["schemas"]["Member"];
             coveredBy: null | components["schemas"]["CoveringException"];
             exception: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         AuditEngagement: {
             /**
@@ -7527,7 +7622,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review";
+        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof";
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -7583,6 +7678,17 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        /** @description Request body for confirming installation identity. */
+        ConfirmInstallationIdentity: {
+            memberId: string;
+            mode: components["schemas"]["ConfirmableInstallationMode"];
+            workspaceId: string;
+        };
+        /**
+         * @description Identity modes an administrator may confirm an installation as.
+         * @enum {string}
+         */
+        ConfirmableInstallationMode: "production" | "drill";
         ConflictedControl: {
             controlId: string;
             owner: components["schemas"]["PersonRef"];
@@ -8039,6 +8145,40 @@ export interface components {
         ControlResponse: {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
+        };
+        /** @description A restore drill attached to a control as evidence. */
+        ControlRestoreDrillLink: {
+            /** Format: date-time */
+            attachedAt: string;
+            attachedBy: components["schemas"]["PersonRef"];
+            attachedByMemberId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            restoreDrillId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills attached to a control. */
+        ControlRestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["ControlRestoreDrillLink"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one control restore-drill attachment. */
+        ControlRestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["ControlRestoreDrillLink"];
         };
         /** @description One recorded review. */
         ControlReview: {
@@ -10576,10 +10716,12 @@ export interface components {
             overdue: boolean;
             owner: null | components["schemas"]["PersonRef"];
             severity: null | components["schemas"]["Severity"];
-            status: components["schemas"]["RemediationTaskStatus"];
+            status: components["schemas"]["FindingRemediationStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
             unowned: boolean;
         };
+        /** @enum {string} */
+        FindingRemediationStatus: "open" | "fixed" | "verified";
         FindingRequestBinding: {
             memberId: string;
             requestId: string;
@@ -11388,7 +11530,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "fixed" | "returned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -11762,6 +11904,29 @@ export interface components {
             conflictedControls: components["schemas"]["ConflictedControl"][];
             error: string;
         };
+        /** @description Current installation identity and pause state. */
+        InstallationIdentity: {
+            collectionPaused: boolean;
+            /** Format: date-time */
+            confirmedAt?: string | null;
+            confirmedBy?: string | null;
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredAt?: string | null;
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+            sourceBackupDigest?: string | null;
+        };
+        /** @description API response for reading or confirming installation identity. */
+        InstallationIdentityResponse: {
+            access: components["schemas"]["Member"];
+            identity: components["schemas"]["InstallationIdentity"];
+        };
+        /**
+         * @description Current identity mode of this Open Compliance installation.
+         * @enum {string}
+         */
+        InstallationMode: "production" | "drill" | "unconfirmed";
         InternalAuditDetail: {
             areasCovered: string | null;
             /** Format: date */
@@ -14370,6 +14535,19 @@ export interface components {
             reportFileId?: string | null;
             summary: string;
         };
+        /** @description Request body to record a restore drill. */
+        RecordRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            memberId: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            requestId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryResult: components["schemas"]["RecoveryVerificationReport"];
+            workspaceId: string;
+        };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: null | components["schemas"]["CertificateInput"];
             decision: components["schemas"]["VendorReviewDecision"];
@@ -14425,6 +14603,30 @@ export interface components {
         RecordedEvidenceStatus: "current" | "stale" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
+        /**
+         * @description Database ledger state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryDatabaseState: "unavailable" | "empty" | "pending" | "incompatible" | "current";
+        /**
+         * @description Private evidence verification state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryPrivateEvidence: "verified" | "not_referenced" | "store_required" | "invalid_store" | "unverified" | "not_checked";
+        /**
+         * @description Transient sign-in state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryTransientSignIn: "absent" | "present" | "not_checked";
+        /**
+         * @description Structured output of `open-compliance-api verify-recovery`, also accepted when recording a
+         *     restore drill.
+         */
+        RecoveryVerificationReport: {
+            database: components["schemas"]["RecoveryDatabaseState"];
+            privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
+            transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
+        };
         ReenterScopeEntry: {
             /** @description The latest, retired period this new period follows. */
             expectedPeriodId: string;
@@ -14522,6 +14724,26 @@ export interface components {
             reason: string;
             requestId: string;
         };
+        /**
+         * @description A connector remediation task closed without proof while its connector was disconnected,
+         *     shown alongside the failed check in auditor engagement views and handoffs.
+         */
+        RemediationClosureWithoutProof: {
+            /** Format: date-time */
+            closedAt: string;
+            closedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            connectorDisconnectedAt?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            /** Format: date-time */
+            failedAt: string;
+            failureCheckId: string;
+            /** Format: date-time */
+            openedAt: string;
+            reason: string;
+            taskId: string;
+        };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -14555,8 +14777,24 @@ export interface components {
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
+            /**
+             * Format: date-time
+             * @description For a task closed without proof while its connector was disconnected, the disconnect
+             *     timestamp recorded at closure (preserved even if the connector reconnects later).
+             */
+            closedConnectorDisconnectedAt?: string | null;
             /** @description Why the task was closed, for a task closed by decision. */
             closureNote?: string | null;
+            /**
+             * @description True when the task depends on a connector for proof and that connector is currently
+             *     disconnected.
+             */
+            connectorDisconnected: boolean;
+            /**
+             * Format: date-time
+             * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -14624,7 +14862,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "fixed" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified" | "closed_without_proof";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -14907,6 +15145,33 @@ export interface components {
         RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
+        };
+        /** @description A recorded workspace restore drill. */
+        RestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills for a workspace. */
+        RestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            drills: components["schemas"]["RestoreDrill"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one restore drill. */
+        RestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            drill: components["schemas"]["RestoreDrill"];
         };
         ResumeDsrClock: {
             memberId: string;
@@ -15777,6 +16042,11 @@ export interface components {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
             exception?: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         /** @description The exact version and digest frozen when the engagement was created. */
         SelectedDocumentVersion: {
@@ -17707,6 +17977,13 @@ export interface components {
         };
         WorkItem: {
             checkId: string | null;
+            /** @description True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When a remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: int64
              * @description Records this row stands for. Above one, the row is every item of its kind in its group, and
@@ -29617,6 +29894,158 @@ export interface operations {
             };
         };
     };
+    listControlRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore drills attached to this control, newest attachments first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attached restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description This restore drill is already attached to the control */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill attached as evidence to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid control or restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     setControlReviewInterval: {
         parameters: {
             query?: never;
@@ -35770,6 +36199,122 @@ export interface operations {
                 };
             };
             /** @description Timeline entry could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current installation identity and collection pause state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation identity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmInstallationIdentity"];
+            };
+        };
+        responses: {
+            /** @description Installation identity confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Invalid confirmation request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation identity could not be confirmed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -44119,6 +44664,220 @@ export interface operations {
             };
         };
     };
+    listRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore-drill records in this workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description Matching restore drill already recorded for this requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill recorded in workspace activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId was already used for a different restore drill */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Restore drill ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded restore drill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -44652,7 +45411,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed by decision with the note, or replayed with the same note */
+            /** @description Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -44697,7 +45456,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes by a passing run or by fix evidence, or the task closed with another note */
+            /** @description The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note */
             409: {
                 headers: {
                     [name: string]: unknown;
