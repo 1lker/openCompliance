@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { formatDetailText, formatFrameworkText } from "../src/migrations/labels";
 import type {
   MigrationCounts,
   MigrationFindingItem,
@@ -2438,4 +2442,25 @@ test("renders neutral fallback marks on unmapped Drata audit rows alongside mapp
   await expect(unmappedAuditRow.locator('[data-mark="file"]')).toHaveCount(0);
   await expect(unmappedAuditRow.locator('[data-mark="monogram"]')).toHaveCount(0);
   await expect(unmappedAuditRow.locator(".oc-mark-tile")).toHaveAttribute("aria-hidden", "true");
+});
+
+test("formats every shipped framework pack slug into a readable label", () => {
+  const shippedDir = join(fileURLToPath(new URL("..", import.meta.url)), "../api/framework-packs");
+  const files = readdirSync(shippedDir).filter((name) => name.endsWith(".json"));
+  expect(files.length).toBeGreaterThan(0);
+  for (const file of files) {
+    const pack = JSON.parse(readFileSync(join(shippedDir, file), "utf8")) as { framework: string; edition: string };
+    const withEdition = `${pack.framework}/${pack.edition}`;
+    const formattedWithEdition = formatFrameworkText(`Pack ${withEdition} is active.`);
+    expect(formattedWithEdition, withEdition).not.toContain(withEdition);
+    expect(formattedWithEdition, withEdition).not.toContain(`/${pack.edition}`);
+
+    const bareInput = `Framework ${pack.framework} requires review.`;
+    const formattedBare = formatFrameworkText(bareInput);
+    expect(formattedBare, pack.framework).not.toBe(bareInput);
+
+    const detailFormatted = formatDetailText(`Mapped ${withEdition} on 2026-12-07.`);
+    expect(detailFormatted, withEdition).not.toContain(withEdition);
+    expect(detailFormatted, withEdition).not.toContain("2026-12-07");
+  }
 });

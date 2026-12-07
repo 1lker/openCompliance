@@ -1871,4 +1871,38 @@ mod tests {
             assert_eq!(names, sorted, "{prefix} block must stay alphabetical");
         }
     }
+
+    #[test]
+    fn no_test_supports_a_requirement_of_the_us_packs_yet() {
+        // Direct test mappings for the ten US packs ship in a dedicated follow-up after
+        // test-by-test review; starter controls that name shipped tests do not make those tests
+        // count directly for the US packs.
+        let us_packs = [
+            "nist-csf",
+            "nist-sp-800-53",
+            "nist-sp-800-171",
+            "cmmc",
+            "fedramp",
+            "nist-ai-rmf",
+            "hipaa-security-rule",
+            "ccpa-cpra",
+            "nydfs-500",
+            "ftc-safeguards",
+        ];
+        for framework in us_packs {
+            assert!(
+                SHIPPED.iter().any(|rule| inherited(rule)
+                    .iter()
+                    .any(|(mapped_to, _)| mapped_to == framework)),
+                "{framework}: no starter control of a test maps to it"
+            );
+        }
+        for rule in SHIPPED {
+            let mapped: Vec<_> = direct_codes(rule.rule.id)
+                .into_iter()
+                .filter(|(framework, _)| us_packs.contains(&framework.as_str()))
+                .collect();
+            assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+        }
+    }
 }

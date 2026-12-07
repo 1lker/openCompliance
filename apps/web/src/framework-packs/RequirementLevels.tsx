@@ -1,36 +1,70 @@
 import { Text } from "@astryxdesign/core/Text";
-import { Facts } from "../ui/layout";
+import { DateText } from "../ui/DateText";
+import { Facts, type FactItem } from "../ui/layout";
+import {
+  formatDetailValue,
+  requirementAppliesFrom,
+  requirementBaselines,
+  requirementCriticalityLevels,
+  requirementLevel,
+  requirementMaturityLevels,
+  requirementRiskClass,
+  requirementRole,
+  requirementSpecificationType,
+} from "./requirementDetails";
 import type { Requirement } from "./transport";
 
-/** The non-empty texts of a value the source gives as one text or a list; anything else gives none. */
-function texts(value: unknown): string[] {
-  const items = typeof value === "string" ? value.split(",") : Array.isArray(value) ? value : [];
-  return items.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean);
-}
-
 /**
- * The level facts a pack's source gives a requirement, in the source's own words: a guide's criticality
- * level and a maturity model's levels. A requirement whose source gives none, or gives a value of another
- * shape, has no entries.
+ * The classification and applicability facts a pack's source gives a requirement: baselines,
+ * level, criticality or maturity levels, specification type, risk class, role, and effective date.
+ * A requirement whose source gives none, or gives values of another shape, renders nothing.
  */
-function levelFacts(requirement: Requirement): { label: string; value: string }[] {
-  const details: Record<string, unknown> = requirement.details ?? {};
-  const criticality = typeof details.criticalityLevel === "string" ? texts(details.criticalityLevel) : [];
-  const maturity = Array.isArray(details.maturityLevels) ? texts(details.maturityLevels) : [];
-  const facts: { label: string; value: string }[] = [];
-  if (criticality.length) facts.push({ label: "Criticality level", value: criticality.join(", ") });
-  if (maturity.length) facts.push({ label: "Maturity levels", value: maturity.join(", ") });
+function requirementDetailFacts(requirement: Requirement): FactItem[] {
+  const baselines = requirementBaselines(requirement);
+  const level = requirementLevel(requirement);
+  const criticality = requirementCriticalityLevels(requirement);
+  const maturity = requirementMaturityLevels(requirement);
+  const specificationType = requirementSpecificationType(requirement);
+  const riskClass = requirementRiskClass(requirement);
+  const role = requirementRole(requirement);
+  const appliesFrom = requirementAppliesFrom(requirement);
+
+  const facts: FactItem[] = [];
+  if (baselines.length > 0) {
+    facts.push({ label: "Baselines", value: <Text>{baselines.map(formatDetailValue).join(", ")}</Text> });
+  }
+  if (level) {
+    facts.push({ label: "Level", value: <Text>{formatDetailValue(level)}</Text> });
+  }
+  if (criticality.length > 0) {
+    facts.push({ label: "Criticality level", value: <Text>{criticality.join(", ")}</Text> });
+  }
+  if (maturity.length > 0) {
+    facts.push({ label: "Maturity levels", value: <Text>{maturity.join(", ")}</Text> });
+  }
+  if (specificationType) {
+    facts.push({ label: "Specification type", value: <Text>{formatDetailValue(specificationType)}</Text> });
+  }
+  if (riskClass) {
+    facts.push({ label: "Risk class", value: <Text>{formatDetailValue(riskClass)}</Text> });
+  }
+  if (role) {
+    facts.push({ label: "Role", value: <Text>{formatDetailValue(role)}</Text> });
+  }
+  if (appliesFrom) {
+    facts.push({ label: "Applies from", value: <Text><DateText value={appliesFrom} /></Text> });
+  }
   return facts;
 }
 
 export default function RequirementLevels({ requirement }: { requirement: Requirement }) {
-  const facts = levelFacts(requirement);
+  const facts = requirementDetailFacts(requirement);
   if (facts.length === 0) return null;
   return (
     <Facts
       placement="peek"
       aria-label="Requirement levels"
-      items={facts.map((fact) => ({ label: fact.label, value: <Text>{fact.value}</Text> }))}
+      items={facts}
     />
   );
 }
