@@ -482,7 +482,7 @@ export default function InternalAuditsView({
           ) : cadence.data ? (
             <>
               <MetadataList
-                orientation={narrow ? "vertical" : "horizontal"}
+                orientation="vertical"
                 columns="multi"
                 label={{ position: "top" }}
                 aria-label="Governance review cadences"

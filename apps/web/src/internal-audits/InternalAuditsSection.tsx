@@ -6,8 +6,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,13 +31,10 @@ import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
 
-const STATUS_OPTIONS = [
-  { value: "", label: "All statuses" },
-  ...(Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
-    value,
-    label: AUDIT_STATUS_LABELS[value],
-  })),
-];
+const STATUS_OPTIONS = (Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
+  value,
+  label: AUDIT_STATUS_LABELS[value],
+}));
 
 function matchesAudit(audit: InternalAudit, term: string): boolean {
   const auditorText = audit.auditor ? personName(audit.auditor) : audit.auditorName;
@@ -326,18 +323,20 @@ export default function InternalAuditsSection({
         <TextInput
           label="Search internal audits"
           isLabelHidden
-          placeholder="Search audits or auditors"
+          placeholder="Search audits"
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
           width={narrow ? "100%" : undefined}
         />
-        <Selector
+        <MultiSelector
           label="Status"
           isLabelHidden
+          placeholder="Any status"
+          hasClear
           options={STATUS_OPTIONS}
-          value={route.status}
-          onChange={(value) => onNavigate({ status: value ?? "", page: 1, before: null }, true)}
+          value={route.status ? [route.status] : []}
+          onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
           width={narrow ? "100%" : undefined}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>

@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -15,7 +15,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { scopeKinds } from "../program-scope/transport";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
@@ -74,7 +73,6 @@ export default function InternalAuditRecord({
   onRaiseNonconformity: (detail: InternalAuditDetail, finding: InternalAuditFinding) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
   const isPinned = Boolean(pinned?.revision !== undefined || pinned?.engagementId);
   const canMutate = operator && !isPinned;
@@ -114,17 +112,15 @@ export default function InternalAuditRecord({
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            <EmptyState
-              headingLevel={1}
-              title="Internal audit not found"
-              description="It may not exist or may not be shared with you."
-              actions={<Button label="Back to internal audits" variant="secondary" onClick={onBack} />}
-            />
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          <EmptyState
+            headingLevel={1}
+            title="Internal audit not found"
+            description="It may not exist or may not be shared with you."
+            actions={<Button label="Back to internal audits" variant="secondary" onClick={onBack} />}
+          />
+        </VStack>
       </Layout>
     );
   }
@@ -132,33 +128,30 @@ export default function InternalAuditRecord({
   if (!detail || !audit) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            {detailQuery.isError ? (
-              <Banner
-                status="error"
-                role="alert"
-                title="Could not load internal audit"
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-              />
-            ) : (
-              <VStack gap={3} role="status" aria-busy="true" aria-label="Loading internal audit">
-                <Skeleton height="var(--spacing-8)" width="45%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-              </VStack>
-            )}
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          {detailQuery.isError ? (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load internal audit"
+              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+            />
+          ) : (
+            <VStack gap={3} role="status" aria-busy="true" aria-label="Loading internal audit">
+              <Skeleton height="var(--spacing-8)" width="45%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+            </VStack>
+          )}
+        </VStack>
       </Layout>
     );
   }
 
   return (
     <Layout height="auto" contentWidth={960} padding={0}>
-      <LayoutContent padding={0} isScrollable={false}>
-        <VStack gap={6}>
+      <VStack gap={6} maxWidth={960}>
           <VStack gap={3}>
             {crumbs}
             <PageHeader
@@ -202,7 +195,7 @@ export default function InternalAuditRecord({
           )}
 
           <MetadataList
-            orientation={narrow ? "vertical" : "horizontal"}
+            orientation="vertical"
             columns="multi"
             label={{ position: "top" }}
           >
@@ -469,8 +462,7 @@ export default function InternalAuditRecord({
               )}
             </Region>
           )}
-        </VStack>
-      </LayoutContent>
+      </VStack>
     </Layout>
   );
 }

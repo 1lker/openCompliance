@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -16,7 +16,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { withRequestTimeout } from "../requestTimeout";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
@@ -96,7 +95,6 @@ export default function ManagementReviewRecord({
   onChanged: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
   const isPinned = Boolean(pinned?.revision !== undefined || pinned?.engagementId);
   const canMutate = operator && !isPinned;
@@ -232,17 +230,15 @@ export default function ManagementReviewRecord({
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            <EmptyState
-              headingLevel={1}
-              title="Management review not found"
-              description="It may not exist or may not be shared with you."
-              actions={<Button label="Back to management reviews" variant="secondary" onClick={onBack} />}
-            />
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          <EmptyState
+            headingLevel={1}
+            title="Management review not found"
+            description="It may not exist or may not be shared with you."
+            actions={<Button label="Back to management reviews" variant="secondary" onClick={onBack} />}
+          />
+        </VStack>
       </Layout>
     );
   }
@@ -250,25 +246,23 @@ export default function ManagementReviewRecord({
   if (!detail || !review) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            {detailQuery.isError ? (
-              <Banner
-                status="error"
-                role="alert"
-                title="Could not load management review"
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-              />
-            ) : (
-              <VStack gap={3} role="status" aria-busy="true" aria-label="Loading management review">
-                <Skeleton height="var(--spacing-8)" width="45%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-              </VStack>
-            )}
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          {detailQuery.isError ? (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load management review"
+              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+            />
+          ) : (
+            <VStack gap={3} role="status" aria-busy="true" aria-label="Loading management review">
+              <Skeleton height="var(--spacing-8)" width="45%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+            </VStack>
+          )}
+        </VStack>
       </Layout>
     );
   }
@@ -278,8 +272,7 @@ export default function ManagementReviewRecord({
 
   return (
     <Layout height="auto" contentWidth={960} padding={0}>
-      <LayoutContent padding={0} isScrollable={false}>
-        <VStack gap={6}>
+      <VStack gap={6} maxWidth={960}>
           <VStack gap={3}>
             {crumbs}
             <PageHeader
@@ -338,7 +331,7 @@ export default function ManagementReviewRecord({
           )}
 
           <MetadataList
-            orientation={narrow ? "vertical" : "horizontal"}
+            orientation="vertical"
             columns="multi"
             label={{ position: "top" }}
           >
@@ -680,8 +673,7 @@ export default function ManagementReviewRecord({
               )}
             </Region>
           )}
-        </VStack>
-      </LayoutContent>
+      </VStack>
     </Layout>
   );
 }

@@ -6,8 +6,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,13 +29,10 @@ import { ReviewStatusText } from "./StatusBadges";
 import { listManagementReviews } from "./transport";
 import type { ManagementReview, ManagementReviewStatus } from "./types";
 
-const STATUS_OPTIONS = [
-  { value: "", label: "All statuses" },
-  ...(Object.keys(REVIEW_STATUS_LABELS) as ManagementReviewStatus[]).map((value) => ({
-    value,
-    label: REVIEW_STATUS_LABELS[value],
-  })),
-];
+const STATUS_OPTIONS = (Object.keys(REVIEW_STATUS_LABELS) as ManagementReviewStatus[]).map((value) => ({
+  value,
+  label: REVIEW_STATUS_LABELS[value],
+}));
 
 function matchesReview(review: ManagementReview, term: string): boolean {
   return review.title.toLowerCase().includes(term)
@@ -307,18 +304,20 @@ export default function ManagementReviewsSection({
         <TextInput
           label="Search management reviews"
           isLabelHidden
-          placeholder="Search management reviews"
+          placeholder="Search reviews"
           type="search"
           value={route.q}
           onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
           width={narrow ? "100%" : undefined}
         />
-        <Selector
+        <MultiSelector
           label="Status"
           isLabelHidden
+          placeholder="Any status"
+          hasClear
           options={STATUS_OPTIONS}
-          value={route.status}
-          onChange={(value) => onNavigate({ status: value ?? "", page: 1, before: null }, true)}
+          value={route.status ? [route.status] : []}
+          onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
           width={narrow ? "100%" : undefined}
         />
         <Text type="supporting" color="secondary" role="status" hasTabularNumbers>

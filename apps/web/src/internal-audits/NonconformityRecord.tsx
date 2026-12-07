@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -123,17 +123,15 @@ export default function NonconformityRecord({
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            <EmptyState
-              headingLevel={1}
-              title="Corrective action not found"
-              description="It may not exist or may not be shared with you."
-              actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
-            />
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          <EmptyState
+            headingLevel={1}
+            title="Corrective action not found"
+            description="It may not exist or may not be shared with you."
+            actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
+          />
+        </VStack>
       </Layout>
     );
   }
@@ -141,25 +139,23 @@ export default function NonconformityRecord({
   if (!detail || !nc) {
     return (
       <Layout height="auto" contentWidth={960} padding={0}>
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>
-            {crumbs}
-            {detailQuery.isError ? (
-              <Banner
-                status="error"
-                role="alert"
-                title="Could not load corrective action"
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-              />
-            ) : (
-              <VStack gap={3} role="status" aria-busy="true" aria-label="Loading corrective action">
-                <Skeleton height="var(--spacing-8)" width="45%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-                <Skeleton height="var(--spacing-12)" width="100%" />
-              </VStack>
-            )}
-          </VStack>
-        </LayoutContent>
+        <VStack gap={6} maxWidth={960}>
+          {crumbs}
+          {detailQuery.isError ? (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load corrective action"
+              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+            />
+          ) : (
+            <VStack gap={3} role="status" aria-busy="true" aria-label="Loading corrective action">
+              <Skeleton height="var(--spacing-8)" width="45%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+              <Skeleton height="var(--spacing-12)" width="100%" />
+            </VStack>
+          )}
+        </VStack>
       </Layout>
     );
   }
@@ -172,8 +168,7 @@ export default function NonconformityRecord({
 
   return (
     <Layout height="auto" contentWidth={960} padding={0}>
-      <LayoutContent padding={0} isScrollable={false}>
-        <VStack gap={6}>
+      <VStack gap={6} maxWidth={960}>
           <VStack gap={3}>
             {crumbs}
             <PageHeader
@@ -218,7 +213,7 @@ export default function NonconformityRecord({
           )}
 
           <MetadataList
-            orientation={narrow ? "vertical" : "horizontal"}
+            orientation="vertical"
             columns="multi"
             label={{ position: "top" }}
           >
@@ -284,7 +279,7 @@ export default function NonconformityRecord({
                     </ProseBlock>
                   )}
                   <MetadataList
-                    orientation={narrow ? "vertical" : "horizontal"}
+                    orientation="vertical"
                     columns="multi"
                     label={{ position: "top" }}
                   >
@@ -311,7 +306,7 @@ export default function NonconformityRecord({
                   <Divider />
                   <Region title="Linked source">
                     <MetadataList
-                      orientation={narrow ? "vertical" : "horizontal"}
+                      orientation="vertical"
                       columns="multi"
                       label={{ position: "top" }}
                     >
@@ -482,8 +477,7 @@ export default function NonconformityRecord({
               )}
             </Region>
           )}
-        </VStack>
-      </LayoutContent>
+      </VStack>
     </Layout>
   );
 }
