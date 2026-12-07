@@ -798,41 +798,25 @@ mod tests {
                 "hipaa-security-rule",
                 86,
                 74,
-                &[
-                    "45 CFR Part 164, Subpart C",
-                    "17 U.S.C.",
-                    "public domain",
-                ],
+                &["45 CFR Part 164, Subpart C", "17 U.S.C.", "public domain"],
             ),
             (
                 "ccpa-cpra",
                 81,
                 67,
-                &[
-                    "cppa.ca.gov/regulations/",
-                    "Barclays",
-                    "Westlaw",
-                ],
+                &["cppa.ca.gov/regulations/", "Barclays", "Westlaw"],
             ),
             (
                 "nydfs-500",
                 91,
                 75,
-                &[
-                    "23 NYCRR Part 500",
-                    "NYDFS",
-                    "Westlaw",
-                ],
+                &["23 NYCRR Part 500", "NYDFS", "Westlaw"],
             ),
             (
                 "ftc-safeguards",
                 56,
                 43,
-                &[
-                    "16 CFR Part 314",
-                    "17 U.S.C.",
-                    "public domain",
-                ],
+                &["16 CFR Part 314", "17 U.S.C.", "public domain"],
             ),
         ];
         for (framework, entries, requirements, credits) in expected {
@@ -910,13 +894,18 @@ mod tests {
         let cmmc_mappable = cmmc.mappable();
         let mut level_counts = std::collections::HashMap::new();
         for requirement in &cmmc.file.requirements {
-            let level = detail(requirement, "level")
-                .and_then(|value| value.as_str().map(str::to_owned));
+            let level =
+                detail(requirement, "level").and_then(|value| value.as_str().map(str::to_owned));
             if cmmc_mappable.contains(requirement.identifier.as_str()) {
-                let level = level.unwrap_or_else(|| panic!("{} lacks level", requirement.identifier));
+                let level =
+                    level.unwrap_or_else(|| panic!("{} lacks level", requirement.identifier));
                 *level_counts.entry(level).or_insert(0usize) += 1;
             } else {
-                assert!(level.is_none(), "section {} states a level", requirement.identifier);
+                assert!(
+                    level.is_none(),
+                    "section {} states a level",
+                    requirement.identifier
+                );
             }
         }
         assert_eq!(level_counts.get("L1"), Some(&15));
@@ -959,7 +948,11 @@ mod tests {
             detail(find_req(fedramp, "REC-IAS-ACC"), "riskClass"),
             Some(serde_json::json!("Program-wide (no CSO class)"))
         );
-        assert!(fedramp_mappable.iter().any(|r| r.identifier == "CMU-CSO-UVM"));
+        assert!(
+            fedramp_mappable
+                .iter()
+                .any(|r| r.identifier == "CMU-CSO-UVM")
+        );
 
         // HIPAA Security Rule: 15 parent Standards mappable, 5 non-operative leaves marked section.
         let hipaa = pack_of("hipaa-security-rule");

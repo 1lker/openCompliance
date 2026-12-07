@@ -523,22 +523,57 @@ mod tests {
         // Out-of-scope and non-direct requirements stay unmapped gaps rather than guessed links.
         for (entry, framework, edition, code) in [
             ("data-protection-policy", "ccpa-cpra", "2026", "CCR-7011"),
-            ("data-protection-policy", "nist-sp-800-53", "r5-5.2.0", "PT-1"),
+            (
+                "data-protection-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "PT-1",
+            ),
             ("encryption", "fedramp", "cr26-v33", "CMU-CSO-UVM"),
             ("encryption", "fedramp", "cr26-v33", "CMU-CSO-CMD"),
             ("encryption", "fedramp", "cr26-v33", "KSI-SVC-VCM"),
             ("encryption", "cmmc", "2.0-32cfr170", "SC.L2-3.13.11"),
             ("risk-assessment", "nist-ai-rmf", "1.0", "GOVERN 3.1"),
-            ("roles-and-responsibilities", "cmmc", "2.0-32cfr170", "AT.L2-3.2.2"),
-            ("leadership-oversight", "cmmc", "2.0-32cfr170", "CA.L2-3.12.3"),
-            ("change-management-policy", "cmmc", "2.0-32cfr170", "CM.L2-3.4.8"),
+            (
+                "roles-and-responsibilities",
+                "cmmc",
+                "2.0-32cfr170",
+                "AT.L2-3.2.2",
+            ),
+            (
+                "leadership-oversight",
+                "cmmc",
+                "2.0-32cfr170",
+                "CA.L2-3.12.3",
+            ),
+            (
+                "change-management-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "CM.L2-3.4.8",
+            ),
             ("security-policy", "cmmc", "2.0-32cfr170", "AT.L2-3.2.1"),
             ("internal-audit", "nist-sp-800-171", "r3", "03.12.03"),
             ("legal-requirements", "nist-sp-800-171", "r3", "03.14.08"),
-            ("admin-two-step-verification", "fedramp", "cr26-v33", "KSI-IAM-APM"),
-            ("information-classification", "fedramp", "cr26-v33", "KSI-MLA-ALA"),
+            (
+                "admin-two-step-verification",
+                "fedramp",
+                "cr26-v33",
+                "KSI-IAM-APM",
+            ),
+            (
+                "information-classification",
+                "fedramp",
+                "cr26-v33",
+                "KSI-MLA-ALA",
+            ),
             ("business-continuity", "nist-ai-rmf", "1.0", "MEASURE 2.7"),
-            ("vulnerability-management", "nist-ai-rmf", "1.0", "MEASURE 2.7"),
+            (
+                "vulnerability-management",
+                "nist-ai-rmf",
+                "1.0",
+                "MEASURE 2.7",
+            ),
         ] {
             let found = library.entry(entry).unwrap();
             assert!(
@@ -549,10 +584,10 @@ mod tests {
         // Non-Provider FedRAMP rules (Agency, FedRAMP PMO, Assessor/Marketplace) carry no starter control.
         for non_provider in ["AGU-AGC-AIP", "REC-IAS-ACC", "MKT-FRP-SOF"] {
             assert!(
-                library
-                    .entries
+                library.entries.iter().all(|entry| !entry
+                    .codes("fedramp", "cr26-v33")
                     .iter()
-                    .all(|entry| !entry.codes("fedramp", "cr26-v33").iter().any(|c| c == non_provider)),
+                    .any(|c| c == non_provider)),
                 "non-provider FedRAMP rule {non_provider} should stay unmapped"
             );
         }

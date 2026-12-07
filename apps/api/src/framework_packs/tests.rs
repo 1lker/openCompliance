@@ -1507,7 +1507,13 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
 
     // US packs carry baselines, levels, risk classes, and parent requirements marked mappable.
     let sp80053 = "/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0";
-    let (_, sp_view) = call(&app, &format!("{sp80053}/requirements"), Some(&operator), None).await;
+    let (_, sp_view) = call(
+        &app,
+        &format!("{sp80053}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(sp_view["counts"], json!({"noControl": 1014, "mapped": 0}));
     assert_eq!(
         requirement(&sp_view, "AC-2")["details"]["baselines"],
@@ -1567,7 +1573,10 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
         None,
     )
     .await;
-    assert_eq!(requirement(&cmmc_view, "AC.L2-3.1.1")["details"]["level"], "L2");
+    assert_eq!(
+        requirement(&cmmc_view, "AC.L2-3.1.1")["details"]["level"],
+        "L2"
+    );
 
     let (_, fedramp_view) = call(
         &app,

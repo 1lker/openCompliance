@@ -581,9 +581,10 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
     .await;
     assert_eq!(status, StatusCode::OK, "{unmapped_preview}");
     assert!(
-        has_finding(unmapped_preview["missingLinks"].as_array().unwrap(), |item| {
-            item["reasonCode"] == "unmapped_framework" && item["frameworkKey"].is_null()
-        }),
+        has_finding(
+            unmapped_preview["missingLinks"].as_array().unwrap(),
+            |item| { item["reasonCode"] == "unmapped_framework" && item["frameworkKey"].is_null() }
+        ),
         "expected unmapped_framework with null frameworkKey: {unmapped_preview:#?}"
     );
 
