@@ -24,6 +24,9 @@ const SLACKBOT: &str = "USLACKBOT";
 /// leaves owners out, both together return both.
 const ADMINS_AND_OWNERS: [(&str, &str); 2] =
     [("include_admins", "true"), ("include_owners", "true")];
+/// `admin.users.list` defaults `is_active` to true, so reading deactivated users and their
+/// `deactivated_ts` on Enterprise requires passing `is_active=false`.
+const DEACTIVATED_USERS: [(&str, &str); 1] = [("is_active", "false")];
 
 /// Why a Slack call gave no usable answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,12 +46,24 @@ pub enum SlackError {
 }
 
 impl SlackError {
+    /// Classifies Slack Web API error codes, including the permission and plan errors documented
+    /// for `admin.users.list`:
+    /// <https://docs.slack.dev/reference/methods/admin.users.list>
     fn from_code(code: &str) -> Self {
         match code {
             "not_authed" | "invalid_auth" | "token_revoked" | "token_expired"
             | "account_inactive" => Self::Authentication,
-            "missing_scope" | "no_permission" | "not_allowed_token_type" => Self::MissingScope,
-            "paid_only" | "enterprise_is_restricted" | "team_not_on_enterprise" => Self::Plan,
+            "missing_scope"
+            | "no_permission"
+            | "not_allowed_token_type"
+            | "not_an_admin"
+            | "access_denied"
+            | "team_access_not_granted" => Self::MissingScope,
+            "paid_only"
+            | "enterprise_is_restricted"
+            | "team_not_on_enterprise"
+            | "feature_not_enabled"
+            | "not_an_enterprise" => Self::Plan,
             "ratelimited" => Self::RateLimited,
             _ => Self::Unavailable,
         }
@@ -137,7 +152,20 @@ impl Install {
     }
 }
 
-/// One member as `users.list` describes it. `has_2fa` is only present for admin callers.
+/// Profile fields `users.list` carries when `users:read.email` is granted.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub(crate) struct Profile {
+    #[serde(default)]
+    pub(crate) email: Option<String>,
+}
+
+/// One member as `users.list` describes it. `has_2fa` is only present for admin callers, and
+/// `profile.email` requires `users:read.email`.
+///
+/// Non-human and Slack Connect stranger flags (`is_bot`, `is_app_user`, `is_workflow_bot`,
+/// `is_stranger`) follow Slack's `users.list` and User object references:
+/// - <https://docs.slack.dev/reference/methods/users.list>
+/// - <https://docs.slack.dev/reference/objects/user-object>
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Member {
     pub(crate) id: String,
@@ -150,6 +178,12 @@ pub struct Member {
     #[serde(default)]
     pub(crate) is_bot: bool,
     #[serde(default)]
+    pub(crate) is_app_user: bool,
+    #[serde(default)]
+    pub(crate) is_workflow_bot: bool,
+    #[serde(default)]
+    pub(crate) is_stranger: bool,
+    #[serde(default)]
     pub(crate) is_admin: bool,
     #[serde(default)]
     pub(crate) is_owner: bool,
@@ -157,16 +191,52 @@ pub struct Member {
     pub(crate) is_primary_owner: bool,
     #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
+    #[serde(default)]
+    pub(crate) profile: Option<Profile>,
 }
 
-/// One user as `admin.users.list` describes it on an Enterprise organization install.
+/// One user as `admin.users.list` describes it on an Enterprise organization install:
+/// <https://docs.slack.dev/reference/methods/admin.users.list>
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct AdminUser {
     pub(crate) id: String,
     #[serde(default)]
+    pub(crate) email: Option<String>,
+    #[serde(default)]
+    pub(crate) is_active: Option<bool>,
+    #[serde(default)]
+    pub(crate) is_bot: bool,
+    #[serde(default)]
+    pub(crate) is_app_user: bool,
+    #[serde(default)]
+    pub(crate) is_workflow_bot: bool,
+    #[serde(default)]
+    pub(crate) is_stranger: bool,
+    #[serde(default)]
+    pub(crate) deactivated_ts: Option<i64>,
+    #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
     #[serde(default)]
     pub(crate) has_sso: Option<bool>,
+}
+
+impl AdminUser {
+    /// A human workspace member, active or deactivated: not a bot, app user, workflow bot,
+    /// Slack Connect stranger, or Slackbot.
+    pub(crate) fn person(&self) -> bool {
+        !self.is_bot
+            && !self.is_app_user
+            && !self.is_workflow_bot
+            && !self.is_stranger
+            && self.id != SLACKBOT
+    }
+
+    pub(crate) fn email(&self) -> Option<&str> {
+        self.email
+            .as_deref()
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+    }
 }
 
 /// Every user `admin.users.list` returned, and the error that stopped it early, if any.
@@ -177,9 +247,27 @@ pub struct AdminListing {
 }
 
 impl Member {
-    /// An active person: not deactivated, not a bot and not Slackbot.
+    /// A human workspace member, active or deactivated: not a bot, app user, workflow bot,
+    /// Slack Connect stranger, or Slackbot.
+    pub(crate) fn person(&self) -> bool {
+        !self.is_bot
+            && !self.is_app_user
+            && !self.is_workflow_bot
+            && !self.is_stranger
+            && self.id != SLACKBOT
+    }
+
+    /// An active human workspace member: not deactivated and [`Self::person`].
     pub(crate) fn active_person(&self) -> bool {
-        !self.deleted && !self.is_bot && self.id != SLACKBOT
+        !self.deleted && self.person()
+    }
+
+    pub(crate) fn email(&self) -> Option<&str> {
+        self.profile
+            .as_ref()
+            .and_then(|profile| profile.email.as_deref())
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
     }
 
     pub(crate) fn privileged(&self) -> bool {
@@ -535,6 +623,18 @@ impl Slack {
         deadline: Instant,
     ) -> AdminListing {
         self.admin_listing(token, team, &ADMINS_AND_OWNERS, deadline)
+            .await
+    }
+
+    /// Deactivated users of the workspace with `is_active` false and `deactivated_ts`
+    /// (`admin.users.list` with `is_active=false`, Enterprise organization installs only).
+    pub async fn deactivated_admin_users(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        deadline: Instant,
+    ) -> AdminListing {
+        self.admin_listing(token, team, &DEACTIVATED_USERS, deadline)
             .await
     }
 
