@@ -441,6 +441,27 @@ impl Session {
         result.err()
     }
 
+    /// Probes `ssm:GetParameter` against the workspace's configured SSM parameter and returns its
+    /// value when present (`Ok(None)` when IAM allowed the read and SSM answered ParameterNotFound).
+    pub(crate) async fn probe_ssm_parameter(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> Result<Option<String>, CallError> {
+        essential_eight::ssm_parameter(&self.regional(region), name).await
+    }
+
+    /// Probes `logs:FilterLogEvents` against one configured CloudWatch Logs group.
+    pub(crate) async fn probe_filter_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+    ) -> Option<CallError> {
+        essential_eight::probe_filter_log_events(self, region, log_group)
+            .await
+            .err()
+    }
+
     pub(crate) fn account(&self) -> &str {
         &self.account
     }
@@ -3152,13 +3173,24 @@ mod tests {
         assert_eq!(policy.attachment_count, None);
     }
 
-    /// Verify connection probes every action a test calls; an action with no probe would
-    /// show as refused on every account.
+    /// Verify connection probes every required action a test calls; an action with no probe would
+    /// show as refused on every account. Opt-in resource-scoped actions (`ssm:GetParameter`,
+    /// `logs:FilterLogEvents`) are intentionally absent from the placeholder probe table and are
+    /// probed only against configured workspace resources.
     #[test]
     fn every_action_a_test_calls_has_a_probe() {
         for rule in rules::ALL {
             for action in rule.permissions {
-                assert!(Probe::of(action).is_some(), "{}: {action}", rule.id);
+                if rules::is_opt_in_permission(action) {
+                    assert_eq!(
+                        Probe::of(action),
+                        None,
+                        "{}: opt-in {action} must not use a placeholder probe",
+                        rule.id
+                    );
+                } else {
+                    assert!(Probe::of(action).is_some(), "{}: {action}", rule.id);
+                }
             }
         }
         assert_eq!(Probe::of("iam:CreateUser"), None);

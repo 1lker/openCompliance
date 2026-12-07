@@ -61,7 +61,6 @@ mod missing {
     pub(super) const SSM_INSTANCE: &[&str] = &["InvalidInstanceId"];
     pub(super) const SSM_RESOURCE: &[&str] = &["InvalidResourceId"];
     pub(super) const SSM_ASSOCIATION: &[&str] = &["AssociationDoesNotExist"];
-    pub(super) const SSM_PARAMETER: &[&str] = &["ParameterNotFound"];
     pub(super) const SECURITY_HUB_INACTIVE: &[&str] =
         &["InvalidAccessException", "ResourceNotFoundException"];
     pub(super) const INSPECTOR_NOT_FOUND: &[&str] = &["ResourceNotFoundException"];
@@ -93,9 +92,7 @@ pub(crate) enum EssentialEightProbe {
     ComplianceItems,
     SsmAssociations,
     SsmAssociation,
-    SsmParameter,
     LogGroups,
-    FilterLogEvents,
     S3Buckets,
     S3ObjectLock,
     SecurityHubControls,
@@ -124,9 +121,7 @@ impl EssentialEightProbe {
             "ssm:ListComplianceItems" => Self::ComplianceItems,
             "ssm:ListAssociations" => Self::SsmAssociations,
             "ssm:DescribeAssociation" => Self::SsmAssociation,
-            "ssm:GetParameter" => Self::SsmParameter,
             "logs:DescribeLogGroups" => Self::LogGroups,
-            "logs:FilterLogEvents" => Self::FilterLogEvents,
             "s3:ListAllMyBuckets" => Self::S3Buckets,
             "s3:GetBucketObjectLockConfiguration" => Self::S3ObjectLock,
             "securityhub:BatchGetSecurityControls" => Self::SecurityHubControls,
@@ -932,6 +927,37 @@ pub(super) async fn ssm_parameter(
     }
 }
 
+fn filter_log_events_probe_payload(log_group: &str) -> Value {
+    json!({ "logGroupName": log_group, "limit": 1 })
+}
+
+/// Probes `logs:FilterLogEvents` on one configured CloudWatch Logs group with a bounded 1-event
+/// read. `ResourceNotFoundException` still proves IAM allowed the action on that log group.
+pub(super) async fn probe_filter_log_events(
+    session: &Session,
+    region: &str,
+    log_group: &str,
+) -> Result<(), CallError> {
+    let url = logs_url(region)?;
+    let creds = session.signing_credentials().await?;
+    let request = JsonPost {
+        url: &url,
+        region,
+        service: "logs",
+        content_type: "application/x-amz-json-1.1",
+        amz_target: Some("Logs_20140328.FilterLogEvents"),
+    };
+    sigv4::post_json(
+        session.http(),
+        &request,
+        &filter_log_events_probe_payload(log_group),
+        &creds,
+    )
+    .await
+    .map(drop)
+    .or_else(|err| http_granted_or_not_found(&err, missing::LOG_GROUP))
+}
+
 fn logs_url(region: &str) -> Result<Url, CallError> {
     if !is_valid_aws_region(region) {
         return Err(CallError::Unavailable);
@@ -1399,13 +1425,6 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|err| granted_or_not_found(&err, missing::SSM_ASSOCIATION)),
-        EssentialEightProbe::SsmParameter => aws_sdk_ssm::Client::new(&config)
-            .get_parameter()
-            .name(PROBE_NAME)
-            .send()
-            .await
-            .map(drop)
-            .or_else(|err| granted_or_not_found(&err, missing::SSM_PARAMETER)),
         EssentialEightProbe::LogGroups => {
             let url = logs_url(region)?;
             let creds = session.signing_credentials().await?;
@@ -1425,26 +1444,6 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .map_err(|err| err.classify())
-        }
-        EssentialEightProbe::FilterLogEvents => {
-            let url = logs_url(region)?;
-            let creds = session.signing_credentials().await?;
-            let request = JsonPost {
-                url: &url,
-                region,
-                service: "logs",
-                content_type: "application/x-amz-json-1.1",
-                amz_target: Some("Logs_20140328.FilterLogEvents"),
-            };
-            sigv4::post_json(
-                session.http(),
-                &request,
-                &json!({ "logGroupName": PROBE_NAME, "limit": 1 }),
-                &creds,
-            )
-            .await
-            .map(drop)
-            .or_else(|err| http_granted_or_not_found(&err, missing::LOG_GROUP))
         }
         EssentialEightProbe::S3Buckets => {
             let home = session.home_region();
@@ -1501,11 +1500,12 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AwsHttpError, EssentialEightProbe, http_granted_or_not_found, inspector_probe_answer,
-        missing, parse_compliance_item, parse_filter_log_events_page,
-        parse_inspector_account_status, parse_inspector_configuration,
-        parse_inspector_coverage_page, parse_inspector_findings_page, parse_json_timestamp,
-        parse_log_groups_page, parse_security_hub_controls_output, s3_bucket_url,
+        AwsHttpError, EssentialEightProbe, filter_log_events_probe_payload,
+        http_granted_or_not_found, inspector_probe_answer, missing, parse_compliance_item,
+        parse_filter_log_events_page, parse_inspector_account_status,
+        parse_inspector_configuration, parse_inspector_coverage_page,
+        parse_inspector_findings_page, parse_json_timestamp, parse_log_groups_page,
+        parse_security_hub_controls_output, s3_bucket_url,
     };
     use crate::aws_connector::source::{CallError, LogEventsPage, SecurityHubControlStatus};
 
@@ -1657,7 +1657,12 @@ mod tests {
             Err(CallError::Unavailable)
         );
         assert!(EssentialEightProbe::of("backup:ListRestoreJobs").is_some());
-        assert!(EssentialEightProbe::of("logs:FilterLogEvents").is_some());
+        assert_eq!(EssentialEightProbe::of("ssm:GetParameter"), None);
+        assert_eq!(EssentialEightProbe::of("logs:FilterLogEvents"), None);
+        assert_eq!(
+            filter_log_events_probe_payload("/aws/e8/windows-app-control"),
+            json!({ "logGroupName": "/aws/e8/windows-app-control", "limit": 1 })
+        );
         assert_eq!(
             EssentialEightProbe::of("securityhub:BatchGetSecurityControls"),
             Some(EssentialEightProbe::SecurityHubControls)

@@ -946,7 +946,14 @@ fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
         );
     }
 
-    // cw_app_control_parameter: SSM parameter name or ARN
+    // cw_app_control_parameter: SSM parameter name or ARN (ARN scoped to its own Region)
+    let cw_param_desc = essential_eight_settings::CW_APP_CONTROL_PARAMETER
+        .description
+        .to_ascii_lowercase();
+    assert!(
+        cw_param_desc.contains("region") && cw_param_desc.contains("plain"),
+        "cw_app_control_parameter description must clarify ARN Region scope and plain names: {cw_param_desc}"
+    );
     for good in [
         "/open-compliance/cw-agent-app-control",
         "AmazonCloudWatch-linux",
@@ -1007,7 +1014,8 @@ fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
         );
     }
 
-    // s3_backup_buckets: S3 bucket naming rules
+    // s3_backup_buckets: S3 bucket naming rules (lowercase-only, ignore_case: false)
+    assert!(!essential_eight_settings::S3_BACKUP_BUCKETS.ignore_case);
     assert!(
         essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&SettingValue::Names {
             names: vec!["northwind-immutable-backups".to_owned(), "a.b-1".to_owned()],
@@ -2467,6 +2475,97 @@ async fn backup_vault_lock_immutability_enforces_compliance_expiry_and_air_gappe
     );
 }
 
+#[tokio::test]
+async fn backup_vault_lock_fails_compliance_vault_without_min_retention_and_replays() {
+    let now = fixed_now();
+    let mut no_min_vault = healthy();
+    no_min_vault.backup_vault_details.insert(
+        (US.to_owned(), VAULT.to_owned()),
+        Ok(BackupVaultDetails {
+            name: VAULT.to_owned(),
+            vault_type: Some("BACKUP_VAULT".to_owned()),
+            vault_state: Some("AVAILABLE".to_owned()),
+            locked: Some(true),
+            lock_date: Some(now - ChronoDuration::days(15)),
+            min_retention_days: None,
+            encryption_key_arn: Some(KMS_KEY_ARN.to_owned()),
+            encryption_key_type: Some("CUSTOMER_MANAGED_KMS_KEY".to_owned()),
+        }),
+    );
+
+    // When backup_min_retention_days is configured, a Compliance-mode vault lock with no
+    // MinRetentionDays enforces no minimum and must FAIL (not InsufficientEvidence), and offline
+    // replay must reproduce Failed while rejecting tampering to insufficient_evidence or passed.
+    let configured = healthy_settings();
+    let (fail_eval, fail_finished) = evaluated_with(
+        &no_min_vault,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        &configured,
+    )
+    .await;
+    assert_eq!(fail_eval.outcome, Outcome::Failed);
+    let fail_text = details(&fail_eval).to_ascii_lowercase();
+    assert!(
+        fail_text.contains("no minimum retention"),
+        "missing MinRetentionDays failure must state the vault lock enforces no minimum retention: {fail_text}"
+    );
+    let region_list = regions();
+    let fail_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        fail_eval,
+        no_min_vault.now_utc,
+        fail_finished,
+    );
+    let fail_record = serde_json::to_value(&fail_check).unwrap();
+    let fail_replayed = replayed(
+        fail_record.clone(),
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix,
+    )
+    .unwrap();
+    assert_eq!(fail_replayed.outcome, Outcome::Failed);
+    for forged in ["insufficient_evidence", "passed"] {
+        let mut tampered = fail_record.clone();
+        tampered["outcome"] = serde_json::json!(forged);
+        assert!(
+            replayed(tampered, rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix).is_err(),
+            "offline judge must reject tampering outcome to {forged}"
+        );
+    }
+
+    // When backup_min_retention_days is unset, the same Compliance-mode vault returns
+    // InsufficientEvidence naming backup_min_retention_days and the Settings page, and replays.
+    let (unset_eval, unset_finished) = evaluated_with(
+        &no_min_vault,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        &EssentialEightSettings::defaults(),
+    )
+    .await;
+    assert_eq!(unset_eval.outcome, Outcome::InsufficientEvidence);
+    let unset_text = details(&unset_eval);
+    assert!(
+        unset_text.contains("backup_min_retention_days") && unset_text.contains("Settings"),
+        "unset backup_min_retention_days must name parameter and Settings page: {unset_text}"
+    );
+    let unset_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &region_list,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        unset_eval,
+        no_min_vault.now_utc,
+        unset_finished,
+    );
+    let unset_replayed = replayed(
+        serde_json::to_value(&unset_check).unwrap(),
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY.check_prefix,
+    )
+    .unwrap();
+    assert_eq!(unset_replayed.outcome, Outcome::InsufficientEvidence);
+}
+
 // ---------------------------------------------------------------------------
 // #10 aws-backup-vault-security-and-resilience
 // ---------------------------------------------------------------------------
@@ -2495,10 +2594,11 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
     );
 
     // Unset backup_require_cmk returns InsufficientEvidence even when backup_resilience_mode is
-    // set, naming backup_require_cmk and Settings (no invented false default).
+    // set, naming backup_require_cmk and Settings (no invented false default), and replays.
     let mode_only = EssentialEightSettings::defaults().with_backup_resilience_mode("cross-region");
-    let (unset_cmk_eval, _) = evaluated_with(
-        &healthy(),
+    let healthy_fake = healthy();
+    let (unset_cmk_eval, unset_cmk_finished) = evaluated_with(
+        &healthy_fake,
         rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         &mode_only,
     )
@@ -2508,6 +2608,24 @@ async fn backup_vault_security_and_resilience_checks_encryption_cmk_and_resilien
     assert!(
         unset_cmk_text.contains("backup_require_cmk") && unset_cmk_text.contains("Settings"),
         "unset backup_require_cmk must name parameter and Settings page: {unset_cmk_text}"
+    );
+    let unset_cmk_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        unset_cmk_eval,
+        healthy_fake.now_utc,
+        unset_cmk_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&unset_cmk_check).unwrap(),
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::InsufficientEvidence
     );
 
     // AWS-owned KMS key fails when backup_require_cmk == true and passes when explicitly false.
@@ -2776,7 +2894,7 @@ async fn s3_object_lock_compliance_checks_mode_retention_and_missing_bucket() {
     );
     let no_min_settings =
         EssentialEightSettings::defaults().with_s3_backup_buckets(&[BACKUP_BUCKET]);
-    let (no_min_eval, _) = evaluated_with(
+    let (no_min_eval, no_min_finished) = evaluated_with(
         &years_ok,
         rules::S3_OBJECT_LOCK_COMPLIANCE,
         &no_min_settings,
@@ -2788,6 +2906,24 @@ async fn s3_object_lock_compliance_checks_mode_retention_and_missing_bucket() {
         no_min_text.contains("s3_object_lock_min_retention_days")
             && no_min_text.contains("Settings"),
         "unset S3 min retention must name parameter and Settings page: {no_min_text}"
+    );
+    let no_min_check = collect::recorded(
+        "northwind",
+        ACCOUNT,
+        &regions(),
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        no_min_eval,
+        years_ok.now_utc,
+        no_min_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&no_min_check).unwrap(),
+            rules::S3_OBJECT_LOCK_COMPLIANCE.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::InsufficientEvidence
     );
     assert_eq!(
         settled(&years_ok, rules::S3_OBJECT_LOCK_COMPLIANCE).await,

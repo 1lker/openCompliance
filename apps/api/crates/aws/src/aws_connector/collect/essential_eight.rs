@@ -1490,6 +1490,15 @@ fn inspect_cloudwatch_agent_config(raw: &str) -> Result<AgentAppControlConfig, (
     Ok(out)
 }
 
+/// Extracts the distinct CloudWatch Logs group names referenced by the Windows CodeIntegrity /
+/// AppLocker or Linux fapolicyd / auditd entries of a CloudWatch Agent JSON configuration.
+/// Returns `None` when `raw` is not valid JSON.
+pub(crate) fn cloudwatch_app_control_log_groups(raw: &str) -> Option<BTreeSet<String>> {
+    inspect_cloudwatch_agent_config(raw)
+        .ok()
+        .map(|parsed| parsed.log_groups)
+}
+
 /// Computes the CloudWatch Logs `FilterLogEvents` `startTime` (Unix epoch milliseconds) for a
 /// lookback window of `hours` ending at `now`.
 ///

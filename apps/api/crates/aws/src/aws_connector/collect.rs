@@ -39,6 +39,7 @@ mod rds;
 mod redshift;
 mod storage;
 
+pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
 
 const COLLECTOR_VERSION: &str = "aws-collector@1";

@@ -5048,13 +5048,40 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
 
     struct DefaultRoleProbe {
         granted: BTreeSet<String>,
+        ssm_params: BTreeMap<String, Result<Option<String>, CallError>>,
+        allowed_log_groups: BTreeSet<String>,
         probed: Mutex<Vec<String>>,
+        probed_ssm_params: Mutex<Vec<String>>,
+        probed_log_groups: Mutex<Vec<String>>,
     }
 
     impl PermissionProbe for DefaultRoleProbe {
         async fn probe(&self, action: &str) -> Option<CallError> {
             self.probed.lock().unwrap().push(action.to_owned());
             if self.granted.contains(action) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+
+        async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
+            self.probed_ssm_params
+                .lock()
+                .unwrap()
+                .push(parameter.to_owned());
+            self.ssm_params
+                .get(parameter)
+                .cloned()
+                .unwrap_or(Err(CallError::Denied))
+        }
+
+        async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+            self.probed_log_groups
+                .lock()
+                .unwrap()
+                .push(log_group.to_owned());
+            if self.allowed_log_groups.contains(log_group) {
                 None
             } else {
                 Some(CallError::Denied)
@@ -5133,27 +5160,44 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         .collect();
     granted.extend(yaml_inline);
 
-    // Default unset settings: opt-in actions are not probed and default role verifies healthy.
+    // Default unset settings: opt-in actions are not probed, reported as not checked yet (never
+    // missing), and the default role verifies healthy.
     let default_probe = DefaultRoleProbe {
         granted: granted.clone(),
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
     let default_cw_settings = EssentialEightSettings::defaults().cw_app_control_logging;
-    let (_perms, missing, change) = verify_with(&default_probe, &default_cw_settings).await;
+    let default_outcome = verify_with(&default_probe, &default_cw_settings).await;
     assert!(
-        missing.is_empty(),
-        "default AWS role must have zero missing actions on Verify: {missing:?}"
+        default_outcome.missing.is_empty(),
+        "default AWS role must have zero missing actions on Verify: {:?}",
+        default_outcome.missing
     );
     assert_eq!(
-        change,
+        default_outcome.health,
         HealthChange {
             state: HealthState::Verified,
             reason: None,
         }
     );
+    let not_checked_actions: Vec<&str> = default_outcome
+        .not_checked
+        .iter()
+        .map(|entry| entry.action)
+        .collect();
+    assert_eq!(
+        not_checked_actions,
+        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+    );
     let probed = default_probe.probed.lock().unwrap().clone();
     assert!(!probed.iter().any(|action| action == "logs:FilterLogEvents"));
     assert!(!probed.iter().any(|action| action == "ssm:GetParameter"));
+    assert!(default_probe.probed_ssm_params.lock().unwrap().is_empty());
+    assert!(default_probe.probed_log_groups.lock().unwrap().is_empty());
     assert!(
         probed
             .iter()
@@ -5165,23 +5209,83 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
             .any(|action| action == "securityhub:BatchGetSecurityControls")
     );
 
-    // Opt-in settings configured without granting opt-in permissions: probed and listed in
-    // `missing`, but connector health remains Verified (never Degraded).
+    // Opt-in settings configured without granting ssm:GetParameter: configured parameter is probed
+    // and listed in `missing`, logs:FilterLogEvents stays not checked yet (log groups unknown), and
+    // connector health remains Verified (never Degraded).
     let opt_in_probe = DefaultRoleProbe {
         granted: granted.clone(),
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
-    let (_perms, opt_in_missing, opt_in_change) = verify_with(
+    let opt_in_outcome = verify_with(
         &opt_in_probe,
         &essential_eight::healthy_settings().cw_app_control_logging,
     )
     .await;
+    assert_eq!(opt_in_outcome.missing, vec!["ssm:GetParameter"]);
     assert_eq!(
-        opt_in_missing,
-        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+        *opt_in_probe.probed_ssm_params.lock().unwrap(),
+        vec!["/open-compliance/cw-agent-app-control".to_owned()]
+    );
+    assert!(opt_in_probe.probed_log_groups.lock().unwrap().is_empty());
+    assert_eq!(
+        opt_in_outcome
+            .not_checked
+            .iter()
+            .map(|entry| entry.action)
+            .collect::<Vec<_>>(),
+        vec!["logs:FilterLogEvents"]
     );
     assert_eq!(
-        opt_in_change,
+        opt_in_outcome.health,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+
+    // Opt-in ssm:GetParameter granted but logs:FilterLogEvents denied on configured log group:
+    // logs:FilterLogEvents appears in `missing` while connector health remains Verified.
+    let agent_json = r#"{
+      "logs": {
+        "logs_collected": {
+          "windows_events": {
+            "collect_list": [{
+              "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+              "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+              "log_group_name": "/aws/essential-eight/app-control"
+            }]
+          }
+        }
+      }
+    }"#;
+    let logs_denied_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        ssm_params: BTreeMap::from([(
+            "/open-compliance/cw-agent-app-control".to_owned(),
+            Ok(Some(agent_json.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::new(),
+        probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
+    };
+    let logs_denied_outcome = verify_with(
+        &logs_denied_probe,
+        &essential_eight::healthy_settings().cw_app_control_logging,
+    )
+    .await;
+    assert_eq!(logs_denied_outcome.missing, vec!["logs:FilterLogEvents"]);
+    assert_eq!(
+        *logs_denied_probe.probed_log_groups.lock().unwrap(),
+        vec!["/aws/essential-eight/app-control".to_owned()]
+    );
+    assert!(logs_denied_outcome.not_checked.is_empty());
+    assert_eq!(
+        logs_denied_outcome.health,
         HealthChange {
             state: HealthState::Verified,
             reason: None,
@@ -5193,18 +5297,260 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     missing_required_set.remove("backup:ListRestoreJobs");
     let required_probe = DefaultRoleProbe {
         granted: missing_required_set,
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
         probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
     };
-    let (_perms, req_missing, req_change) =
-        verify_with(&required_probe, &default_cw_settings).await;
-    assert_eq!(req_missing, vec!["backup:ListRestoreJobs"]);
+    let req_outcome = verify_with(&required_probe, &default_cw_settings).await;
+    assert_eq!(req_outcome.missing, vec!["backup:ListRestoreJobs"]);
     assert_eq!(
-        req_change,
+        req_outcome.health,
         HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::MissingPermission),
         }
     );
+}
+
+#[tokio::test]
+async fn aws_verify_probes_configured_parameter_and_log_groups_and_marks_unset_not_checked() {
+    use std::collections::BTreeSet;
+
+    use super::routes::{PermissionProbe, verify_with};
+    use crate::connector_contract::health::HealthState;
+
+    const CONFIGURED_PARAM: &str = "/ops/AmazonCloudWatch-AppControl";
+    const WIN_LOG_GROUP: &str = "/aws/e8/windows-app-control";
+    const LINUX_LOG_GROUP: &str = "/aws/e8/linux-app-control";
+    const PLACEHOLDER: &str = "open-compliance-permission-probe";
+    const MULTI_GROUP_AGENT_JSON: &str = r#"{
+      "logs": {
+        "logs_collected": {
+          "windows_events": {
+            "collect_list": [{
+              "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+              "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+              "log_group_name": "/aws/e8/windows-app-control"
+            }]
+          },
+          "files": {
+            "collect_list": [{
+              "file_path": "/var/log/fapolicyd-access.log",
+              "log_group_name": "/aws/e8/linux-app-control"
+            }]
+          }
+        }
+      }
+    }"#;
+
+    struct ScopedProbe {
+        ssm_params: BTreeMap<String, Result<Option<String>, CallError>>,
+        allowed_log_groups: BTreeSet<String>,
+        generic_actions: Mutex<Vec<String>>,
+        ssm_calls: Mutex<Vec<String>>,
+        log_group_calls: Mutex<Vec<String>>,
+    }
+
+    impl PermissionProbe for ScopedProbe {
+        async fn probe(&self, action: &str) -> Option<CallError> {
+            self.generic_actions.lock().unwrap().push(action.to_owned());
+            None
+        }
+
+        async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
+            self.ssm_calls.lock().unwrap().push(parameter.to_owned());
+            self.ssm_params
+                .get(parameter)
+                .cloned()
+                .unwrap_or(Err(CallError::Denied))
+        }
+
+        async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+            self.log_group_calls
+                .lock()
+                .unwrap()
+                .push(log_group.to_owned());
+            if self.allowed_log_groups.contains(log_group) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+    }
+
+    let both_set = EssentialEightSettings::defaults()
+        .with_cw_app_control_parameter(CONFIGURED_PARAM)
+        .with_cw_app_control_event_window_hours(24)
+        .cw_app_control_logging;
+
+    // 1. Both settings configured with a strictly resource-scoped policy granting ONLY the
+    //    configured SSM parameter and BOTH configured log groups (denying any placeholder name).
+    let scoped_ok = ScopedProbe {
+        ssm_params: BTreeMap::from([(
+            CONFIGURED_PARAM.to_owned(),
+            Ok(Some(MULTI_GROUP_AGENT_JSON.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::from([WIN_LOG_GROUP.to_owned(), LINUX_LOG_GROUP.to_owned()]),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let ok_outcome = verify_with(&scoped_ok, &both_set).await;
+    assert_eq!(
+        *scoped_ok.ssm_calls.lock().unwrap(),
+        vec![CONFIGURED_PARAM.to_owned()]
+    );
+    assert_eq!(
+        *scoped_ok.log_group_calls.lock().unwrap(),
+        vec![LINUX_LOG_GROUP.to_owned(), WIN_LOG_GROUP.to_owned()]
+    );
+    assert!(
+        !scoped_ok
+            .ssm_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name == PLACEHOLDER)
+    );
+    assert!(
+        !scoped_ok
+            .log_group_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name == PLACEHOLDER)
+    );
+    assert!(
+        !scoped_ok
+            .generic_actions
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|a| a == "ssm:GetParameter" || a == "logs:FilterLogEvents")
+    );
+    assert!(ok_outcome.missing.is_empty());
+    assert!(ok_outcome.not_checked.is_empty());
+    assert_eq!(ok_outcome.health.state, HealthState::Verified);
+    for opt_in in ["ssm:GetParameter", "logs:FilterLogEvents"] {
+        assert!(
+            ok_outcome
+                .permissions
+                .iter()
+                .any(|p| p.action == opt_in && p.granted),
+            "{opt_in} must be reported granted when configured resources allow it"
+        );
+    }
+
+    // 2. Scoped policy allows one configured log group but denies the second: BOTH log groups are
+    //    probed and logs:FilterLogEvents is reported missing (while connector health stays Verified).
+    let one_group_denied = ScopedProbe {
+        ssm_params: BTreeMap::from([(
+            CONFIGURED_PARAM.to_owned(),
+            Ok(Some(MULTI_GROUP_AGENT_JSON.to_owned())),
+        )]),
+        allowed_log_groups: BTreeSet::from([LINUX_LOG_GROUP.to_owned()]),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let partial_deny = verify_with(&one_group_denied, &both_set).await;
+    assert_eq!(
+        *one_group_denied.log_group_calls.lock().unwrap(),
+        vec![LINUX_LOG_GROUP.to_owned(), WIN_LOG_GROUP.to_owned()]
+    );
+    assert_eq!(partial_deny.missing, vec!["logs:FilterLogEvents"]);
+    assert!(partial_deny.not_checked.is_empty());
+    assert_eq!(partial_deny.health.state, HealthState::Verified);
+
+    // 3. Unset settings: neither opt-in probe runs, neither is in `missing`, and both are reported
+    //    as not checked yet.
+    let unset_settings = EssentialEightSettings::defaults().cw_app_control_logging;
+    let unset_probe = ScopedProbe {
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let unset_outcome = verify_with(&unset_probe, &unset_settings).await;
+    assert!(unset_probe.ssm_calls.lock().unwrap().is_empty());
+    assert!(unset_probe.log_group_calls.lock().unwrap().is_empty());
+    assert!(unset_outcome.missing.is_empty());
+    assert!(
+        !unset_outcome
+            .permissions
+            .iter()
+            .any(|p| p.action == "ssm:GetParameter" || p.action == "logs:FilterLogEvents")
+    );
+    assert_eq!(unset_outcome.not_checked.len(), 2);
+    for action in ["logs:FilterLogEvents", "ssm:GetParameter"] {
+        let entry = unset_outcome
+            .not_checked
+            .iter()
+            .find(|item| item.action == action)
+            .unwrap_or_else(|| panic!("{action} must be in not_checked when unset"));
+        assert!(
+            entry.reason.to_ascii_lowercase().contains("not checked yet"),
+            "{action} reason must say not checked yet: {}",
+            entry.reason
+        );
+    }
+
+    // 4. Event window set without cw_app_control_parameter: neither probe runs and both are
+    //    reported as not checked yet (never missing).
+    let window_only = EssentialEightSettings::defaults()
+        .with_cw_app_control_event_window_hours(24)
+        .cw_app_control_logging;
+    let window_only_probe = ScopedProbe {
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        generic_actions: Mutex::new(Vec::new()),
+        ssm_calls: Mutex::new(Vec::new()),
+        log_group_calls: Mutex::new(Vec::new()),
+    };
+    let window_only_outcome = verify_with(&window_only_probe, &window_only).await;
+    assert!(window_only_probe.ssm_calls.lock().unwrap().is_empty());
+    assert!(window_only_probe.log_group_calls.lock().unwrap().is_empty());
+    assert!(window_only_outcome.missing.is_empty());
+    assert_eq!(window_only_outcome.not_checked.len(), 2);
+
+    // 5. Parameter set and allowed (ParameterNotFound or config with no app-control log groups):
+    //    ssm:GetParameter is granted; logs:FilterLogEvents is NOT probed and stays not checked yet.
+    for param_result in [Ok(None), Ok(Some(r#"{"logs":{}}"#.to_owned()))] {
+        let no_groups_probe = ScopedProbe {
+            ssm_params: BTreeMap::from([(CONFIGURED_PARAM.to_owned(), param_result)]),
+            allowed_log_groups: BTreeSet::new(),
+            generic_actions: Mutex::new(Vec::new()),
+            ssm_calls: Mutex::new(Vec::new()),
+            log_group_calls: Mutex::new(Vec::new()),
+        };
+        let no_groups_outcome = verify_with(&no_groups_probe, &both_set).await;
+        assert_eq!(
+            *no_groups_probe.ssm_calls.lock().unwrap(),
+            vec![CONFIGURED_PARAM.to_owned()]
+        );
+        assert!(no_groups_probe.log_group_calls.lock().unwrap().is_empty());
+        assert!(no_groups_outcome.missing.is_empty());
+        assert!(
+            no_groups_outcome
+                .permissions
+                .iter()
+                .any(|p| p.action == "ssm:GetParameter" && p.granted)
+        );
+        let logs_entry = no_groups_outcome
+            .not_checked
+            .iter()
+            .find(|item| item.action == "logs:FilterLogEvents")
+            .expect("logs:FilterLogEvents must be not_checked when no log groups exist");
+        assert!(
+            logs_entry
+                .reason
+                .to_ascii_lowercase()
+                .contains("not checked yet")
+        );
+    }
 }
 
 mod settings {
@@ -5836,14 +6182,58 @@ mod lease {
             test_settings::{self, Change, Value as SettingValue},
         };
 
+        const AGENT_CONFIG_JSON: &str = r#"{
+          "logs": {
+            "logs_collected": {
+              "windows_events": {
+                "collect_list": [{
+                  "event_name": "Microsoft-Windows-CodeIntegrity/Operational",
+                  "event_levels": ["INFORMATION", "WARNING", "ERROR"],
+                  "log_group_name": "/aws/e8/windows-app-control"
+                }]
+              },
+              "files": {
+                "collect_list": [{
+                  "file_path": "/var/log/fapolicyd-access.log",
+                  "log_group_name": "/aws/e8/linux-app-control"
+                }]
+              }
+            }
+          }
+        }"#;
+
         struct RecordingProbe {
-            probed: Mutex<Vec<String>>,
+            ssm_params: Mutex<Vec<String>>,
+            log_groups: Mutex<Vec<String>>,
         }
 
         impl PermissionProbe for RecordingProbe {
-            async fn probe(&self, action: &str) -> Option<CallError> {
-                self.probed.lock().unwrap().push(action.to_owned());
+            async fn probe(&self, _action: &str) -> Option<CallError> {
                 None
+            }
+
+            async fn probe_ssm_parameter(
+                &self,
+                parameter: &str,
+            ) -> Result<Option<String>, CallError> {
+                self.ssm_params.lock().unwrap().push(parameter.to_owned());
+                if parameter == "/open-compliance/cw-agent" {
+                    Ok(Some(AGENT_CONFIG_JSON.to_owned()))
+                } else {
+                    Err(CallError::Denied)
+                }
+            }
+
+            async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
+                self.log_groups.lock().unwrap().push(log_group.to_owned());
+                if matches!(
+                    log_group,
+                    "/aws/e8/windows-app-control" | "/aws/e8/linux-app-control"
+                ) {
+                    None
+                } else {
+                    Some(CallError::Denied)
+                }
             }
         }
 
@@ -5929,31 +6319,59 @@ mod lease {
         drop(conn);
 
         let probe_configured = RecordingProbe {
-            probed: Mutex::new(Vec::new()),
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
         };
-        verify_with(&probe_configured, &configured_settings).await;
-        let probed_configured = probe_configured.probed.lock().unwrap().clone();
-        assert!(probed_configured.iter().any(|a| a == "ssm:GetParameter"));
-        assert!(
-            probed_configured
-                .iter()
-                .any(|a| a == "logs:FilterLogEvents")
+        let configured_outcome = verify_with(&probe_configured, &configured_settings).await;
+        assert_eq!(
+            *probe_configured.ssm_params.lock().unwrap(),
+            vec!["/open-compliance/cw-agent".to_owned()]
         );
+        assert_eq!(
+            *probe_configured.log_groups.lock().unwrap(),
+            vec![
+                "/aws/e8/linux-app-control".to_owned(),
+                "/aws/e8/windows-app-control".to_owned(),
+            ]
+        );
+        assert!(configured_outcome.missing.is_empty());
+        assert!(configured_outcome.not_checked.is_empty());
 
         let probe_partial = RecordingProbe {
-            probed: Mutex::new(Vec::new()),
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
         };
-        verify_with(&probe_partial, &partial_settings).await;
-        let probed_partial = probe_partial.probed.lock().unwrap().clone();
-        assert!(probed_partial.iter().any(|a| a == "ssm:GetParameter"));
-        assert!(!probed_partial.iter().any(|a| a == "logs:FilterLogEvents"));
+        let partial_outcome = verify_with(&probe_partial, &partial_settings).await;
+        assert_eq!(
+            *probe_partial.ssm_params.lock().unwrap(),
+            vec!["/open-compliance/cw-agent".to_owned()]
+        );
+        assert!(probe_partial.log_groups.lock().unwrap().is_empty());
+        assert!(partial_outcome.missing.is_empty());
+        assert_eq!(
+            partial_outcome
+                .not_checked
+                .iter()
+                .map(|item| item.action)
+                .collect::<Vec<_>>(),
+            vec!["logs:FilterLogEvents"]
+        );
 
         let probe_unset = RecordingProbe {
-            probed: Mutex::new(Vec::new()),
+            ssm_params: Mutex::new(Vec::new()),
+            log_groups: Mutex::new(Vec::new()),
         };
-        verify_with(&probe_unset, &unset_settings).await;
-        let probed_unset = probe_unset.probed.lock().unwrap().clone();
-        assert!(!probed_unset.iter().any(|a| a == "ssm:GetParameter"));
-        assert!(!probed_unset.iter().any(|a| a == "logs:FilterLogEvents"));
+        let unset_outcome = verify_with(&probe_unset, &unset_settings).await;
+        assert!(probe_unset.ssm_params.lock().unwrap().is_empty());
+        assert!(probe_unset.log_groups.lock().unwrap().is_empty());
+        assert!(unset_outcome.missing.is_empty());
+        assert_eq!(
+            unset_outcome
+                .not_checked
+                .iter()
+                .map(|item| item.action)
+                .collect::<Vec<_>>(),
+            vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+        );
     }
 }

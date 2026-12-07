@@ -333,7 +333,7 @@ pub const BACKUP_REQUIRE_CMK: Parameter = Parameter {
 pub const CW_APP_CONTROL_PARAMETER: Parameter = Parameter {
     key: "cw_app_control_parameter",
     label: "CloudWatch Agent SSM parameter",
-    description: "AWS Systems Manager Parameter Store name or ARN holding the CloudWatch Agent application control logging configuration.",
+    description: "AWS Systems Manager Parameter Store name or ARN holding the CloudWatch Agent application control logging configuration. A parameter ARN is read in its own Region only; a multi-Region connector uses a plain parameter name.",
     kind: Kind::Label,
     default: None,
     valid_name: valid_ssm_parameter_name_or_arn,
@@ -360,7 +360,7 @@ pub const S3_BACKUP_BUCKETS: Parameter = Parameter {
     default: None,
     valid_name: valid_s3_bucket_name,
     name_hint: "Amazon S3 bucket name (3 to 63 lowercase letters, digits, dots, or hyphens)",
-    ignore_case: true,
+    ignore_case: false,
 };
 
 pub const S3_OBJECT_LOCK_MIN_RETENTION_DAYS: Parameter = Parameter {
@@ -1561,13 +1561,13 @@ fn backup_vault_lock_outcome(
         (Some(min_d), Some(actual)) => actual < i64::from(min_d),
         _ => false,
     };
-    if inputs.unconditional_failures > 0 || in_grace || short_retention {
+    let missing_retention = min_days.is_some() && inputs.any_missing_min_retention;
+    if inputs.unconditional_failures > 0 || in_grace || short_retention || missing_retention {
         Outcome::Failed
     } else if inputs.region_count == 0
         || inputs.any_list_error
         || inputs.any_gap_or_unproven
         || min_days.is_none()
-        || inputs.any_missing_min_retention
         || inputs.total_vaults == 0
     {
         Outcome::InsufficientEvidence

@@ -2256,8 +2256,8 @@ pub(crate) fn backup_vault_lock_immutability(
                 None => {
                     any_missing_min_retention = true;
                     if let Some(min_days) = min_retention_days {
-                        unproven.push(format!(
-                            "Backup vault {} omitted MinRetentionDays while a {min_days}-day minimum is configured.",
+                        failures.push(format!(
+                            "Backup vault {} lock enforces no minimum retention (no MinRetentionDays configured), below the configured {min_days}-day minimum.",
                             vault.name
                         ));
                     }

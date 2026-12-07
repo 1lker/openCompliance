@@ -1710,8 +1710,8 @@ pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
             version: "aws-backup-vault-lock-immutability@2",
             checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region against backup_min_retention_days set on this test's Settings page (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
             passes_when: "backup_min_retention_days is set on this test's Settings page, at least one AWS Backup vault exists, and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now and MinRetentionDays >= backup_min_retention_days.",
-            fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces MinRetentionDays below backup_min_retention_days.",
-            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), no AWS Backup vaults exist in any selected Region, a vault is still CREATING or omits required lock or MinRetentionDays fields, or an AWS Backup call could not be read.",
+            fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or enforces no minimum retention (no MinRetentionDays) or MinRetentionDays below backup_min_retention_days.",
+            insufficient_when: "backup_min_retention_days is not set on this test's Settings page (while no vault fails immutability), no AWS Backup vaults exist in any selected Region, a vault is still CREATING or omits required lock state, or an AWS Backup call could not be read.",
         },
         RuleVersion {
             version: "aws-backup-vault-lock-immutability@1",
