@@ -204,7 +204,10 @@ async fn every_collecting_route_documents_collection_paused_refusal_in_the_contr
             .find(|(path, _)| unnamed_parameters(path) == target_path)
             .and_then(|(_, item)| item.get(&method_key));
         let Some(operation) = operation else {
-            failures.push(format!("{} {}: missing in OpenAPI", route.method, route.path));
+            failures.push(format!(
+                "{} {}: missing in OpenAPI",
+                route.method, route.path
+            ));
             continue;
         };
         let expected_status = match route.refusal_answer {

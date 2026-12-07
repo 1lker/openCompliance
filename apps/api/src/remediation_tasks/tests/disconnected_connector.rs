@@ -1062,7 +1062,11 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
 
     // Disconnect Slack end-to-end via POST /api/connectors/slack/disconnect.
     let (status, disconnected) = f
-        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/slack/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{disconnected}");
     assert!(disconnected["connection"].is_null(), "{disconnected}");
@@ -1296,7 +1300,13 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
     // c1 fails 45 days ago (past the 30-day high-severity default SLA).
     let c1_time = Utc::now() - Duration::days(45);
     let c1 = f
-        .record_rule_run(BRANCH_PROTECTED, "987", "northwind/api", c1_time, Outcome::Failed)
+        .record_rule_run(
+            BRANCH_PROTECTED,
+            "987",
+            "northwind/api",
+            c1_time,
+            Outcome::Failed,
+        )
         .await;
 
     let (status, t1) = f
@@ -1388,7 +1398,13 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
 
     let c2_time = Utc::now() - Duration::hours(2);
     let c2 = f
-        .record_rule_run(BRANCH_PROTECTED, "987", "northwind/api", c2_time, Outcome::Failed)
+        .record_rule_run(
+            BRANCH_PROTECTED,
+            "987",
+            "northwind/api",
+            c2_time,
+            Outcome::Failed,
+        )
         .await;
     let c3 = f
         .record_rule_run(
@@ -1620,7 +1636,11 @@ async fn slack_close_without_proof_serializes_against_concurrent_reconnect() {
     let tid = slack_task["id"].as_str().unwrap().to_owned();
 
     let (status, _) = f
-        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/slack/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
 
@@ -1662,7 +1682,8 @@ async fn slack_close_without_proof_serializes_against_concurrent_reconnect() {
         let app = f.app.clone();
         let path = format!("/api/remediations/{tid}/close");
         let cookie = operator.clone();
-        let body = json!({"workspaceId": w, "memberId": "operator", "note": "Race during reconnect."});
+        let body =
+            json!({"workspaceId": w, "memberId": "operator", "note": "Race during reconnect."});
         async move {
             let response = app
                 .oneshot(
@@ -1718,7 +1739,11 @@ async fn slack_close_without_proof_serializes_against_concurrent_reconnect() {
     // Direction B: disconnect again, hold `workspaces FOR SHARE` (the close-without-proof lock),
     // and verify the real `POST /api/connectors/slack/start` reconnect blocks until released.
     let (status, _) = f
-        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/slack/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
 
@@ -1845,7 +1870,10 @@ async fn my_work_suppresses_settled_failed_check_under_app_db_clock_skew() {
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    assert!(skewed, "expected checked_at > verified_at for clock-skew simulation");
+    assert!(
+        skewed,
+        "expected checked_at > verified_at for clock-skew simulation"
+    );
 
     // The exact settled failed check must not resurface in My work despite checked_at > verified_at.
     let (status, work) = f.call("/api/my-work", &operator, None).await;

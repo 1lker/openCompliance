@@ -689,11 +689,7 @@ struct Source {
 /// workspace `$1` is already covered by a `closed_without_proof` task — matched directly by
 /// `failure_check_id` (so minor app-vs-DB clock skew never reopens a settled check) or by subject
 /// with `checked_at <= verified_at`.
-fn settled_without_proof(
-    check_alias: &str,
-    subject_sql: &str,
-    current_org_sql: &str,
-) -> String {
+fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: &str) -> String {
     format!(
         "EXISTS (
              SELECT 1 FROM remediation_tasks closed

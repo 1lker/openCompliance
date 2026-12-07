@@ -35,8 +35,7 @@ pub const DRILL_MODE_PERMANENT_ERROR: &str = "drill_mode_permanent";
 
 /// Operator-facing guidance returned when a `drill` installation refuses a later `production`
 /// confirmation.
-pub const DRILL_MODE_PERMANENT_MESSAGE: &str =
-    "This database was confirmed as a drill copy and cannot be switched to production. \
+pub const DRILL_MODE_PERMANENT_MESSAGE: &str = "This database was confirmed as a drill copy and cannot be switched to production. \
      Restore the backup again and confirm it as production.";
 
 /// Error returned when confirming installation identity fails.
@@ -519,7 +518,12 @@ pub async fn reconcile_on_startup(
         Some(row) => {
             let mode = InstallationMode::parse(&row.mode).unwrap_or(InstallationMode::Unconfirmed);
             if mode == InstallationMode::Production
-                && fingerprint_drifted(&row, cluster_system_id.as_deref(), &database_name, app_origin)
+                && fingerprint_drifted(
+                    &row,
+                    cluster_system_id.as_deref(),
+                    &database_name,
+                    app_origin,
+                )
             {
                 sqlx::query_as::<_, IdentityRow>(
                     "UPDATE installation_identity
@@ -612,7 +616,12 @@ pub async fn is_paused_for_check(pool: &PgPool, app_origin: &str) -> Result<bool
             } else {
                 let cluster_system_id = current_cluster_system_id(&mut tx).await?;
                 let database_name = current_database_name(&mut tx).await?;
-                fingerprint_drifted(&row, cluster_system_id.as_deref(), &database_name, app_origin)
+                fingerprint_drifted(
+                    &row,
+                    cluster_system_id.as_deref(),
+                    &database_name,
+                    app_origin,
+                )
             }
         }
     };

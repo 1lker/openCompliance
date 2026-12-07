@@ -2102,7 +2102,10 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             entra: live::entra::load_with(
                 &policy,
                 true,
-                lookup_entries(vec![("OPEN_COMPLIANCE_ENTRA_WORKSPACE", workspace_a.clone())]),
+                lookup_entries(vec![(
+                    "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
+                    workspace_a.clone(),
+                )]),
             ),
             // Valid Okta config bound to workspace_a.
             okta: live::okta::load_with(
@@ -2828,7 +2831,14 @@ async fn unassisted_clone_after_prior_restore_overwrites_timestamp_and_clears_di
             "unassisted clone must clear stale source_backup_digest"
         );
 
-        let (status, body) = send(&app, Method::GET, "/api/installation/identity", &admin, None).await;
+        let (status, body) = send(
+            &app,
+            Method::GET,
+            "/api/installation/identity",
+            &admin,
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["identity"]["mode"], "unconfirmed");
         assert!(

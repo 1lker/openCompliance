@@ -1070,7 +1070,9 @@ mod tests {
                                 OperationBuilder::new()
                                     .response(
                                         "409",
-                                        ResponseBuilder::new().description("Already running").build(),
+                                        ResponseBuilder::new()
+                                            .description("Already running")
+                                            .build(),
                                     )
                                     .build(),
                             )
@@ -1148,10 +1150,10 @@ mod tests {
             "#/components/schemas/ApiError"
         );
 
-        let with_409 = value["paths"]["/api/collect/with-409"]["post"]["responses"]["409"]
-            ["description"]
-            .as_str()
-            .unwrap();
+        let with_409 =
+            value["paths"]["/api/collect/with-409"]["post"]["responses"]["409"]["description"]
+                .as_str()
+                .unwrap();
         assert!(with_409.contains("Already running"));
         assert!(with_409.contains("collection_paused"));
 

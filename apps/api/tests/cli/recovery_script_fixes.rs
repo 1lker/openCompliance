@@ -387,9 +387,7 @@ fn compose_external_pg_omits_nonexistent_network_and_uses_existing_network() {
         let net_pos = run_args
             .iter()
             .position(|arg| arg == "--network")
-            .unwrap_or_else(|| {
-                panic!("expected --network when network exists, got: {run_args:?}")
-            });
+            .unwrap_or_else(|| panic!("expected --network when network exists, got: {run_args:?}"));
         assert_eq!(
             run_args.get(net_pos + 1).map(String::as_str),
             Some("open-compliance-recovered_default"),
@@ -957,7 +955,8 @@ fn secret_manifest_reports_unmounted_files_missing_and_resolves_bind_mounted_dir
         "file inside bind-mounted secret directory should resolve as present.\nstdout: {stdout}"
     );
     assert!(
-        !stdout.contains("Missing secret reference: env:OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY"),
+        !stdout
+            .contains("Missing secret reference: env:OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY"),
         "mounted connector secret directory should resolve as present.\nstdout: {stdout}"
     );
     assert!(
@@ -1166,10 +1165,7 @@ fn direct_evidence_restore_enforces_0700_rejects_bad_tar_and_stages_atomically()
     // EvidenceStore::open validates private directory permissions (matching verify-recovery).
     let store = EvidenceStore::open(wide_ev_dir.clone()).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
-    assert_eq!(
-        rt.block_on(store.read(&valid_digest)).unwrap(),
-        valid_bytes
-    );
+    assert_eq!(rt.block_on(store.read(&valid_digest)).unwrap(), valid_bytes);
 
     // 2. Non-regular tar entry (symlink) is rejected and leaves objects/ absent.
     let symlink_tar = build_tar_bytes(&[(&valid_digest, b"", tar::EntryType::Symlink)]);
@@ -1328,7 +1324,11 @@ fn compose_external_pg_mounts_tls_files_in_docker_and_rewrites_for_host_client()
         },
         "networks": {}
     });
-    fs::write(&compose_remote, serde_json::to_string(&remote_model).unwrap()).unwrap();
+    fs::write(
+        &compose_remote,
+        serde_json::to_string(&remote_model).unwrap(),
+    )
+    .unwrap();
 
     let docker_log = temp.path().join("docker-tls.log");
     let docker_svc_log = temp.path().join("docker-pg-service.conf");
@@ -1587,7 +1587,10 @@ fn external_pg_selects_matching_major_version_and_refuses_unsupported_before_wri
             ("STUB_HOST_PG_VERSION", "16.4"),
         ],
     );
-    assert_ne!(code, 0, "direct mode must refuse PG 19 with host pg_dump 16");
+    assert_ne!(
+        code, 0,
+        "direct mode must refuse PG 19 with host pg_dump 16"
+    );
     assert!(
         stderr.contains("19") && stderr.contains("16"),
         "direct refusal should report server major 19 vs host major 16: {stderr}"
