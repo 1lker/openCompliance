@@ -1,3 +1,5 @@
+use std::num::NonZeroU64;
+
 use chrono::SecondsFormat;
 
 use super::*;
@@ -7,6 +9,8 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
         RuleIdentity, Target,
     },
+    github_store,
+    github_transport::{Capture, Repository},
 };
 
 const NOT_APPLICABLE_AWS_RULE: RuleIdentity = RuleIdentity {
@@ -216,7 +220,7 @@ async fn review_disposition_on_not_applicable_custom_rule_opens_self_reported_ta
             })),
         )
         .await;
-    assert_eq!(status, StatusCode::CREATED, "{defined}");
+    assert_eq!(status, StatusCode::OK, "{defined}");
 
     let (status, register) = f.call("/api/api-tokens", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{register}");
@@ -375,23 +379,44 @@ async fn task_provider_omits_missing_provider_and_keeps_legacy_github_captures()
 
     // A pre-contract GitHub capture (row in github_change_captures, none in connector_check_records)
     // still reads as github.
-    let legacy_github = "legacy-github-capture";
-    sqlx::query(
-        "WITH inserted AS (
-             INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-             VALUES ($1, $2, 'Change approval', 'Legacy GitHub pull request capture.',
-                     'northwind/api', statement_timestamp() - interval '1 hour', 'failed', 'rule')
-             RETURNING workspace_id, id
-         )
-         INSERT INTO github_change_captures (workspace_id, check_id, record)
-         SELECT workspace_id, id, '{}'::jsonb FROM inserted",
+    let mut tx = f.pool.begin().await.unwrap();
+    let captured = github_store::store_capture(
+        &mut tx,
+        None,
+        &w,
+        &Repository {
+            owner: "northwind",
+            name: "api",
+        },
+        NonZeroU64::new(1).unwrap(),
+        Capture {
+            repository_id: NonZeroU64::new(800),
+            snapshot: serde_json::from_value(json!({
+                "authorId": 1,
+                "mergedAt": (Utc::now() - Duration::hours(1))
+                    .to_rfc3339_opts(SecondsFormat::Secs, true),
+                "headSha": "abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd",
+                "reviewsComplete": true,
+                "dismissalHistoryComplete": true,
+                "reviews": [],
+                "dismissals": []
+            }))
+            .unwrap(),
+            review_failure: None,
+            dismissal_failure: None,
+        },
     )
-    .bind(&w)
-    .bind(legacy_github)
-    .execute(&f.pool)
     .await
     .unwrap();
-    note_exception(&f, legacy_github, "reviewer", "note-legacy-github").await;
+    sqlx::query("DELETE FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2")
+        .bind(&w)
+        .bind(&captured.check_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let legacy_github = captured.check_id;
+    note_exception(&f, &legacy_github, "reviewer", "note-legacy-github").await;
 
     let due = due_in(14);
     let (status, plain_task) = f
@@ -421,7 +446,7 @@ async fn task_provider_omits_missing_provider_and_keeps_legacy_github_captures()
                 &w,
                 "open-legacy-github",
                 "review_disposition",
-                legacy_github,
+                &legacy_github,
                 "owner",
                 &due,
             )),
