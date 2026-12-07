@@ -849,3 +849,48 @@ test("pages the Activity tab across multiple server pages without silently trunc
   await pagination.getByRole("button", { name: "Go to previous page" }).click();
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
 });
+
+test("linked vendor and system links on a processing activity record focus without overflow clipping", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/processing-activities/102", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: billingActivity, latestScreening: sampleScreening, latestDpia: sampleDpia },
+    }),
+  );
+  await page.route("**/api/processing-activities/102/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [billingActivity, billingRevision1], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/102/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [sampleScreening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/102/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [sampleDpia], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/102");
+  const linkedRegion = page.getByRole("region", { name: "Linked records" });
+  await expect(linkedRegion).toBeVisible();
+
+  for (const name of ["Stripe Payments", "Billing ledger"]) {
+    const link = linkedRegion.getByRole("link", { name, exact: true });
+    await expect(link).toBeVisible();
+    await link.focus();
+    await expect(link).toBeFocused();
+
+    const clippingAncestors = await link.evaluate((el) => {
+      const clipped: string[] = [];
+      let current = el.parentElement;
+      while (current && current.tagName !== "LI" && current.tagName !== "DD") {
+        const style = getComputedStyle(current);
+        if (style.overflowX === "hidden" || style.overflowY === "hidden" || style.overflow === "hidden") {
+          clipped.push(`${current.tagName.toLowerCase()}:${style.overflow}`);
+        }
+        current = current.parentElement;
+      }
+      return { clipped, insideSpan: el.closest("span") !== null };
+    });
+
+    expect(clippingAncestors.clipped).toEqual([]);
+    expect(clippingAncestors.insideSpan).toBe(false);
+  }
+});

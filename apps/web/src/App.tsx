@@ -179,7 +179,7 @@ function WorkspaceApp({
     );
   } else if (protectedView && state.kind === "error") {
     content = (
-      <Page type="register" toolbar={view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" /> : undefined}>
+      <Page type="register" tabs={view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
         <ContentStack as="section" aria-labelledby="workspace-error-heading">
           <Banner
             status="error"

@@ -3,15 +3,15 @@ import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending } from "../WorkspaceFeedback";
 import { hrefForViewSearch } from "../routes/paths";
-import { NARROW_MEDIA_QUERY } from "../ui/breakpoints";
+import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Page, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { evidencePageSearch } from "./route";
 
-function focusNarrowDetail(heading: HTMLHeadingElement | null) {
-  if (window.matchMedia(NARROW_MEDIA_QUERY).matches) heading?.focus();
+function focusCompactDetail(heading: HTMLHeadingElement | null) {
+  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) heading?.focus();
 }
 
 export default function EvidenceWorkspace({
@@ -61,13 +61,13 @@ export default function EvidenceWorkspace({
   useEffect(() => {
     if (detailId !== undefined && focusDetailRef.current) {
       focusDetailRef.current = false;
-      focusNarrowDetail(headingRef.current);
+      focusCompactDetail(headingRef.current);
     }
   }, [detailId]);
 
   useEffect(() => {
     if (restoreSelectionFocus) {
-      if (window.matchMedia(NARROW_MEDIA_QUERY).matches) {
+      if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
         headingRef.current?.focus();
       } else {
         selectedButtonRef.current?.focus();
@@ -75,7 +75,7 @@ export default function EvidenceWorkspace({
       onFocusRestored();
       return;
     }
-    if (focusOnMount.current) focusNarrowDetail(headingRef.current);
+    if (focusOnMount.current) focusCompactDetail(headingRef.current);
   }, [onFocusRestored, restoreSelectionFocus]);
 
   return (
@@ -94,7 +94,7 @@ export default function EvidenceWorkspace({
               window.requestAnimationFrame(() => {
                 if (!headingRef.current) return;
                 focusDetailRef.current = false;
-                focusNarrowDetail(headingRef.current);
+                focusCompactDetail(headingRef.current);
               });
             }}
           />

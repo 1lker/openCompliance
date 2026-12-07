@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack, WrapButton } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { WrittenText } from "../ui/WrittenText";
@@ -203,15 +203,13 @@ export function ProwlerEvidenceChoices({
               {controlsState.page.controls.map((control) => (
                 <InlineRow key={control.id} justify="between">
                   <TightStack>
-                    <WrittenText>
-                      <Text weight="semibold">{control.title}</Text>
-                    </WrittenText>
+                    <WrittenText weight="semibold">{control.title}</WrittenText>
                     <Text type="supporting" color="secondary" hasTabularNumbers>
                       Current revision {control.revision}
                     </Text>
                   </TightStack>
                   <Actions stretchBelow="narrow">
-                    <Button
+                    <WrapButton
                       type="button"
                       label={`Browse Prowler results for ${control.title}`}
                       variant="secondary"
@@ -323,7 +321,7 @@ export function ProwlerEvidenceChoices({
           ) : (
             <>
               {noneInPeriod && (
-                <Text as="p" type="supporting" color="secondary">
+                <Text as="p" color="secondary">
                   None of the loaded Prowler results for this control fall within the selected UTC period.
                 </Text>
               )}
@@ -340,10 +338,8 @@ export function ProwlerEvidenceChoices({
                   return (
                     <InlineRow key={item.id} justify="between" vAlign="start">
                       <TightStack>
-                        <WrittenText>
-                          <Text weight="semibold">
-                            Prowler {item.scannerVersion} · {item.checkId}
-                          </Text>
+                        <WrittenText weight="semibold">
+                          Prowler {item.scannerVersion} · {item.checkId}
                         </WrittenText>
                         <Text type="supporting" color="secondary" hasTabularNumbers>
                           Revision {item.controlRevision} ({revisionTag}) · Observed <CheckTimestamp value={item.observedAt} />
@@ -531,7 +527,7 @@ export default function CreateEngagementProwler(props: PickerProps) {
             />
           </Actions>
         </InlineRow>
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Pin retained Prowler scanner results by exact control revision. Observed UTC dates must fall within the engagement period. Scanner verdicts, coverage, and freshness remain separate from control readiness and reviewer disposition.
         </Text>
       </TightStack>

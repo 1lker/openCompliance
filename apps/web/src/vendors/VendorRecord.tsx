@@ -378,7 +378,7 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
   ];
   return (
     <>
-      <Facts placement="page" items={items} />
+      <Facts placement="stack" items={items} />
       <VendorLinks vendor={vendor} />
     </>
   );

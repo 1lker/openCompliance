@@ -192,7 +192,7 @@ export function DsrDetailDeadlineSection({
         {request.pauses.length > 0 && (
           <TightStack>
             <Heading level={3}>Identity-verification pause log</Heading>
-            <Rows aria-label="Identity-verification pauses">
+            <Rows kind="log" aria-label="Identity-verification pauses">
               {request.pauses.map((pause) => (
                 <PauseEntry key={pause.id} pause={pause} />
               ))}

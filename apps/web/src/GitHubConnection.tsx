@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -38,17 +37,10 @@ import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 const GITHUB_MARK = { kind: "connector", id: "github" } as const;
-const GITHUB_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
-  </Breadcrumbs>
-);
 const GITHUB_HEADER = {
   title: "GitHub connection",
   mark: GITHUB_MARK,
   description: viewDescription("github"),
-  breadcrumbs: GITHUB_BREADCRUMBS,
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };

@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +13,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
@@ -140,7 +140,7 @@ export default function PinnedEvidenceReceiptReader({
                 {state.receipt.evidence.description}
               </WrittenText>
               {revisionContext.isHistoric && revisionContext.detail && (
-                <Text as="p" type="supporting" color="secondary">
+                <Text as="p" color="secondary">
                   {revisionContext.detail}
                 </Text>
               )}
@@ -179,17 +179,11 @@ export default function PinnedEvidenceReceiptReader({
             </Facts>
           </ContentStack>
 
-          <ContentStack as="section" aria-labelledby="receipt-rule-heading">
-            <Heading id="receipt-rule-heading" level={3} accessibilityLevel={2}>
-              Rule
-            </Heading>
+          <PeekBlock title="Rule">
             <WrittenText as="p">{state.receipt.evidence.rule}</WrittenText>
-          </ContentStack>
+          </PeekBlock>
 
-          <ContentStack as="section" aria-labelledby="receipt-observations-heading">
-            <Heading id="receipt-observations-heading" level={3} accessibilityLevel={2}>
-              Observations
-            </Heading>
+          <PeekBlock title="Observations">
             {state.receipt.evidence.observations.length > 0 ? (
               <Rows
                 listStyle="decimal"
@@ -221,12 +215,9 @@ export default function PinnedEvidenceReceiptReader({
                 No observations were recorded for this check.
               </Text>
             )}
-          </ContentStack>
+          </PeekBlock>
 
-          <ContentStack as="section" aria-labelledby="receipt-details-heading">
-            <Heading id="receipt-details-heading" level={3} accessibilityLevel={2}>
-              Details
-            </Heading>
+          <PeekBlock title="Details">
             <Facts placement="peek">
               <MetadataListItem label="Check">
                 <Identifier value={state.receipt.evidence.id} label="check" />
@@ -247,7 +238,7 @@ export default function PinnedEvidenceReceiptReader({
               )}
               {observationIdentifierItems(state.receipt.evidence.observations)}
             </Facts>
-          </ContentStack>
+          </PeekBlock>
         </>
       )}
     </InfoDrawer>
