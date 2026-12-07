@@ -377,7 +377,8 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             github: None,
         },
         dist.path(),
-    );
+    )
+    .layer(axum::Extension(crate::email_domain::system_resolver()));
 
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
@@ -785,7 +786,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             module: "governance",
             table: "internal_audits",
             method: Method::POST,
-            path: "/api/governance/internal-audits",
+            path: "/api/internal-audits",
             body: json!({
                 "workspaceId": workspace,
                 "memberId": "priya",
@@ -934,7 +935,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             path: "/api/test-catalog/google-workspace.all-users-2sv/settings/excluded_accounts",
             body: json!({
                 "state": "operator",
-                "value": { "kind": "names", "names": ["breakglass@example.org"] }
+                "value": { "kind": "names", "names": ["service-account-1"] }
             }),
         },
     )
