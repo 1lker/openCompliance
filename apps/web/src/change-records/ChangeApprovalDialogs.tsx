@@ -327,7 +327,7 @@ export function ApproveChangeDialog({
             status={record.emergencyApprovalStatus}
             dueAt={record.emergencyApprovalDueAt}
           />
-          <Text type="supporting" color="secondary">
+          <Text color="secondary">
             Recording retrospective approval keeps this change permanently marked emergency with both implementation and approval times preserved.
           </Text>
         </TightStack>
@@ -804,7 +804,7 @@ export function EmergencyWindowSettingDialog({
           status={fieldError ? { type: "error", message: fieldError } : undefined}
         />
       </FormLayout>
-      <Text type="supporting" color="secondary">
+      <Text color="secondary">
         {configuredHours === null
           ? "No emergency approval window is configured yet. Implemented emergency changes wait for post-hoc review with no due time until you set a positive whole number of hours."
           : "New emergency implementations use this configured window to compute when post-hoc approval is due."}

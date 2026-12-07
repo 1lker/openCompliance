@@ -150,7 +150,7 @@ export default function DocumentVersionPicker({
     <ContentStack as="section" aria-labelledby="engagement-document-picker-heading">
       <TightStack>
         <InlineRow justify="between">{heading}{browse}</InlineRow>
-        <Text as="p" type="supporting" color="secondary">
+        <Text as="p" color="secondary">
           Select a document version pinned to a control. Its evidence date must fall in the period.
         </Text>
       </TightStack>

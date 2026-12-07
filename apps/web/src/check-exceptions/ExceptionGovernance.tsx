@@ -81,7 +81,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
               </TightStack>
             </MetadataListItem>
           </Facts>
-          {decision.singleOperator && <Text as="p" type="supporting">{singleOperatorText(proposal)}</Text>}
+          {decision.singleOperator && <Text as="p" color="secondary">{singleOperatorText(proposal)}</Text>}
           <TightStack>
             <Text type="label">Decision rationale</Text>
             <WrittenText as="p">{decision.reason}</WrittenText>
@@ -130,7 +130,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                   {item.reasonCode && <Text type="supporting" color="secondary">{exceptionReasons[item.reasonCode].label}</Text>}
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
                   {item.state === "undecidable" && (
-                    <Text type="supporting" color="secondary">
+                    <Text color="secondary">
                       {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
                     </Text>
                   )}
@@ -307,13 +307,13 @@ export default function ExceptionGovernance({
             label={vm.conflict === "revision" ? "Reload latest revision" : "Reload exception"}
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
-      {proposal?.state === "undecidable" && <Text as="p" type="supporting" color="secondary">{undecidableNote}</Text>}
+      {proposal?.state === "undecidable" && <Text as="p" color="secondary">{undecidableNote}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
       {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}
       {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (
-        <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
+        <Text as="p" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."
           : "Exception proposals are unavailable for this evidence revision."}</Text>
       )}

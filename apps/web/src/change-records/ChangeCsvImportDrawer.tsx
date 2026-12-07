@@ -518,13 +518,13 @@ export function ChangeCsvImportDrawer({
             trigger={<Text as="span" type="label">Expected CSV columns</Text>}
           >
             <TightStack>
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 Required columns: title, category, change_type (standard, normal, or emergency).
               </Text>
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 Optional columns: external_ref, description, system, planned_at, actual_at, approved_at, outcome (successful, rolled_back, failed), risk_impact_note, testing_note, rollback_plan, linked_ticket_ref.
               </Text>
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 Re-importing the same CSV matches existing records by source and external reference (or normalized fields) and skips duplicates without creating copies.
               </Text>
               <Actions align="start">
@@ -558,7 +558,7 @@ export function ChangeCsvImportDrawer({
             />
           )}
 
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Source">{preview.sourceName}</MetadataListItem>
             <MetadataListItem label="Total rows">{preview.summary.totalRows}</MetadataListItem>
             <MetadataListItem label="New">{preview.summary.newCount}</MetadataListItem>
@@ -567,7 +567,7 @@ export function ChangeCsvImportDrawer({
           </Facts>
 
           {previewRows.length === 0 ? (
-            <Text type="supporting" color="secondary">No rows were parsed from this CSV.</Text>
+            <Text color="secondary">No rows were parsed from this CSV.</Text>
           ) : (
             <RegisterTable
               kind="log"

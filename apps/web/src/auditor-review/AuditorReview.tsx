@@ -84,7 +84,7 @@ export default function AuditorReview({
         <TightStack>
           <Text as="span" type="supporting" color="secondary" weight="semibold">Reviewer's decision</Text>
           <Heading level={3} id="independent-review-heading">Independent review</Heading>
-          <Text as="p" type="supporting" color="secondary">
+          <Text as="p" color="secondary">
             Tracked separately from the automated check outcome and bound to this evidence revision.
           </Text>
         </TightStack>

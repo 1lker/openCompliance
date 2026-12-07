@@ -77,7 +77,7 @@ export default function ProwlerEvidenceForm({
         status={fileError ? { type: "error", message: fileError } : undefined}
       />
       {prepared && !fileError && (
-        <Text as="p" type="supporting" role="status">
+        <Text as="p" color="secondary" role="status">
           UTF-8 file ready ({prepared.byteLength.toLocaleString("en-US")} bytes). Original file
           bytes will be submitted unchanged.
         </Text>
