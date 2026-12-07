@@ -107,7 +107,8 @@ async fn pending_exception(f: &Fixture, check: &str, operator: &str) -> i64 {
             operator,
             Some(json!({"workspaceId":f.workspace,"memberId":"operator",
                 "requestId":format!("propose-{}", &check[check.len() - 12..]),"evidenceRevisionDigest":digest,
-                "ownerMemberId":"owner","reason":"Hardware keys ship next month.","expiresAt":expires})),
+                "ownerMemberId":"owner","reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
+                "reason":"Hardware keys ship next month.","expiresAt":expires})),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");

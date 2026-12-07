@@ -98,6 +98,7 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
             &operator,
             Some(json!({"workspaceId":w,"memberId":"operator","requestId":"propose-moved",
                 "evidenceRevisionDigest":proposed_on,"ownerMemberId":"owner","riskId":risk.to_string(),
+                "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
                 "reason":"Hardware keys ship next month.",
                 "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})),
         )
@@ -374,6 +375,7 @@ async fn evidence_that_cannot_be_read_on_one_check_leaves_every_list_working_and
             Some(
                 json!({"workspaceId":w,"memberId":"operator","requestId":"propose-unreadable",
                 "evidenceRevisionDigest":digest,"ownerMemberId":"owner","riskId":risk.to_string(),
+                "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
                 "reason":"Hardware keys ship next month.",
                 "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()}),
             ),
@@ -468,6 +470,7 @@ impl Fixture {
         let digest = self.digest(check, operator).await;
         let mut proposal = json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request,
             "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
             "reason":"Hardware keys ship next month.",
             "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()});
         if let Some(renews) = renews {

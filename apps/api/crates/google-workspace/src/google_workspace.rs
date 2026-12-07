@@ -3,6 +3,10 @@
 //! still replay through [`Scope`] and [`evaluate`].
 
 pub mod admins;
+pub mod chrome_policy;
+pub mod chrome_reports;
+pub mod constants;
+pub mod devices;
 pub mod oauth;
 pub mod policy;
 pub mod portable;
@@ -27,11 +31,37 @@ pub const GROUP_MEMBER_SCOPE: &str =
 /// The 2-Step Verification enforcement policy of each organizational unit and group, read through
 /// the Cloud Identity Policy API. Only a super administrator can read policies.
 pub const POLICY_SCOPE: &str = "https://www.googleapis.com/auth/cloud-identity.policies.readonly";
+/// Organizational units of the Workspace tenant, enumerated so Chrome browser policies can be
+/// resolved for every in-scope unit.
+pub const ORGUNIT_SCOPE: &str = "https://www.googleapis.com/auth/admin.directory.orgunit.readonly";
+/// Resolved Chrome browser and ChromeOS policies read through the Chrome Policy API v1.
+pub const CHROME_POLICY_SCOPE: &str =
+    "https://www.googleapis.com/auth/chrome.management.policy.readonly";
+/// Managed ChromeOS device inventory (`osVersion`, `autoUpdateThrough`, `autoUpdateExpiration`,
+/// `lastSync`).
+pub const CHROMEOS_DEVICES_SCOPE: &str =
+    "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly";
+/// Managed mobile device inventory (`os`, `releaseVersion`, `lastSync`).
+pub const MOBILE_DEVICES_SCOPE: &str =
+    "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly";
+/// Managed Chrome browser version counts and installed Chrome extension reports.
+pub const CHROME_REPORTS_SCOPE: &str =
+    "https://www.googleapis.com/auth/chrome.management.reports.readonly";
 /// The scopes the administrator roster collection reads with. Receipts recorded under it name
 /// exactly these.
 pub const DIRECTORY_SCOPES: [&str; 3] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE];
 /// Every scope consent asks for; each is read-only.
-pub const SCOPES: [&str; 4] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE, POLICY_SCOPE];
+pub const SCOPES: [&str; 9] = [
+    READ_SCOPE,
+    ROLE_SCOPE,
+    GROUP_MEMBER_SCOPE,
+    POLICY_SCOPE,
+    ORGUNIT_SCOPE,
+    CHROME_POLICY_SCOPE,
+    CHROMEOS_DEVICES_SCOPE,
+    MOBILE_DEVICES_SCOPE,
+    CHROME_REPORTS_SCOPE,
+];
 
 const DIRECTORY_ORIGIN: &str = "https://admin.googleapis.com/";
 const POLICY_ORIGIN: &str = "https://cloudidentity.googleapis.com/";
@@ -223,10 +253,33 @@ impl Reading {
     }
 }
 
+/// What one collection read for the Essential Eight Google Workspace checks. Each source carries
+/// its own result so an ungranted Chrome or device scope degrades only that check without breaking
+/// existing directory or 2-Step Verification runs.
+#[derive(Debug)]
+pub struct EssentialEightReading {
+    pub chrome_policies: Result<chrome_policy::Snapshot, SourceError>,
+    pub devices: devices::DeviceReading,
+    pub chrome_reports: Result<chrome_reports::Snapshot, SourceError>,
+}
+
+impl EssentialEightReading {
+    /// A reading whose every part failed for `error`, such as when no access token was obtained.
+    pub fn unread(error: SourceError) -> Self {
+        Self {
+            chrome_policies: Err(error),
+            devices: devices::DeviceReading::unread(error),
+            chrome_reports: Err(error),
+        }
+    }
+}
+
 pub struct Directory {
     client: Client,
     endpoint: Url,
     policy_endpoint: Url,
+    chrome_policy_endpoint: Url,
+    chrome_management_endpoint: Url,
     backoff_unit: std::time::Duration,
 }
 
@@ -237,11 +290,15 @@ impl Directory {
         )?;
         directory.policy_endpoint =
             Url::parse(POLICY_ORIGIN).expect("valid Google Cloud Identity origin");
+        directory.chrome_policy_endpoint =
+            Url::parse(constants::CHROME_POLICY_ORIGIN).expect("valid Google Chrome Policy origin");
+        directory.chrome_management_endpoint = Url::parse(constants::CHROME_MANAGEMENT_ORIGIN)
+            .expect("valid Google Chrome Management origin");
         Ok(directory)
     }
 
-    /// A Directory and a Policy API both served from `endpoint`, such as a synthetic one in
-    /// tests.
+    /// A Directory, Cloud Identity Policy, Chrome Policy, and Chrome Management API all served
+    /// from `endpoint`, such as a synthetic one in tests.
     pub fn with_endpoint(endpoint: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(endpoint.scheme() == "https")
@@ -253,6 +310,8 @@ impl Directory {
         Ok(Self {
             client,
             policy_endpoint: endpoint.clone(),
+            chrome_policy_endpoint: endpoint.clone(),
+            chrome_management_endpoint: endpoint.clone(),
             endpoint,
             backoff_unit: BACKOFF_UNIT,
         })
@@ -327,6 +386,99 @@ impl Directory {
         Reading { users, policies }
     }
 
+    /// Reads the Chrome browser policy, ChromeOS/mobile device inventory, and Chrome browser
+    /// version/extension report inputs for Essential Eight checks. Any source whose read-only
+    /// scope was not granted returns [`SourceError::ScopeDenied`] without calling Google.
+    pub async fn read_essential_eight(
+        &self,
+        customer_id: &str,
+        granted: &[String],
+        access_token: &str,
+    ) -> EssentialEightReading {
+        self.read_essential_eight_with_policy_schemas(customer_id, granted, access_token, &[])
+            .await
+    }
+
+    /// Reads the Essential Eight sources while also resolving any distinct Chrome Policy API
+    /// sub-namespaces present in operator-configured `extra_policy_schemas` (since Google's
+    /// `policySchemaFilter` `*` wildcard is leaf-only).
+    pub async fn read_essential_eight_with_policy_schemas(
+        &self,
+        customer_id: &str,
+        granted: &[String],
+        access_token: &str,
+        extra_policy_schemas: &[String],
+    ) -> EssentialEightReading {
+        if !valid_customer(customer_id) {
+            return EssentialEightReading::unread(SourceError::Configuration);
+        }
+        let authorization = match bearer(access_token) {
+            Ok(authorization) => authorization,
+            Err(error) => return EssentialEightReading::unread(error),
+        };
+        let has_scope = |scope: &str| granted.iter().any(|item| item == scope);
+        let chrome_policies = async {
+            if !has_scope(ORGUNIT_SCOPE) || !has_scope(CHROME_POLICY_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.collect_chrome_policies(
+                    customer_id,
+                    extra_policy_schemas,
+                    &authorization,
+                    deadline,
+                ),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let chromeos = async {
+            if !has_scope(CHROMEOS_DEVICES_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.list_chromeos_devices(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let mobile = async {
+            if !has_scope(MOBILE_DEVICES_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.list_mobile_devices(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let chrome_reports = async {
+            if !has_scope(CHROME_REPORTS_SCOPE) {
+                return Err(SourceError::ScopeDenied);
+            }
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.collect_chrome_reports(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        };
+        let (chrome_policies, chromeos, mobile, chrome_reports) =
+            tokio::join!(chrome_policies, chromeos, mobile, chrome_reports);
+        EssentialEightReading {
+            chrome_policies,
+            devices: devices::DeviceReading { chromeos, mobile },
+            chrome_reports,
+        }
+    }
+
     /// One account's facts; `None` when the Directory has no such account.
     async fn read_account(
         &self,
@@ -371,6 +523,24 @@ impl Directory {
             .expect("Google Cloud Identity origin supports path segments")
             .pop_if_empty()
             .extend(["v1", "policies"]);
+        url
+    }
+
+    fn chrome_policy_resolve_url(&self, customer_id: &str) -> Url {
+        let mut url = self.chrome_policy_endpoint.clone();
+        url.path_segments_mut()
+            .expect("Google Chrome Policy origin supports path segments")
+            .pop_if_empty()
+            .extend(["v1", "customers", customer_id, "policies:resolve"]);
+        url
+    }
+
+    fn chrome_management_report_url(&self, customer_id: &str, report: &str) -> Url {
+        let mut url = self.chrome_management_endpoint.clone();
+        url.path_segments_mut()
+            .expect("Google Chrome Management origin supports path segments")
+            .pop_if_empty()
+            .extend(["v1", "customers", customer_id, report]);
         url
     }
 
@@ -423,16 +593,13 @@ impl Directory {
                 .and_then(|value| value.parse::<u64>().ok())
                 .map(std::time::Duration::from_secs);
             let body = read_body(response, limit).await;
-            let quota = match status.as_u16() {
+            match status.as_u16() {
                 200 => return body.map(Some),
                 404 => return Ok(None),
-                401 => return Err(SourceError::Authentication),
-                429 => true,
-                403 => body.as_deref().is_ok_and(admins::quota_error),
-                _ => return Err(SourceError::Unavailable),
-            };
-            if !quota {
-                return Err(SourceError::ScopeDenied);
+                code => match classify_http_error(code, body.as_deref().ok()) {
+                    HttpFailure::RetryableQuota => {}
+                    HttpFailure::Error(error) => return Err(error),
+                },
             }
             if doublings > BACKOFF_DOUBLINGS {
                 return Err(SourceError::RateLimited);
@@ -446,6 +613,181 @@ impl Directory {
             tokio::time::sleep(wait).await;
             doublings += 1;
         }
+    }
+}
+
+/// Shared read-only JSON POST helper with redirect refusal, body bound, error classification, and
+/// quota backoff, usable from [`Directory`] and bounded concurrent Chrome Policy tasks.
+async fn post_json_with(
+    client: &Client,
+    backoff_unit: Duration,
+    url: Url,
+    payload: &serde_json::Value,
+    authorization: &header::HeaderValue,
+    limit: usize,
+    deadline: tokio::time::Instant,
+) -> Result<Vec<u8>, SourceError> {
+    let mut doublings = 0;
+    loop {
+        let response = client
+            .post(url.clone())
+            .header(header::AUTHORIZATION, authorization.clone())
+            .header(header::ACCEPT, "application/json")
+            .json(payload)
+            .send()
+            .await
+            .map_err(|_| SourceError::Unavailable)?;
+        let status = response.status();
+        let named_wait = response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .map(std::time::Duration::from_secs);
+        let body = read_body(response, limit).await;
+        match status.as_u16() {
+            200 => return body,
+            404 => return Err(SourceError::Unavailable),
+            code => match classify_http_error(code, body.as_deref().ok()) {
+                HttpFailure::RetryableQuota => {}
+                HttpFailure::Error(error) => return Err(error),
+            },
+        }
+        if doublings > BACKOFF_DOUBLINGS {
+            return Err(SourceError::RateLimited);
+        }
+        let wait = named_wait.unwrap_or(backoff_unit * 2u32.pow(doublings));
+        match tokio::time::Instant::now().checked_add(wait) {
+            Some(resume) if resume < deadline => {}
+            _ => return Err(SourceError::RateLimited),
+        }
+        tokio::time::sleep(wait).await;
+        doublings += 1;
+    }
+}
+
+/// Classification of a non-200 Google API HTTP response.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpFailure {
+    /// Quota / rate limit error eligible for exponential backoff retry.
+    RetryableQuota,
+    /// Non-retryable source error.
+    Error(SourceError),
+}
+
+#[derive(Deserialize)]
+struct GoogleErrorEnvelope {
+    #[serde(default)]
+    error: Option<GoogleErrorField>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum GoogleErrorField {
+    Code(String),
+    Detail(GoogleErrorDetail),
+}
+
+#[derive(Deserialize)]
+struct GoogleErrorDetail {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    errors: Vec<GoogleErrorReason>,
+    #[serde(default)]
+    details: Vec<GoogleErrorInfo>,
+}
+
+#[derive(Deserialize)]
+struct GoogleErrorReason {
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GoogleErrorInfo {
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+fn is_auth_error(body: &[u8]) -> bool {
+    let Ok(envelope) = serde_json::from_slice::<GoogleErrorEnvelope>(body) else {
+        return false;
+    };
+    match envelope.error {
+        Some(GoogleErrorField::Code(code)) => matches!(
+            code.as_str(),
+            "invalid_grant" | "invalid_token" | "unauthorized_client"
+        ),
+        Some(GoogleErrorField::Detail(detail)) => {
+            detail.status.as_deref() == Some("UNAUTHENTICATED")
+                || detail.errors.iter().any(|error| {
+                    matches!(
+                        error.reason.as_deref(),
+                        Some("authError" | "invalidCredentials" | "invalid_grant" | "expired")
+                    )
+                })
+                || detail.details.iter().any(|info| {
+                    matches!(
+                        info.reason.as_deref(),
+                        Some("ACCESS_TOKEN_EXPIRED" | "UNAUTHENTICATED")
+                    )
+                })
+        }
+        None => false,
+    }
+}
+
+fn is_quota_error(body: &[u8]) -> bool {
+    let Ok(envelope) = serde_json::from_slice::<GoogleErrorEnvelope>(body) else {
+        return false;
+    };
+    let Some(GoogleErrorField::Detail(detail)) = envelope.error else {
+        return false;
+    };
+    detail.status.as_deref() == Some("RESOURCE_EXHAUSTED")
+        || detail.errors.iter().any(|error| {
+            matches!(
+                error.reason.as_deref(),
+                Some(
+                    "rateLimitExceeded"
+                        | "userRateLimitExceeded"
+                        | "quotaExceeded"
+                        | "dailyLimitExceeded"
+                )
+            )
+        })
+        || detail.details.iter().any(|info| {
+            matches!(
+                info.reason.as_deref(),
+                Some("RATE_LIMIT_EXCEEDED" | "QUOTA_EXCEEDED")
+            )
+        })
+}
+
+/// Strictly classifies a non-200 Google API HTTP error.
+///
+/// Expired or revoked credentials (`401`, `invalid_grant`, `UNAUTHENTICATED`, `authError`)
+/// classify as [`SourceError::Authentication`], never as missing scope/permission. Missing
+/// scopes or API refusals (`403` `PERMISSION_DENIED` / `insufficientPermissions` /
+/// `ACCESS_TOKEN_SCOPE_INSUFFICIENT` / `SERVICE_DISABLED`) classify as
+/// [`SourceError::ScopeDenied`]. Unknown status codes and unknown error bodies never grant
+/// permission.
+pub fn classify_http_error(status: u16, body: Option<&[u8]>) -> HttpFailure {
+    match status {
+        401 => HttpFailure::Error(SourceError::Authentication),
+        429 => HttpFailure::RetryableQuota,
+        403 => {
+            if body.is_some_and(is_auth_error) {
+                HttpFailure::Error(SourceError::Authentication)
+            } else if body.is_some_and(is_quota_error) {
+                HttpFailure::RetryableQuota
+            } else {
+                HttpFailure::Error(SourceError::ScopeDenied)
+            }
+        }
+        400 if body.is_some_and(is_auth_error) => HttpFailure::Error(SourceError::Authentication),
+        _ => HttpFailure::Error(SourceError::Unavailable),
     }
 }
 

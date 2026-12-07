@@ -25,7 +25,9 @@ use url::Url;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    deployment_check::live::{Probe, ProbeId, Report, Setup, Target, Thresholds},
+    deployment_check::live::{
+        self, ConnectorSetup, Probe, ProbeId, Report, Setup, Target, Thresholds,
+    },
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     route_guard_app,
@@ -151,6 +153,18 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("ok", "operator_present")
     );
     assert_eq!(status_of(&own, "oidc_discovery").0, "skipped");
+    assert_eq!(
+        status_of(&own, "entra_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "okta_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "rippling_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -282,6 +296,9 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
         azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -312,4 +329,204 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     assert_eq!(github_app(&with_other), github_app(&without));
     assert_eq!(with_other.next_step, without.next_step);
     assert_eq!(with_other.ready, without.ready);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_enabled() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, cookie.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let entra_secret = "setup-check-entra-secret-sentinel";
+    let rippling_token = "setup-check-rippling-token-sentinel";
+    let okta_key = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(okta_key.status.success());
+    let okta_key_pem = String::from_utf8(okta_key.stdout).unwrap();
+    let entra_file = directory.path().join("entra-secret");
+    let okta_file = directory.path().join("okta-key.pem");
+    let rippling_file = directory.path().join("rippling-token");
+    std::fs::write(&entra_file, entra_secret).unwrap();
+    std::fs::write(&okta_file, &okta_key_pem).unwrap();
+    std::fs::write(&rippling_file, rippling_token).unwrap();
+
+    let configured_target = |owner: &str| {
+        let entra_entries = [
+            ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+                "11111111-1111-1111-1111-111111111111",
+            ),
+            (
+                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+                "33333333-3333-3333-3333-333333333333",
+            ),
+            (
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+                "22222222-2222-2222-2222-222222222222",
+            ),
+            (
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                entra_file.to_str().unwrap(),
+            ),
+        ];
+        let okta_entries = [
+            ("OPEN_COMPLIANCE_OKTA_WORKSPACE", owner),
+            ("OPEN_COMPLIANCE_OKTA_ORG_URL", "https://northwind.okta.com"),
+            ("OPEN_COMPLIANCE_OKTA_CLIENT_ID", "0oanorthwind0service"),
+            (
+                "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+                okta_file.to_str().unwrap(),
+            ),
+        ];
+        let rippling_entries = [
+            ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                rippling_file.to_str().unwrap(),
+            ),
+        ];
+        let find = |entries: &[(&str, &str)]| {
+            let owned: Vec<(String, String)> = entries
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            move |key: &str| {
+                owned
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then(|| value.clone()))
+            }
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: live::entra::load_with(&policy, true, find(&entra_entries)),
+            okta: live::okta::load_with(&policy, true, find(&okta_entries)),
+            rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    for id in [
+        ProbeId::EntraConnection,
+        ProbeId::OktaConnection,
+        ProbeId::RipplingConnection,
+    ] {
+        let find = |report: &SetupCheck| {
+            serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
+                .unwrap()
+        };
+        assert_eq!(find(&with_other), find(&without));
+    }
+    assert!(!with_other.probes.iter().any(|probe| matches!(
+        probe.id,
+        ProbeId::EntraWorkspace | ProbeId::OktaWorkspace | ProbeId::RipplingWorkspace
+    )));
+
+    let own_target = configured_target(&workspace);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "entra_connection"),
+        ("ok", "client_secret_configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "entra_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "okta_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "okta_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "rippling_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "rippling_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let serialized = own_json.to_string();
+    assert!(!serialized.contains(entra_secret));
+    assert!(!serialized.contains(rippling_token));
+    for line in okta_key_pem
+        .lines()
+        .filter(|line| !line.starts_with("-----") && !line.is_empty())
+    {
+        assert!(!serialized.contains(line));
+    }
 }

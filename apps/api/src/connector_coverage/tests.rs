@@ -1533,8 +1533,64 @@ async fn an_okta_test_counts_only_for_the_org_the_deployment_reads() {
     assert_eq!(test_of(&view, "okta", rule.id)["covers"], true);
 }
 
-/// A run of the Rippling check as a deployment with `parameters` makes it, against a synthetic
-/// company that reads in full, stored as a run is.
+/// Sets `workspace`'s Rippling device check test settings to match `parameters`.
+async fn set_rippling_settings(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    parameters: &crate::rippling::rules::Parameters,
+) {
+    use crate::rippling::rules::{MAX_DAYS_SINCE_MDM_SYNC, PLATFORMS_IN_SCOPE, RULE};
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+    let mut tx = pool.begin().await.unwrap();
+    let platforms = match &parameters.platforms {
+        Some(platforms) if platforms.is_empty() => SettingChange::None,
+        Some(platforms) => SettingChange::Operator {
+            value: SettingValue::Names {
+                names: platforms
+                    .iter()
+                    .map(|platform| platform.as_str().to_owned())
+                    .collect(),
+            },
+        },
+        None => SettingChange::Cleared,
+    };
+    test_settings::change(
+        &mut tx,
+        workspace,
+        RULE.id,
+        &PLATFORMS_IN_SCOPE,
+        platforms,
+        "operator",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let days = match parameters.max_days_since_mdm_sync {
+        Some(days) => SettingChange::Operator {
+            value: SettingValue::Days {
+                days: u16::try_from(days).unwrap(),
+            },
+        },
+        None => SettingChange::Cleared,
+    };
+    test_settings::change(
+        &mut tx,
+        workspace,
+        RULE.id,
+        &MAX_DAYS_SINCE_MDM_SYNC,
+        days,
+        "operator",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A run of the Rippling check under `parameters`, against a synthetic company that reads in full,
+/// stored as a run is.
 async fn run_rippling(
     pool: &sqlx::PgPool,
     workspace: &str,
@@ -1542,13 +1598,13 @@ async fn run_rippling(
 ) {
     use crate::rippling::{
         Config, Trigger, deadline, observe, store_run,
-        test_support::{FakeRippling, token_file},
+        test_support::{FakeRippling, settings_from, token_file},
     };
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     let (_directory, file) = token_file();
-    let config = Config::fixture(workspace, fake.origin.clone(), file, parameters);
-    let collected = observe(&config, deadline()).await;
+    let config = Config::fixture(workspace, fake.origin.clone(), file);
+    let collected = observe(&config, &settings_from(&parameters), deadline()).await;
     let mut tx = pool.begin().await.unwrap();
     store_run(&mut tx, &config, Trigger::Scheduled, None, collected)
         .await
@@ -1556,18 +1612,19 @@ async fn run_rippling(
     tx.commit().await.unwrap();
 }
 
-/// The coverage a deployment that reads Rippling with `parameters` shows the operator.
+/// The coverage a deployment that reads Rippling with `parameters` in test settings shows the
+/// operator.
 async fn rippling_coverage(
     pool: &sqlx::PgPool,
     operator: &str,
     workspace: &str,
     parameters: crate::rippling::rules::Parameters,
 ) -> Value {
+    set_rippling_settings(pool, workspace, &parameters).await;
     let config = crate::rippling::Config::fixture(
         workspace,
         url::Url::parse("https://rest.ripplingapis.example").unwrap(),
         std::path::PathBuf::from("/run/secrets/rippling_token"),
-        parameters,
     );
     let deployment = app(pool, None).layer(axum::Extension(config));
     let (status, view) = get(&deployment, ENDPOINT, operator).await;
@@ -1604,19 +1661,23 @@ async fn a_rippling_test_counts_only_from_a_run_made_with_both_parameters_set() 
             ..set.clone()
         },
         Parameters {
+            platforms: Some(Vec::new()),
+            ..set.clone()
+        },
+        Parameters {
             max_days_since_mdm_sync: None,
             ..set.clone()
         },
     ];
-    // Each run read the company in full and was made with a parameter unset.
+    // Each run read the company in full and was made with a parameter unset or no platform in scope.
     for unset in &unsets {
         run_rippling(&pool, &workspace, unset.clone()).await;
-        for deployment in unsets.iter().chain([&set]) {
-            let view = rippling_coverage(&pool, &operator, &workspace, deployment.clone()).await;
+        for live in unsets.iter().chain([&set]) {
+            let view = rippling_coverage(&pool, &operator, &workspace, live.clone()).await;
             assert_eq!(
                 test_of(&view, "rippling", rule)["covers"],
                 false,
-                "a run made with {unset:?} counted in a deployment with {deployment:?}"
+                "a run made with {unset:?} counted with live settings {live:?}"
             );
         }
     }
@@ -2481,30 +2542,38 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let non_cc71 = [
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
         "google-cloud.vm-os-vulnerability-remediation-sla",
         "google-cloud.vulnerability-scanning-cadence",
         "google-cloud.scc-vulnerability-sla",
         "google-cloud.vm-os-version-and-eol",
         "google-cloud.unsupported-online-service-runtimes",
+        "azure-defender-vulnerability-sla",
+        "azure-defender-vulnerability-scanning-coverage",
+        "azure-vm-os-version-and-eol",
+        "azure-unsupported-online-service-runtimes",
         "github.code-scanning-enabled",
         "github.secret-alerts-resolved",
         "aws-inspector-vulnerability-sla",
         "aws-inspector-scanning-coverage",
         "aws-ssm-os-version-and-eol",
         "aws-unsupported-online-service-runtimes",
+        "microsoft-entra-id-device-os-version-inventory",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
-    let code_scanning = view["tests"]
+    let code_scanning_row = view["tests"]
         .as_array()
         .unwrap()
         .iter()
         .find(|test| test["ruleId"] == "github.code-scanning-enabled")
         .unwrap();
-    assert_eq!(view["tests"][0]["provider"], "google_cloud");
-    assert_eq!(code_scanning["provider"], "github");
+    assert_eq!(view["tests"][0]["provider"], "google_workspace");
+    assert_eq!(view["tests"][2]["provider"], "google_cloud");
+    assert_eq!(code_scanning_row["provider"], "github");
     assert_eq!(
-        view["tests"][0]["controls"][0]["title"],
+        code_scanning_row["controls"][0]["title"],
         entry.title.as_str()
     );
     let direct = shipped_direct();

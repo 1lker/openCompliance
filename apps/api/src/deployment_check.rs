@@ -1,4 +1,4 @@
-use std::{io, time::Duration};
+use std::{io, path::Path, sync::Arc, time::Duration};
 
 use serde::Serialize;
 use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
@@ -74,6 +74,39 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn entra(result: io::Result<Option<Arc<crate::entra::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::entra::credential_check(&config).await.is_ok() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn okta(result: io::Result<Option<Arc<crate::okta_connector::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::okta::private_key_readable(Path::new(&config.key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn rippling(result: io::Result<Option<Arc<crate::rippling::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::rippling::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -111,6 +144,9 @@ pub(crate) struct Report {
     evidence_store: OptionalConfiguration,
     database: Database,
     azure: OptionalConfiguration,
+    entra: OptionalConfiguration,
+    okta: OptionalConfiguration,
+    rippling: OptionalConfiguration,
 }
 
 impl Report {
@@ -128,6 +164,9 @@ impl Report {
             && self.google_cloud.valid()
             && self.slack.valid()
             && self.azure.valid()
+            && self.entra.valid()
+            && self.okta.valid()
+            && self.rippling.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -250,6 +289,39 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
+    let (entra, okta, rippling) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                tokio::join!(
+                    OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::okta(crate::okta_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::rippling(crate::rippling::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -273,6 +345,9 @@ pub(crate) async fn inspect() -> Report {
         evidence_store,
         database,
         azure,
+        entra,
+        okta,
+        rippling,
     }
 }
 
@@ -399,6 +474,9 @@ mod tests {
             evidence_store: OptionalConfiguration::Disabled,
             database: Database::Current,
             azure: OptionalConfiguration::Disabled,
+            entra: OptionalConfiguration::Disabled,
+            okta: OptionalConfiguration::Disabled,
+            rippling: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(

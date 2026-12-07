@@ -1,10 +1,6 @@
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { EmailDomains } from "./transport";
 
-export function hoursText(hours: number): string {
-  return hours === 1 ? "hour" : `${hours} hours`;
-}
-
 export function dnssecText(status: string): string {
   switch (status) {
     case "validated": return "Validated";

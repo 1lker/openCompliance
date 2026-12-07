@@ -43,7 +43,7 @@ Each path below starts from a fresh clone and ends with a verified connection an
 
 ### First Google Workspace run
 
-1. Create the Google Cloud project, the OAuth audience with the four read-only scopes and the **Web application** client, as [Google Workspace setup](#google-workspace-setup) steps 1 to 3 say.
+1. Create the Google Cloud project, the OAuth audience with the nine read-only scopes and the **Web application** client, as [Google Workspace setup](#google-workspace-setup) steps 1 to 3 say.
 2. Save only the client secret value on the host outside the checkout, for example `/secure/open-compliance/google-client-secret`, readable by UID 10001.
 3. For scheduled collection, save the server encryption secret on the host outside the checkout, for example `openssl rand -base64 32 > /secure/open-compliance/encryption-secret`, readable by UID 10001 (the README's handoff signing section says what it protects). Without it each collection needs an operator to approve access in Google.
 4. Add to `.env`:
@@ -448,15 +448,20 @@ The Redshift exposure tests judge the same `DescribeClusters` read as the Redshi
 
 ## Google Workspace setup
 
-The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and four tests over the whole tenant: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy, and whether the accounts of the people an HR connector records as having left are suspended. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
+The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and seven tests over the whole tenant: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy, whether the accounts of the people an HR connector records as having left are suspended, whether managed Chrome browser security policies are enforced, whether managed ChromeOS and mobile devices run supported OS releases, and whether managed Chrome browsers and extensions are vendor-supported. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
-1. Select an organization-owned Google Cloud project and enable the Admin SDK API and the Cloud Identity API.
+1. Select an organization-owned Google Cloud project and enable the Admin SDK API, the Cloud Identity API, the Chrome Policy API, and the Chrome Management API.
 2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
    - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It also reads the account's `aliases` and `nonEditableAliases`, the other addresses the leaver test matches a work email to. It reads every user of the customer for the enrollment, super admin count and leaver tests, and the roster accounts for the administrator test.
    - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` reads roles and role assignments, which name super admins and delegated administrators.
    - `https://www.googleapis.com/auth/admin.directory.group.member.readonly` reads the members of groups that hold an administrator role.
    - `https://www.googleapis.com/auth/cloud-identity.policies.readonly` reads the 2-Step Verification enforcement policies through the Cloud Identity Policy API (`policies.list`), which show whether enforcement is in force, or only scheduled to start, for each organizational unit and group. Only a super admin can read policies.
-   The consenting account must be a super admin. The Admin SDK Directory API and the Cloud Identity Policy API need no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account. A connection made before the policy scope was added does not hold it: the Google Workspace screen lists it as a scope the grant lacks, and an operator reconnects to approve it. Until then the enforcement test records insufficient evidence that names the scope, and the other tests run as before.
+   - `https://www.googleapis.com/auth/admin.directory.orgunit.readonly` reads the customer's organizational units so the Chrome browser policy test evaluates every unit.
+   - `https://www.googleapis.com/auth/chrome.management.policy.readonly` reads resolved Chrome browser and ChromeOS user policies through the Chrome Policy API (`policies:resolve`) for hardening, ad-blocking, legacy plugin blocking, and mandatory policy enforcement.
+   - `https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly` reads managed ChromeOS devices, their operating system versions, last sync times, and vendor auto-update expiration dates.
+   - `https://www.googleapis.com/auth/admin.directory.device.mobile.readonly` reads managed mobile devices, their operating system versions, and last sync times.
+   - `https://www.googleapis.com/auth/chrome.management.reports.readonly` reads Chrome browser version counts and installed Chrome app and extension inventories through the Chrome Management API.
+   The consenting account must be a super admin. The Admin SDK Directory API, Cloud Identity Policy API, Chrome Policy API, and Chrome Management API need no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account. A connection made before newer scopes were added does not hold them: the Google Workspace screen lists any missing scopes, and an operator reconnects to approve them. Until then the tests that need those scopes record insufficient evidence naming the missing scope, and the other tests run as before.
 3. Create a **Web application** OAuth client. Register the exact public HTTPS origin followed by `/api/connectors/google-workspace/callback` as an authorized redirect URI.
 4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
 5. For scheduled collection, set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (see the README's handoff signing section; the same server secret is used). Without it the screen says up front that scheduled collection is not set up, and each collection needs an operator to approve access in Google.
@@ -497,7 +502,7 @@ The check evaluates enrollment (`isEnrolledIn2Sv`) and enforcement (`isEnforcedI
 
 ### Tests over every user and the enforcement policy
 
-Each collection also lists every user of the customer (500 per page, until Google returns no page token) and every 2-Step Verification enforcement policy, and records four results through the shared check contract. Each result is pinned to its rule version, the customer and the run, and each is mapped to the starter controls that use it. A suspended or archived account cannot sign in and is counted, not judged.
+Each collection also lists every user of the customer (500 per page, until Google returns no page token) and every 2-Step Verification enforcement policy, and records seven results through the shared check contract. Each result is pinned to its rule version, the customer and the run, and each is mapped to the starter controls that use it. A suspended or archived account cannot sign in and is counted, not judged.
 
 | Test | Passes when | Fails when | Insufficient evidence when |
 | --- | --- | --- | --- |
@@ -505,6 +510,9 @@ Each collection also lists every user of the customer (500 per page, until Googl
 | Super admin count in range (`google-workspace.super-admin-count@2`) | The number of active super admins, break-glass accounts left out, is at least the minimum and at most the maximum. | The count is below the minimum or above the maximum; the result lists each counted account with its last sign-in. | The user list could not be read in full or the user scope was not granted, or the list is empty, or Break-glass accounts is not set and leaving out some counted accounts could change the verdict. |
 | 2-Step Verification enforcement in force (`google-workspace.2sv-enforced-policy@2`) | An organizational unit has a policy of its own, every organizational unit and group with a policy of its own has an enforcement start time that has passed, and every active account reports enforcement on. | A unit or group has no start time, one still in the future, or the start of 1970, which means enforcement is off; only groups have a policy and no organizational unit does; an active account reports enforcement off, also when the policies could not be read; or there is no policy and an account shows it. | The policies or the user list could not be read, the policy scope was not granted, Google refused the policy list because the account is not a super admin or the Cloud Identity API is not enabled, or a start time could not be read; or Excluded accounts is not set and leaving out the active accounts without enforcement could change the verdict. A failure found in partial data stays a failure. |
 | Accounts of people who left are suspended (`google-workspace.leavers-suspended@1`) | Every person the latest people roster records as having left has no account, or a suspended or archived one, or is not due yet, and at least one person was judged. | A person who left still has an account that can sign in after their end date plus the leaver grace days; the result names the person's work email, the account and how many days have passed. | The user list could not be read in full or is empty, no HR connector has recorded a roster, the latest roster was not read in full, or a person who left has no work email, or has an account that can still sign in after their end date while Leaver grace days is not set, no end date is recorded, or the account is reached by more than one person on the roster, or the work email by more than one account. |
+| Managed Chrome browser security policies enforced (`google-workspace.chrome-browser-policies@1`) | Every organizational unit enforces mandatory Chrome hardening, intrusive ads blocking, default extension blocking, a force-installed approved ad-blocker extension, and every operator-required schema, with no legacy plugins and no recommended-only security policies. | Any organizational unit omits or weakens a required mandatory policy, permits legacy plugins, lacks a force-installed approved ad-blocker, or sets a security policy as recommended-only. | The OrgUnits or Chrome Policy scope was not granted, Google refused or could not answer, no organizational units or Chrome policies exist, or required settings are unset while no other violation was found. |
+| Managed ChromeOS and mobile devices run supported OS releases (`google-workspace.chromeos-mobile-os-eol@1`) | Both device inventories were read in full, every active ChromeOS device has a current or future `autoUpdateThrough` (or fallback `autoUpdateExpiration` / `supportEndDate`), and every active ChromeOS and mobile device has fresh `lastSync` telemetry and runs a configured supported N/N-1 release. | Any active ChromeOS device is past `autoUpdateThrough` (or fallback `autoUpdateExpiration` / `supportEndDate`), even with settings unset or missing mobile scope, or any active device runs an OS outside configured supported releases. | Either device scope was not granted, Google refused or could not answer, no active devices exist, required fields are blank, `lastSync` is future or stale, or supported releases / max sync age are unset with no failure found. |
+| Managed Chrome browsers and extensions are vendor-supported (`google-workspace.chrome-browser-version-extensions@1`) | Both Chrome Management reports were read in full, every active managed Chrome browser meets or exceeds the configured supported major version floor, no Adobe Flash Player is installed (matched by Chromium PepperFlash component IDs and canonical Flash product names), and no flagged unsupported extension is installed across browser devices, ChromeOS users, or managed profiles. | Any active managed Chrome browser is below the configured supported floor, Adobe Flash Player is installed, or any flagged unsupported extension is installed (including disabled apps still present on disk under `ISM-1704`). | The Chrome Management reports scope was not granted, Google refused or could not answer, no active browsers were reported, a version cannot be parsed, or supported versions / unsupported extension list are unset where needed. |
 
 The leaver test reads no HR system itself: it reads the latest people roster an HR connector recorded for the workspace (today, the roster of the latest Rippling run; see "Rippling setup"), so the HR connector must serve the same workspace as Google Workspace. Each person the roster records as having left is matched to the account whose primary email or one of whose aliases is their work email, without regard to case. A person with no account under that email passes, and so does a suspended or archived account. An account that can still sign in counts against the person once their end date plus the leaver grace days is before the day of the run; until then the person is not due yet, and when nobody who left is due the result is not applicable. Leaver grace days has no default: while it is not set, a person whose account can still sign in after their end date is undecided, the result records insufficient evidence with partial coverage and an evidence gap that says so, and every other person is judged as with any value. An empty user list is an evidence gap too, never a result that judges anyone. The result names the roster it read, when it was read and from which HR system. A complete roster keeps deciding this test until a newer run of the HR connector replaces it, so check the roster's date on the result. A roster read in part lists nobody, so the result is insufficient evidence until the HR connector reads the whole roster again.
 
@@ -519,6 +527,12 @@ Each test's settings are set on its own page under **Tests**, in its **Settings*
 | Super admin count | Break-glass accounts | Google Directory user IDs of the emergency super admin accounts the count leaves out. | None: not set until an operator sets it or confirms none |
 | Super admin count | Super admins allowed | The fewest and the most active super admins that pass. | 2 to 8, from the CISA SCuBA Google Workspace baseline (GWS.COMMONCONTROLS.6.2v1: two to eight super admin accounts) |
 | Accounts of people who left | Leaver grace days | The whole days after a person's end date that the account of someone who left may still sign in; 0 means the day after the end date. | None: not set until an operator sets it, because the research states no value |
+| Managed Chrome browser security policies enforced | Approved ad-blocker extensions (`ad_blocker_extension_ids`) | 32-character Chrome Web Store extension IDs of approved ad blockers that every organizational unit must force-install (ISM-1485). | None: not set until an operator sets it |
+| Managed Chrome browser security policies enforced | Additional required Chrome policy schemas (`required_policy_schemas`) | Additional mandatory `chrome.users.*` policy schemas from your ASD/vendor browser hardening baseline required on every organizational unit (ISM-1412, ISM-1585). | None: not set until an operator sets it or confirms none |
+| Managed ChromeOS and mobile devices run supported OS releases | Supported OS releases (N / N-1) (`supported_os_releases`) | Vendor-supported latest and previous OS releases as `platform:version` entries such as `chromeos:132`, `android:15`, `ios:18`, or `ipados:18` (ISM-1407, ISM-1501). | None: not set until an operator sets it |
+| Managed ChromeOS and mobile devices run supported OS releases | Maximum device sync age (`max_sync_age_days`) | Maximum days since a managed device's `lastSync` timestamp for its OS version telemetry to be accepted as current (ISM-1407, ISM-1501). | None: not set until an operator sets it |
+| Managed Chrome browsers and extensions are vendor-supported | Supported Chrome major versions (`supported_chrome_major_versions`) | Google-supported Chrome major version numbers (for example `131`, `132`); the lowest listed major version is the supported floor (ISM-1704). | None: not set until an operator sets it |
+| Managed Chrome browsers and extensions are vendor-supported | Unsupported Chrome extensions (`unsupported_extension_ids`) | 32-character Chrome Web Store extension IDs flagged as vendor-unsupported that must not be installed on any managed browser (ISM-1704). | None: not set until an operator sets it or confirms none |
 
 A list that is not set is not the same as an empty one: choose **None** to confirm that no account is excluded or kept for emergencies. While a list is not set, a test whose verdict depends on it records insufficient evidence that names the setting and the accounts found: an account that is not enrolled or not enforced could be one the operator excludes, and any counted super admin could be a break-glass account. A test whose verdict cannot change with the list (every active account enrolled, for example) is judged as usual. A user's ID is the `id` field the Directory API returns for it.
 
@@ -588,8 +602,17 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | The workspace that owns the connector. |
 | `OPEN_COMPLIANCE_OKTA_ORG_URL` | The org's address, for example `https://northwind.okta.com`, with no path. |
 | `OPEN_COMPLIANCE_OKTA_CLIENT_ID` | The service app's client ID. |
-| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). |
+| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). With Docker Compose and `compose.okta.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/okta_private_key`. |
 | `OPEN_COMPLIANCE_OKTA_KEY_ID` | Optional: the key's KID, which Okta needs when the app has more than one key. |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the private key file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings, and `compose.okta.yaml` mounts the private key file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `okta: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable key file without printing the key):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.okta.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.okta.yaml up -d
+```
 
 The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
 
@@ -635,9 +658,10 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ### Check it works
 
-1. With a consenting Okta test org, set up the app as above, start the server and open **Okta** from **Connectors**. The screen lists the four scopes.
-2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
-3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+1. With a consenting Okta test org, set up the app as above, start the server and open **Setup check** as a workspace operator. The **Okta connection** line confirms the settings are present and the private key file is readable without printing the key (or names any missing setting or unreadable file), and **Okta connector workspace** confirms the configured workspace exists.
+2. Open **Okta** from **Connectors**. The screen lists the four scopes.
+3. Choose **Run again** (or **Run now**). Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
+4. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
 ## Rippling setup
 
@@ -665,11 +689,18 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | The workspace that owns the connector. |
-| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. |
-| `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
-| `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
+| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. With Docker Compose and `compose.rippling.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/rippling_api_token`. |
 
-The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. A run made while one was not set never counts, also after the parameter is set: coverage counts again with the first run made with both set. The app refuses to start when a parameter is malformed, and the error names the setting.
+With Docker Compose, add both settings to `.env` beside `compose.yaml` (keeping the token file outside the checkout, readable by UID 10001). `compose.yaml` forwards both settings, and `compose.rippling.yaml` mounts the token file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `rippling: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable token file without printing the token):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.rippling.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.rippling.yaml up -d
+```
+
+The two parameters for the device disk encryption check (`rippling.device-disk-encryption`) — the device platforms in scope (`MACOS`, `WINDOWS`, `IOS`, `IPADOS`) and the maximum whole days since last MDM sync — are configured on that test's own **Settings** page under **Tests**, not as deployment environment variables. Both parameters have no default because no source states one: each is the organization's own decision. While either is unset, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the check and its receipt name the missing parameter. Each result records the parameter values it was judged with, so replay reproduces the verdict and an earlier run made while a parameter was unset stays undecided after the parameter is set.
 
 **Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
 
@@ -693,7 +724,7 @@ Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINA
 
 The check reads every device and decides each one in this order:
 
-- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
+- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside the platforms in scope configured on the test's Settings page are out of scope and not listed.
 - While a parameter is not set, every other device is **Not decided**.
 - A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
 - A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
@@ -711,9 +742,10 @@ Each run keeps a receipt with everything the rule read: the parameters, the work
 
 ### Check it works
 
-1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Rippling** from **Connectors**. The screen lists the three scopes and both parameters.
-2. Choose **Run now**. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
-3. Find both checks, disk encryption and end dates, under **Evidence** and both tests in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the disk encryption result is insufficient evidence.
+1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Setup check** as a workspace operator. The **Rippling connection** line confirms the settings are present and the token file is readable without printing the token (or names any missing setting or unreadable file), and **Rippling connector workspace** confirms the configured workspace exists.
+2. Open **Rippling** from **Connectors**. The screen lists the connector's tests and its three scopes. Open the disk encryption test's **Settings** page under **Tests** to set the platforms in scope and the MDM-sync window.
+3. Run the connector on demand. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
+4. Find both checks, disk encryption and end dates, under **Evidence** and both tests in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the disk encryption result is insufficient evidence.
 
 ## Google Cloud setup
 
@@ -1045,6 +1077,17 @@ Thresholds come from the audited research or from the provider document linked i
 | `OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS` | SQL servers not open to the Internet | Empty. SQL server names or resource IDs on which the allow-Azure-services rule is accepted. A server with that rule and not on this list fails ([the rule admits every Azure service, including other customers'](https://learn.microsoft.com/en-us/azure/azure-sql/database/firewall-configure)) |
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES` | Activity Log exported | `Administrative,Alert,Policy,Security` (CIS Microsoft Azure Foundations 2.0.0, 5.1.2, [recommendation text](https://raw.githubusercontent.com/turbot/steampipe-mod-azure-compliance/main/cis_v200/docs/cis_v200_5_1_2.md)) |
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS` | Activity Log exported | Any. Destination kinds a setting must use: `workspace`, `storage`, `event_hub` |
+| `OPEN_COMPLIANCE_AZURE_APPROVED_BACKUP_ADMIN_PRINCIPALS` | Backup vault RBAC access controls | Unset (`InsufficientEvidence` until configured). Comma-separated principal object IDs (GUIDs) approved to hold backup access, restore, modify or delete roles on backup vaults |
+| `OPEN_COMPLIANCE_AZURE_MACHINE_CONFIG_PACKAGES` | Machine Configuration hardening compliance | Unset (`InsufficientEvidence` until configured). Comma-separated custom Machine Configuration package names required on every Windows Azure VM |
+| `OPEN_COMPLIANCE_AZURE_SUPPORTED_VM_OS_RELEASES` | Azure VM OS release and support lifecycle | Unset (`InsufficientEvidence` until configured). Comma-separated supported N and N-1 OS release labels |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_MIN_RETENTION_DAYS` | Azure Backup coverage, retention and freshness | Unset (`InsufficientEvidence` until configured). Positive integer minimum retention in days |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_MAX_AGE_HOURS` | Azure Backup coverage, retention and freshness | Unset (`InsufficientEvidence` until configured). Positive integer maximum hours since last successful backup |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_RESTORE_TEST_INTERVAL_DAYS` | Azure Backup restore testing jobs | Unset (`InsufficientEvidence` until configured). Positive integer maximum days between completed Restore jobs |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_JOB_HISTORY_DAYS` | Azure Backup restore testing jobs | Unset. Optional positive integer retained vault job history window in days |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_REDUNDANCY` | Backup vault security and resilience | Unset (`InsufficientEvidence` until configured). Comma-separated allowed redundancy tiers (`GeoRedundant`, `ZoneRedundant`, `ReadAccessGeoRedundant`, `ReadAccessGeoZoneRedundant`) |
+| `OPEN_COMPLIANCE_AZURE_BACKUP_SOFT_DELETE_MIN_DAYS` | Backup vault security and resilience | Unset (`InsufficientEvidence` until configured). Positive integer minimum soft-delete retention days |
+| `OPEN_COMPLIANCE_AZURE_REQUIRE_BACKUP_MUA` | Backup vault immutability lock | `false`. Set to `true` to also require an active Resource Guard proxy for Multi-User Authorization |
+| `OPEN_COMPLIANCE_AZURE_SUPPORTED_ONLINE_RUNTIMES` | Supported online service runtimes | Unset (`InsufficientEvidence` until configured). Comma-separated supported App Service runtime stacks and AKS Kubernetes minor versions |
 
 The app refuses to start when a setting is malformed, and the error names the setting.
 
@@ -1059,6 +1102,17 @@ The app refuses to start when a setting is malformed, and the error names the se
 | SQL servers not open to the Internet | SQL servers and firewall rules | `Microsoft.Sql/servers/read`, `Microsoft.Sql/servers/firewallRules/read` |
 | Key vaults recoverable | Key vaults | `Microsoft.KeyVault/vaults/read` |
 | Activity Log exported | Subscription diagnostic settings | `Microsoft.Insights/DiagnosticSettings/Read` |
+| Defender vulnerability remediation SLA | Defender pricings, assessments, sub-assessments, Resource Graph pending patches and patch assessments, VMs, NICs, public IPs, Load Balancers and Application Gateways | `Microsoft.Security/pricings/read`, `Microsoft.Security/assessments/read`, `Microsoft.Security/assessments/subAssessments/read`, `Microsoft.ResourceGraph/resources/read`, `Microsoft.Compute/virtualMachines/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/softwarePatches/read`, `Microsoft.Network/networkInterfaces/read`, `Microsoft.Network/publicIPAddresses/read`, `Microsoft.Network/loadBalancers/read`, `Microsoft.Network/applicationGateways/read` |
+| Backup vault RBAC access controls | Recovery Services and Data Protection vaults, role assignments and role definitions | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.Authorization/roleAssignments/read`, `Microsoft.Authorization/roleDefinitions/read` |
+| Machine Configuration hardening compliance | Guest Configuration assignments and Windows VMs | `Microsoft.GuestConfiguration/guestConfigurationAssignments/read`, `Microsoft.Compute/virtualMachines/read` |
+| Defender vulnerability scanning coverage | Defender pricings, assessments, Resource Graph patch assessment history, VMs, NICs, public IPs, Load Balancers and Application Gateways | `Microsoft.Security/pricings/read`, `Microsoft.Security/assessments/read`, `Microsoft.ResourceGraph/resources/read`, `Microsoft.Compute/virtualMachines/read`, `Microsoft.Compute/virtualMachines/patchAssessmentResults/latest/read`, `Microsoft.Network/networkInterfaces/read`, `Microsoft.Network/publicIPAddresses/read`, `Microsoft.Network/loadBalancers/read`, `Microsoft.Network/applicationGateways/read` |
+| Azure Monitor DCR Windows security logging | Data Collection Rules (local and cross-subscription when associated), associations and Windows VMs | `Microsoft.Insights/dataCollectionRules/read` (also required on the host subscription or DCR resource for cross-subscription DCRs), `Microsoft.Insights/dataCollectionRuleAssociations/read`, `Microsoft.Compute/virtualMachines/read` |
+| Azure VM OS release and support lifecycle | Virtual machines and guest instance views | `Microsoft.Compute/virtualMachines/read`, `Microsoft.Compute/virtualMachines/instanceView/read` |
+| Azure Backup coverage, retention and freshness | Recovery Services and Data Protection vaults, policies, protected items, backup instances, Data Protection backup jobs and VMs | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupPolicies/read`, `Microsoft.RecoveryServices/Vaults/backupProtectedItems/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.DataProtection/backupVaults/backupPolicies/read`, `Microsoft.DataProtection/backupVaults/backupInstances/read`, `Microsoft.DataProtection/backupVaults/backupJobs/read`, `Microsoft.Compute/virtualMachines/read` |
+| Azure Backup restore testing jobs | Recovery Services and Data Protection vaults, protected items, backup instances and backup jobs | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupProtectedItems/read`, `Microsoft.RecoveryServices/Vaults/backupJobs/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.DataProtection/backupVaults/backupInstances/read`, `Microsoft.DataProtection/backupVaults/backupJobs/read` |
+| Backup vault immutability lock | Recovery Services and Data Protection vaults and Resource Guard proxies | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupResourceGuardProxies/read`, `Microsoft.DataProtection/backupVaults/read`, `Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read` |
+| Backup vault security and resilience | Recovery Services and Data Protection vaults and backup storage config | `Microsoft.RecoveryServices/Vaults/read`, `Microsoft.RecoveryServices/Vaults/backupstorageconfig/read`, `Microsoft.DataProtection/backupVaults/read` |
+| Supported online service runtimes | App Service sites and site configs, AKS clusters and Defender assessments | `Microsoft.Web/sites/read`, `Microsoft.Web/sites/config/read`, `Microsoft.ContainerService/managedClusters/read`, `Microsoft.Security/assessments/read` |
 
 Every run also reads the subscription itself (`Microsoft.Resources/subscriptions/read`) to confirm its tenant and that it is Enabled. A subscription that cannot be read, belongs to another tenant or is not Enabled, a refused listing, a rate limit or a listing that stops before its last page records insufficient evidence and names the reason; it never passes. A failure seen in the part that was read stays a failure. Health, coverage and outcome are recorded separately.
 
@@ -1072,7 +1126,7 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 
 ## Microsoft Entra ID setup
 
-The Microsoft Entra ID connector reads one tenant through an app registration and records one check: **Administrator MFA**. It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), then reads for each account you select whether it is enabled, whether it is MFA capable and whether security defaults or an enabled Conditional Access policy requires MFA for it. It sends only Microsoft Graph `GET` requests and writes nothing to the tenant. Like the GitHub, Google Workspace, AWS and Azure connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is not available in the public demo: the server refuses to start without sign-in and in the public demo, and the error names a setting it cannot accept.
+The Microsoft Entra ID connector reads one tenant through an app registration and records five checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems current and supported**, **Microsoft 365 Backup policies and retention**, and **Microsoft 365 Backup restore sessions verified**. It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices and Microsoft 365 Backup status, policies, and restore sessions where permitted. It sends only Microsoft Graph `GET` requests and writes nothing to the tenant. Like the GitHub, Google Workspace, AWS and Azure connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is not available in the public demo: the server refuses to start without sign-in and in the public demo, and the error names a setting it cannot accept.
 
 ### Create the app registration
 
@@ -1091,8 +1145,19 @@ The Microsoft Entra ID connector reads one tenant through an app registration an
 | `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | The workspace the check is recorded in |
 | `OPEN_COMPLIANCE_ENTRA_TENANT_ID` | The directory (tenant) ID, a GUID |
 | `OPEN_COMPLIANCE_ENTRA_CLIENT_ID` | The app registration's application (client) ID, a GUID |
-| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `compose.entra.yaml` (client secret at `/run/secrets/entra_client_secret`) or `compose.entra-certificate.yaml` (certificate PEM at `/run/secrets/entra_client_certificate`). The file is read when a token is needed and is never stored or logged |
 | `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` | Comma-separated object IDs of the selected accounts, at least one |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards all six settings; add `-f compose.entra.yaml` for a client secret or `-f compose.entra-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `entra: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.entra.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.entra.yaml up -d
+```
+
+Replace `compose.entra.yaml` with `compose.entra-certificate.yaml` when authenticating with a client certificate.
 
 Each run asks the tenant's token endpoint for a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens stay in memory for that run. The secret, the certificate and the token never reach the browser, the logs, the checks or the receipts. Recreate the application service after changing a setting.
 
@@ -1108,8 +1173,12 @@ Every permission is an application permission on Microsoft Graph. Some of the fa
 | `User.Read.All` | Whether each account is enabled and whether it is a guest | None |
 | `AuditLog.Read.All` | Registration details: MFA capable, MFA registered and the methods registered | Microsoft Entra ID P1 or P2 |
 | `Policy.Read.All` | Security defaults and Conditional Access policies, which say whether MFA is enforced | Microsoft Entra ID P1 for Conditional Access |
+| `Device.Read.All` | Directory device operating systems, versions and approximate last sign-in times | None |
+| `BackupRestore-Control.Read.All` | Microsoft 365 Backup Storage service status | Microsoft 365 Backup Storage and a registered Backup Controller app |
+| `BackupRestore-Configuration.Read.All` | Microsoft 365 Backup protection policies and retention settings | Microsoft 365 Backup Storage and a registered Backup Controller app |
+| `BackupRestore-Restore.Read.All` | Microsoft 365 Backup restore sessions and artifact outcomes | Microsoft 365 Backup Storage and a registered Backup Controller app |
 
-Microsoft documents a 403 as a missing permission or a missing licence ([Microsoft Graph error responses](https://learn.microsoft.com/en-us/graph/errors)), and the answer does not say which. A refused read therefore names both: the screen says the fact was not observed, which permission unlocks it and which licence it needs. It is never a failure. The permissions are the screen's **Permissions** list, shown also before the connector is set up.
+Microsoft documents a 403 as a missing permission or a missing licence ([Microsoft Graph error responses](https://learn.microsoft.com/en-us/graph/errors)), and the answer does not say which. A refused read therefore names both: the screen says the fact was not observed, which permission unlocks it and which licence it needs. It is never a failure. The permissions are the screen's **Permissions** list, shown also before the connector is set up. The Microsoft Graph `/solutions/backupRestore` endpoints are restricted to registered Backup Controller applications; standard tenant app registrations receive `403 Forbidden`, so the Microsoft 365 Backup tests degrade cleanly to insufficient evidence without affecting the rest of the Entra ID run. Configure operator settings for the Essential Eight Entra ID tests (`Backup role assignments restricted`, `Directory device operating systems current and supported`, `Microsoft 365 Backup policies and retention`, and `Microsoft 365 Backup restore sessions verified`) on each test's page under **Tests**.
 
 ### What the check decides
 
@@ -1130,7 +1199,8 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 ### Check it works
 
 1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. Without the settings the screen says the connector is not set up.
-2. Open **Microsoft Entra ID**. It shows the tenant, the app's client ID, whether it signs in with a secret or a certificate, and how many accounts are selected.
-3. Choose **Run now**. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
-4. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
-5. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+2. Open **Setup check**. The **Microsoft Entra ID connection** line confirms the settings are present and the client secret or RSA certificate file is readable without printing it (or names any missing setting or unreadable file), and **Microsoft Entra ID connector workspace** confirms the configured workspace exists.
+3. Open **Microsoft Entra ID**. It shows the tenant, the app's client ID, whether it signs in with a secret or a certificate, and how many accounts are selected.
+4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
+5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
+6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.

@@ -86,6 +86,14 @@ export type RiskAcceptance = {
   decision: RiskAcceptanceDecision | null;
 };
 
+/** The risk owner's separate acceptance of a residual risk on a specific revision (ISO/IEC 27001 6.1.3 f). */
+export type RiskOwnerAcceptance = {
+  riskRevision: number;
+  acceptedAt: string;
+  acceptedByMemberId: string;
+  acceptedBy?: PersonRecord;
+};
+
 export class RiskAcceptanceShapeError extends Error {}
 
 function record(value: unknown): Record<string, unknown> {
@@ -150,6 +158,23 @@ export function decodeRiskAcceptance(value: unknown, currentRevision: number): R
     id, riskRevision, reasonCode: code, reason, reviewOn, proposedAt, proposedByMemberId,
     state, decision, ...(proposedBy ? { proposedBy } : {}),
   };
+}
+
+/**
+ * Decodes the risk owner's acceptance of the residual risk for `currentRevision`.
+ * Payloads without the field read as null.
+ */
+export function decodeRiskOwnerAcceptance(value: unknown, currentRevision: number): RiskOwnerAcceptance | null {
+  if (value === undefined || value === null) return null;
+  const raw = record(value);
+  const { riskRevision, acceptedAt, acceptedByMemberId } = raw;
+  if (typeof riskRevision !== "number" || !Number.isInteger(riskRevision) || riskRevision !== currentRevision
+    || !timestamp(acceptedAt) || typeof acceptedByMemberId !== "string" || !isValidMemberId(acceptedByMemberId)) {
+    throw new RiskAcceptanceShapeError();
+  }
+  const acceptedBy = personOf(raw.acceptedBy, acceptedByMemberId);
+  if (acceptedBy === undefined) throw new RiskAcceptanceShapeError();
+  return { riskRevision, acceptedAt, acceptedByMemberId, ...(acceptedBy ? { acceptedBy } : {}) };
 }
 
 /** Whether a new acceptance may be proposed for the risk's current revision. */

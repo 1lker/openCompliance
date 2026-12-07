@@ -90,7 +90,7 @@ for (const mode of modes) {
 
       const others = [
         ["/google-workspace", "Google Workspace", "google_workspace"], ["/google-cloud", "Google Cloud", "google_cloud"], ["/slack", "Slack", "slack"],
-        ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure connection", "azure"], ["/aws", "AWS account", "aws"],
+        ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure", "azure"], ["/aws", "AWS", "aws"],
         ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"], ["/rippling", "Rippling", "rippling"],
       ] as const;
       for (const [path, title, provider] of others) {
@@ -123,14 +123,12 @@ for (const mode of modes) {
     test("a control's framework references mark each pack, and its automated test marks the connector", async ({ page }) => {
       await mockControlMappings(page);
       await mockTestCatalog(page);
-      await visit(page, mode, "/?view=controls");
-      await page.getByRole("button", { name: "Review production changes", exact: true }).click();
-      await page.getByRole("button", { name: "View framework references" }).click();
+      await visit(page, mode, "/controls/12?tab=mappings");
       const references = page.getByRole("region", { name: "Framework references", exact: true });
       await expectMarked(references.getByText("SOC 2 Security (Common Criteria)", { exact: true }), form.soc2);
       await expectMarked(references.getByText(custom.name, { exact: true }), "fallback");
 
-      await page.getByRole("button", { name: approvalControl.title, exact: true }).click();
+      await page.goto(`/controls/${approvalControl.id}?tab=details`);
       const rule = page.getByRole("region", { name: approvalControl.title, exact: true }).getByRole("region", { name: "Automated test" });
       await expectMarked(rule.getByRole("link", { name: "Change approval" }), form.github);
     });

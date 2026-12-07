@@ -1,6 +1,5 @@
 import type { paths } from "../generated/schema";
 import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
-import { withReviewFilter, type ReviewFilter } from "./reviewFilter";
 
 /** How a control is evidenced; the API calls it the evidence cadence. */
 export type EvidenceType = EvidenceCadence;
@@ -71,11 +70,4 @@ export function evidenceLabel(evidence: EvidenceFields) {
 export function parseEvidenceTypeFilter(search: string): EvidenceTypeFilter | undefined {
   const value = new URLSearchParams(search).get(EVIDENCE_PARAM);
   return isEvidenceTypeFilter(value) ? value : undefined;
-}
-
-/** The controls register URL for a filter, without the leading `?`. A review filter stays when the evidence type changes. */
-export function controlsSearch(filter: string | null | undefined, review?: ReviewFilter) {
-  const params = new URLSearchParams({ view: "controls" });
-  if (isEvidenceTypeFilter(filter)) params.set(EVIDENCE_PARAM, filter);
-  return withReviewFilter(params, review).toString();
 }

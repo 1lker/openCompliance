@@ -1652,3 +1652,770 @@ async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit(
     );
     let _ = auditor;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_owner_accepts_residual_risk_and_non_owners_are_refused() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let recorder = sign_in(&pool, &app, &workspace, "recorder", Role::Operator).await;
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    // The risk owner can accept even when they do not hold program management or approval presets.
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'owner'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let other_manager = sign_in(&pool, &app, &workspace, "other-manager", Role::Operator).await;
+    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "owner", Role::Operator).await;
+
+    let mitigate_risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "mitigate", "owner", "mitigate",
+    )
+    .await;
+    let accept_risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "accept-1", "owner", "accept",
+    )
+    .await;
+    let second_risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "accept-2", "owner", "accept",
+    )
+    .await;
+    let third_risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "accept-3", "owner", "accept",
+    )
+    .await;
+    assert_eq!(accept_risk["ownerAcceptance"], Value::Null);
+
+    let accept_id = accept_risk["id"].as_str().unwrap();
+    let mitigate_id = mitigate_risk["id"].as_str().unwrap();
+    let second_id = second_risk["id"].as_str().unwrap();
+    let third_id = third_risk["id"].as_str().unwrap();
+    let owner_path = format!("{RISKS}/{accept_id}/owner-acceptance");
+    let body = |workspace: &str, member: &str, request: &str, expected_revision: i32| {
+        json!({
+            "workspaceId": workspace, "memberId": member,
+            "requestId": request, "expectedRevision": expected_revision
+        })
+    };
+
+    // External roles are refused at the route guard; internal non-owners get not_risk_owner.
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for (cookie, member) in [(&auditor, "auditor"), (&tester, "tester")] {
+        assert_eq!(
+            call(
+                &app,
+                &owner_path,
+                Some(cookie),
+                Some(body(&workspace, member, "ext", 1))
+            )
+            .await,
+            wrong_role,
+            "{member}"
+        );
+    }
+    let not_owner = (StatusCode::FORBIDDEN, json!({"error": "not_risk_owner"}));
+    for (cookie, member) in [(&recorder, "recorder"), (&other_manager, "other-manager")] {
+        assert_eq!(
+            call(
+                &app,
+                &owner_path,
+                Some(cookie),
+                Some(body(&workspace, member, "non-owner", 1))
+            )
+            .await,
+            not_owner,
+            "{member}"
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "recorder", "mismatch", 1))
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "session_binding_mismatch"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "bad request id!", 1))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "zero-rev", 0))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    // Cross-workspace and missing risk return byte-identical 404.
+    let missing_accept = raw_post(
+        &app,
+        &format!("{RISKS}/999999999/owner-acceptance"),
+        &foreign,
+        body(&foreign_workspace, "owner", "missing", 1),
+    )
+    .await;
+    let foreign_accept = raw_post(
+        &app,
+        &owner_path,
+        &foreign,
+        body(&foreign_workspace, "owner", "foreign", 1),
+    )
+    .await;
+    assert_eq!(missing_accept.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_accept, missing_accept);
+
+    // Mitigate strategy and stale revision are refused.
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{mitigate_id}/owner-acceptance"),
+            Some(&owner),
+            Some(body(&workspace, "owner", "mitigate-accept", 1))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "treatment_not_accept"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "stale-rev", 99))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
+    // The assigned risk owner accepts the residual risk.
+    let (status, accepted) = call(
+        &app,
+        &owner_path,
+        Some(&owner),
+        Some(body(&workspace, "owner", "owner-accept-1", 1)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    let recorded = &accepted["risk"]["ownerAcceptance"];
+    assert_eq!(recorded["riskRevision"], 1);
+    assert_eq!(recorded["acceptedByMemberId"], "owner");
+    assert_eq!(recorded["acceptedBy"]["id"], "owner");
+    assert_eq!(recorded["acceptedBy"]["active"], true);
+    assert!(DateTime::parse_from_rfc3339(recorded["acceptedAt"].as_str().unwrap()).is_ok());
+
+    // Register and revision history both carry ownerAcceptance.
+    let (status, register) = call(&app, RISKS, Some(&recorder), None).await;
+    assert_eq!(status, StatusCode::OK, "{register}");
+    let listed = register["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == accept_id)
+        .unwrap();
+    assert_eq!(&listed["ownerAcceptance"], recorded);
+
+    let (status, history) = call(
+        &app,
+        &format!("{RISKS}/{accept_id}/revisions"),
+        Some(&recorder),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    assert_eq!(&history["revisions"][0]["ownerAcceptance"], recorded);
+
+    // Exact replay answers 200 OK with the same ownerAcceptance; new request ID on same revision
+    // conflicts with already_accepted; reusing the request ID on another risk conflicts with
+    // request_id_reused.
+    let (status, replayed) = call(
+        &app,
+        &owner_path,
+        Some(&owner),
+        Some(body(&workspace, "owner", "owner-accept-1", 1)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["risk"], accepted["risk"]);
+
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "owner-accept-second", 1))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "already_accepted"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{second_id}/owner-acceptance"),
+            Some(&owner),
+            Some(body(&workspace, "owner", "owner-accept-1", 1))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    let second_owner_path = format!("{RISKS}/{second_id}/owner-acceptance");
+    let third_owner_path = format!("{RISKS}/{third_id}/owner-acceptance");
+    let (left, right) = tokio::join!(
+        call(
+            &app,
+            &second_owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "race-owner-accept", 1))
+        ),
+        call(
+            &app,
+            &third_owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "race-owner-accept", 1))
+        ),
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::CREATED, StatusCode::CONFLICT)
+                | (StatusCode::CONFLICT, StatusCode::CREATED)
+        ),
+        "{left:?} {right:?}"
+    );
+    let loser = if left.0 == StatusCode::CONFLICT {
+        left.1
+    } else {
+        right.1
+    };
+    assert_eq!(loser, json!({"error": "request_id_reused"}));
+
+    // Reassessing the risk to revision 2 with a new owner clears ownerAcceptance on revision 2
+    // while keeping revision 1's ownerAcceptance in history; the old owner is refused and the new
+    // owner can accept revision 2.
+    let (status, reassessed) = call(
+        &app,
+        &format!("{RISKS}/{accept_id}/revisions"),
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "reassess-owner",
+            "expectedRevision": 1, "title": "Risk accept-1 reassessed",
+            "riskStatement": "Residual exposure after reassessment.",
+            "ownerMemberId": "other-manager", "likelihood": "low", "impact": "medium",
+            "treatment": {"strategy": "accept", "rationale": "Retained exposure is reviewed monthly."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassessed}");
+    assert_eq!(reassessed["risk"]["revision"], 2);
+    assert_eq!(reassessed["risk"]["ownerAcceptance"], Value::Null);
+
+    let (status, history) = call(
+        &app,
+        &format!("{RISKS}/{accept_id}/revisions"),
+        Some(&recorder),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    assert_eq!(history["revisions"][0]["revision"], 2);
+    assert_eq!(history["revisions"][0]["ownerAcceptance"], Value::Null);
+    assert_eq!(history["revisions"][1]["revision"], 1);
+    assert_eq!(&history["revisions"][1]["ownerAcceptance"], recorded);
+
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&owner),
+            Some(body(&workspace, "owner", "old-owner-rev2", 2))
+        )
+        .await,
+        not_owner
+    );
+    let (status, rev2_accepted) = call(
+        &app,
+        &owner_path,
+        Some(&other_manager),
+        Some(body(&workspace, "other-manager", "new-owner-rev2", 2)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev2_accepted}");
+    assert_eq!(rev2_accepted["risk"]["ownerAcceptance"]["riskRevision"], 2);
+    assert_eq!(
+        rev2_accepted["risk"]["ownerAcceptance"]["acceptedByMemberId"],
+        "other-manager"
+    );
+
+    // Database composite FK refuses an owner acceptance for a nonexistent revision.
+    let missing_rev = sqlx::query(
+        "INSERT INTO program_risk_owner_acceptances
+             (workspace_id, risk_id, risk_revision, accepted_by_member_id, request_id)
+         VALUES ($1, $2, 99, 'other-manager', 'db-fk-check')",
+    )
+    .bind(&workspace)
+    .bind(accept_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(
+        missing_rev
+            .as_database_error()
+            .unwrap()
+            .is_foreign_key_violation(),
+        "{missing_rev}"
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn link_approved_exception(
+    pool: &PgPool,
+    workspace: &str,
+    check_id: &str,
+    check_title: &str,
+    digest: &str,
+    risk_id: i64,
+    owner: &str,
+    request_id: &str,
+    backdate_one_minute: bool,
+) {
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,$3,'Synthetic check','example/repository','2026-01-01T00:00:00Z','failed','rule')",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(check_title)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+         VALUES ($1,$2,$3,jsonb_build_object('title',$4::text,'status','failed'))",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(digest)
+    .bind(check_title)
+    .execute(pool)
+    .await
+    .unwrap();
+    let proposed_expr = if backdate_one_minute {
+        "statement_timestamp() - interval '1 minute'"
+    } else {
+        "statement_timestamp()"
+    };
+    let exception_id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO check_exception_proposals
+            (workspace_id,check_id,evidence_revision_digest,owner_member_id,reason_code,reason,
+             expires_at,proposed_at,proposed_by_member_id,request_id,risk_id)
+         VALUES
+            ($1,$2,$3,$4,'RESIDUAL_RISK_WITHIN_APPETITE','Linked to risk.',
+             statement_timestamp() + interval '10 days',{proposed_expr},'recorder',$5,$6)
+         RETURNING id"
+    ))
+    .bind(workspace)
+    .bind(check_id)
+    .bind(digest)
+    .bind(owner)
+    .bind(request_id)
+    .bind(risk_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO check_exception_decisions
+            (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id)
+         VALUES ($1,$2,$3,'approved','Approved linked exception.','recorder',$4)",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(exception_id)
+    .bind(request_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Replaying an owner-acceptance requestId after the risk is reassessed (whether ownership moves
+/// to another member or stays with the same owner) returns 200 OK with the accepted revision's
+/// snapshot, byte-stable with the original 201 response, and never discloses newer revisions or
+/// later linked exceptions to a former owner without program_management:workspace.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reassessment() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let workspace = access::random_token().unwrap();
+    let recorder = sign_in(&pool, &app, &workspace, "recorder", Role::Operator).await;
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'alice'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let bob = sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+
+    // Alice holds control_owner only and cannot read the risk register directly.
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    assert_eq!(call(&app, RISKS, Some(&alice), None).await, wrong_role);
+
+    // Create two scope entries so rev 1 and rev 2 pin distinct scope sets.
+    let (status, scope1) = call(
+        &app,
+        "/api/program/scope",
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "scope-rev1",
+            "kind": "system", "name": "Payments API", "description": "Rev 1 system"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope1}");
+    let scope1_id = scope1["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (status, scope2) = call(
+        &app,
+        "/api/program/scope",
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "scope-rev2",
+            "kind": "system", "name": "Internal Treasury", "description": "Rev 2 system"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope2}");
+    let scope2_id = scope2["entry"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Alice owns rev 1 (treatment = accept) with scope1 and one linked exception.
+    let (status, created) = call(
+        &app,
+        RISKS,
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "replay-risk-1",
+            "title": "Rev 1 settlement risk",
+            "riskStatement": "Rev 1 statement visible to Alice.",
+            "ownerMemberId": "alice",
+            "scopeEntryIds": [scope1_id],
+            "likelihood": "low", "impact": "medium",
+            "treatment": {"strategy": "accept", "rationale": "Rev 1 accept rationale."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let risk_id = created["risk"]["id"].as_str().unwrap().to_owned();
+    let risk_num = risk_id.parse::<i64>().unwrap();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{risk_id}/revisions"),
+            Some(&alice),
+            None
+        )
+        .await,
+        wrong_role
+    );
+
+    link_approved_exception(
+        &pool,
+        &workspace,
+        "check-rev1",
+        "Rev 1 linked check",
+        &format!("sha256:{}", "a".repeat(64)),
+        risk_num,
+        "alice",
+        "exc-rev1",
+        true,
+    )
+    .await;
+
+    let owner_path = format!("{RISKS}/{risk_id}/owner-acceptance");
+    let alice_r1 = json!({
+        "workspaceId": workspace, "memberId": "alice",
+        "requestId": "r1", "expectedRevision": 1
+    });
+    let (accepted_status, accepted_bytes) =
+        raw_post(&app, &owner_path, &alice, alice_r1.clone()).await;
+    let accepted: Value = serde_json::from_slice(&accepted_bytes).unwrap();
+    assert_eq!(accepted_status, StatusCode::CREATED, "{accepted}");
+    assert_eq!(accepted["risk"]["revision"], 1);
+    assert_eq!(accepted["risk"]["ownerMemberId"], "alice");
+    assert_eq!(accepted["risk"]["owner"]["id"], "alice");
+    assert_eq!(
+        accepted["risk"]["riskStatement"],
+        "Rev 1 statement visible to Alice."
+    );
+    assert_eq!(accepted["risk"]["treatment"]["strategy"], "accept");
+    assert_eq!(
+        accepted["risk"]["scopeEntries"],
+        json!([{"id": scope1_id, "kind": "system", "name": "Payments API"}])
+    );
+    assert_eq!(accepted["risk"]["exceptions"].as_array().unwrap().len(), 1);
+    assert_eq!(accepted["risk"]["exceptions"][0]["checkId"], "check-rev1");
+    assert_eq!(accepted["risk"]["acceptance"], Value::Null);
+    assert_eq!(accepted["risk"]["ownerAcceptance"]["riskRevision"], 1);
+    assert_eq!(
+        accepted["risk"]["ownerAcceptance"]["acceptedByMemberId"],
+        "alice"
+    );
+
+    // Program manager reassesses risk to rev 2, reassigning ownership to Bob and changing
+    // riskStatement, treatment, scopeEntries, and linked exceptions.
+    let (status, reassessed) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/revisions"),
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "reassess-to-bob",
+            "expectedRevision": 1,
+            "title": "Rev 2 confidential title",
+            "riskStatement": "Rev 2 confidential statement owned by Bob.",
+            "ownerMemberId": "bob",
+            "scopeEntryIds": [scope2_id],
+            "likelihood": "high", "impact": "high",
+            "treatment": {"strategy": "mitigate", "rationale": "Rev 2 mitigate rationale."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassessed}");
+    assert_eq!(reassessed["risk"]["revision"], 2);
+    assert_eq!(reassessed["risk"]["ownerMemberId"], "bob");
+
+    link_approved_exception(
+        &pool,
+        &workspace,
+        "check-rev2",
+        "Rev 2 secret check",
+        &format!("sha256:{}", "b".repeat(64)),
+        risk_num,
+        "bob",
+        "exc-rev2",
+        false,
+    )
+    .await;
+
+    // Alice replays r1 (expectedRevision 1): MUST return 200 OK with rev 1's snapshot,
+    // byte-stable with the original 201 body, never rev 2 or Bob's data.
+    let (replay_status, replay_bytes) = raw_post(&app, &owner_path, &alice, alice_r1.clone()).await;
+    let replayed: Value = serde_json::from_slice(&replay_bytes).unwrap();
+    assert_eq!(replay_status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["risk"]["revision"], 1);
+    assert_eq!(replayed["risk"]["ownerMemberId"], "alice");
+    assert_eq!(replayed["risk"]["owner"]["id"], "alice");
+    assert_eq!(
+        replayed["risk"]["riskStatement"],
+        "Rev 1 statement visible to Alice."
+    );
+    assert_eq!(replayed["risk"]["treatment"], accepted["risk"]["treatment"]);
+    assert_eq!(
+        replayed["risk"]["scopeEntries"],
+        accepted["risk"]["scopeEntries"]
+    );
+    assert_eq!(
+        replayed["risk"]["exceptions"],
+        accepted["risk"]["exceptions"]
+    );
+    assert_eq!(
+        replayed["risk"]["ownerAcceptance"],
+        accepted["risk"]["ownerAcceptance"]
+    );
+    assert_eq!(replayed["risk"], accepted["risk"]);
+    assert_eq!(replay_bytes, accepted_bytes);
+    let leaked_text = String::from_utf8(replay_bytes).unwrap();
+    for secret in [
+        "bob",
+        "Rev 2",
+        "Internal Treasury",
+        "check-rev2",
+        "Rev 2 secret check",
+    ] {
+        assert!(
+            !leaked_text.contains(secret),
+            "replay leaked {secret:?}: {leaked_text}"
+        );
+    }
+
+    // Wrong expectedRevision with r1 is request_id_reused; fresh request ID from Alice is not_risk_owner.
+    assert_eq!(
+        call(
+            &app,
+            &owner_path,
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "alice",
+                "requestId": "r1", "expectedRevision": 2
+            }))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+    for rev in [1, 2] {
+        assert_eq!(
+            call(
+                &app,
+                &owner_path,
+                Some(&alice),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": "alice",
+                    "requestId": format!("fresh-rev-{rev}"), "expectedRevision": rev
+                }))
+            )
+            .await,
+            (StatusCode::FORBIDDEN, json!({"error": "not_risk_owner"}))
+        );
+    }
+
+    // Even after Bob accepts rev 3 and a governance acceptance is proposed on rev 3, Alice's rev 1
+    // replay remains scoped to rev 1 and byte-identical to her original 201 response.
+    let (status, rev3) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/revisions"),
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "reassess-rev3",
+            "expectedRevision": 2,
+            "title": "Rev 3 bob accept",
+            "riskStatement": "Rev 3 statement for Bob.",
+            "ownerMemberId": "bob",
+            "scopeEntryIds": [scope2_id],
+            "likelihood": "medium", "impact": "medium",
+            "treatment": {"strategy": "accept", "rationale": "Rev 3 accept rationale."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev3}");
+    let (status, bob_accepted) = call(
+        &app,
+        &owner_path,
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "bob",
+            "requestId": "bob-rev3", "expectedRevision": 3
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{bob_accepted}");
+    let (status, rev3_proposed) = call(
+        &app,
+        &format!("{RISKS}/{risk_id}/acceptances"),
+        Some(&recorder),
+        Some(proposal(
+            &workspace,
+            "recorder",
+            "rev3-gov",
+            &json!(3),
+            &plus_days(today, 30),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev3_proposed}");
+
+    let (late_status, late_bytes) = raw_post(&app, &owner_path, &alice, alice_r1).await;
+    assert_eq!(late_status, StatusCode::OK);
+    assert_eq!(late_bytes, accepted_bytes);
+
+    // 2. Replay after reassessment when ownership stays with the same owner also returns rev 1's
+    // snapshot with ownerAcceptance present, byte-stable with the original 201 body.
+    let (status, created2) = call(
+        &app,
+        RISKS,
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "replay-risk-2",
+            "title": "Same-owner rev 1 risk",
+            "riskStatement": "Initial statement for same-owner retry.",
+            "ownerMemberId": "alice",
+            "scopeEntryIds": [scope1_id],
+            "likelihood": "low", "impact": "low",
+            "treatment": {"strategy": "accept", "rationale": "Initial accept rationale."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created2}");
+    let risk2_id = created2["risk"]["id"].as_str().unwrap().to_owned();
+    let risk2_num = risk2_id.parse::<i64>().unwrap();
+    let risk2_owner_path = format!("{RISKS}/{risk2_id}/owner-acceptance");
+    let same_owner_req = json!({
+        "workspaceId": workspace, "memberId": "alice",
+        "requestId": "same-owner-r1", "expectedRevision": 1
+    });
+    let (same_status, same_bytes) =
+        raw_post(&app, &risk2_owner_path, &alice, same_owner_req.clone()).await;
+    let same_accepted: Value = serde_json::from_slice(&same_bytes).unwrap();
+    assert_eq!(same_status, StatusCode::CREATED, "{same_accepted}");
+    assert_eq!(same_accepted["risk"]["revision"], 1);
+    assert_eq!(same_accepted["risk"]["ownerAcceptance"]["riskRevision"], 1);
+
+    let (status, same_rev2) = call(
+        &app,
+        &format!("{RISKS}/{risk2_id}/revisions"),
+        Some(&recorder),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "recorder", "requestId": "same-owner-reassess",
+            "expectedRevision": 1,
+            "title": "Same-owner rev 2 risk",
+            "riskStatement": "Updated statement while Alice still owns the risk.",
+            "ownerMemberId": "alice",
+            "scopeEntryIds": [scope2_id],
+            "likelihood": "high", "impact": "medium",
+            "treatment": {"strategy": "accept", "rationale": "Updated accept rationale."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{same_rev2}");
+    assert_eq!(same_rev2["risk"]["revision"], 2);
+    assert_eq!(same_rev2["risk"]["ownerAcceptance"], Value::Null);
+
+    link_approved_exception(
+        &pool,
+        &workspace,
+        "check-same-owner-rev2",
+        "Post-reassessment exception",
+        &format!("sha256:{}", "c".repeat(64)),
+        risk2_num,
+        "alice",
+        "exc-same-owner-rev2",
+        false,
+    )
+    .await;
+
+    let (same_replay_status, same_replay_bytes) =
+        raw_post(&app, &risk2_owner_path, &alice, same_owner_req).await;
+    let same_replayed: Value = serde_json::from_slice(&same_replay_bytes).unwrap();
+    assert_eq!(same_replay_status, StatusCode::OK, "{same_replayed}");
+    assert_eq!(same_replayed["risk"]["revision"], 1);
+    assert_eq!(
+        same_replayed["risk"]["ownerAcceptance"],
+        same_accepted["risk"]["ownerAcceptance"]
+    );
+    assert_eq!(same_replay_bytes, same_bytes);
+}

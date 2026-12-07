@@ -312,6 +312,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
+    'sign_in_throttled', 'oidc_policy_invalidated',
     'incident_created', 'incident_updated', 'incident_state_changed',
     'incident_timeline_recorded', 'incident_breach_updated', 'incident_closed',
     'incident_engagement_pinned', 'incident_engagement_unpinned', 'audit_incident_read'
