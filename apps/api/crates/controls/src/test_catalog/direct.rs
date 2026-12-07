@@ -588,9 +588,9 @@ mod tests {
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
 
         // Peer groups included by the rule: managed database public exposure, Lambda public
-        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS
-        // and Google Cloud backup coverage, restore-testing, access-protection, immutability, and
-        // encryption/resilience checks.
+        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS,
+        // Google Cloud, Azure and Microsoft Entra ID backup coverage, restore-testing,
+        // access-protection, immutability, and encryption/resilience checks.
         let required_peers = [
             "aws-rds-not-public",
             "azure-sql-public-network",
@@ -627,6 +627,14 @@ mod tests {
             "google-cloud.backupdr-vault-immutability-lock",
             "google-cloud.backupdr-vault-security-and-resilience",
             "google-cloud.storage-bucket-lock-immutability",
+            "azure-backup-coverage-and-jobs",
+            "azure-backup-restore-jobs",
+            "azure-backup-vault-immutability-lock",
+            "azure-backup-vault-rbac-controls",
+            "azure-backup-vault-security-and-resilience",
+            "microsoft-entra-id-backup-role-assignment-controls",
+            "microsoft-entra-id-m365-backup-policies",
+            "microsoft-entra-id-m365-backup-restore-sessions",
         ];
         let mut missing_required = Vec::new();
         for rule in required_peers {
@@ -729,10 +737,11 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 72);
+        assert_eq!(count, 80);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
-        // backup checks meet the ART-32 backup, protection and recovery rule.
+        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twenty AWS, Google Cloud,
+        // Azure and Microsoft Entra ID backup checks meet the ART-32 backup, protection and
+        // recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
         for backup_rule in [
             "aws-backup-plan-coverage-and-jobs",
@@ -747,6 +756,14 @@ mod tests {
             "google-cloud.backupdr-vault-immutability-lock",
             "google-cloud.backupdr-vault-security-and-resilience",
             "google-cloud.storage-bucket-lock-immutability",
+            "azure-backup-coverage-and-jobs",
+            "azure-backup-restore-jobs",
+            "azure-backup-vault-immutability-lock",
+            "azure-backup-vault-rbac-controls",
+            "azure-backup-vault-security-and-resilience",
+            "microsoft-entra-id-backup-role-assignment-controls",
+            "microsoft-entra-id-m365-backup-policies",
+            "microsoft-entra-id-m365-backup-restore-sessions",
         ] {
             assert!(
                 direct_codes(backup_rule).contains(&uk_art_32),
@@ -759,6 +776,11 @@ mod tests {
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
             "google-cloud.no-default-network",
+            "azure-defender-vulnerability-sla",
+            "azure-monitor-dcr-windows-event-logging",
+            "azure-vm-os-version-and-eol",
+            "google-workspace.chrome-browser-policies",
+            "microsoft-entra-id-device-os-version-inventory",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
         }
@@ -788,6 +810,7 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-2.3"),
             rule_set(&[
                 "aws-ssm-windows-feature-inventory",
+                "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-windows-inventory",
             ])
         );
@@ -812,6 +835,11 @@ mod tests {
                 "google-cloud.vm-os-version-and-eol",
                 "aws-unsupported-online-service-runtimes",
                 "google-cloud.unsupported-online-service-runtimes",
+                "azure-vm-os-version-and-eol",
+                "azure-unsupported-online-service-runtimes",
+                "microsoft-entra-id-device-os-version-inventory",
+                "google-workspace.chromeos-mobile-os-eol",
+                "google-workspace.chrome-browser-version-extensions",
             ])
         );
         assert_eq!(
@@ -840,6 +868,7 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-5.3"),
             rule_set(&[
                 "aws-ssm-app-control-compliance",
+                "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-app-control-policies",
             ])
         );
@@ -859,6 +888,8 @@ mod tests {
             "aws-ssm-documents-not-public",
             "aws-iam-password-policy",
             "aws-inspector-vulnerability-sla",
+            "azure-defender-vulnerability-sla",
+            "azure-defender-vulnerability-scanning-coverage",
             "google-cloud.scc-vulnerability-sla",
             "google-cloud.vm-os-vulnerability-remediation-sla",
             "github.dependabot-critical-within-sla",
@@ -866,6 +897,12 @@ mod tests {
             "azure-defender-plans-enabled",
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
+            "azure-backup-coverage-and-jobs",
+            "azure-backup-vault-rbac-controls",
+            "azure-monitor-dcr-windows-event-logging",
+            "microsoft-entra-id-m365-backup-policies",
+            "microsoft-entra-id-backup-role-assignment-controls",
+            "google-workspace.chrome-browser-policies",
             "rippling.leavers-have-end-date",
         ] {
             assert!(
@@ -931,6 +968,7 @@ mod tests {
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
                 "aws-cloudwatch-app-control-event-logging",
+                "azure-monitor-dcr-windows-event-logging",
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
@@ -953,6 +991,12 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "azure-backup-coverage-and-jobs",
+                "azure-backup-vault-rbac-controls",
+                "azure-backup-vault-immutability-lock",
+                "azure-backup-vault-security-and-resilience",
+                "microsoft-entra-id-backup-role-assignment-controls",
+                "microsoft-entra-id-m365-backup-policies",
             ])
         );
         assert_eq!(
@@ -960,6 +1004,8 @@ mod tests {
             rule_set(&[
                 "aws-backup-restore-testing",
                 "google-cloud.backupdr-restore-operations",
+                "azure-backup-restore-jobs",
+                "microsoft-entra-id-m365-backup-restore-sessions",
             ])
         );
         assert_eq!(
@@ -969,7 +1015,9 @@ mod tests {
         let config_monitoring: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.9")
             .union(&rule_set(&[
                 "aws-ssm-windows-feature-inventory",
+                "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-windows-inventory",
+                "google-workspace.chrome-browser-policies",
             ]))
             .copied()
             .collect();
@@ -987,6 +1035,7 @@ mod tests {
             rules_with("eu-nis2", "CIR-6.9.2"),
             rule_set(&[
                 "aws-ssm-app-control-compliance",
+                "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-app-control-policies",
             ])
         );
@@ -994,6 +1043,8 @@ mod tests {
             .union(&rule_set(&[
                 "aws-inspector-scanning-coverage",
                 "aws-inspector-vulnerability-sla",
+                "azure-defender-vulnerability-scanning-coverage",
+                "azure-defender-vulnerability-sla",
                 "google-cloud.scc-vulnerability-sla",
                 "google-cloud.vm-os-vulnerability-remediation-sla",
                 "google-cloud.vulnerability-scanning-cadence",
@@ -1018,7 +1069,9 @@ mod tests {
             .collect::<BTreeSet<_>>()
             .union(&rule_set(&[
                 "aws-backup-vault-access-controls",
+                "azure-backup-vault-rbac-controls",
                 "google-cloud.backupdr-vault-iam-controls",
+                "microsoft-entra-id-backup-role-assignment-controls",
             ]))
             .copied()
             .collect();
@@ -1041,9 +1094,12 @@ mod tests {
         );
 
         // Public snapshot/AMI sharing checks (data-copy leakage), OS/runtime EOL lifecycle
-        // catalog checks, and zero-requirement checks carry no eu-nis2 mapping, and encryption-only
-        // recovery-point checks do not carry CIR-4.2.2.
+        // catalog checks, and zero-requirement checks carry no eu-nis2 mapping; encryption-only
+        // recovery-point checks do not carry CIR-4.2.2, and Azure's backup resilience check
+        // verifies redundancy, soft delete and immutability without inspecting encryption so it
+        // does not carry CIR-9.2.
         assert!(!codes_in("aws-backup-recovery-points-encrypted", "eu-nis2").contains("CIR-4.2.2"));
+        assert!(!codes_in("azure-backup-vault-security-and-resilience", "eu-nis2").contains("CIR-9.2"));
         for excluded in [
             "aws-documentdb-manual-snapshot-not-public",
             "aws-ec2-ebs-snapshots-not-public",
@@ -1051,9 +1107,14 @@ mod tests {
             "aws-neptune-snapshots-not-public",
             "aws-rds-snapshots-not-public",
             "aws-ssm-os-version-and-eol",
+            "azure-unsupported-online-service-runtimes",
+            "azure-vm-os-version-and-eol",
             "google-cloud.vm-os-version-and-eol",
             "aws-unsupported-online-service-runtimes",
             "google-cloud.unsupported-online-service-runtimes",
+            "google-workspace.chrome-browser-version-extensions",
+            "google-workspace.chromeos-mobile-os-eol",
+            "microsoft-entra-id-device-os-version-inventory",
             "azure-defender-alert-notifications",
             "azure-defender-security-contact",
             "email-domain-dmarc-aggregate-report-address",
@@ -1095,9 +1156,14 @@ mod tests {
 
         let eol_rules = rule_set(&[
             "aws-ssm-os-version-and-eol",
+            "azure-vm-os-version-and-eol",
             "google-cloud.vm-os-version-and-eol",
             "aws-unsupported-online-service-runtimes",
+            "azure-unsupported-online-service-runtimes",
             "google-cloud.unsupported-online-service-runtimes",
+            "microsoft-entra-id-device-os-version-inventory",
+            "google-workspace.chromeos-mobile-os-eol",
+            "google-workspace.chrome-browser-version-extensions",
         ]);
 
         for rule in SHIPPED {
@@ -1169,11 +1235,27 @@ mod tests {
                 "google-cloud.storage-bucket-lock-immutability",
                 "aws-backup-vault-security-and-resilience",
                 "google-cloud.backupdr-vault-security-and-resilience",
+                "azure-backup-coverage-and-jobs",
+                "azure-backup-restore-jobs",
+                "azure-backup-vault-rbac-controls",
+                "azure-backup-vault-immutability-lock",
+                "azure-backup-vault-security-and-resilience",
+                "microsoft-entra-id-m365-backup-policies",
+                "microsoft-entra-id-m365-backup-restore-sessions",
+                "microsoft-entra-id-backup-role-assignment-controls",
             ])
         );
         assert!(
             !codes_in("aws-backup-recovery-points-encrypted", "eu-dora")
                 .contains("DORA-ART-12(1)-(3)")
+        );
+        assert!(
+            !codes_in("azure-backup-vault-security-and-resilience", "eu-dora")
+                .contains("RTS-1774-ART-6")
+        );
+        assert!(
+            !codes_in("azure-backup-vault-security-and-resilience", "eu-dora")
+                .contains("RTS-1774-ART-35")
         );
 
         let key_mgmt = rule_set(&["aws-kms-keys-not-public", "azure-keyvault-recoverable"]);
@@ -1194,6 +1276,8 @@ mod tests {
             .union(&rule_set(&[
                 "aws-inspector-scanning-coverage",
                 "aws-inspector-vulnerability-sla",
+                "azure-defender-vulnerability-scanning-coverage",
+                "azure-defender-vulnerability-sla",
                 "google-cloud.scc-vulnerability-sla",
                 "google-cloud.vm-os-vulnerability-remediation-sla",
                 "google-cloud.vulnerability-scanning-cadence",
@@ -1208,9 +1292,11 @@ mod tests {
                 "rippling.device-disk-encryption",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
+                "azure-machine-config-windows-hardening",
                 "google-cloud.osconfig-app-control-policies",
                 "aws-ssm-windows-feature-inventory",
                 "google-cloud.osconfig-windows-inventory",
+                "google-workspace.chrome-browser-policies",
             ]))
             .copied()
             .collect();
@@ -1219,6 +1305,7 @@ mod tests {
         let dora_logging: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.15")
             .union(&rule_set(&[
                 "aws-cloudwatch-app-control-event-logging",
+                "azure-monitor-dcr-windows-event-logging",
                 "google-cloud.cloud-logging-app-control-events",
             ]))
             .copied()
@@ -1265,7 +1352,9 @@ mod tests {
             .collect::<BTreeSet<_>>()
             .union(&rule_set(&[
                 "aws-backup-vault-access-controls",
+                "azure-backup-vault-rbac-controls",
                 "google-cloud.backupdr-vault-iam-controls",
+                "microsoft-entra-id-backup-role-assignment-controls",
             ]))
             .copied()
             .collect();
@@ -1551,11 +1640,14 @@ mod tests {
             ),
         ];
         for &(rule, ism_codes) in expected {
-            let pairs: Vec<(&str, &str)> = ism_codes
+            let actual: BTreeSet<&str> = mappings()
+                .of(rule)
                 .iter()
-                .map(|code| ("au-essential-eight", *code))
+                .filter(|supported| supported.framework == "au-essential-eight")
+                .map(|supported| supported.identifier)
                 .collect();
-            assert_eq!(direct_codes(rule), codes(&pairs), "{rule}");
+            let want: BTreeSet<&str> = ism_codes.iter().copied().collect();
+            assert_eq!(actual, want, "{rule}");
         }
 
         // Excluded manual/non-automatable ISM controls and E8-CC cross-cutting controls must not
