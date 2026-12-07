@@ -1240,7 +1240,7 @@ test("offers Edit on a Draft change, hides Edit on an Awaiting approval change, 
   await editDrawer.getByRole("button", { name: "Save change", exact: true }).click();
 
   await expect(editDrawer).toBeVisible();
-  await expect(editDrawer.getByRole("alert")).toBeVisible();
+  await expect(editDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(api.writes.some((entry) => entry.method === "PUT" && entry.path === "/api/changes/108")).toBe(true);
 });
 
@@ -1263,19 +1263,22 @@ test("emergency window settings dialog has no client-side cap and surfaces API 4
   await hoursInput.fill("0");
   await hoursInput.blur();
   await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
-  const invalidDescriptionId = await hoursInput.getAttribute("aria-describedby");
-  expect(invalidDescriptionId).toBeTruthy();
+  const invalidHoursAlert = settingDialog.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(invalidHoursAlert).toBeVisible();
+  const invalidHoursMessage = (await invalidHoursAlert.innerText()).trim();
+  expect(invalidHoursMessage.length).toBeGreaterThan(0);
 
   // Enter i32::MAX: no client-side cap blocks submitting to the API.
   await hoursInput.fill("2147483647");
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
 
-  // API returns 400 invalid_request; dialog stays open, marks the field invalid, focuses it, and avoids raw HTTP status alerts.
+  // API returns 400 invalid_request; dialog stays open, marks and focuses the field, and shows the same invalid-hours message.
   await expect(settingDialog).toBeVisible();
   await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
   await expect(hoursInput).toBeFocused();
-  await expect(settingDialog.getByRole("alert")).toHaveCount(0);
+  await expect(invalidHoursAlert).toBeVisible();
+  expect((await invalidHoursAlert.innerText()).trim()).toBe(invalidHoursMessage);
   expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 2147483647)).toBe(true);
 
   // Entering a valid positive number succeeds.
