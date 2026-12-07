@@ -29,38 +29,34 @@ pub const MANAGED_DEVICES_READ: &str = "DeviceManagementManagedDevices.Read.All"
 /// - <https://learn.microsoft.com/en-us/graph/permissions-reference>
 pub const CONFIGURATION_READ: &str = "DeviceManagementConfiguration.Read.All";
 
-/// Every Microsoft Graph application permission the shipped Intune checks request; all are
-/// read-only and require tenant admin consent.
-pub const PERMISSIONS_ALL: [&str; 2] = [MANAGED_DEVICES_READ, CONFIGURATION_READ];
-
 /// Licence prerequisite stated on every Microsoft Graph Intune reference page (read 2026-12-04).
 /// Standalone Intune only; Configuration Manager hybrid deployments are not supported for MDM
 /// scenarios (<https://learn.microsoft.com/en-us/graph/api/resources/intune-graph-overview?view=graph-rest-1.0>).
-pub const INTUNE_LICENCE: &str = "Active Microsoft Intune licence (standalone Intune; hybrid Configuration Manager is not supported)";
+pub(crate) const INTUNE_LICENCE: &str = "Active Microsoft Intune licence (standalone Intune; hybrid Configuration Manager is not supported)";
 
 /// Microsoft Graph throttling window in seconds for Intune service limits.
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).
-pub const THROTTLING_WINDOW_SECONDS: u32 = 20;
+pub(crate) const THROTTLING_WINDOW_SECONDS: u32 = 20;
 
 /// Microsoft Graph throttling limit for Intune managed devices per tenant across all apps per
 /// 20 seconds (any method).
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).
-pub const MANAGED_DEVICES_TENANT_LIMIT_PER_20S: u32 = 4000;
+pub(crate) const MANAGED_DEVICES_TENANT_LIMIT_PER_20S: u32 = 4000;
 
 /// Microsoft Graph throttling limit for Intune managed devices per app per tenant per 20 seconds
 /// (any method).
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).
-pub const MANAGED_DEVICES_APP_LIMIT_PER_20S: u32 = 2000;
+pub(crate) const MANAGED_DEVICES_APP_LIMIT_PER_20S: u32 = 2000;
 
 /// Microsoft Graph throttling limit for other Intune service groups (including device
 /// configuration and RBAC) per tenant across all apps per 20 seconds (any method).
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).
-pub const OTHER_INTUNE_TENANT_LIMIT_PER_20S: u32 = 2000;
+pub(crate) const OTHER_INTUNE_TENANT_LIMIT_PER_20S: u32 = 2000;
 
 /// Microsoft Graph throttling limit for other Intune service groups per app per tenant per
 /// 20 seconds (any method).
 /// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits> (read 2026-12-04).
-pub const OTHER_INTUNE_APP_LIMIT_PER_20S: u32 = 1000;
+pub(crate) const OTHER_INTUNE_APP_LIMIT_PER_20S: u32 = 1000;
 
 /// Microsoft Intune's default compliance status validity period in days (configurable 1 to 120
 /// days). Recorded as the nearest provider value in docs and product-owner notes, NOT used as a
@@ -68,18 +64,13 @@ pub const OTHER_INTUNE_APP_LIMIT_PER_20S: u32 = 1000;
 /// freshness.
 /// Source: <https://learn.microsoft.com/en-us/intune/device-security/compliance/overview>
 /// (read 2026-12-04).
-pub const INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS: u16 = 30;
-pub const INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS: u16 = 1;
-pub const INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS: u16 = 120;
-
-/// The last-sync window has no provider-stated default for sync freshness (IAN-221 records
-/// Microsoft's 30-day compliance reporting window as the nearest provider value, not a sync limit),
-/// so it stays unset until configured by an operator.
-pub const MAX_DAYS_SINCE_LAST_SYNC_DEFAULT: Option<u16> = None;
+pub(crate) const INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS: u16 = 30;
+pub(crate) const INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS: u16 = 1;
+pub(crate) const INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS: u16 = 120;
 
 /// Longest Intune managed device or compliance policy identifier accepted in settings and URL
 /// path segments.
-pub const MAX_ID_LENGTH: usize = 128;
+pub(crate) const MAX_ID_LENGTH: usize = 128;
 
 /// Validates an Intune managed device or compliance policy identifier for operator settings and
 /// safe Graph path interpolation: non-empty, bounded, ASCII alphanumeric plus `-` and `_`.
@@ -178,50 +169,170 @@ impl Platform {
         }
     }
 
-    /// Normalizes a Microsoft Graph `managedDevice.operatingSystem` string to a canonical platform.
-    /// Excludes Windows Phone / Windows Mobile from `Platform::Windows` so Windows-computer checks
-    /// never mistake mobile handsets for Windows computers.
+    /// Normalizes a Microsoft Graph `managedDevice.operatingSystem` string to one of the six
+    /// operator-selectable platforms. Returns `None` both for recognized non-computer platforms
+    /// (such as Windows Phone, Windows Mobile, Windows RT, ChromeOS, visionOS, and tvOS) and for
+    /// blank or unrecognized values; use [`classify_graph_os`] to distinguish the two.
     pub fn from_graph_os(raw: &str) -> Option<Self> {
-        let lower = raw.trim().to_ascii_lowercase();
-        if lower.is_empty() {
-            return None;
+        match classify_graph_os(Some(raw)) {
+            GraphOs::Platform(platform) => Some(platform),
+            GraphOs::OtherRecognized(_) | GraphOs::Unknown => None,
         }
-        if lower == "windows"
-            || (lower.starts_with("windows ")
-                && !lower.contains("phone")
-                && !lower.contains("mobile"))
-            || matches!(lower.as_str(), "windows10" | "windows11" | "windowsrt")
-        {
-            Some(Self::Windows)
-        } else if lower == "macos"
-            || lower == "macmdm"
-            || lower == "osx"
-            || lower == "os x"
-            || lower.starts_with("macos ")
-            || lower.starts_with("mac os")
-        {
-            Some(Self::Macos)
-        } else if lower == "ipados" || lower.starts_with("ipados ") || lower == "ipad" {
-            Some(Self::Ipados)
-        } else if lower == "ios" || lower.starts_with("ios ") || lower == "iphone" {
-            Some(Self::Ios)
-        } else if lower == "android"
-            || lower.starts_with("android ")
-            || matches!(
-                lower.as_str(),
-                "androidenterprise"
-                    | "androidforwork"
-                    | "androidngeo"
-                    | "androidopensourceproject"
-                    | "androidworkprofile"
-            )
-        {
-            Some(Self::Android)
-        } else if lower == "linux" || lower.starts_with("linux ") {
-            Some(Self::Linux)
-        } else {
-            None
-        }
+    }
+}
+
+/// Classification of Microsoft Graph `managedDevice.operatingSystem` strings.
+///
+/// Separates the six operator-selectable platforms from Microsoft-documented non-computer or
+/// non-included Intune platforms (out of scope) and blank/unrecognized strings (insufficient
+/// evidence).
+///
+/// Sources:
+/// - `managedDevice` resource (`operatingSystem` property):
+///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
+/// - Intune `deviceType` enum (`windowsRT`, `winMO6`, `windowsPhone`, `winCE`, `winEmbedded`,
+///   `holoLens`, `surfaceHub`, `chromeOS`, `visionOS`, `tvOS`, `blackberry`, `palm`, `nokia`,
+///   `unix`):
+///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-1.0>
+/// - Operating systems supported by Microsoft Intune (Android, iOS/iPadOS, Linux, macOS, tvOS,
+///   visionOS, Windows 10/11, ChromeOS; Windows RT, Windows Phone, and Windows Mobile are
+///   discontinued legacy non-computer platforms):
+///   <https://learn.microsoft.com/en-us/mem/intune/fundamentals/supported-devices-browsers>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphOs {
+    /// One of the six canonical operator-selectable platforms (`windows`, `macos`, `ios`,
+    /// `ipados`, `android`, `linux`).
+    Platform(Platform),
+    /// A Microsoft-documented non-computer or non-included Intune OS (such as Windows Phone,
+    /// Windows Mobile, Windows RT, ChromeOS, visionOS, or tvOS); treated as out of scope rather
+    /// than `PlatformUnknown`.
+    OtherRecognized(&'static str),
+    /// Blank or unrecognized `operatingSystem` string; fails closed to `PlatformUnknown`.
+    Unknown,
+}
+
+/// Classifies a Microsoft Graph `managedDevice.operatingSystem` string using Microsoft's
+/// documented Intune operating system and `deviceType` values.
+///
+/// Non-computer and legacy Windows variants (`Windows Phone`, `WindowsPhone`, `Windows Mobile`,
+/// `WindowsMobile`, `WinMO6`, `WindowsRT`, `Windows RT`, `WinCE`, `Windows CE`, `WinEmbedded`,
+/// `Windows Embedded`, `HoloLens`, `Windows Holographic`) as well as non-included Intune
+/// platforms (`ChromeOS`, `visionOS`, `tvOS`, `watchOS`, `BlackBerry`, `Palm`, `Nokia`, `Unix`)
+/// classify as [`GraphOs::OtherRecognized`] so they are out of scope rather than
+/// `PlatformUnknown` or `Platform::Windows`.
+///
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/mem/intune/fundamentals/supported-devices-browsers>
+pub fn classify_graph_os(raw: Option<&str>) -> GraphOs {
+    let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return GraphOs::Unknown;
+    };
+    let lower = raw.to_ascii_lowercase();
+    if lower == "windows phone"
+        || lower == "windowsphone"
+        || lower.starts_with("windows phone ")
+        || lower.starts_with("windowsphone ")
+    {
+        GraphOs::OtherRecognized("windows_phone")
+    } else if lower == "windows mobile"
+        || lower == "windowsmobile"
+        || lower == "winmo6"
+        || lower.starts_with("windows mobile ")
+        || lower.starts_with("windowsmobile ")
+        || lower.starts_with("windows 10 mobile")
+    {
+        GraphOs::OtherRecognized("windows_mobile")
+    } else if lower == "windowsrt"
+        || lower == "windows rt"
+        || lower.starts_with("windows rt ")
+        || lower.starts_with("windowsrt ")
+    {
+        GraphOs::OtherRecognized("windows_rt")
+    } else if lower == "wince"
+        || lower == "windows ce"
+        || lower.starts_with("windows ce ")
+        || lower.starts_with("wince ")
+    {
+        GraphOs::OtherRecognized("windows_ce")
+    } else if lower == "winembedded"
+        || lower == "windows embedded"
+        || lower.starts_with("windows embedded ")
+        || lower.starts_with("winembedded ")
+    {
+        GraphOs::OtherRecognized("windows_embedded")
+    } else if lower == "hololens"
+        || lower == "windows holographic"
+        || lower.starts_with("windows holographic ")
+    {
+        GraphOs::OtherRecognized("hololens")
+    } else if lower == "chromeos"
+        || lower == "chrome os"
+        || lower.starts_with("chromeos ")
+        || lower.starts_with("chrome os ")
+    {
+        GraphOs::OtherRecognized("chromeos")
+    } else if lower == "visionos"
+        || lower == "vision os"
+        || lower.starts_with("visionos ")
+        || lower.starts_with("vision os ")
+    {
+        GraphOs::OtherRecognized("visionos")
+    } else if lower == "tvos"
+        || lower == "tv os"
+        || lower.starts_with("tvos ")
+        || lower.starts_with("tv os ")
+    {
+        GraphOs::OtherRecognized("tvos")
+    } else if lower == "watchos"
+        || lower == "watch os"
+        || lower.starts_with("watchos ")
+        || lower.starts_with("watch os ")
+    {
+        GraphOs::OtherRecognized("watchos")
+    } else if lower == "blackberry" || lower.starts_with("blackberry ") {
+        GraphOs::OtherRecognized("blackberry")
+    } else if lower == "palm" || lower.starts_with("palm ") {
+        GraphOs::OtherRecognized("palm")
+    } else if lower == "nokia" || lower.starts_with("nokia ") {
+        GraphOs::OtherRecognized("nokia")
+    } else if lower == "unix" || lower.starts_with("unix ") {
+        GraphOs::OtherRecognized("unix")
+    } else if lower == "windows"
+        || lower.starts_with("windows ")
+        || matches!(lower.as_str(), "windows10" | "windows11")
+    {
+        GraphOs::Platform(Platform::Windows)
+    } else if lower == "macos"
+        || lower == "macmdm"
+        || lower == "osx"
+        || lower == "os x"
+        || lower.starts_with("macos ")
+        || lower.starts_with("mac os")
+    {
+        GraphOs::Platform(Platform::Macos)
+    } else if lower == "ipados" || lower.starts_with("ipados ") || lower == "ipad" {
+        GraphOs::Platform(Platform::Ipados)
+    } else if lower == "ios" || lower.starts_with("ios ") || lower == "iphone" {
+        GraphOs::Platform(Platform::Ios)
+    } else if lower == "android"
+        || lower.starts_with("android ")
+        || matches!(
+            lower.as_str(),
+            "androidenterprise"
+                | "androidforwork"
+                | "androidngeo"
+                | "androidngms"
+                | "androidopensourceproject"
+                | "androidworkprofile"
+        )
+    {
+        GraphOs::Platform(Platform::Android)
+    } else if lower == "linux" || lower.starts_with("linux ") {
+        GraphOs::Platform(Platform::Linux)
+    } else {
+        GraphOs::Unknown
     }
 }
 

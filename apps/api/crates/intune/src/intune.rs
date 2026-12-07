@@ -21,7 +21,7 @@ use open_compliance_entra::entra::{
     Credentials,
     auth::{self, AuthError, CredentialSource as EntraCredentialSource},
     schedule::client as graph_client,
-    source::{Fetch, Graph},
+    source::Fetch,
     valid_guid,
 };
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
 use self::{
-    collect::{Snapshot, SourceError},
+    collect::{CollectScope, IntuneGraph, Snapshot, SourceError},
     rules::{AllParameters, Receipt, RuleSettings},
 };
 use crate::{
@@ -219,7 +219,7 @@ pub enum Trigger {
     Manual,
 }
 
-/// Why a run could not obtain a Microsoft Graph access token.
+/// Why a run could not authenticate with Microsoft Entra ID or Microsoft Graph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = IntuneRunFailure)]
@@ -289,12 +289,21 @@ fn first_source_error(inputs: &Snapshot) -> Option<SourceError> {
         })
 }
 
+fn observed_any(inputs: &Snapshot) -> bool {
+    !inputs.managed_devices.is_empty()
+        || !inputs.compliance_policies.is_empty()
+        || !inputs.protection_states.is_empty()
+        || inputs.managed_devices_error.is_none()
+        || inputs.compliance_policies_error.is_none()
+}
+
 /// Derives connection health from one run's observations and sign-in failure.
 ///
-/// An expired or refused credential marks the connection `Revoked` with no `MissingPermission`
+/// An expired or refused credential (either Entra token refusal or an initial Graph HTTP 401
+/// before any Graph read succeeds) marks the connection `Revoked` with no `MissingPermission`
 /// reason (keeping credential refusal separate from missing permissions). Missing permissions,
-/// HTTP 429 rate limits, failed pages, or transient errors mark the connection `Degraded` with
-/// their specific coverage reason.
+/// HTTP 429 rate limits, failed pages, mid-run 401 expiry, deadline cutoffs, or transient errors
+/// mark the connection `Degraded` with their specific coverage reason.
 pub fn run_health(inputs: &Snapshot, failure: Option<Failure>) -> HealthChange {
     if let Some(failure) = failure {
         return match failure {
@@ -308,11 +317,8 @@ pub fn run_health(inputs: &Snapshot, failure: Option<Failure>) -> HealthChange {
             },
         };
     }
-    let observed_any = !inputs.managed_devices.is_empty()
-        || !inputs.compliance_policies.is_empty()
-        || !inputs.protection_states.is_empty();
     match first_source_error(inputs) {
-        Some(SourceError::ExpiredCredential) if !observed_any => HealthChange {
+        Some(SourceError::ExpiredCredential) if !observed_any(inputs) => HealthChange {
             state: HealthState::Revoked,
             reason: None,
         },
@@ -327,47 +333,81 @@ pub fn run_health(inputs: &Snapshot, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Collects and evaluates all three critical checks against any [`Fetch`] implementation (such as
-/// `Graph` in production or a synthetic fixture in tests).
-pub async fn observe_with_fetch(
+/// Collects and evaluates all three critical checks against any [`Fetch`] implementation until
+/// `deadline`.
+pub async fn observe_with_fetch_until(
     fetch: &impl Fetch,
     tenant_id: &str,
     settings: &RuleSettings,
+    deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
     let parameters = settings.parameters();
-    let selected_policies = parameters
-        .antimalware_policy
-        .selected_compliance_policy_ids
-        .clone()
-        .unwrap_or_default();
-    let mut inputs = collect::snapshot(fetch, tenant_id, &selected_policies).await;
+    let scope = CollectScope {
+        selected_policy_ids: parameters
+            .antimalware_policy
+            .selected_compliance_policy_ids
+            .clone()
+            .unwrap_or_default(),
+        defender_included_owner_types: parameters
+            .defender_protection_state
+            .included_owner_types
+            .clone(),
+        defender_excluded_device_ids: parameters
+            .defender_protection_state
+            .excluded_device_ids
+            .clone(),
+    };
+    let mut inputs = collect::snapshot(fetch, tenant_id, &scope, deadline).await;
     if inputs.observed_at < started_at {
         inputs.observed_at = started_at;
     }
-    let health = run_health(&inputs, None);
+    let failure = (!observed_any(&inputs)
+        && first_source_error(&inputs) == Some(SourceError::ExpiredCredential))
+    .then_some(Failure::Refused);
+    let health = run_health(&inputs, failure);
     let receipt = Receipt::new(inputs, parameters);
     Collected {
         started_at,
         settings: settings.clone(),
         receipt,
-        failure: None,
+        failure,
         health,
     }
 }
 
+/// Collects and evaluates all three critical checks against any [`Fetch`] implementation (such as
+/// [`IntuneGraph`] in production or a synthetic fixture in tests) within one lease budget.
+pub async fn observe_with_fetch(
+    fetch: &impl Fetch,
+    tenant_id: &str,
+    settings: &RuleSettings,
+) -> Collected {
+    observe_with_fetch_until(fetch, tenant_id, settings, deadline()).await
+}
+
 /// Obtains a short-lived Microsoft Graph token via Entra's OAuth 2.0 client credentials flow and
-/// collects all Intune evidence with `client`.
+/// collects all Intune evidence with `client` until `deadline`.
 pub async fn observe_with_client(
     client: &reqwest::Client,
     config: &Config,
     settings: &RuleSettings,
+    deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
-    match auth::token(client, &config.tenant_id, &config.credentials).await {
+    let token = match tokio::time::timeout_at(
+        deadline,
+        auth::token(client, &config.tenant_id, &config.credentials),
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => Err(AuthError::Unavailable),
+    };
+    match token {
         Ok(token) => {
-            let graph = Graph::new(client.clone(), token);
-            observe_with_fetch(&graph, &config.tenant_id, settings).await
+            let graph = IntuneGraph::new(client.clone(), token, deadline);
+            observe_with_fetch_until(&graph, &config.tenant_id, settings, deadline).await
         }
         Err(error) => {
             let failure = Failure::from(error);
@@ -537,13 +577,14 @@ pub async fn rule_scope_decided(
     Ok(latest.is_some_and(|Json(parameters)| parameters.decided_for(rule_id)))
 }
 
-/// Executes one claimed run using `client`, recording its checks and receipt if it still holds
-/// the newest claim. Always releases its own lease on failure.
+/// Executes one claimed run using `client` until `deadline`, recording its checks and receipt if
+/// it still holds the newest claim. Always releases its own lease on failure.
 pub async fn run_with_client(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
     claim: &Claim,
+    deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
 ) -> Result<i64, RunError> {
@@ -562,7 +603,7 @@ pub async fn run_with_client(
         }
         let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
         drop(connection);
-        let collected = observe_with_client(client, config, &settings).await;
+        let collected = observe_with_client(client, config, &settings, deadline).await;
         let mut tx = pool.begin().await?;
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
@@ -591,10 +632,11 @@ pub async fn run_logged(
     config: &Config,
     client: &reqwest::Client,
     claim: &Claim,
+    deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
 ) {
-    match run_with_client(pool, config, client, claim, trigger, member).await {
+    match run_with_client(pool, config, client, claim, deadline, trigger, member).await {
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
@@ -688,9 +730,19 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
+        let deadline = deadline();
         match claim_due(&pool, &config.workspace).await {
             Ok(Some(claim)) => {
-                run_logged(&pool, &config, &client, &claim, Trigger::Scheduled, None).await;
+                run_logged(
+                    &pool,
+                    &config,
+                    &client,
+                    &claim,
+                    deadline,
+                    Trigger::Scheduled,
+                    None,
+                )
+                .await;
             }
             Ok(None) => {}
             Err(_) => tracing::error!("Intune schedule could not be read"),

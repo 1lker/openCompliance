@@ -573,6 +573,12 @@ pub(crate) fn source_error_observation(
                 "Microsoft Graph could not be reached or returned an unexpected response when reading {endpoint}."
             ),
         ),
+        SourceError::DeadlineExceeded => (
+            "Run deadline reached",
+            format!(
+                "The collection run reached its lease deadline before finishing {endpoint}; remaining reads were skipped with partial coverage."
+            ),
+        ),
     };
     Observation {
         key,

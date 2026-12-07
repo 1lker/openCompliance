@@ -27,7 +27,10 @@ use crate::{
     },
     intune::{
         collect::{ManagedDevice, Snapshot},
-        constants::{MANAGED_DEVICES_READ, OwnerType, Platform, is_config_manager_agent},
+        constants::{
+            GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
+            is_config_manager_agent,
+        },
     },
     test_settings::{RuleParameters, Settings},
 };
@@ -126,10 +129,18 @@ impl DiskEncryptionParameters {
         if self.max_days_since_last_sync.is_none() {
             missing.push(MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME.to_owned());
         }
-        if self.included_owner_types.is_none() {
+        if self
+            .included_owner_types
+            .as_deref()
+            .is_none_or(|owners| owners.is_empty())
+        {
             missing.push(INCLUDED_OWNER_TYPES_RESEARCH_NAME.to_owned());
         }
-        if self.included_platforms.is_none() {
+        if self
+            .included_platforms
+            .as_deref()
+            .is_none_or(|platforms| platforms.is_empty())
+        {
             missing.push(INCLUDED_PLATFORMS_RESEARCH_NAME.to_owned());
         }
         missing
@@ -248,7 +259,11 @@ fn evaluate_device(
         .managed_device_owner_type
         .as_deref()
         .and_then(OwnerType::parse);
-    if let (Some(owner), Some(included)) = (owner, &parameters.included_owner_types)
+    let included_owners = parameters
+        .included_owner_types
+        .as_deref()
+        .filter(|owners| !owners.is_empty());
+    if let (Some(owner), Some(included)) = (owner, included_owners)
         && !included.contains(&owner)
     {
         return (
@@ -259,11 +274,21 @@ fn evaluate_device(
             ),
         );
     }
-    let platform = device
-        .operating_system
+    let platform = match classify_graph_os(device.operating_system.as_deref()) {
+        GraphOs::Platform(platform) => Some(platform),
+        GraphOs::OtherRecognized(label) => {
+            return (
+                DiskEncryptionStanding::OutOfScope,
+                format!("Out of scope: non-included platform '{label}' is not in includedPlatforms."),
+            );
+        }
+        GraphOs::Unknown => None,
+    };
+    let included_platforms = parameters
+        .included_platforms
         .as_deref()
-        .and_then(Platform::from_graph_os);
-    if let (Some(platform), Some(included)) = (platform, &parameters.included_platforms)
+        .filter(|platforms| !platforms.is_empty());
+    if let (Some(platform), Some(included)) = (platform, included_platforms)
         && !included.contains(&platform)
     {
         return (
@@ -275,8 +300,8 @@ fn evaluate_device(
         );
     }
     let (Some(_), Some(_), Some(days)) = (
-        &parameters.included_owner_types,
-        &parameters.included_platforms,
+        included_owners,
+        included_platforms,
         parameters.max_days_since_last_sync,
     ) else {
         return (
@@ -500,10 +525,11 @@ impl DiskEncryptionJudged {
                 .managed_device_owner_type
                 .as_deref()
                 .and_then(OwnerType::parse);
-            let platform = device
-                .operating_system
-                .as_deref()
-                .and_then(Platform::from_graph_os);
+            let platform = match classify_graph_os(device.operating_system.as_deref()) {
+                GraphOs::Platform(platform) => Some(platform),
+                GraphOs::OtherRecognized(_) => continue,
+                GraphOs::Unknown => None,
+            };
             let bucket =
                 by_key
                     .entry((owner_type, platform))
@@ -597,8 +623,14 @@ impl DiskEncryptionJudged {
         finished_at: DateTime<Utc>,
     ) -> Option<ContractOutcome> {
         let (Some(owners), Some(platforms), Some(days)) = (
-            &parameters.included_owner_types,
-            &parameters.included_platforms,
+            parameters
+                .included_owner_types
+                .as_deref()
+                .filter(|owners| !owners.is_empty()),
+            parameters
+                .included_platforms
+                .as_deref()
+                .filter(|platforms| !platforms.is_empty()),
             parameters.max_days_since_last_sync,
         ) else {
             return Some(ContractOutcome::InsufficientEvidence);

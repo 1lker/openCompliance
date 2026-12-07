@@ -42,6 +42,17 @@ Place the client secret or certificate PEM in a server-side file readable only b
 | `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` | Path to a server-side file holding the client secret. Set this **or** `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE`, never both. |
 | `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Path to a server-side PEM file holding the RSA private key and X.509 certificate. Set this **or** `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE`, never both. |
 
+`compose.yaml` forwards all five `OPEN_COMPLIANCE_INTUNE_*` settings into the `app` service. Use the read-only secret overlay `compose.intune.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` read-only at `/run/secrets/intune_client_secret`) or `compose.intune-certificate.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` read-only at `/run/secrets/intune_client_certificate`):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.intune.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.intune.yaml up -d
+```
+
+Replace `compose.intune.yaml` with `compose.intune-certificate.yaml` when authenticating with a client certificate PEM. `check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** probe `intune_connection` and `intune_workspace` without printing secrets or keys.
+
 ### Runs, schedule, and disconnect
 
 - **Read connection:** `GET /api/connectors/intune` returns configuration status, tenant and client IDs, credential type (`client_secret` or `client_certificate`), health state, per-permission grant status from the latest run, current operator parameters, and the latest run's three assessments without calling Microsoft Graph.
@@ -65,32 +76,34 @@ Each check's scoping and freshness parameters are configured on that test's **Se
 
 ## What the three checks decide
 
-Excluded device IDs and Configuration Manager (hybrid / SCCM) managed devices are marked out of scope across all three checks. For Windows-computer checks (`microsoft-intune.antimalware-policy` and `microsoft-intune.defender-protection-state`), non-Windows platforms and Windows Phone / Windows Mobile devices are excluded from Windows computers.
+Excluded device IDs and Configuration Manager (hybrid / SCCM) managed devices are marked out of scope across all three checks. Recognized non-computer and non-included Intune platforms (`Windows Phone`, `WindowsPhone`, `Windows Mobile`, `WindowsRT`, `ChromeOS`, `visionOS`, `tvOS`, and legacy mobile/embedded OSes documented in Microsoft Graph `deviceType`) are marked out of scope across all three checks (and excluded from Windows computers), while blank or unrecognized `operatingSystem` strings remain `insufficient_evidence` (`platform_unknown`).
 
 - **`microsoft-intune.disk-encryption` (Disk encryption on Intune managed devices):**
   - **Pass:** All required parameters are set, `managedDevices` completed every page, at least one device is in scope, and every in-scope device reports `isEncrypted = true` with `lastSyncDateTime` within `max_days_since_last_sync`.
   - **Fail:** Any in-scope device reports `isEncrypted = false` within `max_days_since_last_sync`.
-  - **Insufficient evidence:** Any required parameter is unset, zero devices match scope, `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, Graph returned HTTP `429` or a failed page, or any in-scope device has `isEncrypted = null`, a stale/missing/unparseable/future `lastSyncDateTime` (including Graph's `0001-01-01T00:00:00Z` zero-date sentinel), or an unrecognized owner type or OS.
+  - **Insufficient evidence:** Any required parameter is unset or empty, zero devices match scope, `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, Graph returned HTTP `429` or a failed page, the run reached its lease deadline, or any in-scope device has `isEncrypted = null`, a stale/missing/unparseable/future `lastSyncDateTime` (including Graph's `0001-01-01T00:00:00Z` zero-date sentinel), or an unrecognized owner type or OS.
 - **`microsoft-intune.antimalware-policy` (Anti-malware compliance policy on Intune Windows devices):**
   - **Pass:** All required parameters are set, every selected policy exists in the tenant, all `managedDevices`, `deviceCompliancePolicies`, and `deviceStatuses` listings completed in full, at least one Windows computer is in scope, and every in-scope Windows computer is `compliant` with at least one selected policy (and `compliant` or `notApplicable` on any other selected policy) with fresh device sync and policy report timestamps.
-  - **Fail:** Any in-scope Windows computer reports `nonCompliant`, `error`, or `conflict` on a selected policy within the operator window, or is not assigned any of the selected policies.
-  - **Insufficient evidence:** No compliance policy is selected, a selected policy ID is not found in Intune, required parameters are unset, `DeviceManagementConfiguration.Read.All` or `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, HTTP `429` or failed page occurred, zero Windows computers are in scope, or any in-scope device has stale, `unknown`, or `inGracePeriod` status.
+  - **Fail:** Any in-scope Windows computer reports `nonCompliant`, `error`, `conflict`, or an explicit matched `notAssigned` status on a selected policy within the operator window.
+  - **Insufficient evidence:** No compliance policy is selected, a selected policy ID is not found in Intune, required parameters are unset or empty, `DeviceManagementConfiguration.Read.All` or `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, HTTP `429`, failed page, or lease deadline cutoff occurred, zero Windows computers are in scope, any in-scope Windows computer has no matched `deviceComplianceDeviceStatus` row (including unmatched device-group `"System account"`, userless/null-UPN, or ambiguous `(deviceDisplayName, userPrincipalName)` rows), or any in-scope device has stale, `unknown`, or `remediated` `complianceStatus`.
 - **`microsoft-intune.defender-protection-state` (Microsoft Defender protection state on Intune Windows devices):**
-  - **Pass:** All required parameters are set, `managedDevices` and `windowsProtectionState` reads completed in full, at least one Windows computer is in scope, and every in-scope Windows computer reports `malwareProtectionEnabled = true`, `realTimeProtectionEnabled = true`, `tamperProtectionEnabled = true`, `signatureUpdateOverdue = false`, and `lastReportedDateTime` within `max_days_since_last_sync`.
+  - **Pass:** All required parameters are set, `managedDevices` and in-scope per-device `windowsProtectionState` reads completed in full, at least one Windows computer is in scope, and every in-scope Windows computer reports `malwareProtectionEnabled = true`, `realTimeProtectionEnabled = true`, `tamperProtectionEnabled = true`, `signatureUpdateOverdue = false`, and `lastReportedDateTime` within `max_days_since_last_sync`. (`windowsProtectionState` is queried only for in-scope standalone Intune Windows computers; Configuration Manager agents, excluded devices, and excluded owner types are skipped.)
   - **Fail:** Any in-scope Windows computer reports `malwareProtectionEnabled = false`, `realTimeProtectionEnabled = false`, `tamperProtectionEnabled = false`, or `signatureUpdateOverdue = true` within the operator window.
-  - **Insufficient evidence:** Required parameters are unset, `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, HTTP `429` or failed page occurred, zero Windows computers are in scope, or any in-scope Windows computer returns an empty or `404` `windowsProtectionState` (for example when a third-party anti-malware product replaces Defender), null protection flags, or a stale/missing `lastReportedDateTime`.
+  - **Insufficient evidence:** Required parameters are unset or empty, `DeviceManagementManagedDevices.Read.All` is missing, credentials expired, HTTP `429`, per-device read error, failed page, or lease deadline cutoff occurred, zero Windows computers are in scope, or any in-scope Windows computer returns HTTP `204 No Content`, HTTP `404 Not Found`, or an empty `windowsProtectionState` (for example when telemetry has not reported yet or a third-party anti-malware product replaces Defender), null protection flags, or a stale/missing `lastReportedDateTime`.
 
 ## Error classification and Microsoft Graph throttling limits
 
-The connector separates authentication, authorization, throttling, and pagination failures so operators know the exact remediation:
+The connector separates authentication, authorization, throttling, pagination, per-device transport, and lease-deadline failures so operators know the exact remediation:
 
 | Condition | Connector health | Coverage reason | Operator action |
 | --- | --- | --- | --- |
-| Expired or rejected secret/certificate (`POST /{tenant}/oauth2/v2.0/token` or Graph HTTP `401`) | `revoked` (failure: `refused`) | `source_unavailable` | Rotate the client secret or RSA certificate file on the server. Never misclassified as a missing permission. |
+| Expired or rejected secret/certificate (`POST /{tenant}/oauth2/v2.0/token`, or initial Graph HTTP `401` before any read succeeds) | `revoked` (failure: `refused`) | `source_unavailable` | Rotate the client secret or RSA certificate file on the server. Never misclassified as a missing permission. |
+| Mid-run Graph HTTP `401` (after earlier Graph reads succeeded, e.g. token expired mid-run) | `degraded` (failure: `null`) | `source_unavailable` | Re-run collection; earlier reads remain partial coverage and never pass. |
 | Unreadable credential file or non-RSA certificate key | `degraded` (failure: `unreadable` or `not_rsa_key`) | `source_unavailable` | Fix file permissions/path or replace the certificate with an RSA key (`PS256`). |
 | Missing application permission or Intune licence (Graph HTTP `403`) | `degraded` | `missing_permission` | Grant the exact named permission (`DeviceManagementManagedDevices.Read.All` or `DeviceManagementConfiguration.Read.All`) with admin consent and confirm an active standalone Intune licence. |
 | Microsoft Graph throttling (HTTP `429`) | `degraded` | `rate_limit` | Reduce schedule frequency or concurrent Graph consumers and retry later. |
 | Failed page mid-listing or invalid/looped `@odata.nextLink` | `degraded` | `pagination_gap` | Re-run collection; partial listings never pass. |
+| Per-device `windowsProtectionState` transport/5xx error or run lease deadline reached | `degraded` | `source_unavailable` | Re-run collection; unread devices are named in check observations with partial coverage rather than overrunning the lease or reporting a pagination gap. |
 
 **Microsoft Graph throttling limits for Intune** (documented by Microsoft Learn, read 2026-12-04):
 - **Intune managed devices** (`/deviceManagement/managedDevices` and `windowsProtectionState`): **4,000 requests per 20 seconds** per tenant across all apps; **2,000 requests per 20 seconds** per app per tenant (any method).
@@ -115,11 +128,17 @@ Official Microsoft Learn references read on 2026-12-04:
 - [Intune Graph API overview](https://learn.microsoft.com/en-us/graph/api/resources/intune-graph-overview?view=graph-rest-1.0)
 - [List managedDevices](https://learn.microsoft.com/en-us/graph/api/intune-devices-manageddevice-list?view=graph-rest-1.0)
 - [managedDevice resource type](https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-manageddevice?view=graph-rest-1.0)
+- [deviceType enum](https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-1.0)
+- [Operating systems and browsers supported by Microsoft Intune](https://learn.microsoft.com/en-us/mem/intune/fundamentals/supported-devices-browsers)
 - [List deviceCompliancePolicies](https://learn.microsoft.com/en-us/graph/api/intune-deviceconfig-devicecompliancepolicy-list?view=graph-rest-1.0)
 - [windows10CompliancePolicy resource type (v1.0)](https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-1.0)
+- [deviceComplianceDeviceStatus resource type](https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-devicecompliancedevicestatus?view=graph-rest-1.0)
 - [List deviceComplianceDeviceStatuses](https://learn.microsoft.com/en-us/graph/api/intune-deviceconfig-devicecompliancedevicestatus-list?view=graph-rest-1.0)
 - [List settingStateDeviceSummaries](https://learn.microsoft.com/en-us/graph/api/intune-deviceconfig-settingstatedevicesummary-list?view=graph-rest-1.0)
+- [windowsProtectionState resource type](https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsprotectionstate?view=graph-rest-1.0)
 - [Get windowsProtectionState](https://learn.microsoft.com/en-us/graph/api/intune-devices-windowsprotectionstate-get?view=graph-rest-1.0)
 - [Intune device compliance overview](https://learn.microsoft.com/en-us/intune/device-security/compliance/overview)
 - [Microsoft Graph permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference)
+- [Microsoft Graph error responses and resource types](https://learn.microsoft.com/en-us/graph/errors)
 - [Microsoft Graph service-specific throttling limits](https://learn.microsoft.com/en-us/graph/throttling-limits)
+- [OData v4.01 Part 1 §11.2.6 Requesting Related Entities](https://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_RequestingRelatedEntities)

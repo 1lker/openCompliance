@@ -27,8 +27,11 @@ use crate::{
         portable::{Judge, Judged},
     },
     intune::{
-        collect::{ManagedDevice, Snapshot, WindowsProtectionState},
-        constants::{MANAGED_DEVICES_READ, OwnerType, Platform, is_config_manager_agent},
+        collect::{ManagedDevice, Snapshot, SourceError, WindowsProtectionState},
+        constants::{
+            GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
+            is_config_manager_agent,
+        },
     },
     test_settings::{RuleParameters, Settings},
 };
@@ -114,7 +117,11 @@ impl DefenderProtectionParameters {
         if self.max_days_since_last_sync.is_none() {
             missing.push(MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME.to_owned());
         }
-        if self.included_owner_types.is_none() {
+        if self
+            .included_owner_types
+            .as_deref()
+            .is_none_or(|owners| owners.is_empty())
+        {
             missing.push(INCLUDED_OWNER_TYPES_RESEARCH_NAME.to_owned());
         }
         missing
@@ -217,6 +224,7 @@ pub struct DefenderProtectionAssessment {
 fn evaluate_device(
     device: &ManagedDevice,
     protection: Option<&WindowsProtectionState>,
+    device_error: Option<SourceError>,
     parameters: &DefenderProtectionParameters,
     excluded: &BTreeSet<String>,
     observed_at: DateTime<Utc>,
@@ -234,26 +242,34 @@ fn evaluate_device(
                 .to_owned(),
         );
     }
-    let platform = device
-        .operating_system
-        .as_deref()
-        .and_then(Platform::from_graph_os);
-    if let Some(platform) = platform
-        && platform != Platform::Windows
-    {
-        return (
-            DefenderStanding::OutOfScope,
-            format!(
-                "Out of scope: platform '{}' is not a Windows computer.",
-                platform.as_str()
-            ),
-        );
-    }
+    let platform = match classify_graph_os(device.operating_system.as_deref()) {
+        GraphOs::Platform(Platform::Windows) => Some(Platform::Windows),
+        GraphOs::Platform(other) => {
+            return (
+                DefenderStanding::OutOfScope,
+                format!(
+                    "Out of scope: platform '{}' is not a Windows computer.",
+                    other.as_str()
+                ),
+            );
+        }
+        GraphOs::OtherRecognized(label) => {
+            return (
+                DefenderStanding::OutOfScope,
+                format!("Out of scope: platform '{label}' is not a Windows computer."),
+            );
+        }
+        GraphOs::Unknown => None,
+    };
     let owner = device
         .managed_device_owner_type
         .as_deref()
         .and_then(OwnerType::parse);
-    if let (Some(owner), Some(included)) = (owner, &parameters.included_owner_types)
+    let included_owners = parameters
+        .included_owner_types
+        .as_deref()
+        .filter(|owners| !owners.is_empty());
+    if let (Some(owner), Some(included)) = (owner, included_owners)
         && !included.contains(&owner)
     {
         return (
@@ -264,10 +280,7 @@ fn evaluate_device(
             ),
         );
     }
-    let (Some(days), Some(_)) = (
-        parameters.max_days_since_last_sync,
-        &parameters.included_owner_types,
-    ) else {
+    let (Some(days), Some(_)) = (parameters.max_days_since_last_sync, included_owners) else {
         return (
             DefenderStanding::NotDecided,
             "Not decided: a required operator parameter is not set.".to_owned(),
@@ -286,11 +299,32 @@ fn evaluate_device(
         );
     }
     let Some(state) = protection else {
-        return (
-            DefenderStanding::ProtectionStateMissing,
-            "Intune returned no windowsProtectionState for this Windows device (empty or replaced by third-party anti-malware)."
-                .to_owned(),
-        );
+        let reason = match device_error {
+            Some(SourceError::DeadlineExceeded) => {
+                "windowsProtectionState was not read for this Windows device before the run deadline expired."
+                    .to_owned()
+            }
+            Some(SourceError::RateLimited) => {
+                "Microsoft Graph returned HTTP 429 Too Many Requests when reading windowsProtectionState for this Windows device."
+                    .to_owned()
+            }
+            Some(SourceError::MissingPermission) => format!(
+                "Microsoft Graph refused windowsProtectionState for this Windows device (HTTP 403; grant {MANAGED_DEVICES_READ})."
+            ),
+            Some(SourceError::ExpiredCredential) => {
+                "Microsoft Graph rejected the app credential when reading windowsProtectionState for this Windows device (HTTP 401)."
+                    .to_owned()
+            }
+            Some(SourceError::Unavailable | SourceError::FailedPage) => {
+                "Reading windowsProtectionState for this Windows device failed (Microsoft Graph unavailable or returned an unexpected response)."
+                    .to_owned()
+            }
+            None => {
+                "Intune returned no windowsProtectionState for this Windows device (empty, HTTP 204/404, or replaced by third-party anti-malware)."
+                    .to_owned()
+            }
+        };
+        return (DefenderStanding::ProtectionStateMissing, reason);
     };
     if state.last_reported_unparseable {
         return (
@@ -380,9 +414,11 @@ pub fn assess(
                 .protection_states
                 .get(&device.id)
                 .and_then(|entry| entry.as_ref());
+            let device_error = inputs.protection_state_errors.get(&device.id).copied();
             let (standing, reason) = evaluate_device(
                 device,
                 protection,
+                device_error,
                 parameters,
                 &excluded,
                 inputs.observed_at,
@@ -526,15 +562,11 @@ impl DefenderProtectionJudged {
             {
                 continue;
             }
-            let platform = device
-                .operating_system
-                .as_deref()
-                .and_then(Platform::from_graph_os);
-            if let Some(platform) = platform
-                && platform != Platform::Windows
-            {
-                continue;
-            }
+            let platform = match classify_graph_os(device.operating_system.as_deref()) {
+                GraphOs::Platform(Platform::Windows) => Some(Platform::Windows),
+                GraphOs::Platform(_) | GraphOs::OtherRecognized(_) => continue,
+                GraphOs::Unknown => None,
+            };
             let owner_type = device
                 .managed_device_owner_type
                 .as_deref()
@@ -643,7 +675,10 @@ impl DefenderProtectionJudged {
     ) -> Option<ContractOutcome> {
         let (Some(days), Some(owners)) = (
             parameters.max_days_since_last_sync,
-            &parameters.included_owner_types,
+            parameters
+                .included_owner_types
+                .as_deref()
+                .filter(|owners| !owners.is_empty()),
         ) else {
             return Some(ContractOutcome::InsufficientEvidence);
         };
@@ -769,9 +804,29 @@ pub fn result(
         ));
     }
     if let Some(error) = inputs.protection_states_error {
+        let endpoint = if inputs.protection_state_errors.is_empty() {
+            "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState".to_owned()
+        } else {
+            let total = inputs.protection_state_errors.len();
+            let sample: Vec<&str> = inputs
+                .protection_state_errors
+                .keys()
+                .take(5)
+                .map(String::as_str)
+                .collect();
+            let suffix = if total > sample.len() {
+                format!(", and {} more", total - sample.len())
+            } else {
+                String::new()
+            };
+            format!(
+                "GET /v1.0/deviceManagement/managedDevices/{{id}}/windowsProtectionState ({total} device(s) not read: {}{suffix})",
+                sample.join(", ")
+            )
+        };
         facts.push(source_error_observation(
             "source-windows-protection-state".to_owned(),
-            "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState",
+            &endpoint,
             MANAGED_DEVICES_READ,
             error,
             finished_at,

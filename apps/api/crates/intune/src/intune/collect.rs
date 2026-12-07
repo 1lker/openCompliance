@@ -1,17 +1,23 @@
 //! Read-only Microsoft Graph v1.0 collection for Microsoft Intune.
 //!
-//! Reuses `open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError, list_all}` so every
+//! Reuses `open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError}` for trait and error
+//! types while enforcing run deadlines and HTTP `204 No Content` handling inside this crate. Every
 //! call is a read-only GET against Microsoft Graph v1.0 (never Graph beta, never writes, and never
 //! requests BitLocker or FileVault recovery keys).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError, list_all};
+use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError};
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::time::Instant;
 
-use super::constants::{CONFIGURATION_READ, MANAGED_DEVICES_READ, Platform, valid_intune_id};
+use super::constants::{
+    CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
+    is_config_manager_agent, valid_intune_id,
+};
 use crate::connector_contract::CoverageReason;
 
 /// Why a Microsoft Graph v1.0 read for Intune did not finish.
@@ -35,6 +41,8 @@ pub enum SourceError {
     /// Microsoft Graph could not be reached, returned a 5xx status, or answered with malformed
     /// JSON.
     Unavailable,
+    /// The collection run reached its lease deadline before finishing this endpoint or device read.
+    DeadlineExceeded,
 }
 
 impl SourceError {
@@ -43,7 +51,9 @@ impl SourceError {
             Self::MissingPermission => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::FailedPage => CoverageReason::PaginationGap,
-            Self::ExpiredCredential | Self::Unavailable => CoverageReason::SourceUnavailable,
+            Self::ExpiredCredential | Self::Unavailable | Self::DeadlineExceeded => {
+                CoverageReason::SourceUnavailable
+            }
         }
     }
 
@@ -171,10 +181,281 @@ pub struct Snapshot {
     pub compliance_policies_error: Option<SourceError>,
     /// Per-policy statuses and setting summaries read for each operator-selected policy ID.
     pub selected_policies: Vec<SelectedPolicyEvidence>,
-    /// Protection state read for each Windows managed device (`None` when Graph returned 404 or
-    /// empty protection state).
+    /// Protection state read for each in-scope Windows managed device (`None` when Graph returned
+    /// HTTP 204 No Content, HTTP 404 Not Found, or an empty protection state body).
     pub protection_states: BTreeMap<String, Option<WindowsProtectionState>>,
+    /// Per-device read errors recorded when `GET /managedDevices/{id}/windowsProtectionState`
+    /// failed or was skipped after the run deadline expired.
+    #[serde(default)]
+    pub protection_state_errors: BTreeMap<String, SourceError>,
     pub protection_states_error: Option<SourceError>,
+}
+
+/// Scope and policy selection controlling which Intune endpoints and per-device reads a run makes.
+#[derive(Clone, Debug, Default)]
+pub struct CollectScope {
+    pub selected_policy_ids: Vec<String>,
+    pub defender_included_owner_types: Option<Vec<OwnerType>>,
+    pub defender_excluded_device_ids: Vec<String>,
+}
+
+impl CollectScope {
+    fn should_read_protection_state(
+        &self,
+        device: &ManagedDevice,
+        excluded_ids: &BTreeSet<String>,
+    ) -> bool {
+        if excluded_ids.contains(&device.id)
+            || is_config_manager_agent(device.management_agent.as_deref())
+        {
+            return false;
+        }
+        if classify_graph_os(device.operating_system.as_deref())
+            != GraphOs::Platform(Platform::Windows)
+        {
+            return false;
+        }
+        let Some(included_owners) = self
+            .defender_included_owner_types
+            .as_deref()
+            .filter(|owners| !owners.is_empty())
+        else {
+            return false;
+        };
+        let Some(owner) = device
+            .managed_device_owner_type
+            .as_deref()
+            .and_then(OwnerType::parse)
+        else {
+            return false;
+        };
+        included_owners.contains(&owner)
+    }
+}
+
+fn graph_error_code(body: Option<&Value>) -> Option<&str> {
+    body?
+        .get("error")?
+        .get("code")?
+        .as_str()
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+}
+
+fn is_expired_or_invalid_token_code(code: &str) -> bool {
+    [
+        "InvalidAuthenticationToken",
+        "ExpiredAuthenticationToken",
+        "TokenExpired",
+        "Authentication_ExpiredToken",
+        "Unauthenticated",
+        "InvalidToken",
+        "LifetimeValidationFailed",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_permission_or_licence_refusal_code(code: &str) -> bool {
+    [
+        "Authorization_RequestDenied",
+        "AccessDenied",
+        "ErrorAccessDenied",
+        "Forbidden",
+        "InsufficientPermissions",
+        "AuthorizationFailed",
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "Request_ResourceAccessDenied",
+        "NotAllowed",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_not_found_code(code: &str) -> bool {
+    [
+        "Request_ResourceNotFound",
+        "ResourceNotFound",
+        "ItemNotFound",
+        "NotFound",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_rate_limit_code(code: &str) -> bool {
+    ["TooManyRequests", "ActivityLimitReached"]
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+/// Classifies a Microsoft Graph v1.0 error response by HTTP status and `error.code`.
+/// Source: <https://learn.microsoft.com/en-us/graph/errors>.
+fn classify_graph_error(status: StatusCode, body: Option<&Value>) -> GraphError {
+    let code = graph_error_code(body);
+    if code.is_some_and(is_expired_or_invalid_token_code) {
+        return GraphError::Unauthorized;
+    }
+    if code.is_some_and(is_rate_limit_code) {
+        return GraphError::RateLimited;
+    }
+    match status {
+        StatusCode::UNAUTHORIZED => GraphError::Unauthorized,
+        StatusCode::FORBIDDEN => GraphError::Refused,
+        StatusCode::NOT_FOUND => match code {
+            None => GraphError::NotFound,
+            Some(code) if is_not_found_code(code) => GraphError::NotFound,
+            Some(code) if is_permission_or_licence_refusal_code(code) => GraphError::Refused,
+            Some(_) => GraphError::Unavailable,
+        },
+        StatusCode::TOO_MANY_REQUESTS => GraphError::RateLimited,
+        _ => GraphError::Unavailable,
+    }
+}
+
+/// Decodes one Microsoft Graph v1.0 GET response.
+///
+/// HTTP `204 No Content` is a successful empty response (OData v4.01 Part 1 §11.2.6 specifies
+/// `204 No Content` when a `GET` against a single-valued navigation property such as
+/// `windowsProtectionState` resolves to null/unreported), so it decodes to an empty JSON object
+/// rather than failing JSON parsing. Paginated listings require a `value` array and still fail
+/// closed if they ever receive an empty object.
+///
+/// Sources:
+/// - Microsoft Graph error and status semantics: <https://learn.microsoft.com/en-us/graph/errors>
+/// - Get `windowsProtectionState`:
+///   <https://learn.microsoft.com/en-us/graph/api/intune-devices-windowsprotectionstate-get?view=graph-rest-1.0>
+/// - OData v4.01 Part 1 §11.2.6 Requesting Related Entities (`204 No Content` for null
+///   single-valued navigation properties):
+///   <https://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_RequestingRelatedEntities>
+pub(crate) fn decode_graph_response(status: StatusCode, bytes: &[u8]) -> Result<Value, GraphError> {
+    if status == StatusCode::NO_CONTENT {
+        return Ok(Value::Object(serde_json::Map::new()));
+    }
+    if !status.is_success() {
+        let error_body = serde_json::from_slice::<Value>(bytes).ok();
+        return Err(classify_graph_error(status, error_body.as_ref()));
+    }
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(body) if body.is_object() => Ok(body),
+        _ => Err(GraphError::Unavailable),
+    }
+}
+
+/// Read-only Microsoft Graph v1.0 client for Intune that enforces a run deadline on every HTTP
+/// call and handles HTTP `204 No Content` without modifying `open-compliance-entra`.
+pub struct IntuneGraph {
+    client: reqwest::Client,
+    token: String,
+    deadline: Instant,
+}
+
+impl IntuneGraph {
+    pub fn new(client: reqwest::Client, token: String, deadline: Instant) -> Self {
+        Self {
+            client,
+            token,
+            deadline,
+        }
+    }
+}
+
+impl Fetch for IntuneGraph {
+    async fn get(&self, url: String) -> Result<Value, GraphError> {
+        if Instant::now() >= self.deadline {
+            return Err(GraphError::Unavailable);
+        }
+        // A nextLink names its own host; only Microsoft Graph v1.0 receives the bearer token.
+        if !url.starts_with(&format!("{GRAPH}/")) {
+            return Err(GraphError::Unavailable);
+        }
+        let request = self
+            .client
+            .get(&url)
+            .bearer_auth(&self.token)
+            .build()
+            .map_err(|_| GraphError::Unavailable)?;
+        let response = tokio::time::timeout_at(self.deadline, self.client.execute(request))
+            .await
+            .map_err(|_| GraphError::Unavailable)?
+            .map_err(|_| GraphError::Unavailable)?;
+        let status = response.status();
+        if status == StatusCode::NO_CONTENT {
+            return Ok(Value::Object(serde_json::Map::new()));
+        }
+        let bytes = tokio::time::timeout_at(self.deadline, response.bytes())
+            .await
+            .map_err(|_| GraphError::Unavailable)?
+            .map_err(|_| GraphError::Unavailable)?;
+        decode_graph_response(status, &bytes)
+    }
+}
+
+struct ListingResult {
+    items: Vec<Value>,
+    gap: Option<GraphError>,
+    deadline_exceeded: bool,
+}
+
+/// Reads a paginated Microsoft Graph v1.0 listing until `@odata.nextLink` ends or `deadline` is
+/// reached. Rejects off-host or repeated `@odata.nextLink` values as `PaginationGap`.
+async fn list_all_until(fetch: &impl Fetch, url: String, deadline: Instant) -> ListingResult {
+    let mut items = Vec::new();
+    let mut gap = None;
+    let mut deadline_exceeded = false;
+    let mut seen = HashSet::new();
+    let mut next = Some(url);
+    while let Some(url) = next.take() {
+        if !seen.insert(url.clone()) {
+            gap = Some(GraphError::PaginationGap);
+            break;
+        }
+        if Instant::now() >= deadline {
+            deadline_exceeded = true;
+            gap = Some(GraphError::Unavailable);
+            break;
+        }
+        match tokio::time::timeout_at(deadline, fetch.get(url)).await {
+            Err(_) => {
+                deadline_exceeded = true;
+                gap = Some(GraphError::Unavailable);
+                break;
+            }
+            Ok(Ok(page)) => {
+                let Some(page_items) = page["value"].as_array() else {
+                    gap = Some(GraphError::Unavailable);
+                    break;
+                };
+                items.extend(page_items.iter().cloned());
+                match page.get("@odata.nextLink") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(link)) if link.starts_with(&format!("{GRAPH}/")) => {
+                        next = Some(link.clone());
+                    }
+                    Some(_) => {
+                        gap = Some(GraphError::PaginationGap);
+                        break;
+                    }
+                }
+            }
+            Ok(Err(_)) if Instant::now() >= deadline => {
+                deadline_exceeded = true;
+                gap = Some(GraphError::Unavailable);
+                break;
+            }
+            Ok(Err(error)) => {
+                gap = Some(error);
+                break;
+            }
+        }
+    }
+    ListingResult {
+        items,
+        gap,
+        deadline_exceeded,
+    }
 }
 
 pub fn managed_devices_url() -> String {
@@ -341,7 +622,7 @@ fn parse_setting_summaries(items: &[Value]) -> Result<Vec<SettingStateSummary>, 
     Ok(by_id.into_values().collect())
 }
 
-fn parse_windows_protection_state(
+pub(crate) fn parse_windows_protection_state(
     device_id: &str,
     body: &Value,
 ) -> Result<Option<WindowsProtectionState>, SourceError> {
@@ -389,29 +670,43 @@ fn record_missing_permission(
     }
 }
 
-/// Reads managed devices, compliance policies, per-device policy statuses for
-/// `selected_policy_ids`, and `windowsProtectionState` for each Windows managed device over
-/// Microsoft Graph v1.0.
+/// Reads managed devices, compliance policies, per-device policy statuses for selected policies,
+/// and `windowsProtectionState` for each in-scope Windows managed computer over Microsoft Graph
+/// v1.0, stopping cleanly when `deadline` is reached.
 pub async fn snapshot(
     fetch: &impl Fetch,
     tenant_id: &str,
-    selected_policy_ids: &[String],
+    scope: &CollectScope,
+    deadline: Instant,
 ) -> Snapshot {
     let mut missing_permissions = BTreeSet::new();
+    let mut deadline_hit = Instant::now() >= deadline;
 
-    let devices_listing = list_all(fetch, managed_devices_url()).await;
-    let partial_devices = !devices_listing.items.is_empty();
-    let (managed_devices, managed_devices_error) = match (
-        devices_listing.gap,
-        parse_managed_devices(&devices_listing.items),
-    ) {
-        (None, Ok(devices)) => (devices, None),
-        (None, Err(error)) => (Vec::new(), Some(error)),
-        (Some(gap), Ok(devices)) => (devices, Some(SourceError::from_graph(gap, partial_devices))),
-        (Some(gap), Err(_)) => (
-            Vec::new(),
-            Some(SourceError::from_graph(gap, partial_devices)),
-        ),
+    let (managed_devices, managed_devices_error) = if deadline_hit {
+        (Vec::new(), Some(SourceError::DeadlineExceeded))
+    } else {
+        let devices_listing = list_all_until(fetch, managed_devices_url(), deadline).await;
+        if devices_listing.deadline_exceeded {
+            deadline_hit = true;
+        }
+        let partial_devices = !devices_listing.items.is_empty();
+        match (
+            devices_listing.deadline_exceeded,
+            devices_listing.gap,
+            parse_managed_devices(&devices_listing.items),
+        ) {
+            (true, _, Ok(devices)) => (devices, Some(SourceError::DeadlineExceeded)),
+            (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
+            (false, None, Ok(devices)) => (devices, None),
+            (false, None, Err(error)) => (Vec::new(), Some(error)),
+            (false, Some(gap), Ok(devices)) => {
+                (devices, Some(SourceError::from_graph(gap, partial_devices)))
+            }
+            (false, Some(gap), Err(_)) => (
+                Vec::new(),
+                Some(SourceError::from_graph(gap, partial_devices)),
+            ),
+        }
     };
     record_missing_permission(
         &mut missing_permissions,
@@ -419,22 +714,35 @@ pub async fn snapshot(
         MANAGED_DEVICES_READ,
     );
 
-    let policies_listing = list_all(fetch, compliance_policies_url()).await;
-    let partial_policies = !policies_listing.items.is_empty();
-    let (compliance_policies, compliance_policies_error) = match (
-        policies_listing.gap,
-        parse_compliance_policies(&policies_listing.items),
-    ) {
-        (None, Ok(policies)) => (policies, None),
-        (None, Err(error)) => (Vec::new(), Some(error)),
-        (Some(gap), Ok(policies)) => (
-            policies,
-            Some(SourceError::from_graph(gap, partial_policies)),
-        ),
-        (Some(gap), Err(_)) => (
-            Vec::new(),
-            Some(SourceError::from_graph(gap, partial_policies)),
-        ),
+    if Instant::now() >= deadline {
+        deadline_hit = true;
+    }
+    let (compliance_policies, compliance_policies_error) = if deadline_hit {
+        (Vec::new(), Some(SourceError::DeadlineExceeded))
+    } else {
+        let policies_listing = list_all_until(fetch, compliance_policies_url(), deadline).await;
+        if policies_listing.deadline_exceeded {
+            deadline_hit = true;
+        }
+        let partial_policies = !policies_listing.items.is_empty();
+        match (
+            policies_listing.deadline_exceeded,
+            policies_listing.gap,
+            parse_compliance_policies(&policies_listing.items),
+        ) {
+            (true, _, Ok(policies)) => (policies, Some(SourceError::DeadlineExceeded)),
+            (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
+            (false, None, Ok(policies)) => (policies, None),
+            (false, None, Err(error)) => (Vec::new(), Some(error)),
+            (false, Some(gap), Ok(policies)) => (
+                policies,
+                Some(SourceError::from_graph(gap, partial_policies)),
+            ),
+            (false, Some(gap), Err(_)) => (
+                Vec::new(),
+                Some(SourceError::from_graph(gap, partial_policies)),
+            ),
+        }
     };
     record_missing_permission(
         &mut missing_permissions,
@@ -446,7 +754,8 @@ pub async fn snapshot(
         .iter()
         .map(|policy| (policy.id.as_str(), policy))
         .collect();
-    let normalized_selected: BTreeSet<String> = selected_policy_ids
+    let normalized_selected: BTreeSet<String> = scope
+        .selected_policy_ids
         .iter()
         .map(|id| id.trim().to_ascii_lowercase())
         .filter(|id| valid_intune_id(id))
@@ -461,19 +770,39 @@ pub async fn snapshot(
             let Some(policy) = policy_by_id.get(policy_id.as_str()) else {
                 continue;
             };
-            let statuses_listing = list_all(fetch, policy_device_statuses_url(policy_id)).await;
+            if deadline_hit || Instant::now() >= deadline {
+                deadline_hit = true;
+                selected_policies.push(SelectedPolicyEvidence {
+                    policy_id: policy.id.clone(),
+                    display_name: policy.display_name.clone(),
+                    odata_type: policy.odata_type.clone(),
+                    device_statuses: Vec::new(),
+                    device_statuses_error: Some(SourceError::DeadlineExceeded),
+                    setting_summaries: Vec::new(),
+                    setting_summaries_error: Some(SourceError::DeadlineExceeded),
+                });
+                continue;
+            }
+            let statuses_listing =
+                list_all_until(fetch, policy_device_statuses_url(policy_id), deadline).await;
+            if statuses_listing.deadline_exceeded {
+                deadline_hit = true;
+            }
             let partial_statuses = !statuses_listing.items.is_empty();
             let (device_statuses, device_statuses_error) = match (
+                statuses_listing.deadline_exceeded,
                 statuses_listing.gap,
                 parse_policy_device_statuses(&statuses_listing.items),
             ) {
-                (None, Ok(statuses)) => (statuses, None),
-                (None, Err(error)) => (Vec::new(), Some(error)),
-                (Some(gap), Ok(statuses)) => (
+                (true, _, Ok(statuses)) => (statuses, Some(SourceError::DeadlineExceeded)),
+                (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
+                (false, None, Ok(statuses)) => (statuses, None),
+                (false, None, Err(error)) => (Vec::new(), Some(error)),
+                (false, Some(gap), Ok(statuses)) => (
                     statuses,
                     Some(SourceError::from_graph(gap, partial_statuses)),
                 ),
-                (Some(gap), Err(_)) => (
+                (false, Some(gap), Err(_)) => (
                     Vec::new(),
                     Some(SourceError::from_graph(gap, partial_statuses)),
                 ),
@@ -484,24 +813,40 @@ pub async fn snapshot(
                 CONFIGURATION_READ,
             );
 
-            let summaries_listing = list_all(fetch, policy_setting_summaries_url(policy_id)).await;
-            let partial_summaries = !summaries_listing.items.is_empty();
-            let (setting_summaries, setting_summaries_error) = match (
-                summaries_listing.gap,
-                parse_setting_summaries(&summaries_listing.items),
-            ) {
-                (None, Ok(summaries)) => (summaries, None),
-                (None, Err(error)) => (Vec::new(), Some(error)),
-                (Some(GraphError::NotFound), _) => (Vec::new(), None),
-                (Some(gap), Ok(summaries)) => (
-                    summaries,
-                    Some(SourceError::from_graph(gap, partial_summaries)),
-                ),
-                (Some(gap), Err(_)) => (
-                    Vec::new(),
-                    Some(SourceError::from_graph(gap, partial_summaries)),
-                ),
-            };
+            let (setting_summaries, setting_summaries_error) =
+                if deadline_hit || Instant::now() >= deadline {
+                    deadline_hit = true;
+                    (Vec::new(), Some(SourceError::DeadlineExceeded))
+                } else {
+                    let summaries_listing =
+                        list_all_until(fetch, policy_setting_summaries_url(policy_id), deadline)
+                            .await;
+                    if summaries_listing.deadline_exceeded {
+                        deadline_hit = true;
+                    }
+                    let partial_summaries = !summaries_listing.items.is_empty();
+                    match (
+                        summaries_listing.deadline_exceeded,
+                        summaries_listing.gap,
+                        parse_setting_summaries(&summaries_listing.items),
+                    ) {
+                        (true, _, Ok(summaries)) => {
+                            (summaries, Some(SourceError::DeadlineExceeded))
+                        }
+                        (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
+                        (false, None, Ok(summaries)) => (summaries, None),
+                        (false, None, Err(error)) => (Vec::new(), Some(error)),
+                        (false, Some(GraphError::NotFound), _) => (Vec::new(), None),
+                        (false, Some(gap), Ok(summaries)) => (
+                            summaries,
+                            Some(SourceError::from_graph(gap, partial_summaries)),
+                        ),
+                        (false, Some(gap), Err(_)) => (
+                            Vec::new(),
+                            Some(SourceError::from_graph(gap, partial_summaries)),
+                        ),
+                    }
+                };
             record_missing_permission(
                 &mut missing_permissions,
                 setting_summaries_error,
@@ -520,39 +865,67 @@ pub async fn snapshot(
         }
     }
 
-    let mut protection_states = BTreeMap::new();
-    let mut protection_states_error = None;
+    let excluded_ids: BTreeSet<String> = scope
+        .defender_excluded_device_ids
+        .iter()
+        .map(|id| id.trim().to_ascii_lowercase())
+        .filter(|id| !id.is_empty())
+        .collect();
     let windows_device_ids: Vec<&str> = managed_devices
         .iter()
-        .filter(|device| {
-            device
-                .operating_system
-                .as_deref()
-                .and_then(Platform::from_graph_os)
-                == Some(Platform::Windows)
-        })
+        .filter(|device| scope.should_read_protection_state(device, &excluded_ids))
         .map(|device| device.id.as_str())
         .collect();
+
+    let mut protection_states = BTreeMap::new();
+    let mut protection_state_errors = BTreeMap::new();
+    let mut protection_states_error = None;
+    if deadline_hit && managed_devices_error == Some(SourceError::DeadlineExceeded) {
+        protection_states_error = Some(SourceError::DeadlineExceeded);
+    }
     for device_id in windows_device_ids {
-        match fetch.get(windows_protection_state_url(device_id)).await {
-            Ok(body) => match parse_windows_protection_state(device_id, &body) {
+        if deadline_hit || Instant::now() >= deadline {
+            deadline_hit = true;
+            protection_state_errors.insert(device_id.to_owned(), SourceError::DeadlineExceeded);
+            protection_states_error.get_or_insert(SourceError::DeadlineExceeded);
+            continue;
+        }
+        match tokio::time::timeout_at(deadline, fetch.get(windows_protection_state_url(device_id)))
+            .await
+        {
+            Err(_) => {
+                deadline_hit = true;
+                protection_state_errors.insert(device_id.to_owned(), SourceError::DeadlineExceeded);
+                protection_states_error.get_or_insert(SourceError::DeadlineExceeded);
+            }
+            Ok(Ok(body)) => match parse_windows_protection_state(device_id, &body) {
                 Ok(state) => {
                     protection_states.insert(device_id.to_owned(), state);
                 }
                 Err(error) => {
+                    protection_state_errors.insert(device_id.to_owned(), error);
                     protection_states_error.get_or_insert(error);
                 }
             },
-            Err(GraphError::NotFound) => {
+            Ok(Err(GraphError::NotFound)) => {
                 protection_states.insert(device_id.to_owned(), None);
             }
-            Err(error) => {
-                let classified = SourceError::from_graph(error, !protection_states.is_empty());
+            Ok(Err(_)) if Instant::now() >= deadline => {
+                deadline_hit = true;
+                protection_state_errors.insert(device_id.to_owned(), SourceError::DeadlineExceeded);
+                protection_states_error.get_or_insert(SourceError::DeadlineExceeded);
+            }
+            Ok(Err(error)) => {
+                // `GET /deviceManagement/managedDevices/{id}/windowsProtectionState` is a single
+                // per-device read, not a paginated listing, so `partial_listing` is always
+                // `false` (never misclassified as `FailedPage` / `PaginationGap`).
+                let classified = SourceError::from_graph(error, false);
                 record_missing_permission(
                     &mut missing_permissions,
                     Some(classified),
                     MANAGED_DEVICES_READ,
                 );
+                protection_state_errors.insert(device_id.to_owned(), classified);
                 protection_states_error.get_or_insert(classified);
                 if matches!(
                     classified,
@@ -576,6 +949,7 @@ pub async fn snapshot(
         compliance_policies_error,
         selected_policies,
         protection_states,
+        protection_state_errors,
         protection_states_error,
     }
 }
@@ -596,6 +970,7 @@ pub fn unread_snapshot(
         compliance_policies_error: Some(error),
         selected_policies: Vec::new(),
         protection_states: BTreeMap::new(),
+        protection_state_errors: BTreeMap::new(),
         protection_states_error: Some(error),
     }
 }

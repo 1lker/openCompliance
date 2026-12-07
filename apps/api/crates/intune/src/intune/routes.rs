@@ -361,6 +361,7 @@ pub async fn run_now(
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Intune).await?;
     let client = graph_client()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let deadline = super::deadline();
     let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?
@@ -377,6 +378,7 @@ pub async fn run_now(
             &config,
             &client,
             &claim,
+            deadline,
             Trigger::Manual,
             Some(requested_by.as_str()),
         )

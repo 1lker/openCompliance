@@ -3,25 +3,38 @@
 //! naming the exact permission vs 429 vs failed page), operator parameter normalization, checked
 //! arithmetic, secret/recovery-key redaction, and offline portable export replay.
 
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_entra::entra::{Credentials, source::SourceError as GraphError};
+use open_compliance_entra::entra::{
+    Credentials,
+    source::{Fetch, SourceError as GraphError},
+};
+use reqwest::StatusCode;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::{
     Config, Failure,
     collect::{
-        SourceError, compliance_policies_url, managed_devices_url, policy_device_statuses_url,
-        policy_setting_summaries_url, windows_protection_state_url,
+        SourceError, compliance_policies_url, decode_graph_response, managed_devices_url,
+        parse_windows_protection_state, policy_device_statuses_url, policy_setting_summaries_url,
+        windows_protection_state_url,
     },
-    constants::{CONFIGURATION_READ, MANAGED_DEVICES_READ, OwnerType, Platform},
-    observe_with_fetch,
+    constants::{
+        CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
+    },
+    observe_with_fetch, observe_with_fetch_until,
     rules::{
-        self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwareStanding,
-        DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE, DISK_ENCRYPTION,
-        DISK_ENCRYPTION_PARAMETERS, DefenderStanding, DiskEncryptionParameters,
-        DiskEncryptionStanding, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
-        JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome, RULES, RuleSettings,
-        SELECTED_COMPLIANCE_POLICY_IDS, granted_permissions,
+        self, ANTIMALWARE_POLICY, ANTIMALWARE_POLICY_PARAMETERS, AntimalwarePolicyParameters,
+        AntimalwareStanding, DEFENDER_PROTECTION_PARAMETERS, DEFENDER_PROTECTION_STATE,
+        DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS, DefenderProtectionParameters,
+        DefenderStanding, DiskEncryptionParameters, DiskEncryptionStanding, EXCLUDED_DEVICE_IDS,
+        INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, JUDGES, MAX_DAYS_SINCE_LAST_SYNC, Outcome, RULES,
+        RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS, granted_permissions,
     },
     run_health,
     test_support::{
@@ -473,8 +486,55 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
     );
     assert_all_replay("acme", &res);
 
-    // Device unassigned from selected policy -> Failed
-    let unassigned = FakeGraph::new()
+    // Explicit matched `status: "notAssigned"` -> Failed (NotAssigned).
+    let explicit_not_assigned = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "notAssigned",
+                Some(recent),
+            )],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_not_assigned =
+        observe_with_fetch(&explicit_not_assigned, TENANT_ID, &configured_settings()).await;
+    assert_eq!(
+        res_not_assigned.receipt.antimalware_policy.outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        res_not_assigned.receipt.antimalware_policy.devices[0].standing,
+        AntimalwareStanding::NotAssigned
+    );
+    assert_all_replay("acme", &res_not_assigned);
+
+    // No matched status row returned by Graph -> InsufficientEvidence (StatusUndecided, named),
+    // never false NotAssigned.
+    let absent_status = FakeGraph::new()
         .with_managed_devices(vec![managed_device_json(
             DEV_WIN_OK,
             "LAPTOP-WIN-01",
@@ -498,16 +558,21 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
                 Some(recent),
             ),
         );
-    let res_unassigned = observe_with_fetch(&unassigned, TENANT_ID, &configured_settings()).await;
+    let res_absent = observe_with_fetch(&absent_status, TENANT_ID, &configured_settings()).await;
     assert_eq!(
-        res_unassigned.receipt.antimalware_policy.outcome,
-        Outcome::Failed
+        res_absent.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
     );
     assert_eq!(
-        res_unassigned.receipt.antimalware_policy.devices[0].standing,
-        AntimalwareStanding::NotAssigned
+        res_absent.receipt.antimalware_policy.devices[0].standing,
+        AntimalwareStanding::StatusUndecided
     );
-    assert_all_replay("acme", &res_unassigned);
+    assert!(
+        res_absent.receipt.antimalware_policy.devices[0]
+            .reason
+            .contains(DEV_WIN_OK)
+    );
+    assert_all_replay("acme", &res_absent);
 
     // Selected policy does not exist in tenant -> InsufficientEvidence naming the policy
     let missing_policy = FakeGraph::new()
@@ -771,6 +836,7 @@ async fn error_classification_distinguishes_missing_permission_401_and_429() {
         res_401.receipt.disk_encryption.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
     );
+    assert_eq!(res_401.failure, Some(Failure::Refused));
     assert_eq!(res_401.health.state, HealthState::Revoked);
     assert_eq!(res_401.health.reason, None);
     let health_refused = run_health(&res_401.receipt.inputs, Some(Failure::Refused));
@@ -1325,4 +1391,1312 @@ fn windows_protection_state_url_uses_graph_v1_and_never_beta() {
         );
         assert!(!url.contains("/beta/"), "{url}");
     }
+}
+
+/// Finding 317-1: verifies Microsoft Graph v1.0 `deviceComplianceDeviceStatus` matching across
+/// `{policyId}_{deviceId}_{userId}`, `{deviceId}_{userId}`, opaque GUIDs, device-group
+/// `"System account"` / null UPN rows, and duplicate `(deviceDisplayName, userPrincipalName)`,
+/// ensuring unmatched rows never cause false `NotAssigned` failures and compliant Windows
+/// computers pass.
+#[tokio::test]
+async fn antimalware_policy_matches_documented_status_id_shapes_and_fails_closed_on_unmatched_rows()
+{
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let recent_rfc = recent.to_rfc3339();
+    let settings = configured_settings();
+
+    // 1. `{policyId}_{deviceId}_{userId}` with normal UPN, "System account", and null UPN, plus
+    //    `{deviceId}_{userId}` and opaque GUID with unique `(deviceDisplayName, userPrincipalName)`:
+    //    all compliant Windows computers must PASS.
+    let dev_composite = "11111111-1111-4111-8111-111111111111";
+    let dev_sysacct = "22222222-2222-4222-8222-222222222222";
+    let dev_userless = "33333333-3333-4333-8333-333333333333";
+    let dev_opaque = "44444444-4444-4444-8444-444444444444";
+    let user_guid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    let zero_guid = "00000000-0000-0000-0000-000000000000";
+
+    let mut userless_device = managed_device_json(
+        dev_userless,
+        "KIOSK-WIN-03",
+        "SN-KIOSK-03",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "",
+        Some(recent),
+        "company",
+    );
+    userless_device["userPrincipalName"] = Value::Null;
+
+    let matching_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                dev_composite,
+                "LAPTOP-COMP-01",
+                "SN-COMP-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev_sysacct,
+                "LAPTOP-DEVGRP-02",
+                "SN-DEVGRP-02",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "omar@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            userless_device,
+            managed_device_json(
+                dev_opaque,
+                "LAPTOP-OPAQUE-04",
+                "SN-OPAQUE-04",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "lena@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![
+                // `{policyId}_{deviceId}_{userId}` with standard UPN
+                json!({
+                    "id": format!("{POLICY_WIN_AV}_{dev_composite}_{user_guid}"),
+                    "deviceDisplayName": "LAPTOP-COMP-01",
+                    "userPrincipalName": "priya@northwind.example",
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+                // `{policyId}_{deviceId}_{userId}` with device-group "System account"
+                json!({
+                    "id": format!("{POLICY_WIN_AV}_{dev_sysacct}_{zero_guid}"),
+                    "deviceDisplayName": "LAPTOP-DEVGRP-02",
+                    "userPrincipalName": "System account",
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+                // `{policyId}_{deviceId}_{userId}` with null/userless UPN
+                json!({
+                    "id": format!("{POLICY_WIN_AV}_{dev_userless}_{zero_guid}"),
+                    "deviceDisplayName": "KIOSK-WIN-03",
+                    "userPrincipalName": null,
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+                // Opaque GUID status ID matched by unique `(deviceDisplayName, userPrincipalName)`
+                json!({
+                    "id": "c6c78124-8124-c6c7-2481-c7c62481c7c6",
+                    "deviceDisplayName": "LAPTOP-OPAQUE-04",
+                    "userPrincipalName": "lena@northwind.example",
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+            ],
+        )
+        .with_protection_state(
+            dev_composite,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            dev_sysacct,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            dev_userless,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            dev_opaque,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let pass_res = observe_with_fetch(&matching_graph, TENANT_ID, &settings).await;
+    assert_eq!(pass_res.receipt.antimalware_policy.outcome, Outcome::Passed);
+    assert_eq!(pass_res.receipt.antimalware_policy.in_scope, 4);
+    assert_eq!(pass_res.receipt.antimalware_policy.compliant, 4);
+    assert_eq!(pass_res.receipt.antimalware_policy.non_compliant, 0);
+    assert_eq!(pass_res.receipt.antimalware_policy.undecided, 0);
+    assert_all_replay("acme", &pass_res);
+
+    // 2. Opaque GUID status ID + device-group "System account": cannot be unambiguously matched ->
+    //    InsufficientEvidence (`StatusUndecided`), NEVER `NotAssigned` / `Failed`.
+    let sysacct_opaque = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![json!({
+                "id": "d7d89235-9235-d7d8-3592-d8d73592d8d7",
+                "deviceDisplayName": "LAPTOP-WIN-01",
+                "userPrincipalName": "System account",
+                "status": "compliant",
+                "lastReportedDateTime": recent_rfc,
+            })],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_sysacct = observe_with_fetch(&sysacct_opaque, TENANT_ID, &settings).await;
+    assert_eq!(
+        res_sysacct.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(res_sysacct.receipt.antimalware_policy.non_compliant, 0);
+    assert_eq!(res_sysacct.receipt.antimalware_policy.undecided, 1);
+    assert_eq!(
+        res_sysacct.receipt.antimalware_policy.devices[0].standing,
+        AntimalwareStanding::StatusUndecided
+    );
+    assert!(
+        res_sysacct.receipt.antimalware_policy.devices[0]
+            .reason
+            .contains(DEV_WIN_OK)
+    );
+    let sysacct_checks = rules::results(
+        "acme",
+        &res_sysacct.receipt,
+        &res_sysacct.settings,
+        res_sysacct.started_at,
+    );
+    assert!(
+        sysacct_checks
+            .antimalware_policy
+            .observations()
+            .iter()
+            .any(|obs| obs.key == format!("unmatched-policy-statuses-{POLICY_WIN_AV}"))
+    );
+    assert_all_replay("acme", &res_sysacct);
+
+    // 3. Opaque GUID status ID + null/userless UPN -> InsufficientEvidence, never NotAssigned.
+    let mut null_upn_dev = managed_device_json(
+        DEV_WIN_OK,
+        "KIOSK-WIN-01",
+        "SN-KIOSK-01",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "",
+        Some(recent),
+        "company",
+    );
+    null_upn_dev["userPrincipalName"] = Value::Null;
+    let null_upn_opaque = FakeGraph::new()
+        .with_managed_devices(vec![null_upn_dev])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![json!({
+                "id": "e8e90346-0346-e8e9-4603-e9e84603e9e8",
+                "deviceDisplayName": "KIOSK-WIN-01",
+                "userPrincipalName": null,
+                "status": "compliant",
+                "lastReportedDateTime": recent_rfc,
+            })],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_null_upn = observe_with_fetch(&null_upn_opaque, TENANT_ID, &settings).await;
+    assert_eq!(
+        res_null_upn.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(res_null_upn.receipt.antimalware_policy.non_compliant, 0);
+    assert_eq!(
+        res_null_upn.receipt.antimalware_policy.devices[0].standing,
+        AntimalwareStanding::StatusUndecided
+    );
+    assert_all_replay("acme", &res_null_upn);
+
+    // 4. Opaque GUID status ID + duplicate `(deviceDisplayName, userPrincipalName)` across two
+    //    devices -> ambiguous, both devices stay StatusUndecided (InsufficientEvidence), never
+    //    NotAssigned / Failed.
+    let dup_graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                "dev-dup-01",
+                "SHARED-PC",
+                "SN-DUP-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "alex@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                "dev-dup-02",
+                "SHARED-PC",
+                "SN-DUP-02",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "alex@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![
+                json!({
+                    "id": "f1f11111-1111-4111-8111-111111111111",
+                    "deviceDisplayName": "SHARED-PC",
+                    "userPrincipalName": "alex@northwind.example",
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+                json!({
+                    "id": "f2f22222-2222-4222-8222-222222222222",
+                    "deviceDisplayName": "SHARED-PC",
+                    "userPrincipalName": "alex@northwind.example",
+                    "status": "compliant",
+                    "lastReportedDateTime": recent_rfc,
+                }),
+            ],
+        )
+        .with_protection_state(
+            "dev-dup-01",
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .with_protection_state(
+            "dev-dup-02",
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_dup = observe_with_fetch(&dup_graph, TENANT_ID, &settings).await;
+    assert_eq!(
+        res_dup.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(res_dup.receipt.antimalware_policy.non_compliant, 0);
+    assert_eq!(res_dup.receipt.antimalware_policy.undecided, 2);
+    assert!(
+        res_dup
+            .receipt
+            .antimalware_policy
+            .devices
+            .iter()
+            .all(|device| device.standing == AntimalwareStanding::StatusUndecided)
+    );
+    assert_all_replay("acme", &res_dup);
+}
+
+struct RecordingGraph {
+    inner: FakeGraph,
+    requested: Arc<Mutex<Vec<String>>>,
+}
+
+impl Fetch for RecordingGraph {
+    async fn get(&self, url: String) -> Result<Value, GraphError> {
+        self.requested.lock().unwrap().push(url.clone());
+        self.inner.get(url).await
+    }
+}
+
+/// Finding 317-2 (part 1): `windowsProtectionState` skips out-of-scope Windows devices
+/// (Configuration Manager hybrid agents, `excluded_device_ids`, and owner types outside
+/// `included_owner_types`) so errors on those devices never degrade health or break Defender.
+#[tokio::test]
+async fn windows_protection_state_skips_out_of_scope_windows_devices() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let mut sccm_win = managed_device_json(
+        "dev-sccm-win",
+        "SCCM-BOX",
+        "SN-SCCM",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "sccm@northwind.example",
+        Some(recent),
+        "company",
+    );
+    sccm_win["managementAgent"] = json!("configurationManagerClientMdm");
+
+    let inner = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "SN-WIN-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            sccm_win,
+            managed_device_json(
+                DEV_LAB_EXCLUDED,
+                "LAB-BOX-99",
+                "SN-LAB-99",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "lab@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                "dev-byod-win",
+                "BYOD-WIN",
+                "SN-BYOD-WIN",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "byod@northwind.example",
+                Some(recent),
+                "personal",
+            ),
+        ])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        // Out-of-scope Windows devices would return 500/Unavailable if queried.
+        .err(
+            windows_protection_state_url("dev-sccm-win"),
+            GraphError::Unavailable,
+        )
+        .err(
+            windows_protection_state_url(DEV_LAB_EXCLUDED),
+            GraphError::Unavailable,
+        )
+        .err(
+            windows_protection_state_url("dev-byod-win"),
+            GraphError::Unavailable,
+        );
+
+    let requested = Arc::new(Mutex::new(Vec::new()));
+    let graph = RecordingGraph {
+        inner,
+        requested: requested.clone(),
+    };
+    let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
+
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(collected.receipt.inputs.protection_states_error, None);
+    assert!(collected.receipt.inputs.protection_state_errors.is_empty());
+    assert_eq!(collected.health.state, HealthState::Verified);
+
+    let urls = requested.lock().unwrap().clone();
+    assert!(urls.contains(&windows_protection_state_url(DEV_WIN_OK)));
+    assert!(!urls.contains(&windows_protection_state_url("dev-sccm-win")));
+    assert!(!urls.contains(&windows_protection_state_url(DEV_LAB_EXCLUDED)));
+    assert!(!urls.contains(&windows_protection_state_url("dev-byod-win")));
+    assert_all_replay("acme", &collected);
+}
+
+/// Finding 317-2 (part 2): a per-device `windowsProtectionState` failure on the 2nd+ Windows
+/// device records the error for that specific device as `SourceError::Unavailable`
+/// (`source_unavailable`), NEVER misclassified as `FailedPage` / `PaginationGap`.
+#[tokio::test]
+async fn windows_protection_state_per_device_error_on_second_device_is_source_unavailable_not_pagination_gap()
+ {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let dev2 = "dev-win-02";
+    let graph = FakeGraph::new()
+        .with_managed_devices(vec![
+            managed_device_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "SN-WIN-01",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "priya@northwind.example",
+                Some(recent),
+                "company",
+            ),
+            managed_device_json(
+                dev2,
+                "LAPTOP-WIN-02",
+                "SN-WIN-02",
+                "Windows",
+                "10.0.22631.4460",
+                Some(true),
+                "omar@northwind.example",
+                Some(recent),
+                "company",
+            ),
+        ])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![
+                policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+                policy_status_json(
+                    dev2,
+                    "LAPTOP-WIN-02",
+                    "omar@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+            ],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        )
+        .err(windows_protection_state_url(dev2), GraphError::Unavailable);
+
+    let collected = observe_with_fetch(&graph, TENANT_ID, &configured_settings()).await;
+
+    assert_eq!(
+        collected.receipt.inputs.protection_states_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(
+        collected.receipt.inputs.protection_state_errors.get(dev2),
+        Some(&SourceError::Unavailable)
+    );
+    assert!(
+        !collected
+            .receipt
+            .inputs
+            .protection_state_errors
+            .contains_key(DEV_WIN_OK)
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    let failed_dev = collected
+        .receipt
+        .defender_protection_state
+        .devices
+        .iter()
+        .find(|device| device.id == dev2)
+        .unwrap();
+    assert_eq!(
+        failed_dev.standing,
+        DefenderStanding::ProtectionStateMissing
+    );
+    assert!(failed_dev.reason.contains("failed"));
+    assert!(!failed_dev.reason.contains("third-party"));
+    assert_all_replay("acme", &collected);
+}
+
+/// Finding 317-2 (part 3): HTTP `204 No Content` decodes to an empty JSON object rather than a
+/// parse error, producing `Ok(None)` (`ProtectionStateMissing`) without degrading connector health.
+#[test]
+fn windows_protection_state_http_204_decodes_to_empty_missing_state() {
+    let decoded = decode_graph_response(StatusCode::NO_CONTENT, b"").expect("204 is not an error");
+    assert_eq!(decoded, json!({}));
+    assert_eq!(
+        parse_windows_protection_state(DEV_WIN_OK, &decoded),
+        Ok(None)
+    );
+}
+
+struct SlowProtectionGraph {
+    inner: FakeGraph,
+    fast_protection_reads: usize,
+    delay: std::time::Duration,
+    protection_calls: Arc<AtomicUsize>,
+    total_calls: Arc<AtomicUsize>,
+}
+
+impl Fetch for SlowProtectionGraph {
+    async fn get(&self, url: String) -> Result<Value, GraphError> {
+        self.total_calls.fetch_add(1, Ordering::SeqCst);
+        if url.ends_with("/windowsProtectionState") {
+            let call_index = self.protection_calls.fetch_add(1, Ordering::SeqCst);
+            if call_index >= self.fast_protection_reads {
+                tokio::time::sleep(self.delay).await;
+            }
+        } else if url.contains("$skiptoken=p2") {
+            tokio::time::sleep(self.delay).await;
+        }
+        self.inner.get(url).await
+    }
+}
+
+/// Finding 317-3: collection enforces the run `deadline()` across both pagination and per-device
+/// `windowsProtectionState` reads, stopping cleanly within budget with `Partial` coverage naming
+/// what was not read instead of overrunning the lease.
+#[tokio::test]
+async fn deadline_cutoff_stops_collection_within_budget_with_partial_coverage_naming_unread() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // Case A: Fleet of 10 in-scope Windows devices where per-device protection reads outrun the
+    // deadline. Collection must stop early, avoid reading remaining devices, and record Partial
+    // coverage naming the unread devices.
+    let mut devices = Vec::new();
+    let mut statuses = Vec::new();
+    let mut inner = FakeGraph::new()
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+    for index in 0..10 {
+        let id = format!("dev-win-{index:02}");
+        let name = format!("LAPTOP-{index:02}");
+        let upn = format!("user{index}@northwind.example");
+        devices.push(managed_device_json(
+            &id,
+            &name,
+            &format!("SN-{index:02}"),
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            &upn,
+            Some(recent),
+            "company",
+        ));
+        statuses.push(policy_status_json(
+            &id,
+            &name,
+            &upn,
+            "compliant",
+            Some(recent),
+        ));
+        inner = inner.with_protection_state(
+            &id,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    }
+    inner = inner
+        .with_managed_devices(devices)
+        .with_policy_statuses(POLICY_WIN_AV, statuses);
+
+    let protection_calls = Arc::new(AtomicUsize::new(0));
+    let total_calls = Arc::new(AtomicUsize::new(0));
+    let slow_graph = SlowProtectionGraph {
+        inner,
+        fast_protection_reads: 2,
+        delay: std::time::Duration::from_millis(250),
+        protection_calls: protection_calls.clone(),
+        total_calls: total_calls.clone(),
+    };
+    let tight_deadline = Instant::now() + std::time::Duration::from_millis(80);
+    let started = Instant::now();
+    let collected =
+        observe_with_fetch_until(&slow_graph, TENANT_ID, &settings, tight_deadline).await;
+    let elapsed = started.elapsed();
+
+    assert!(
+        elapsed < std::time::Duration::from_millis(220),
+        "run overran deadline budget: {elapsed:?}"
+    );
+    let calls = protection_calls.load(Ordering::SeqCst);
+    assert_eq!(
+        calls, 3,
+        "expected 2 fast per-device reads plus 1 cut-off read, got {calls}"
+    );
+    assert_eq!(collected.receipt.inputs.protection_states.len(), 2);
+    assert_eq!(collected.receipt.inputs.protection_state_errors.len(), 8);
+    assert_eq!(
+        collected.receipt.inputs.protection_states_error,
+        Some(SourceError::DeadlineExceeded)
+    );
+    assert!(!collected.receipt.inputs.protection_states.is_empty());
+    assert!(!collected.receipt.inputs.protection_state_errors.is_empty());
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .protection_state_errors
+            .values()
+            .all(|error| *error == SourceError::DeadlineExceeded)
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(
+        collected.receipt.antimalware_policy.outcome,
+        Outcome::Passed
+    );
+    let checks = rules::results(
+        "acme",
+        &collected.receipt,
+        &collected.settings,
+        collected.started_at,
+    );
+    let unread_id = collected
+        .receipt
+        .inputs
+        .protection_state_errors
+        .keys()
+        .next()
+        .unwrap();
+    assert!(
+        checks
+            .defender_protection_state
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "source-windows-protection-state"
+                && obs.detail.contains(unread_id))
+    );
+    assert_all_replay("acme", &collected);
+
+    // Case B: Deadline expires during page 2 of `managedDevices` pagination -> Partial coverage,
+    // no requests sent to compliance policies or windowsProtectionState.
+    let page2_url =
+        "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$skiptoken=p2";
+    let paged_inner = FakeGraph::new()
+        .ok(
+            managed_devices_url(),
+            json!({
+                "value": [managed_device_json(
+                    DEV_WIN_OK, "LAPTOP-WIN-01", "SN-01", "Windows", "10.0.22631.4460",
+                    Some(true), "priya@northwind.example", Some(recent), "company"
+                )],
+                "@odata.nextLink": page2_url,
+            }),
+        )
+        .ok(page2_url, json!({ "value": [] }))
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")]);
+    let page_protection_calls = Arc::new(AtomicUsize::new(0));
+    let page_total_calls = Arc::new(AtomicUsize::new(0));
+    let slow_paged = SlowProtectionGraph {
+        inner: paged_inner,
+        fast_protection_reads: 0,
+        delay: std::time::Duration::from_millis(250),
+        protection_calls: page_protection_calls.clone(),
+        total_calls: page_total_calls.clone(),
+    };
+    let page_deadline = Instant::now() + std::time::Duration::from_millis(80);
+    let res_paged = observe_with_fetch_until(&slow_paged, TENANT_ID, &settings, page_deadline).await;
+    assert_eq!(
+        res_paged.receipt.inputs.managed_devices_error,
+        Some(SourceError::DeadlineExceeded)
+    );
+    assert_eq!(
+        res_paged.receipt.disk_encryption.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        res_paged.receipt.disk_encryption.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(page_protection_calls.load(Ordering::SeqCst), 0);
+    // Only page 1 and the timed-out page 2 were attempted; compliancePolicies was skipped.
+    assert_eq!(page_total_calls.load(Ordering::SeqCst), 2);
+    assert_all_replay("acme", &res_paged);
+}
+
+/// Finding 317-4: Microsoft-documented non-computer Intune platforms (`Windows Phone`,
+/// `WindowsPhone`, `Windows Mobile`, `WindowsRT`, `ChromeOS`, `visionOS`, `tvOS`) are classified
+/// as out of scope rather than `PlatformUnknown` or `Platform::Windows`, while blank and truly
+/// unrecognized OS strings remain `PlatformUnknown` (`InsufficientEvidence`).
+#[tokio::test]
+async fn non_computer_os_values_are_out_of_scope_while_blank_or_unrecognized_stay_unknown() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // Unit-level classification verification.
+    for os in [
+        "Windows Phone",
+        "WindowsPhone",
+        "Windows Mobile",
+        "Windows 10 Mobile",
+        "WindowsRT",
+        "Windows RT",
+        "ChromeOS",
+        "visionOS",
+        "tvOS",
+    ] {
+        assert!(
+            matches!(classify_graph_os(Some(os)), GraphOs::OtherRecognized(_)),
+            "expected OtherRecognized for {os}"
+        );
+        assert_eq!(Platform::from_graph_os(os), None, "expected None for {os}");
+    }
+    assert_eq!(classify_graph_os(Some("")), GraphOs::Unknown);
+    assert_eq!(classify_graph_os(Some("UnknownFutureOS")), GraphOs::Unknown);
+    assert_eq!(
+        classify_graph_os(Some("Windows 11")),
+        GraphOs::Platform(Platform::Windows)
+    );
+
+    // Tenant with one compliant Windows computer plus company-owned non-computer devices:
+    // all three Intune checks must PASS and no `windowsProtectionState` call is made for them.
+    let mut devices = vec![managed_device_json(
+        DEV_WIN_OK,
+        "LAPTOP-WIN-01",
+        "SN-WIN-01",
+        "Windows",
+        "10.0.22631.4460",
+        Some(true),
+        "priya@northwind.example",
+        Some(recent),
+        "company",
+    )];
+    let non_computer_oses = [
+        ("dev-wp-1", "Windows Phone"),
+        ("dev-wp-2", "WindowsPhone"),
+        ("dev-wm-1", "Windows Mobile"),
+        ("dev-wrt-1", "WindowsRT"),
+        ("dev-chrome-1", "ChromeOS"),
+        ("dev-vision-1", "visionOS"),
+        ("dev-tv-1", "tvOS"),
+    ];
+    let mut inner = FakeGraph::new()
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![policy_status_json(
+                DEV_WIN_OK,
+                "LAPTOP-WIN-01",
+                "priya@northwind.example",
+                "compliant",
+                Some(recent),
+            )],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    for (id, os) in non_computer_oses {
+        devices.push(managed_device_json(
+            id,
+            id,
+            id,
+            os,
+            "1.0",
+            Some(false),
+            "fleet@northwind.example",
+            Some(recent),
+            "company",
+        ));
+        inner = inner.err(windows_protection_state_url(id), GraphError::Unavailable);
+    }
+    inner = inner.with_managed_devices(devices);
+
+    let collected = observe_with_fetch(&inner, TENANT_ID, &settings).await;
+    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.disk_encryption.in_scope, 1);
+    assert_eq!(
+        collected.receipt.antimalware_policy.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(collected.receipt.antimalware_policy.in_scope, 1);
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(collected.receipt.defender_protection_state.in_scope, 1);
+    for (id, _) in non_computer_oses {
+        assert_eq!(
+            collected
+                .receipt
+                .disk_encryption
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap()
+                .standing,
+            DiskEncryptionStanding::OutOfScope
+        );
+        assert_eq!(
+            collected
+                .receipt
+                .antimalware_policy
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap()
+                .standing,
+            AntimalwareStanding::OutOfScope
+        );
+        assert_eq!(
+            collected
+                .receipt
+                .defender_protection_state
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap()
+                .standing,
+            DefenderStanding::OutOfScope
+        );
+    }
+    assert_all_replay("acme", &collected);
+
+    // Blank or unrecognized OS on a company device stays PlatformUnknown (InsufficientEvidence).
+    for unknown_os in ["", "CustomMysteryOS"] {
+        let graph_unknown = FakeGraph::new()
+            .with_managed_devices(vec![
+                managed_device_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "SN-WIN-01",
+                    "Windows",
+                    "10.0.22631.4460",
+                    Some(true),
+                    "priya@northwind.example",
+                    Some(recent),
+                    "company",
+                ),
+                managed_device_json(
+                    "dev-mystery",
+                    "MYSTERY-01",
+                    "SN-MYS",
+                    unknown_os,
+                    "1.0",
+                    Some(true),
+                    "mystery@northwind.example",
+                    Some(recent),
+                    "company",
+                ),
+            ])
+            .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+            .with_policy_statuses(
+                POLICY_WIN_AV,
+                vec![policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                )],
+            )
+            .with_protection_state(
+                DEV_WIN_OK,
+                protection_state_json(
+                    Some(true),
+                    Some(true),
+                    Some(true),
+                    Some(false),
+                    Some(recent),
+                ),
+            );
+        let res_unknown = observe_with_fetch(&graph_unknown, TENANT_ID, &settings).await;
+        assert_eq!(
+            res_unknown.receipt.disk_encryption.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            res_unknown
+                .receipt
+                .disk_encryption
+                .devices
+                .iter()
+                .find(|d| d.id == "dev-mystery")
+                .unwrap()
+                .standing,
+            DiskEncryptionStanding::PlatformUnknown
+        );
+        assert_eq!(
+            res_unknown.receipt.antimalware_policy.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            res_unknown
+                .receipt
+                .antimalware_policy
+                .devices
+                .iter()
+                .find(|d| d.id == "dev-mystery")
+                .unwrap()
+                .standing,
+            AntimalwareStanding::PlatformUnknown
+        );
+        assert_eq!(
+            res_unknown.receipt.defender_protection_state.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            res_unknown
+                .receipt
+                .defender_protection_state
+                .devices
+                .iter()
+                .find(|d| d.id == "dev-mystery")
+                .unwrap()
+                .standing,
+            DefenderStanding::PlatformUnknown
+        );
+        assert_all_replay("acme", &res_unknown);
+    }
+}
+
+/// Finding 317-11: explicit empty (`test_settings::State::None`) for `included_owner_types` or
+/// `included_platforms` reports missing parameters and evaluates devices as `NotDecided` (matching
+/// `decided() == false`), never `OutOfScope` or `OwnerTypeUnknown`/`PlatformUnknown`.
+#[tokio::test]
+async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided() {
+    let now = Utc::now();
+    let graph = passing_graph(now);
+
+    let empty_names = SettingValue::Names { names: Vec::new() };
+    let settings = RuleSettings {
+        disk_encryption: configured_settings()
+            .disk_encryption
+            .with(INCLUDED_OWNER_TYPES.key, empty_names.clone())
+            .with(INCLUDED_PLATFORMS.key, empty_names.clone()),
+        antimalware_policy: configured_settings()
+            .antimalware_policy
+            .with(INCLUDED_OWNER_TYPES.key, empty_names.clone()),
+        defender_protection_state: configured_settings()
+            .defender_protection_state
+            .with(INCLUDED_OWNER_TYPES.key, empty_names),
+    };
+
+    let disk_params = DiskEncryptionParameters::from_settings(&settings.disk_encryption);
+    assert!(!disk_params.decided());
+    assert!(
+        disk_params
+            .missing()
+            .contains(&"includedOwnerTypes".to_owned())
+    );
+    assert!(
+        disk_params
+            .missing()
+            .contains(&"includedPlatforms".to_owned())
+    );
+
+    let am_params = AntimalwarePolicyParameters::from_settings(&settings.antimalware_policy);
+    assert!(!am_params.decided());
+    assert!(
+        am_params
+            .missing()
+            .contains(&"includedOwnerTypes".to_owned())
+    );
+
+    let def_params = DefenderProtectionParameters::from_settings(&settings.defender_protection_state);
+    assert!(!def_params.decided());
+    assert!(
+        def_params
+            .missing()
+            .contains(&"includedOwnerTypes".to_owned())
+    );
+
+    let collected = observe_with_fetch(&graph, TENANT_ID, &settings).await;
+    assert_eq!(
+        collected.receipt.disk_encryption.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .disk_encryption
+            .devices
+            .iter()
+            .find(|d| d.id == DEV_WIN_OK)
+            .unwrap()
+            .standing,
+        DiskEncryptionStanding::NotDecided
+    );
+    assert_eq!(
+        collected.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .antimalware_policy
+            .devices
+            .iter()
+            .find(|d| d.id == DEV_WIN_OK)
+            .unwrap()
+            .standing,
+        AntimalwareStanding::NotDecided
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .defender_protection_state
+            .devices
+            .iter()
+            .find(|d| d.id == DEV_WIN_OK)
+            .unwrap()
+            .standing,
+        DefenderStanding::NotDecided
+    );
+
+    let checks = rules::results(
+        "acme",
+        &collected.receipt,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert!(
+        checks
+            .disk_encryption
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "parameter-includedOwnerTypes")
+    );
+    assert!(
+        checks
+            .disk_encryption
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "parameter-includedPlatforms")
+    );
+    assert!(
+        checks
+            .antimalware_policy
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "parameter-includedOwnerTypes")
+    );
+    assert!(
+        checks
+            .defender_protection_state
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "parameter-includedOwnerTypes")
+    );
+    assert_all_replay("acme", &collected);
+}
+
+/// Finding 317-12 & 317-16: initial Graph HTTP `401` sets `Failure::Refused` and
+/// `HealthState::Revoked` (matching Entra token refusal and docs), whereas a mid-run Graph `401`
+/// after earlier reads succeeded keeps `failure: None` and `HealthState::Degraded`; undecided
+/// `complianceStatus` (`remediated`/`unknown`) uses accurate Graph v1.0 enum wording.
+#[tokio::test]
+async fn graph_401_alignment_and_compliance_status_wording() {
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+    let settings = configured_settings();
+
+    // Initial Graph HTTP 401 before any read succeeds -> Failure::Refused, HealthState::Revoked.
+    let initial_401 = FakeGraph::new()
+        .err(managed_devices_url(), GraphError::Unauthorized)
+        .err(compliance_policies_url(), GraphError::Unauthorized);
+    let res_initial = observe_with_fetch(&initial_401, TENANT_ID, &settings).await;
+    assert_eq!(res_initial.failure, Some(Failure::Refused));
+    assert_eq!(res_initial.health.state, HealthState::Revoked);
+    assert_eq!(res_initial.health.reason, None);
+
+    // Mid-run Graph HTTP 401 after managedDevices succeeded -> failure None, Degraded.
+    let mid_run_401 = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .err(compliance_policies_url(), GraphError::Unauthorized)
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_mid = observe_with_fetch(&mid_run_401, TENANT_ID, &settings).await;
+    assert_eq!(res_mid.failure, None);
+    assert_eq!(res_mid.health.state, HealthState::Degraded);
+    assert_eq!(res_mid.health.reason, Some(CoverageReason::SourceUnavailable));
+
+    // Undecided `complianceStatus` (`remediated` alongside `compliant`) names valid Graph v1.0
+    // `complianceStatus` values (never `inGracePeriod`, which belongs to `managedDevice`).
+    let remediated = FakeGraph::new()
+        .with_managed_devices(vec![managed_device_json(
+            DEV_WIN_OK,
+            "LAPTOP-WIN-01",
+            "SN-WIN-01",
+            "Windows",
+            "10.0.22631.4460",
+            Some(true),
+            "priya@northwind.example",
+            Some(recent),
+            "company",
+        )])
+        .with_compliance_policies(vec![compliance_policy_json(POLICY_WIN_AV, "Win AV")])
+        .with_policy_statuses(
+            POLICY_WIN_AV,
+            vec![
+                policy_status_json(
+                    DEV_WIN_OK,
+                    "LAPTOP-WIN-01",
+                    "priya@northwind.example",
+                    "compliant",
+                    Some(recent),
+                ),
+                json!({
+                    "id": format!("{POLICY_WIN_AV}_{DEV_WIN_OK}_user-2"),
+                    "deviceDisplayName": "LAPTOP-WIN-01",
+                    "userPrincipalName": "priya@northwind.example",
+                    "status": "remediated",
+                    "lastReportedDateTime": recent.to_rfc3339(),
+                }),
+            ],
+        )
+        .with_protection_state(
+            DEV_WIN_OK,
+            protection_state_json(
+                Some(true),
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(recent),
+            ),
+        );
+    let res_rem = observe_with_fetch(&remediated, TENANT_ID, &settings).await;
+    assert_eq!(
+        res_rem.receipt.antimalware_policy.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        res_rem.receipt.antimalware_policy.devices[0].standing,
+        AntimalwareStanding::StatusUndecided
+    );
+    assert!(
+        !res_rem.receipt.antimalware_policy.devices[0]
+            .reason
+            .contains("inGracePeriod")
+    );
+    assert!(
+        res_rem.receipt.antimalware_policy.devices[0]
+            .reason
+            .contains("remediated")
+    );
+    assert_all_replay("acme", &res_rem);
 }

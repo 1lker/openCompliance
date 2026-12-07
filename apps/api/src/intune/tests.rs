@@ -17,13 +17,14 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    COLLECTED, Config, RunError, Trigger, claim_now, observe_with_fetch,
+    COLLECTED, Config, RunError, Trigger, claim_now, deadline, observe_with_client,
+    observe_with_fetch,
     routes::{SCHEDULE_CONFIGURED, configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
-        ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DISK_ENCRYPTION, EXCLUDED_DEVICE_IDS,
-        INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC, Receipt,
-        SELECTED_COMPLIANCE_POLICY_IDS,
+        ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DISK_ENCRYPTION, DefenderStanding,
+        EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC,
+        Outcome, Receipt, SELECTED_COMPLIANCE_POLICY_IDS,
     },
     run_with_client, store_run,
     test_support::{
@@ -549,6 +550,24 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     .unwrap();
     assert_eq!(events, 2);
 
+    // An active lease refuses a concurrent manual run with 409 intune_run_in_progress.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        let active_claim = claim_now(&mut tx, &workspace).await.unwrap();
+        assert!(active_claim.is_some());
+        tx.commit().await.unwrap();
+    }
+    let (status, err) = started(&state, &intune, &operator, &workspace, "priya")
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(err["error"], "intune_run_in_progress");
+    sqlx::query("UPDATE intune_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // Disconnecting in connector_inventory stops runs, schedule enabling, and in-flight store_run.
     {
         let mut tx = pool.begin().await.unwrap();
@@ -638,6 +657,7 @@ mod microsoft {
         ExpiredCredential,
         MissingConfigPermission,
         RateLimited,
+        ProtectionStateNoContent,
     }
 
     pub(super) struct Microsoft {
@@ -744,7 +764,7 @@ mod microsoft {
                 200,
                 json!({
                     "value": [{
-                        "id": format!("{DEV_WIN_OK}_user-1"),
+                        "id": format!("{POLICY_WIN_AV}_{DEV_WIN_OK}_user-1"),
                         "deviceDisplayName": "LAPTOP-WIN-01",
                         "userPrincipalName": "priya.shah@northwind.example",
                         "status": "compliant",
@@ -764,6 +784,9 @@ mod microsoft {
         if path
             == format!("/v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState")
         {
+            if matches!(mode, Mode::ProtectionStateNoContent) {
+                return (204, String::new());
+            }
             return (
                 200,
                 json!({
@@ -829,10 +852,14 @@ mod microsoft {
         );
         let current_mode = *mode.lock().unwrap();
         let (status, body) = answer(current_mode, method, path);
-        let response = format!(
-            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
+        let response = if status == 204 {
+            "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".to_owned()
+        } else {
+            format!(
+                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
         stream.write_all(response.as_bytes()).await?;
         stream.shutdown().await
     }
@@ -950,6 +977,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
     std::fs::write(&pem_file, &pem).unwrap();
 
     let sink = microsoft::Sink::default();
+    let mut healthy_views = Vec::new();
     for credentials in [
         Credentials::ClientSecret {
             client_id: CLIENT_ID.to_owned(),
@@ -973,6 +1001,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             &config,
             &client,
             &claim,
+            deadline(),
             Trigger::Manual,
             Some("priya"),
         )
@@ -982,6 +1011,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         let (_, view) = shown(&state, &Some(config), &operator).await.unwrap();
         assert_eq!(view["latestRun"]["outcome"], "passed");
         assert_eq!(view["health"], "verified");
+        healthy_views.push(view);
     }
 
     let requests = microsoft.requests.lock().unwrap().clone();
@@ -1015,6 +1045,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             &config,
             &client,
             &claim,
+            deadline(),
             Trigger::Manual,
             Some("priya"),
         )
@@ -1050,6 +1081,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             &config,
             &client,
             &claim,
+            deadline(),
             Trigger::Manual,
             Some("priya"),
         )
@@ -1073,6 +1105,7 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             &config,
             &client,
             &claim,
+            deadline(),
             Trigger::Manual,
             Some("priya"),
         )
@@ -1088,9 +1121,13 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         json!(["rate_limit"])
     );
 
-    // Nothing secret or recovery-key-like appears in logs, API responses, or stored DB records.
+    // Nothing secret or recovery-key-like appears in logs, healthy populated API responses,
+    // error API responses, or stored DB records.
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
-    let response_json = serde_json::to_string(&view_429).unwrap();
+    let healthy_json = serde_json::to_string(&healthy_views).unwrap();
+    assert!(healthy_json.contains(DEV_WIN_OK));
+    let response_json = serde_json::to_string(&(&healthy_views, &view_403, &view_401, &view_429))
+        .unwrap();
     let stored: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
          UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
@@ -1119,10 +1156,55 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
     .chain(pem_lines);
     for leaked in leaks {
         assert!(!logs.contains(leaked), "log leaked {leaked}");
+        assert!(
+            !healthy_json.contains(leaked),
+            "healthy view leaked {leaked}"
+        );
         assert!(!response_json.contains(leaked), "response leaked {leaked}");
         assert!(
             !stored_json.contains(leaked),
             "stored record leaked {leaked}"
         );
     }
+}
+
+/// Finding 317-2 (HTTP 204 end-to-end over TLS): when Microsoft Graph returns HTTP `204 No Content`
+/// for `windowsProtectionState`, `IntuneGraph` treats it as an empty protection state
+/// (`ProtectionStateMissing`) without recording a source error or degrading connector health.
+#[tokio::test]
+async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error() {
+    let microsoft = microsoft::start().await;
+    microsoft.set_mode(microsoft::Mode::ProtectionStateNoContent);
+    let client = microsoft.client();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_file = directory.path().join("intune-secret");
+    std::fs::write(&secret_file, "northwind-intune-204-secret").unwrap();
+    let config = secret_config("acme", secret_file);
+
+    let collected =
+        observe_with_client(&client, &config, &configured_settings(), deadline()).await;
+
+    assert_eq!(collected.receipt.inputs.protection_states_error, None);
+    assert!(collected.receipt.inputs.protection_state_errors.is_empty());
+    assert_eq!(
+        collected.receipt.inputs.protection_states.get(DEV_WIN_OK),
+        Some(&None)
+    );
+    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(
+        collected.receipt.antimalware_policy.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.devices[0].standing,
+        DefenderStanding::ProtectionStateMissing
+    );
+    assert_eq!(
+        collected.health.state,
+        crate::connector_contract::health::HealthState::Verified
+    );
 }

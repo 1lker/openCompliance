@@ -136,7 +136,7 @@ pub fn policy_status_json(
     last_reported: Option<DateTime<Utc>>,
 ) -> Value {
     json!({
-        "id": format!("{device_id}_user-1"),
+        "id": format!("{POLICY_WIN_AV}_{device_id}_user-1"),
         "deviceDisplayName": device_name,
         "userPrincipalName": upn,
         "status": status,
