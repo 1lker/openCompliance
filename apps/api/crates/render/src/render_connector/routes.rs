@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -22,16 +22,15 @@ use super::{
     valid_org_id,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    hr_roster,
+    errors, hr_roster,
     people::PersonRef,
 };
 
@@ -44,22 +43,14 @@ pub fn configured_for(ext: &RenderExt, workspace: &str) -> Option<Arc<Config>> {
         .filter(|config| config.workspace() == workspace)
 }
 
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
-fn upstream_failure(error: SourceError) -> ApiFailure {
+fn upstream_failure(error: SourceError) -> AppError {
     match error {
-        SourceError::Authentication => api_error(StatusCode::CONFLICT, "render_token_refused"),
-        SourceError::PermissionDenied => api_error(StatusCode::CONFLICT, "render_scope_missing"),
-        SourceError::PlanNotIncluded => api_error(StatusCode::CONFLICT, "render_plan_not_included"),
-        SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "render_rate_limited"),
+        SourceError::Authentication => errors::conflict(ErrorCode::RenderTokenRefused),
+        SourceError::PermissionDenied => errors::conflict(ErrorCode::RenderScopeMissing),
+        SourceError::PlanNotIncluded => errors::conflict(ErrorCode::RenderPlanNotIncluded),
+        SourceError::RateLimited => AppError::too_many_requests(ErrorCode::RenderRateLimited),
         SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
-            api_error(StatusCode::BAD_GATEWAY, "render_unavailable")
+            AppError::bad_gateway(ErrorCode::RenderUnavailable)
         }
     }
 }
@@ -246,11 +237,11 @@ async fn operator_without_tx(
     state: &AppState,
     render: &RenderExt,
     headers: &HeaderMap,
-) -> Result<(Member, Arc<Config>), ApiFailure> {
+) -> Result<(Member, Arc<Config>), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(render, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(render, &member.workspace_id).ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -258,8 +249,12 @@ async fn write_tx(
     state: &AppState,
     headers: &HeaderMap,
     member: &Member,
-) -> Result<Transaction<'static, Postgres>, ApiFailure> {
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     Ok(tx)
 }
@@ -280,14 +275,14 @@ pub async fn read(
     State(state): State<AppState>,
     render: RenderExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&render, &member.workspace_id);
     let view = read_view(&mut tx, config.as_deref(), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -313,13 +308,13 @@ pub async fn connect(
     render: RenderExt,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_without_tx(&state, &render, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
 
     let parameters = payload.parameters.unwrap_or_default().normalized();
     if let Err(code) = parameters.validate() {
-        return Err(api_error(StatusCode::BAD_REQUEST, code));
+        return Err(errors::invalid_code(code));
     }
 
     let wanted_owner = match payload
@@ -330,7 +325,7 @@ pub async fn connect(
     {
         Some(id) => {
             if !valid_org_id(id) {
-                return Err(invalid());
+                return Err(errors::invalid());
             }
             Some(id)
         }
@@ -340,32 +335,22 @@ pub async fn connect(
     let token = config
         .read_bootstrap_token()
         .await
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "render_token_file_unreadable"))?;
+        .map_err(|_| errors::invalid_code(ErrorCode::RenderTokenFileUnreadable))?;
 
     let (org_id, org_audit_token) = match payload.org_id.as_deref() {
         Some(raw_org) => {
             let trimmed_org = raw_org.trim();
             if !valid_org_id(trimmed_org) {
-                return Err(invalid());
+                return Err(errors::invalid());
             }
             if !config.has_org_audit_token_file() {
-                return Err(api_error(
-                    StatusCode::BAD_REQUEST,
-                    "render_org_audit_pair_required",
-                ));
+                return Err(errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired));
             }
             let org_tok = config
                 .read_bootstrap_org_audit_token()
                 .await
-                .ok_or_else(|| {
-                    api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required")
-                })?
-                .map_err(|_| {
-                    api_error(
-                        StatusCode::BAD_REQUEST,
-                        "render_org_audit_token_file_unreadable",
-                    )
-                })?;
+                .ok_or_else(|| errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired))?
+                .map_err(|_| errors::invalid_code(ErrorCode::RenderOrgAuditTokenFileUnreadable))?;
             (Some(trimmed_org.to_owned()), Some(org_tok))
         }
         None => match config.default_org_id() {
@@ -373,14 +358,9 @@ pub async fn connect(
                 let org_tok = config
                     .read_bootstrap_org_audit_token()
                     .await
-                    .ok_or_else(|| {
-                        api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required")
-                    })?
+                    .ok_or_else(|| errors::invalid_code(ErrorCode::RenderOrgAuditPairRequired))?
                     .map_err(|_| {
-                        api_error(
-                            StatusCode::BAD_REQUEST,
-                            "render_org_audit_token_file_unreadable",
-                        )
+                        errors::invalid_code(ErrorCode::RenderOrgAuditTokenFileUnreadable)
                     })?;
                 (Some(default_org.to_owned()), Some(org_tok))
             }
@@ -403,7 +383,7 @@ pub async fn connect(
                 match config.render().owner(&token, wanted, call_deadline).await {
                     Ok(Some(owner)) if owner.id == wanted => owner,
                     Ok(None) => {
-                        return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found"));
+                        return Err(errors::conflict(ErrorCode::RenderOwnerNotFound));
                     }
                     Ok(Some(_)) => return Err(upstream_failure(SourceError::InvalidResponse)),
                     Err(error) => return Err(upstream_failure(error)),
@@ -418,7 +398,7 @@ pub async fn connect(
                 .items
                 .into_iter()
                 .next()
-                .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?
+                .ok_or_else(|| errors::conflict(ErrorCode::RenderOwnerNotFound))?
         }
     };
 
@@ -430,10 +410,7 @@ pub async fn connect(
         {
             Ok(()) | Err(SourceError::PlanNotIncluded) => {}
             Err(SourceError::Authentication) => {
-                return Err(api_error(
-                    StatusCode::CONFLICT,
-                    "render_org_audit_token_refused",
-                ));
+                return Err(errors::conflict(ErrorCode::RenderOrgAuditTokenRefused));
             }
             Err(other) => return Err(upstream_failure(other)),
         }
@@ -442,15 +419,13 @@ pub async fn connect(
     let sealed_token = config
         .seal()
         .seal_workspace_token(&member.workspace_id, &owner.id, &token)
-        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "render_seal_unavailable"))?;
+        .ok_or_else(|| AppError::internal(ErrorCode::RenderSealUnavailable))?;
     let sealed_org_token = match (org_id.as_deref(), org_audit_token.as_ref()) {
         (Some(oid), Some(org_tok)) => Some(
             config
                 .seal()
                 .seal_org_audit_token(&member.workspace_id, oid, org_tok)
-                .ok_or_else(|| {
-                    api_error(StatusCode::INTERNAL_SERVER_ERROR, "render_seal_unavailable")
-                })?,
+                .ok_or_else(|| AppError::internal(ErrorCode::RenderSealUnavailable))?,
         ),
         _ => None,
     };
@@ -466,7 +441,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -475,7 +450,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -484,7 +459,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     store::upsert_connection(
         &mut tx,
         &member,
@@ -499,7 +474,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -510,7 +485,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -519,11 +494,11 @@ pub async fn connect(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let view = read_view(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -533,23 +508,23 @@ async fn record_verify_failure(
     member: &Member,
     claim_fence: i64,
     change: HealthChange,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let mut tx = write_tx(state, headers, member).await?;
     if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     if store::still_connected(&mut tx, &member.workspace_id, claim_fence)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         health::record_change(&mut tx, &member.workspace_id, Provider::Render, change)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -585,17 +560,21 @@ pub async fn verify(
     State(state): State<AppState>,
     render: RenderExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_without_tx(&state, &render, &headers).await?;
     let stored = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(&mut conn, &member.workspace_id, Provider::Render)
             .await?;
         store::connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     }
-    .ok_or_else(not_found)?;
+    .ok_or_else(errors::not_found)?;
     let Some(token) = config.seal().open_workspace_token(
         &member.workspace_id,
         &stored.target_id,
@@ -612,7 +591,7 @@ pub async fn verify(
             },
         )
         .await?;
-        return Err(api_error(StatusCode::CONFLICT, "render_token_refused"));
+        return Err(errors::conflict(ErrorCode::RenderTokenRefused));
     };
 
     let call_deadline = deadline();
@@ -654,7 +633,7 @@ pub async fn verify(
                     },
                 )
                 .await?;
-                return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found"));
+                return Err(errors::conflict(ErrorCode::RenderOwnerNotFound));
             }
             Ok(Some(_)) => {
                 record_verify_failure(
@@ -704,10 +683,7 @@ pub async fn verify(
                 },
             )
             .await?;
-            return Err(api_error(
-                StatusCode::CONFLICT,
-                "render_org_audit_token_refused",
-            ));
+            return Err(errors::conflict(ErrorCode::RenderOrgAuditTokenRefused));
         };
         match config
             .render()
@@ -727,10 +703,7 @@ pub async fn verify(
                     },
                 )
                 .await?;
-                return Err(api_error(
-                    StatusCode::CONFLICT,
-                    "render_org_audit_token_refused",
-                ));
+                return Err(errors::conflict(ErrorCode::RenderOrgAuditTokenRefused));
             }
             Err(other) => {
                 record_verify_failure(
@@ -752,19 +725,19 @@ pub async fn verify(
     let mut tx = write_tx(&state, &headers, &member).await?;
     if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "render_connection_changed"));
+        return Err(errors::conflict(ErrorCode::RenderConnectionChanged));
     }
     store::refresh_target_name(&mut tx, &member.workspace_id, &owner.id, &owner.name)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -775,11 +748,11 @@ pub async fn verify(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let view = read_view(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -800,7 +773,7 @@ pub async fn run_now(
     State(state): State<AppState>,
     render: RenderExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_without_tx(&state, &render, &headers).await?;
     let run_deadline = deadline();
 
@@ -814,41 +787,44 @@ pub async fn run_now(
         .await?;
         let stored = store::connection(&mut claim_tx, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(not_found)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
         let roster = hr_roster::latest(&mut claim_tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         let claim = store::claim_now(&mut claim_tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_run_in_progress"))?;
-        claim_tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(|| errors::conflict(ErrorCode::RenderRunInProgress))?;
+        claim_tx
+            .commit()
+            .await
+            .map_err(errors::database_unavailable)?;
         (stored, roster, claim)
     };
 
     // Perform all upstream Render HTTP calls with NO database transaction open.
     let collected = observe_stored(&config, &stored, roster, run_deadline).await;
 
-    let write_outcome: Result<Connection, ApiFailure> = async {
+    let write_outcome: Result<Connection, AppError> = async {
         let mut tx = write_tx(&state, &headers, &member).await?;
         if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "render_connection_changed"));
+            return Err(errors::conflict(ErrorCode::RenderConnectionChanged));
         }
         if !store::lock_claim(&mut tx, &claim)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "render_run_superseded"));
+            return Err(errors::conflict(ErrorCode::RenderRunSuperseded));
         }
         persist_run(
             &mut tx,
@@ -858,14 +834,14 @@ pub async fn run_now(
             &collected,
         )
         .await
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "render_run_unavailable"))?;
+        .map_err(|error| AppError::database_unavailable(error, ErrorCode::RenderRunUnavailable))?;
         store::release(&mut tx, &claim)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         let view = read_view(&mut tx, Some(&config), member)
             .await
-            .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         Ok(view)
     }
     .await;
@@ -899,27 +875,24 @@ pub async fn configure_schedule(
     render: RenderExt,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&render, &member.workspace_id).ok_or_else(not_found)?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let config = configured_for(&render, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Render)
             .await?;
         if store::connection(&mut tx, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .is_none()
         {
-            return Err(not_found());
+            return Err(errors::not_found());
         }
     }
     store::configure_schedule(
@@ -930,7 +903,7 @@ pub async fn configure_schedule(
         payload.enabled,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -939,11 +912,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let view = read_view(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -963,20 +936,20 @@ pub async fn disconnect(
     State(state): State<AppState>,
     render: RenderExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&render, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&render, &member.workspace_id).ok_or_else(errors::not_found)?;
     if !disconnect_inner(&mut tx, &member.workspace_id, &member.member_id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     let view = read_view(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }

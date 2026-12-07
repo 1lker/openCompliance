@@ -1842,7 +1842,8 @@ fn numeric_parameters_validate_upper_bounds_and_u32_max_never_panics_on_replay()
     for (param_name, params) in cases {
         let code = params
             .validate()
-            .expect_err(&format!("expected validation failure for {param_name}"));
+            .expect_err(&format!("expected validation failure for {param_name}"))
+            .as_str();
         assert!(
             code.contains(param_name),
             "error code `{code}` should name `{param_name}`"
@@ -3036,7 +3037,7 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
             .observations()
             .iter()
             .any(|o| o.key == "owner-not-found")
-            && result.collection().coverage.reasons() == &[CoverageReason::MissingPermission]
+            && result.collection().coverage.reasons() == [CoverageReason::MissingPermission]
     }));
 
     // 4) When `wanted` IS found on page 1 of GET /v1/owners while page 2 hits PaginationGap,

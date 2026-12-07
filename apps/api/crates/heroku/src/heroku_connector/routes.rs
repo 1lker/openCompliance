@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -20,16 +20,15 @@ use super::{
     store::{self, NewConnection},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    hr_roster,
+    errors, hr_roster,
     people::PersonRef,
 };
 
@@ -40,14 +39,6 @@ pub fn configured_for(ext: &HerokuExtension, workspace: &str) -> Option<Arc<Conf
     ext.as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -180,11 +171,11 @@ async fn operator_before_http(
     state: &AppState,
     heroku: &HerokuExtension,
     headers: &HeaderMap,
-) -> Result<(access::Member, Arc<Config>), ApiFailure> {
+) -> Result<(access::Member, Arc<Config>), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(heroku, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(heroku, &member.workspace_id).ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -192,8 +183,12 @@ async fn write_tx(
     state: &AppState,
     headers: &HeaderMap,
     member: &access::Member,
-) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     Ok(tx)
 }
@@ -214,14 +209,14 @@ pub async fn read(
     State(state): State<AppState>,
     heroku: HerokuExtension,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&heroku, &member.workspace_id);
     let response = read_view(&mut tx, config.as_deref(), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -246,19 +241,19 @@ pub async fn connect(
     heroku: HerokuExtension,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_before_http(&state, &heroku, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let parameters = payload.parameters.unwrap_or_default().normalized();
     parameters
         .validate(Utc::now())
-        .map_err(|code| api_error(StatusCode::BAD_REQUEST, code))?;
+        .map_err(errors::invalid_code)?;
 
     let raw = connector_inventory::secret_reference::read_path(config.token_file_path())
         .await
-        .map_err(|_| api_error(StatusCode::CONFLICT, "heroku_token_unreadable"))?;
+        .map_err(|_| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
     let token = AccessToken::parse_and_wipe(raw)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "heroku_token_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
 
     let run_deadline = super::deadline();
     let account = config
@@ -266,11 +261,9 @@ pub async fn connect(
         .account(&token, run_deadline)
         .await
         .map_err(|err| match err {
-            SourceError::Authentication => api_error(StatusCode::CONFLICT, "heroku_token_refused"),
-            SourceError::PermissionDenied => {
-                api_error(StatusCode::CONFLICT, "heroku_scope_missing")
-            }
-            _ => api_error(StatusCode::BAD_GATEWAY, "heroku_unavailable"),
+            SourceError::Authentication => errors::conflict(ErrorCode::HerokuTokenRefused),
+            SourceError::PermissionDenied => errors::conflict(ErrorCode::HerokuScopeMissing),
+            _ => AppError::bad_gateway(ErrorCode::HerokuUnavailable),
         })?;
 
     let plan = match payload.plan {
@@ -286,7 +279,7 @@ pub async fn connect(
     let sealed = config
         .seal()
         .seal(&member.workspace_id, &account.id, &token)
-        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "heroku_seal_unavailable"))?;
+        .ok_or_else(|| AppError::internal(ErrorCode::HerokuSealUnavailable))?;
 
     let mut tx = write_tx(&state, &headers, &member).await?;
     // Enforce canonical lock order: `connector_inventory` before `heroku_connections`.
@@ -298,7 +291,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -307,7 +300,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if inventory.disconnected_at.is_some() {
         connector_inventory::store::set_connected(
             &mut tx,
@@ -317,7 +310,7 @@ pub async fn connect(
             &member.member_id,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     store::save_connection(
         &mut tx,
@@ -332,7 +325,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -343,7 +336,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -352,11 +345,11 @@ pub async fn connect(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = read_view(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -378,17 +371,21 @@ pub async fn verify(
     State(state): State<AppState>,
     heroku: HerokuExtension,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_before_http(&state, &heroku, &headers).await?;
     let stored = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(&mut conn, &member.workspace_id, Provider::Heroku)
             .await?;
         store::read_connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     }
-    .ok_or_else(not_found)?;
+    .ok_or_else(errors::not_found)?;
 
     let token = config
         .seal()
@@ -397,7 +394,7 @@ pub async fn verify(
             &stored.target_id,
             &stored.sealed_token,
         )
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "heroku_token_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
 
     let run_deadline = super::deadline();
     let verified = config.heroku().account(&token, run_deadline).await;
@@ -417,13 +414,13 @@ pub async fn verify(
                 Provider::Heroku,
             )
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             {
-                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+                return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
             }
             if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 let effective_plan = if plan == Plan::Unknown {
                     Plan::parse(&stored.plan)
@@ -432,7 +429,7 @@ pub async fn verify(
                 };
                 store::refresh_identity(&mut tx, &member.workspace_id, name, effective_plan)
                     .await
-                    .map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
                 health::record_change(
                     &mut tx,
                     &member.workspace_id,
@@ -443,12 +440,12 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
             let response = read_view(&mut tx, Some(&config), &member)
                 .await
-                .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             Ok(Json(response))
         }
         Err(SourceError::Authentication) => {
@@ -459,13 +456,13 @@ pub async fn verify(
                 Provider::Heroku,
             )
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             {
-                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+                return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
             }
             if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 health::record_change(
                     &mut tx,
@@ -477,10 +474,10 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            Err(api_error(StatusCode::CONFLICT, "heroku_token_refused"))
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(errors::conflict(ErrorCode::HerokuTokenRefused))
         }
         Err(SourceError::PermissionDenied) => {
             let mut tx = write_tx(&state, &headers, &member).await?;
@@ -490,13 +487,13 @@ pub async fn verify(
                 Provider::Heroku,
             )
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             {
-                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+                return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
             }
             if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 health::record_change(
                     &mut tx,
@@ -508,12 +505,12 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            Err(api_error(StatusCode::CONFLICT, "heroku_scope_missing"))
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(errors::conflict(ErrorCode::HerokuScopeMissing))
         }
-        Err(_) => Err(api_error(StatusCode::BAD_GATEWAY, "heroku_unavailable")),
+        Err(_) => Err(AppError::bad_gateway(ErrorCode::HerokuUnavailable)),
     }
 }
 
@@ -534,7 +531,7 @@ pub async fn run_now(
     State(state): State<AppState>,
     heroku: HerokuExtension,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator_before_http(&state, &heroku, &headers).await?;
     let run_deadline = super::deadline();
 
@@ -548,16 +545,19 @@ pub async fn run_now(
         .await?;
         let stored = store::read_connection(&mut lease_tx, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(not_found)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
         let hr_roster = hr_roster::latest(&mut lease_tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         let claim = store::claim_now(&mut lease_tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "heroku_run_in_progress"))?;
-        lease_tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(|| errors::conflict(ErrorCode::HerokuRunInProgress))?;
+        lease_tx
+            .commit()
+            .await
+            .map_err(errors::database_unavailable)?;
         (stored, hr_roster, claim)
     };
 
@@ -571,7 +571,7 @@ pub async fn run_now(
     )
     .await;
 
-    let recorded: Result<Connection, ApiFailure> = async {
+    let recorded: Result<Connection, AppError> = async {
         let mut tx = write_tx(&state, &headers, &member).await?;
         super::persist_run(
             &mut tx,
@@ -584,22 +584,24 @@ pub async fn run_now(
         )
         .await
         .map_err(|err| match err {
-            StoreRunError::Disconnected => {
-                api_error(StatusCode::CONFLICT, "connector_disconnected")
-            }
-            StoreRunError::Superseded => api_error(StatusCode::CONFLICT, "heroku_run_superseded"),
+            StoreRunError::Disconnected => errors::conflict(ErrorCode::ConnectorDisconnected),
+            StoreRunError::Superseded => errors::conflict(ErrorCode::HerokuRunSuperseded),
             StoreRunError::ConnectionChanged => {
-                api_error(StatusCode::CONFLICT, "heroku_connection_changed")
+                errors::conflict(ErrorCode::HerokuConnectionChanged)
             }
-            StoreRunError::NotConnected => not_found(),
+            StoreRunError::NotConnected => errors::not_found(),
             StoreRunError::Database => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, "heroku_run_unavailable")
+                tracing::error!(
+                    code = ErrorCode::HerokuRunUnavailable.as_str(),
+                    "Database operation failed"
+                );
+                AppError::internal(ErrorCode::HerokuRunUnavailable)
             }
         })?;
         let response = read_view(&mut tx, Some(&config), &member)
             .await
-            .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         Ok(response)
     }
     .await;
@@ -633,24 +635,21 @@ pub async fn configure_schedule(
     heroku: HerokuExtension,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&heroku, &member.workspace_id).ok_or_else(not_found)?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let config = configured_for(&heroku, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     let validated_params = match &payload.parameters {
         Some(params) => {
             let normalized = params.normalized();
             normalized
                 .validate(Utc::now())
-                .map_err(|code| api_error(StatusCode::BAD_REQUEST, code))?;
+                .map_err(errors::invalid_code)?;
             Some(normalized)
         }
         None => None,
@@ -661,15 +660,15 @@ pub async fn configure_schedule(
     }
     if store::read_connection(&mut tx, &member.workspace_id, false)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .is_none()
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     if let Some(params) = &validated_params {
         store::update_parameters(&mut tx, &member.workspace_id, params)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
     }
     store::save_schedule(
         &mut tx,
@@ -679,7 +678,7 @@ pub async fn configure_schedule(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -688,11 +687,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = read_view(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -712,17 +711,17 @@ pub async fn disconnect(
     State(state): State<AppState>,
     heroku: HerokuExtension,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&heroku, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&heroku, &member.workspace_id).ok_or_else(errors::not_found)?;
     // Lock `connector_inventory` before `heroku_connections` whenever an inventory row exists so
     // all Heroku write transactions follow one canonical lock order.
     if let Some(existing) =
         connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Heroku)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     {
         connector_inventory::store::lock(
             &mut tx,
@@ -732,18 +731,18 @@ pub async fn disconnect(
             &member.member_id,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     store::read_connection(&mut tx, &member.workspace_id, true)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     super::disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let response = read_view(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }

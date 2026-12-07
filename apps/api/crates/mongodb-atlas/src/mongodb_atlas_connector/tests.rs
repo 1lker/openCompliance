@@ -1611,7 +1611,10 @@ async fn parameters_validate_bounds_and_u32_max_never_panics_on_save_or_replay()
     for (expected_err, mutate) in cases {
         let mut params = compliant_parameters();
         mutate(&mut params);
-        assert_eq!(params.validate(), Err(expected_err));
+        assert_eq!(
+            params.validate().map_err(|code| code.as_str()),
+            Err(expected_err)
+        );
     }
 
     // Pure upper count `max_org_owners = u32::MAX` with `min <= max` is valid and safe.

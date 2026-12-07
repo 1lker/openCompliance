@@ -36,11 +36,14 @@ pub(crate) use self::catalog::{
     VPC_CUSTOM_ISOLATION,
 };
 pub use self::catalog::{CATALOG, RULES};
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
-    Outcome, RuleIdentity, Target,
-    health::{HealthChange, HealthState},
-    portable,
+use crate::{
+    ErrorCode,
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Outcome, RuleIdentity, Target,
+        health::{HealthChange, HealthState},
+        portable,
+    },
 };
 
 pub(crate) const COLLECTOR_VERSION: &str = "digitalocean-collector@1";
@@ -351,66 +354,66 @@ impl Parameters {
     /// Validates every numeric parameter against exact computable bounds (no arbitrary caps
     /// beyond safe `chrono::DateTime<Utc>` arithmetic and OpenSSH's documented RSA modulus bound).
     /// Returns the error code naming the offending parameter on failure.
-    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), ErrorCode> {
         if let Some(days) = self.max_spaces_key_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxSpacesKeyAgeDays");
+            return Err(ErrorCode::InvalidMaxSpacesKeyAgeDays);
         }
         if let Some(bits) = self.min_rsa_key_bits
             && !(1..=MAX_RSA_KEY_BITS).contains(&bits)
         {
-            return Err("invalid_minRsaKeyBits");
+            return Err(ErrorCode::InvalidMinRsaKeyBits);
         }
         if let Some(days) = self.min_log_retention_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_minLogRetentionDays");
+            return Err(ErrorCode::InvalidMinLogRetentionDays);
         }
         if let Some(days) = self.max_microvm_token_lifetime_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxMicrovmTokenLifetimeDays");
+            return Err(ErrorCode::InvalidMaxMicrovmTokenLifetimeDays);
         }
         if let Some(days) = self.eol_warning_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_eolWarningDays");
+            return Err(ErrorCode::InvalidEolWarningDays);
         }
         if let Some(hours) = self.max_backup_age_hours
             && !valid_hour_span(hours, now)
         {
-            return Err("invalid_maxBackupAgeHours");
+            return Err(ErrorCode::InvalidMaxBackupAgeHours);
         }
         if let Some(days) = self.min_certificate_validity_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_minCertificateValidityDays");
+            return Err(ErrorCode::InvalidMinCertificateValidityDays);
         }
         if let Some(days) = self.max_droplet_backup_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxDropletBackupAgeDays");
+            return Err(ErrorCode::InvalidMaxDropletBackupAgeDays);
         }
         if let Some(days) = self.max_volume_snapshot_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxVolumeSnapshotAgeDays");
+            return Err(ErrorCode::InvalidMaxVolumeSnapshotAgeDays);
         }
         if let Some(days) = self.max_secret_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxSecretAgeDays");
+            return Err(ErrorCode::InvalidMaxSecretAgeDays);
         }
         if let Some(days) = self.max_scan_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxScanAgeDays");
+            return Err(ErrorCode::InvalidMaxScanAgeDays);
         }
         if let Some(days) = self.max_finding_age_days
             && !valid_day_span(days, now)
         {
-            return Err("invalid_maxFindingAgeDays");
+            return Err(ErrorCode::InvalidMaxFindingAgeDays);
         }
         Ok(())
     }

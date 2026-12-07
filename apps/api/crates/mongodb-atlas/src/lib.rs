@@ -6,6 +6,6 @@ pub mod mongodb_atlas_connector;
 
 use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster};
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, config, oidc_provider, people,
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_provider, people,
     server_secret, valid_id,
 };

@@ -1885,43 +1885,43 @@ fn numeric_parameter_bounds_reject_u32_max_and_replay_never_panics() {
     assert!(full_parameters().validate(now).is_ok());
 
     let cases: &[ParamCase] = &[
-        ("invalid_maxSpacesKeyAgeDays", |p| {
+        ("invalid_max_spaces_key_age_days", |p| {
             p.max_spaces_key_age_days = Some(u32::MAX);
         }),
-        ("invalid_minRsaKeyBits", |p| {
+        ("invalid_min_rsa_key_bits", |p| {
             p.min_rsa_key_bits = Some(u32::MAX);
         }),
-        ("invalid_minRsaKeyBits", |p| {
+        ("invalid_min_rsa_key_bits", |p| {
             p.min_rsa_key_bits = Some(0);
         }),
-        ("invalid_minLogRetentionDays", |p| {
+        ("invalid_min_log_retention_days", |p| {
             p.min_log_retention_days = Some(u32::MAX);
         }),
-        ("invalid_maxMicrovmTokenLifetimeDays", |p| {
+        ("invalid_max_microvm_token_lifetime_days", |p| {
             p.max_microvm_token_lifetime_days = Some(u32::MAX);
         }),
-        ("invalid_eolWarningDays", |p| {
+        ("invalid_eol_warning_days", |p| {
             p.eol_warning_days = Some(u32::MAX);
         }),
-        ("invalid_maxBackupAgeHours", |p| {
+        ("invalid_max_backup_age_hours", |p| {
             p.max_backup_age_hours = Some(u32::MAX);
         }),
-        ("invalid_minCertificateValidityDays", |p| {
+        ("invalid_min_certificate_validity_days", |p| {
             p.min_certificate_validity_days = Some(u32::MAX);
         }),
-        ("invalid_maxDropletBackupAgeDays", |p| {
+        ("invalid_max_droplet_backup_age_days", |p| {
             p.max_droplet_backup_age_days = Some(u32::MAX);
         }),
-        ("invalid_maxVolumeSnapshotAgeDays", |p| {
+        ("invalid_max_volume_snapshot_age_days", |p| {
             p.max_volume_snapshot_age_days = Some(u32::MAX);
         }),
-        ("invalid_maxSecretAgeDays", |p| {
+        ("invalid_max_secret_age_days", |p| {
             p.max_secret_age_days = Some(u32::MAX);
         }),
-        ("invalid_maxScanAgeDays", |p| {
+        ("invalid_max_scan_age_days", |p| {
             p.max_scan_age_days = Some(u32::MAX);
         }),
-        ("invalid_maxFindingAgeDays", |p| {
+        ("invalid_max_finding_age_days", |p| {
             p.max_finding_age_days = Some(u32::MAX);
         }),
     ];
@@ -1929,7 +1929,10 @@ fn numeric_parameter_bounds_reject_u32_max_and_replay_never_panics() {
     for &(expected_err, mutate) in cases {
         let mut params = full_parameters();
         mutate(&mut params);
-        assert_eq!(params.validate(now), Err(expected_err));
+        assert_eq!(
+            params.validate(now).map_err(|code| code.as_str()),
+            Err(expected_err)
+        );
     }
 
     // Stored/replayed receipt with u32::MAX in EVERY numeric parameter must never panic
@@ -2608,7 +2611,7 @@ async fn empty_envelopes_fail_closed_and_nullable_map_values_decode_safely() {
     );
     // Must never turn HTTP 200 `{}` into a false Passed verdict
     assert_eq!(
-        eval(DATABASE_FIREWALL_RESTRICTED, &inputs).outcome(),
+        eval(DATABASE_TRUSTED_SOURCES_RESTRICTED, &inputs).outcome(),
         Outcome::InsufficientEvidence
     );
     assert_eq!(

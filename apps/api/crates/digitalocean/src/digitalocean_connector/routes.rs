@@ -8,7 +8,6 @@ use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -24,15 +23,15 @@ use super::{
     store_collected_run,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    errors,
     people::PersonRef,
 };
 
@@ -43,14 +42,6 @@ pub fn configured_for(ext: &Digitalocean, workspace: &str) -> Option<Arc<Config>
     ext.as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
 /// Request body to connect or update the DigitalOcean connector parameters.
@@ -74,7 +65,7 @@ pub struct ConnectRequest {
 #[serde(rename_all = "camelCase")]
 #[schema(as = DigitaloceanConflictError)]
 pub struct ConflictError {
-    pub error: &'static str,
+    pub error: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stored_target_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,44 +74,20 @@ pub struct ConflictError {
     pub detail: Option<String>,
 }
 
-pub enum RouteFailure {
-    Api(ApiFailure),
-    TargetChanged {
-        stored_target_id: String,
-        observed_target_id: String,
-    },
-}
-
-impl From<ApiFailure> for RouteFailure {
-    fn from(err: ApiFailure) -> Self {
-        Self::Api(err)
-    }
-}
-
-impl IntoResponse for RouteFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(err) => err.into_response(),
-            Self::TargetChanged {
-                stored_target_id,
-                observed_target_id,
-            } => {
-                let detail = format!(
-                    "DigitalOcean token now resolves to target '{observed_target_id}', expected stored target '{stored_target_id}'; reconnect to switch targets."
-                );
-                (
-                    StatusCode::CONFLICT,
-                    Json(ConflictError {
-                        error: "digitalocean_target_changed",
-                        stored_target_id: Some(stored_target_id),
-                        observed_target_id: Some(observed_target_id),
-                        detail: Some(detail),
-                    }),
-                )
-                    .into_response()
-            }
-        }
-    }
+fn target_changed(stored_target_id: String, observed_target_id: String) -> AppError {
+    let detail = format!(
+        "DigitalOcean token now resolves to target '{observed_target_id}', expected stored target '{stored_target_id}'; reconnect to switch targets."
+    );
+    AppError::with_payload(
+        StatusCode::CONFLICT,
+        ErrorCode::DigitaloceanTargetChanged,
+        ConflictError {
+            error: ErrorCode::DigitaloceanTargetChanged,
+            stored_target_id: Some(stored_target_id),
+            observed_target_id: Some(observed_target_id),
+            detail: Some(detail),
+        },
+    )
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -260,26 +227,24 @@ async fn admit_before_network(
     state: &AppState,
     ext: &Digitalocean,
     headers: &HeaderMap,
-) -> Result<(Member, Arc<Config>), ApiFailure> {
+) -> Result<(Member, Arc<Config>), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(ext, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(ext, &member.workspace_id).ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
-fn map_verify_error(error: SourceError) -> ApiFailure {
+fn map_verify_error(error: SourceError) -> AppError {
     match error {
-        SourceError::Authentication => {
-            api_error(StatusCode::CONFLICT, "digitalocean_token_refused")
-        }
+        SourceError::Authentication => errors::conflict(ErrorCode::DigitaloceanTokenRefused),
         SourceError::PermissionDenied => {
-            api_error(StatusCode::CONFLICT, "digitalocean_missing_account_scope")
+            errors::conflict(ErrorCode::DigitaloceanMissingAccountScope)
         }
         SourceError::PlanNotIncluded | SourceError::NotSupported => {
-            api_error(StatusCode::CONFLICT, "digitalocean_plan_restricted")
+            errors::conflict(ErrorCode::DigitaloceanPlanRestricted)
         }
-        _ => api_error(StatusCode::BAD_GATEWAY, "digitalocean_unavailable"),
+        _ => AppError::bad_gateway(ErrorCode::DigitaloceanUnavailable),
     }
 }
 
@@ -299,14 +264,14 @@ pub async fn read(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&ext, &member.workspace_id);
     let response = read_connection(&mut tx, config.as_deref(), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -331,20 +296,20 @@ pub async fn connect(
     ext: Digitalocean,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
 
     let parameters = payload.parameters.unwrap_or_default().normalized();
     if let Err(code) = parameters.validate(Utc::now()) {
-        return Err(api_error(StatusCode::BAD_REQUEST, code));
+        return Err(errors::invalid_code(code));
     }
     let plan = payload.plan.unwrap_or(Plan::Standard);
 
     let token = config
         .read_token_file()
         .await
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::DigitaloceanTokenUnreadable))?;
 
     // Upstream HTTP verification with NO database transaction open.
     let identity = config
@@ -356,14 +321,13 @@ pub async fn connect(
     let sealed = config
         .seal()
         .seal(&member.workspace_id, &identity.target_id, &token)
-        .ok_or_else(|| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "digitalocean_seal_unavailable",
-            )
-        })?;
+        .ok_or_else(|| AppError::internal(ErrorCode::DigitaloceanSealUnavailable))?;
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
     let resources = vec![identity.target_id.clone()];
@@ -375,7 +339,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -384,7 +348,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -393,7 +357,7 @@ pub async fn connect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     store::connect(
         &mut tx,
@@ -407,7 +371,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     health::record_change(
         &mut tx,
@@ -419,7 +383,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -428,12 +392,12 @@ pub async fn connect(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let response = read_connection(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -455,10 +419,14 @@ pub async fn verify(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, RouteFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let stored = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(
             &mut conn,
             &member.workspace_id,
@@ -467,8 +435,8 @@ pub async fn verify(
         .await?;
         store::connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(not_found)?
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?
     };
     let token = config
         .seal()
@@ -477,7 +445,7 @@ pub async fn verify(
             &stored.target_id,
             &stored.sealed_token,
         )
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_refused"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::DigitaloceanTokenRefused))?;
 
     // Upstream HTTP verification with NO database transaction open.
     let identity = match config
@@ -487,7 +455,11 @@ pub async fn verify(
     {
         Ok(identity) => identity,
         Err(error) => {
-            let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+            let mut tx = state
+                .pool
+                .begin()
+                .await
+                .map_err(errors::database_unavailable)?;
             access::require_same_member(&mut tx, &state, &headers, &member).await?;
             if connector_inventory::disconnected_held(
                 &mut tx,
@@ -495,13 +467,13 @@ pub async fn verify(
                 Provider::Digitalocean,
             )
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             {
-                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+                return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
             }
             if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 let change = match error {
                     SourceError::Authentication => HealthChange {
@@ -520,26 +492,30 @@ pub async fn verify(
                     change,
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            return Err(map_verify_error(error).into());
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            return Err(map_verify_error(error));
         }
     };
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Digitalocean)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
 
     if identity.target_id != stored.target_id {
         if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             health::record_change(
                 &mut tx,
@@ -551,18 +527,15 @@ pub async fn verify(
                 },
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         }
-        tx.commit().await.map_err(access::unavailable)?;
-        return Err(RouteFailure::TargetChanged {
-            stored_target_id: stored.target_id,
-            observed_target_id: identity.target_id,
-        });
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(target_changed(stored.target_id, identity.target_id));
     }
 
     if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         store::refresh_target_name(
             &mut tx,
@@ -572,7 +545,7 @@ pub async fn verify(
             None,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         health::record_change(
             &mut tx,
             &member.workspace_id,
@@ -583,13 +556,13 @@ pub async fn verify(
             },
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
 
     let response = read_connection(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -610,13 +583,17 @@ pub async fn run_now(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, RouteFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let run_deadline = deadline();
 
     // Acquire lease and snapshot connection metadata in a short transaction.
     let (stored, claim) = {
-        let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         connector_inventory::require_connected(
             &mut tx,
@@ -626,21 +603,25 @@ pub async fn run_now(
         .await?;
         let stored = store::connection(&mut tx, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(not_found)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
         let claim = store::claim_now(&mut tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_run_in_progress"))?;
-        tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(|| errors::conflict(ErrorCode::DigitaloceanRunInProgress))?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         (stored, claim)
     };
 
     // Perform read-only upstream HTTP collection with NO database transaction open.
     let collected = collect_for_stored(&config, &stored, run_deadline).await;
 
-    let write_outcome: Result<Connection, RouteFailure> = async {
-        let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let write_outcome: Result<Connection, AppError> = async {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         match store_collected_run(
             &mut tx,
@@ -658,32 +639,29 @@ pub async fn run_now(
             Ok(_run_id) => {
                 let response = read_connection(&mut tx, Some(&config), &member)
                     .await
-                    .map_err(access::unavailable)?;
-                tx.commit().await.map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
+                tx.commit().await.map_err(errors::database_unavailable)?;
                 Ok(response)
             }
             Err(RunError::TargetChanged { stored, observed }) => {
-                tx.commit().await.map_err(access::unavailable)?;
-                Err(RouteFailure::TargetChanged {
-                    stored_target_id: stored,
-                    observed_target_id: observed,
-                })
+                tx.commit().await.map_err(errors::database_unavailable)?;
+                Err(target_changed(stored, observed))
             }
-            Err(RunError::Disconnected) => {
-                Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into())
-            }
-            Err(RunError::NotConnected) => Err(not_found().into()),
+            Err(RunError::Disconnected) => Err(errors::conflict(ErrorCode::ConnectorDisconnected)),
+            Err(RunError::NotConnected) => Err(errors::not_found()),
             Err(RunError::Superseded) => {
-                Err(api_error(StatusCode::CONFLICT, "digitalocean_run_superseded").into())
+                Err(errors::conflict(ErrorCode::DigitaloceanRunSuperseded))
             }
             Err(RunError::ConnectionChanged) => {
-                Err(api_error(StatusCode::CONFLICT, "digitalocean_connection_changed").into())
+                Err(errors::conflict(ErrorCode::DigitaloceanConnectionChanged))
             }
-            Err(RunError::Store) => Err(api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "digitalocean_run_unavailable",
-            )
-            .into()),
+            Err(RunError::Store) => {
+                tracing::error!(
+                    code = ErrorCode::DigitaloceanRunUnavailable.as_str(),
+                    "Database operation failed"
+                );
+                Err(AppError::internal(ErrorCode::DigitaloceanRunUnavailable))
+            }
         }
     }
     .await;
@@ -717,24 +695,21 @@ pub async fn configure_schedule(
     ext: Digitalocean,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&ext, &member.workspace_id).ok_or_else(not_found)?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if store::connection(&mut tx, &member.workspace_id, false)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .is_none()
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     if payload.enabled {
         connector_inventory::require_connected(
@@ -752,7 +727,7 @@ pub async fn configure_schedule(
         payload.enabled,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -761,11 +736,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = read_connection(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -785,16 +760,16 @@ pub async fn disconnect(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&ext, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
 
     if let Some(existing) =
         connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Digitalocean)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     {
         connector_inventory::store::lock(
             &mut tx,
@@ -804,19 +779,19 @@ pub async fn disconnect(
             &member.member_id,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     let _stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let response = read_connection(&mut tx, Some(&config), &member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }

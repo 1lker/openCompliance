@@ -25,6 +25,7 @@ use super::client::{
     Team, TeamApp, TeamInvitation, TeamMember, TeamPreferences, TelemetryDrain,
 };
 use crate::{
+    ErrorCode,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome, Provider, RuleIdentity, Target, portable,
@@ -510,7 +511,7 @@ pub(crate) fn valid_archive_months(now: DateTime<Utc>, months: u32) -> bool {
 impl Parameters {
     /// Validates every numeric parameter against vendor/RFC bounds and checked date/calendar
     /// computability at `now`. Returns a static error code naming the offending parameter.
-    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), ErrorCode> {
         // IPv4 CIDR prefix length is 0..=32 per RFC 4632 section 3.1
         // (https://datatracker.ietf.org/doc/html/rfc4632#section-3.1) and Heroku Trusted IP Ranges
         // (https://devcenter.heroku.com/articles/private-spaces#trusted-ip-ranges).
@@ -518,53 +519,53 @@ impl Parameters {
             .min_ipv4_prefix_length
             .is_some_and(|prefix| prefix > 32)
         {
-            return Err("invalid_min_ipv4_prefix_length");
+            return Err(ErrorCode::InvalidMinIpv4PrefixLength);
         }
         if self
             .min_archive_months
             .is_some_and(|months| !valid_archive_months(now, months))
         {
-            return Err("invalid_min_archive_months");
+            return Err(ErrorCode::InvalidMinArchiveMonths);
         }
         if self
             .leaver_grace_days
             .is_some_and(|days| !valid_day_span(now, days))
         {
-            return Err("invalid_leaver_grace_days");
+            return Err(ErrorCode::InvalidLeaverGraceDays);
         }
         if self
             .max_pending_invitation_days
             .is_some_and(|days| !valid_day_span(now, days))
         {
-            return Err("invalid_max_pending_invitation_days");
+            return Err(ErrorCode::InvalidMaxPendingInvitationDays);
         }
         if self
             .max_token_age_days
             .is_some_and(|days| !valid_day_span(now, days))
         {
-            return Err("invalid_max_token_age_days");
+            return Err(ErrorCode::InvalidMaxTokenAgeDays);
         }
         if self
             .max_ssh_key_age_days
             .is_some_and(|days| !valid_day_span(now, days))
         {
-            return Err("invalid_max_ssh_key_age_days");
+            return Err(ErrorCode::InvalidMaxSshKeyAgeDays);
         }
         if self
             .min_cert_days_remaining
             .is_some_and(|days| !valid_day_span(now, days))
         {
-            return Err("invalid_min_cert_days_remaining");
+            return Err(ErrorCode::InvalidMinCertDaysRemaining);
         }
         if let (Some(min), Some(max)) = (self.min_team_admins, self.max_team_admins)
             && min > max
         {
-            return Err("invalid_team_admin_bounds");
+            return Err(ErrorCode::InvalidTeamAdminBounds);
         }
         if let (Some(min), Some(max)) = (self.min_enterprise_managers, self.max_enterprise_managers)
             && min > max
         {
-            return Err("invalid_enterprise_manager_bounds");
+            return Err(ErrorCode::InvalidEnterpriseManagerBounds);
         }
         Ok(())
     }

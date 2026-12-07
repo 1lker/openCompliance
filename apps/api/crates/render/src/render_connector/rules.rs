@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
+    ErrorCode,
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome as ContractOutcome, Provider,
         RuleIdentity, catalog::CatalogRule,
@@ -611,74 +612,74 @@ fn normalize_list(
 impl Parameters {
     /// Validates every numeric parameter against Render's documented bounds or `chrono`'s exact
     /// representable calendar range. Returns an API error code naming the invalid parameter.
-    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self) -> Result<(), ErrorCode> {
         let max_days = max_chrono_days();
         let max_hours = max_chrono_hours();
         if self.leaver_grace_days.is_some_and(|days| days > max_days) {
-            return Err("invalid_leaver_grace_days");
+            return Err(ErrorCode::InvalidLeaverGraceDays);
         }
         // Source: https://render.com/docs/audit-logs (90-day guaranteed retention / export window)
         if self
             .audit_log_lookback_days
             .is_some_and(|days| days == 0 || days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS)
         {
-            return Err("invalid_audit_log_lookback_days");
+            return Err(ErrorCode::InvalidAuditLogLookbackDays);
         }
         // Source: https://render.com/docs/audit-logs (90-day guaranteed retention / export window)
         if self
             .org_audit_log_lookback_days
             .is_some_and(|days| days == 0 || days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS)
         {
-            return Err("invalid_org_audit_log_lookback_days");
+            return Err(ErrorCode::InvalidOrgAuditLogLookbackDays);
         }
         if let (Some(lo), Some(hi)) = (self.min_admins, self.max_admins)
             && lo > hi
         {
-            return Err("invalid_min_admins");
+            return Err(ErrorCode::InvalidMinAdmins);
         }
         // Source: RFC 4632 Section 3.1 / https://render.com/docs/ip-allow-list
         if self
             .min_allowed_prefix_length
             .is_some_and(|prefix| prefix > MAX_IPV4_PREFIX_LENGTH)
         {
-            return Err("invalid_min_allowed_prefix_length");
+            return Err(ErrorCode::InvalidMinAllowedPrefixLength);
         }
         if self
             .initial_backup_grace_hours
             .is_some_and(|hours| hours > max_hours)
         {
-            return Err("invalid_initial_backup_grace_hours");
+            return Err(ErrorCode::InvalidInitialBackupGraceHours);
         }
         // Source: https://render.com/docs/postgresql-backups (3d Hobby, 7d Pro+)
         if self
             .min_recovery_window_days
             .is_some_and(|days| days == 0 || days > RENDER_PITR_MAX_RETENTION_DAYS)
         {
-            return Err("invalid_min_recovery_window_days");
+            return Err(ErrorCode::InvalidMinRecoveryWindowDays);
         }
         if self
             .verification_grace_hours
             .is_some_and(|hours| hours > max_hours)
         {
-            return Err("invalid_verification_grace_hours");
+            return Err(ErrorCode::InvalidVerificationGraceHours);
         }
         if self
             .max_snapshot_age_hours
             .is_some_and(|hours| hours > max_hours)
         {
-            return Err("invalid_max_snapshot_age_hours");
+            return Err(ErrorCode::InvalidMaxSnapshotAgeHours);
         }
         if self
             .max_credential_age_days
             .is_some_and(|days| days > max_days)
         {
-            return Err("invalid_max_credential_age_days");
+            return Err(ErrorCode::InvalidMaxCredentialAgeDays);
         }
         if self
             .stale_credential_grace_days
             .is_some_and(|days| days > max_days)
         {
-            return Err("invalid_stale_credential_grace_days");
+            return Err(ErrorCode::InvalidStaleCredentialGraceDays);
         }
         Ok(())
     }

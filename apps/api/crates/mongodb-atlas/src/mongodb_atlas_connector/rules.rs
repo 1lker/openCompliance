@@ -29,6 +29,7 @@ pub(crate) use self::catalog::{
 };
 pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT};
 use crate::{
+    ErrorCode,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome, Provider, RuleIdentity, Target, portable,
@@ -327,103 +328,103 @@ impl Parameters {
     ///
     /// Calendar day/hour offset parameters are bounded by [`max_calendar_offset_days`] /
     /// [`max_calendar_offset_hours`] so `chrono` date arithmetic cannot overflow.
-    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self) -> Result<(), ErrorCode> {
         let max_days = max_calendar_offset_days();
         let max_hours = max_calendar_offset_hours();
 
         if let (Some(min), Some(max)) = (self.min_org_owners, self.max_org_owners)
             && min > max
         {
-            return Err("invalid_min_org_owners");
+            return Err(ErrorCode::InvalidMinOrgOwners);
         }
         if let Some(days) = self.leaver_grace_days
             && days > max_days
         {
-            return Err("invalid_leaver_grace_days");
+            return Err(ErrorCode::InvalidLeaverGraceDays);
         }
         if let Some(days) = self.max_user_inactivity_days
             && days > max_days
         {
-            return Err("invalid_max_user_inactivity_days");
+            return Err(ErrorCode::InvalidMaxUserInactivityDays);
         }
         if let Some(days) = self.max_pending_invite_days
             && days > max_days
         {
-            return Err("invalid_max_pending_invite_days");
+            return Err(ErrorCode::InvalidMaxPendingInviteDays);
         }
         if let Some(hours) = self.max_secret_validity_hours
             && !(8..=8760).contains(&hours)
         {
-            return Err("invalid_max_secret_validity_hours");
+            return Err(ErrorCode::InvalidMaxSecretValidityHours);
         }
         if let Some(days) = self.max_secret_age_days
             && days > max_days
         {
-            return Err("invalid_max_secret_age_days");
+            return Err(ErrorCode::InvalidMaxSecretAgeDays);
         }
         if let Some(days) = self.max_unused_secret_days
             && days > max_days
         {
-            return Err("invalid_max_unused_secret_days");
+            return Err(ErrorCode::InvalidMaxUnusedSecretDays);
         }
         if let Some(days) = self.min_cert_days_remaining
             && days > max_days
         {
-            return Err("invalid_min_cert_days_remaining");
+            return Err(ErrorCode::InvalidMinCertDaysRemaining);
         }
         if let Some(abs) = self.max_absolute_session_timeout_seconds
             && !(3_600..=43_200).contains(&abs)
         {
-            return Err("invalid_max_absolute_session_timeout_seconds");
+            return Err(ErrorCode::InvalidMaxAbsoluteSessionTimeoutSeconds);
         }
         if let Some(idle) = self.max_idle_session_timeout_seconds {
             let abs_cap = self
                 .max_absolute_session_timeout_seconds
                 .unwrap_or(catalog::DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS);
             if !(300..=43_200).contains(&idle) || idle > abs_cap {
-                return Err("invalid_max_idle_session_timeout_seconds");
+                return Err(ErrorCode::InvalidMaxIdleSessionTimeoutSeconds);
             }
         }
         if let Some(days) = self.lookback_days
             && days > max_days
         {
-            return Err("invalid_lookback_days");
+            return Err(ErrorCode::InvalidLookbackDays);
         }
         if let Some(prefix) = self.min_allowed_cidr_prefix_length
             && prefix > 128
         {
-            return Err("invalid_min_allowed_cidr_prefix_length");
+            return Err(ErrorCode::InvalidMinAllowedCidrPrefixLength);
         }
         if let Some(tls) = &self.minimum_tls_protocol {
             let trimmed = tls.trim().to_ascii_uppercase();
             if trimmed != "TLS1_2" && trimmed != "TLS1_3" {
-                return Err("invalid_minimum_tls_protocol");
+                return Err(ErrorCode::InvalidMinimumTlsProtocol);
             }
         }
         if let Some(hours) = self.max_snapshot_age_hours
             && hours > max_hours
         {
-            return Err("invalid_max_snapshot_age_hours");
+            return Err(ErrorCode::InvalidMaxSnapshotAgeHours);
         }
         if let Some(days) = self.min_restore_window_days
             && (days == 0 || days > i32::MAX as u32)
         {
-            return Err("invalid_min_restore_window_days");
+            return Err(ErrorCode::InvalidMinRestoreWindowDays);
         }
         if let Some(days) = self.min_snapshot_retention_days
             && days > max_days
         {
-            return Err("invalid_min_snapshot_retention_days");
+            return Err(ErrorCode::InvalidMinSnapshotRetentionDays);
         }
         if let Some(days) = self.max_open_alert_age_days
             && days > max_days
         {
-            return Err("invalid_max_open_alert_age_days");
+            return Err(ErrorCode::InvalidMaxOpenAlertAgeDays);
         }
         if let Some(days) = self.max_restore_test_age_days
             && days > max_days
         {
-            return Err("invalid_max_restore_test_age_days");
+            return Err(ErrorCode::InvalidMaxRestoreTestAgeDays);
         }
         Ok(())
     }

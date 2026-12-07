@@ -1875,7 +1875,10 @@ fn parameters_validate_bounds_and_u32_max_replay_never_panics_or_ooms() {
         ),
     ];
     for (params, expected_err) in cases {
-        assert_eq!(params.validate(now), Err(expected_err));
+        assert_eq!(
+            params.validate(now).map_err(|code| code.as_str()),
+            Err(expected_err)
+        );
     }
 
     // Admin/manager bounds accept u32::MAX when min <= max (no arbitrary cap).

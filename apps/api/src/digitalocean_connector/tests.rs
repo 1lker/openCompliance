@@ -171,7 +171,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
         StatusCode::BAD_REQUEST,
         "{bad_param_body}"
     );
-    assert_eq!(bad_param_body["error"], "invalid_eolWarningDays");
+    assert_eq!(bad_param_body["error"], "invalid_eol_warning_days");
 
     // 1. Connect using server-side secret file (no raw token in body)
     let (status, connected) = post(
