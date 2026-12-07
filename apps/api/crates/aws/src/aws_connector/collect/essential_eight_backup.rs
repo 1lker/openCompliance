@@ -79,11 +79,10 @@ pub(crate) type RegionalBackupPlans = Vec<(
 pub(crate) type RegionalProtected = Vec<(String, Result<Vec<ProtectedResource>, CallError>)>;
 pub(crate) type RegionalVaultPolicies =
     Vec<(String, Vec<(String, Result<Option<String>, CallError>)>)>;
+type PlanSelectionEntry = (String, Result<BackupSelection, CallError>);
+type PlanSelectionsByPlan = Vec<(String, Result<Vec<PlanSelectionEntry>, CallError>)>;
 pub(crate) struct PlanRegionRead {
-    selections_by_plan: Vec<(
-        String,
-        Result<Vec<(String, Result<BackupSelection, CallError>)>, CallError>,
-    )>,
+    selections_by_plan: PlanSelectionsByPlan,
     jobs: Result<Vec<BackupJob>, CallError>,
 }
 pub(crate) type RegionalPlanReads = Vec<(String, PlanRegionRead)>;

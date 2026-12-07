@@ -4625,7 +4625,7 @@ fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
         );
     }
 
-    for entry in &ESSENTIAL_EIGHT_CATALOG {
+    for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(
             !entry.how_to_fix.contains("OPEN_COMPLIANCE_GCP_"),
             "{} how_to_fix must not mention removed env vars",
