@@ -2,22 +2,19 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
+import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   DECISION_CATEGORY_LABELS,
@@ -135,7 +132,6 @@ export function ManagementReviewFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const initialReview = existing?.review;
   const initialStateRef = useRef({
     title: initialReview?.title ?? "",
@@ -361,14 +357,12 @@ export function ManagementReviewFormDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <DateField
         label="Meeting date (UTC)"
         value={toDateValue(reviewDate)}
         onChange={(value) => setReviewDate(value ?? "")}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Meeting summary"
@@ -381,9 +375,9 @@ export function ManagementReviewFormDrawer({
       />
 
       <Divider />
-      <VStack gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={3} accessibilityLevel={2}>Attendees</Heading>
+      <PeekBlock
+        title="Attendees"
+        actions={(
           <Button
             label="Add attendee"
             variant="secondary"
@@ -391,150 +385,150 @@ export function ManagementReviewFormDrawer({
             isDisabled={busy}
             onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
           />
-        </HStack>
-        <Text type="supporting" color="secondary">
-          Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
-        </Text>
-        {attendeesTooMany && (
-          <Banner
-            status="error"
-            role="alert"
-            title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
-          />
         )}
-        {attendees.map((attendee, index) => {
-          const nameTooLong = attendee.name.trim().length > GOVERNANCE_TITLE_MAX;
-          const roleTooLong = attendee.roleTitle.trim().length > GOVERNANCE_TITLE_MAX;
-          return (
-            <VStack key={index} gap={2}>
-              <Grid columns={narrow ? 1 : 2} gap={2}>
-                <TextInput
-                  label={`Attendee ${index + 1} name`}
-                  value={attendee.name}
-                  onChange={(name) => updateAttendee(index, { name })}
-                  status={nameTooLong
-                    ? { type: "error", message: `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.` }
-                    : undefined}
-                  isOptional
-                  isDisabled={busy}
-                  width="100%"
-                />
-                <TextInput
-                  label={`Attendee ${index + 1} role`}
-                  value={attendee.roleTitle}
-                  onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
-                  status={roleTooLong
-                    ? { type: "error", message: `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.` }
-                    : undefined}
-                  isOptional
-                  isDisabled={busy}
-                  width="100%"
-                />
-              </Grid>
-              {attendees.length > 1 && (
-                <HStack justify="end">
-                  <Button
-                    label="Remove"
-                    variant="ghost"
-                    size="sm"
+      >
+        <ContentStack>
+          <Text type="supporting" color="secondary">
+            Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
+          </Text>
+          {attendeesTooMany && (
+            <Banner
+              status="error"
+              role="alert"
+              title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
+            />
+          )}
+          {attendees.map((attendee, index) => {
+            const nameTooLong = attendee.name.trim().length > GOVERNANCE_TITLE_MAX;
+            const roleTooLong = attendee.roleTitle.trim().length > GOVERNANCE_TITLE_MAX;
+            return (
+              <TightStack key={index}>
+                <FormRow>
+                  <TextInput
+                    label={`Attendee ${index + 1} name`}
+                    value={attendee.name}
+                    onChange={(name) => updateAttendee(index, { name })}
+                    status={nameTooLong
+                      ? { type: "error", message: `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.` }
+                      : undefined}
+                    isOptional
                     isDisabled={busy}
-                    onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
                   />
-                </HStack>
-              )}
-            </VStack>
-          );
-        })}
-      </VStack>
+                  <TextInput
+                    label={`Attendee ${index + 1} role`}
+                    value={attendee.roleTitle}
+                    onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
+                    status={roleTooLong
+                      ? { type: "error", message: `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.` }
+                      : undefined}
+                    isOptional
+                    isDisabled={busy}
+                  />
+                </FormRow>
+                {attendees.length > 1 && (
+                  <Actions align="end">
+                    <Button
+                      label="Remove"
+                      variant="ghost"
+                      size="sm"
+                      isDisabled={busy}
+                      onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
+                    />
+                  </Actions>
+                )}
+              </TightStack>
+            );
+          })}
+        </ContentStack>
+      </PeekBlock>
 
       <Divider />
-      <VStack gap={3}>
-        <Heading level={3} accessibilityLevel={2}>Required inputs checklist (8 items)</Heading>
-        <Text type="supporting" color="secondary">
-          Every input must be addressed with a summary, or marked not applicable with a reason, before this review can be marked complete.
-        </Text>
-        {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
-          const current = inputs.find((item) => item.key === canonical.key) ?? {
-            key: canonical.key,
-            status: "pending" as const,
-            summary: "",
-            notApplicableReason: "",
-          };
-          return (
-            <VStack key={canonical.key} gap={2}>
-              <Text type="label">{canonical.order}. {canonical.topic}</Text>
-              <Text type="supporting" color="secondary">{canonical.guidance}</Text>
-              <Selector
-                label={`Status for ${canonical.topic}`}
-                isLabelHidden
-                options={INPUT_STATUS_OPTIONS}
-                value={current.status}
-                onChange={(value) => {
-                  if (value === "pending" || value === "addressed" || value === "not_applicable") {
-                    updateInput(canonical.key, { status: value });
-                  }
-                }}
-                isDisabled={busy}
-                width="100%"
-              />
-              {current.status === "addressed" && (
-                <TextArea
-                  label={`Summary for ${canonical.topic}`}
-                  value={current.summary ?? ""}
-                  onChange={(value) => updateInput(canonical.key, { summary: value })}
-                  rows={2}
-                  maxLength={GOVERNANCE_TEXT_MAX}
+      <PeekBlock title="Required inputs checklist (8 items)">
+        <ContentStack>
+          <Text type="supporting" color="secondary">
+            Every input must be addressed with a summary, or marked not applicable with a reason, before this review can be marked complete.
+          </Text>
+          {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
+            const current = inputs.find((item) => item.key === canonical.key) ?? {
+              key: canonical.key,
+              status: "pending" as const,
+              summary: "",
+              notApplicableReason: "",
+            };
+            return (
+              <TightStack key={canonical.key}>
+                <Text type="label">{canonical.order}. {canonical.topic}</Text>
+                <Text type="supporting" color="secondary">{canonical.guidance}</Text>
+                <Selector
+                  label={`Status for ${canonical.topic}`}
+                  isLabelHidden
+                  options={INPUT_STATUS_OPTIONS}
+                  value={current.status}
+                  onChange={(value) => {
+                    if (value === "pending" || value === "addressed" || value === "not_applicable") {
+                      updateInput(canonical.key, { status: value });
+                    }
+                  }}
                   isDisabled={busy}
                 />
-              )}
-              {current.status === "not_applicable" && (
-                <TextArea
-                  label={`Reason not applicable for ${canonical.topic}`}
-                  value={current.notApplicableReason ?? ""}
-                  onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
-                  rows={2}
-                  maxLength={GOVERNANCE_TEXT_MAX}
-                  isDisabled={busy}
-                />
-              )}
-              <Divider />
-            </VStack>
-          );
-        })}
-      </VStack>
+                {current.status === "addressed" && (
+                  <TextArea
+                    label={`Summary for ${canonical.topic}`}
+                    value={current.summary ?? ""}
+                    onChange={(value) => updateInput(canonical.key, { summary: value })}
+                    rows={2}
+                    maxLength={GOVERNANCE_TEXT_MAX}
+                    isDisabled={busy}
+                  />
+                )}
+                {current.status === "not_applicable" && (
+                  <TextArea
+                    label={`Reason not applicable for ${canonical.topic}`}
+                    value={current.notApplicableReason ?? ""}
+                    onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
+                    rows={2}
+                    maxLength={GOVERNANCE_TEXT_MAX}
+                    isDisabled={busy}
+                  />
+                )}
+                <Divider />
+              </TightStack>
+            );
+          })}
+        </ContentStack>
+      </PeekBlock>
 
-      <VStack gap={3}>
-        <Heading level={3} accessibilityLevel={2}>Linked audits and corrective actions</Heading>
-        <MultiSelector
-          label="Internal audits reviewed"
-          placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
-          options={auditOptions}
-          value={internalAuditIds}
-          onChange={setInternalAuditIds}
-          status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
-          isOptional
-          isLoading={loadingLinks}
-          isDisabled={busy}
-          width="100%"
-        />
-        <MultiSelector
-          label="Nonconformities and corrective actions reviewed"
-          placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
-          options={nonconformityOptions}
-          value={nonconformityIds}
-          onChange={setNonconformityIds}
-          status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
-          isOptional
-          isLoading={loadingLinks}
-          isDisabled={busy}
-          width="100%"
-        />
-      </VStack>
+      <PeekBlock title="Linked audits and corrective actions">
+        <ContentStack>
+          <MultiSelector
+            label="Internal audits reviewed"
+            placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
+            options={auditOptions}
+            value={internalAuditIds}
+            onChange={setInternalAuditIds}
+            status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
+            isOptional
+            isLoading={loadingLinks}
+            isDisabled={busy}
+          />
+          <MultiSelector
+            label="Nonconformities and corrective actions reviewed"
+            placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
+            options={nonconformityOptions}
+            value={nonconformityIds}
+            onChange={setNonconformityIds}
+            status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
+            isOptional
+            isLoading={loadingLinks}
+            isDisabled={busy}
+          />
+        </ContentStack>
+      </PeekBlock>
 
       <Divider />
-      <VStack gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={3} accessibilityLevel={2}>Decisions and outputs</Heading>
+      <PeekBlock
+        title="Decisions and outputs"
+        actions={(
           <Button
             label="Add decision"
             variant="secondary"
@@ -542,56 +536,58 @@ export function ManagementReviewFormDrawer({
             isDisabled={busy}
             onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
           />
-        </HStack>
-        <Text type="supporting" color="secondary">
-          Record continual improvement decisions, changes to scope, policies or SoA, and resource allocations. Follow-up actions with owners and due dates can be added on the review page.
-        </Text>
-        {decisionsTooMany && (
-          <Banner
-            status="error"
-            role="alert"
-            title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
-          />
         )}
-        {decisions.map((decision, index) => (
-          <VStack key={index} gap={2}>
-            <Selector
-              label={`Decision ${index + 1} category`}
-              options={DECISION_CATEGORY_OPTIONS}
-              value={decision.category}
-              onChange={(value) => {
-                if (
-                  value === "continual_improvement"
-                  || value === "isms_changes"
-                  || value === "resource_allocation"
-                  || value === "general"
-                ) {
-                  updateDecision(index, { category: value });
-                }
-              }}
-              isDisabled={busy}
-              width="100%"
+      >
+        <ContentStack>
+          <Text type="supporting" color="secondary">
+            Record continual improvement decisions, changes to scope, policies or SoA, and resource allocations. Follow-up actions with owners and due dates can be added on the review page.
+          </Text>
+          {decisionsTooMany && (
+            <Banner
+              status="error"
+              role="alert"
+              title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
             />
-            <TextArea
-              label={`Decision ${index + 1} summary`}
-              value={decision.summary}
-              onChange={(value) => updateDecision(index, { summary: value })}
-              rows={2}
-              maxLength={GOVERNANCE_TEXT_MAX}
-              isDisabled={busy}
-            />
-            <HStack justify="end">
-              <Button
-                label="Remove decision"
-                variant="ghost"
-                size="sm"
+          )}
+          {decisions.map((decision, index) => (
+            <TightStack key={index}>
+              <Selector
+                label={`Decision ${index + 1} category`}
+                options={DECISION_CATEGORY_OPTIONS}
+                value={decision.category}
+                onChange={(value) => {
+                  if (
+                    value === "continual_improvement"
+                    || value === "isms_changes"
+                    || value === "resource_allocation"
+                    || value === "general"
+                  ) {
+                    updateDecision(index, { category: value });
+                  }
+                }}
                 isDisabled={busy}
-                onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
               />
-            </HStack>
-          </VStack>
-        ))}
-      </VStack>
+              <TextArea
+                label={`Decision ${index + 1} summary`}
+                value={decision.summary}
+                onChange={(value) => updateDecision(index, { summary: value })}
+                rows={2}
+                maxLength={GOVERNANCE_TEXT_MAX}
+                isDisabled={busy}
+              />
+              <Actions align="end">
+                <Button
+                  label="Remove decision"
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={busy}
+                  onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
+                />
+              </Actions>
+            </TightStack>
+          ))}
+        </ContentStack>
+      </PeekBlock>
     </FormDrawer>
   );
 }
@@ -690,7 +686,6 @@ export function AddReviewActionDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Details"
@@ -716,7 +711,6 @@ export function AddReviewActionDrawer({
         value={toDateValue(dueOn)}
         onChange={(value) => setDueOn(value ?? "")}
         isDisabled={busy}
-        width="100%"
       />
     </FormDrawer>
   );

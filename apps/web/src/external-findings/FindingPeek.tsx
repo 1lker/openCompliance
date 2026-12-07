@@ -1,17 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
+import { Facts, InlineRow, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingPeekSkeleton } from "./FindingsFeedback";
@@ -57,7 +54,6 @@ export function FindingPeek({
   onRetry,
   onOpenReportDrawer,
 }: FindingPeekProps) {
-  const narrow = useIsNarrow();
   const people = useMemberPeople(viewer);
   const details = detailState.kind === "ready" ? detailState.details : undefined;
   const title = details?.title ?? summary?.title ?? "External finding";
@@ -114,53 +110,48 @@ export function FindingPeek({
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
         />
       ) : details ? (
-        <VStack gap={5}>
-          {status && <LifecycleText kind="finding" state={status} />}
+        <>
+          <PeekBlock>
+            {status && <LifecycleText kind="finding" state={status} />}
+            <Facts placement="peek">
+              <MetadataListItem label="Assigned tester">
+                {people(details.tester ?? details.testerMemberId)}
+              </MetadataListItem>
+              <MetadataListItem label="Remediation owner">
+                {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
+              </MetadataListItem>
+              <MetadataListItem label="Assigned by">
+                {people(details.createdBy ?? details.createdByMemberId)}
+              </MetadataListItem>
+              <MetadataListItem label="Created">
+                <DateText value={details.createdAt} withTime />
+              </MetadataListItem>
+            </Facts>
+          </PeekBlock>
 
-          <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
-            <MetadataListItem label="Assigned tester">
-              {people(details.tester ?? details.testerMemberId)}
-            </MetadataListItem>
-            <MetadataListItem label="Remediation owner">
-              {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
-            </MetadataListItem>
-            <MetadataListItem label="Assigned by">
-              {people(details.createdBy ?? details.createdByMemberId)}
-            </MetadataListItem>
-            <MetadataListItem label="Created">
-              <DateText value={details.createdAt} withTime />
-            </MetadataListItem>
-          </MetadataList>
-
-          <Divider />
-
-          <VStack as="section" gap={2} aria-labelledby="finding-peek-scope">
-            <Heading level={3} accessibilityLevel={2} id="finding-peek-scope">Scope</Heading>
+          <PeekBlock title="Scope">
             <WrittenText as="p">{details.scope}</WrittenText>
-          </VStack>
+          </PeekBlock>
 
-          <Divider />
-
-          <VStack as="section" gap={2} aria-labelledby="finding-peek-sections">
-            <Heading level={3} accessibilityLevel={2} id="finding-peek-sections">Sections</Heading>
-            <VStack gap={2}>
-              <HStack justify="between" vAlign="center" gap={2}>
+          <PeekBlock title="Sections">
+            <TightStack>
+              <InlineRow justify="between">
                 <Link href={reportsTabHref}>Report history</Link>
                 {reportCountText && (
                   <Text type="supporting" color="secondary" hasTabularNumbers>{reportCountText}</Text>
                 )}
-              </HStack>
+              </InlineRow>
               {isOperator && !isDemoWorkspace && (
-                <HStack justify="between" vAlign="center" gap={2}>
+                <InlineRow justify="between">
                   <Link href={remediationTabHref}>Remediation</Link>
-                </HStack>
+                </InlineRow>
               )}
-              <HStack justify="between" vAlign="center" gap={2}>
+              <InlineRow justify="between">
                 <Link href={detailsTabHref}>Details</Link>
-              </HStack>
-            </VStack>
-          </VStack>
-        </VStack>
+              </InlineRow>
+            </TightStack>
+          </PeekBlock>
+        </>
       ) : null}
     </InfoDrawer>
   );

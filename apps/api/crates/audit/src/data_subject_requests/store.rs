@@ -23,15 +23,17 @@ use super::{
     },
 };
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::{self, Member},
-    api_error,
     audit_engagement::team_open,
     capabilities::{Capability, Reach},
     config::DueSoonWindow,
-    control_register::{PAGE_SIZE, TODAY_UTC, invalid, not_found, positive_id},
+    control_register::{PAGE_SIZE, TODAY_UTC},
+    errors::{self, conflict, invalid, invalid_code, not_found},
+    limits::TEXT_MAX,
     people::{self, PersonRef, person_json},
     route_guard::{Admits, Internal},
+    validation::positive_id,
 };
 
 /// Internal operators who may own a data subject request.
@@ -51,13 +53,13 @@ pub enum Reader {
     Reviewer,
 }
 
-pub fn reader_for(member: &Member) -> Result<Reader, ApiFailure> {
+pub fn reader_for(member: &Member) -> Result<Reader, AppError> {
     if member.is_dsr_operator() {
         Ok(Reader::Operator)
     } else if member.is_reviewer() {
         Ok(Reader::Reviewer)
     } else {
-        Err(crate::route_guard::wrong_role())
+        Err(crate::route_guard::wrong_role_error())
     }
 }
 
@@ -185,7 +187,7 @@ impl RawDsrRow {
         self,
         today: NaiveDate,
         due_soon_days: Option<u16>,
-    ) -> Result<DataSubjectRequestSummary, ApiFailure> {
+    ) -> Result<DataSubjectRequestSummary, AppError> {
         let intake_channel =
             DsrIntakeChannel::parse(&self.intake_channel).ok_or_else(internal_corrupt)?;
         let processing_role =
@@ -285,15 +287,15 @@ fn dsr_select_columns() -> String {
     )
 }
 
-fn internal_corrupt() -> ApiFailure {
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "dsr_unavailable")
+fn internal_corrupt() -> AppError {
+    AppError::internal(ErrorCode::DsrUnavailable)
 }
 
-pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]
@@ -302,7 +304,7 @@ struct SettingsRow {
     updated_at: DateTime<Utc>,
 }
 
-fn decode_retention_days(raw: Option<i32>) -> Result<Option<u16>, ApiFailure> {
+fn decode_retention_days(raw: Option<i32>) -> Result<Option<u16>, AppError> {
     raw.map(|days| u16::try_from(days).map_err(|_| internal_corrupt()))
         .transpose()
 }
@@ -311,7 +313,7 @@ pub async fn read_settings(
     connection: &mut PgConnection,
     workspace_id: &str,
     server_due_soon: Option<DueSoonWindow>,
-) -> Result<DsrSettings, ApiFailure> {
+) -> Result<DsrSettings, AppError> {
     let row = sqlx::query_as::<_, SettingsRow>(
         "SELECT retention_days, updated_at
          FROM dsr_workspace_settings
@@ -320,7 +322,7 @@ pub async fn read_settings(
     .bind(workspace_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (retention_days, updated_at) = match row {
         Some(row) => (
             decode_retention_days(row.retention_days)?,
@@ -340,7 +342,7 @@ pub async fn upsert_settings(
     member: &Member,
     retention_days: Option<u16>,
     server_due_soon: Option<DueSoonWindow>,
-) -> Result<DsrSettings, ApiFailure> {
+) -> Result<DsrSettings, AppError> {
     let row = sqlx::query_as::<_, SettingsRow>(
         "INSERT INTO dsr_workspace_settings (workspace_id, retention_days, updated_by_member_id)
          VALUES ($1, $2, $3)
@@ -355,7 +357,7 @@ pub async fn upsert_settings(
     .bind(&member.member_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_activity(
         connection,
         &member.workspace_id,
@@ -377,7 +379,7 @@ pub async fn record_activity(
     member_id: &str,
     kind: &str,
     dsr_id: Option<i64>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
          VALUES ($1, $2, $3, $4)",
@@ -388,7 +390,7 @@ pub async fn record_activity(
     .bind(dsr_id.map(|id| id.to_string()))
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -399,7 +401,7 @@ async fn record_dsr_event(
     kind: DsrEventKind,
     actor_member_id: &str,
     detail: Value,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO dsr_events (workspace_id, dsr_id, kind, actor_member_id, detail)
          VALUES ($1, $2, $3, $4, $5)",
@@ -411,7 +413,7 @@ async fn record_dsr_event(
     .bind(sqlx::types::Json(detail))
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -420,7 +422,7 @@ pub async fn record_reviewer_read(
     member: &Member,
     reader: Reader,
     dsr_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if reader != Reader::Reviewer {
         return Ok(());
     }
@@ -437,7 +439,7 @@ pub async fn record_reviewer_read(
     .bind(&member.member_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .rows_affected();
     if recorded == 0 {
         return Err(not_found());
@@ -470,7 +472,7 @@ pub async fn list(
         i64,
         Option<String>,
     ),
-    ApiFailure,
+    AppError,
 > {
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let search = query
@@ -514,7 +516,7 @@ pub async fn list(
     .bind(settings.retention_days.map(i32::from))
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let counts = DsrQueueCounts {
         total: raw_counts.total,
@@ -563,7 +565,7 @@ pub async fn list(
     .bind(search)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let raw_rows = sqlx::query_as::<_, RawDsrRow>(&format!(
         "SELECT {cols}
@@ -586,7 +588,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let today = today_utc(connection).await?;
     let mut requests = raw_rows
@@ -652,7 +654,7 @@ async fn load_event_page(
     workspace_id: &str,
     dsr_id: i64,
     before: Option<i64>,
-) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), ApiFailure> {
+) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), AppError> {
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::bigint
          FROM dsr_events
@@ -662,7 +664,7 @@ async fn load_event_page(
     .bind(dsr_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let raw_events = sqlx::query_as::<_, RawEventRow>(&format!(
         "SELECT e.id, e.kind, {actor} AS actor, e.occurred_at, e.detail
@@ -679,7 +681,7 @@ async fn load_event_page(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut events = raw_events
         .into_iter()
@@ -693,7 +695,7 @@ async fn load_event_page(
                 detail: row.detail,
             })
         })
-        .collect::<Result<Vec<_>, ApiFailure>>()?;
+        .collect::<Result<Vec<_>, AppError>>()?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -709,7 +711,7 @@ pub async fn list_events(
     reader: Reader,
     dsr_id: i64,
     before: Option<i64>,
-) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), ApiFailure> {
+) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let visible: bool = sqlx::query_scalar(&format!(
         "SELECT EXISTS (
@@ -724,7 +726,7 @@ pub async fn list_events(
     .bind(reviewer)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !visible {
         return Err(not_found());
     }
@@ -738,7 +740,7 @@ pub async fn read_requester_details_only(
     connection: &mut PgConnection,
     workspace_id: &str,
     dsr_id: i64,
-) -> Result<(String, Option<DateTime<Utc>>, Option<RequesterDetails>), ApiFailure> {
+) -> Result<(String, Option<DateTime<Utc>>, Option<RequesterDetails>), AppError> {
     let header = sqlx::query_as::<_, (String, Option<DateTime<Utc>>)>(
         "SELECT requester_ref, anonymised_at
          FROM data_subject_requests
@@ -748,7 +750,7 @@ pub async fn read_requester_details_only(
     .bind(dsr_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let details = sqlx::query_as::<_, RawRequesterRow>(
@@ -760,7 +762,7 @@ pub async fn read_requester_details_only(
     .bind(dsr_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .map(|row| RequesterDetails {
         full_name: row.full_name,
         contact_email: row.contact_email,
@@ -777,7 +779,7 @@ pub async fn load_detail(
     reader: Reader,
     settings: &DsrSettings,
     dsr_id: i64,
-) -> Result<DataSubjectRequestDetail, ApiFailure> {
+) -> Result<DataSubjectRequestDetail, AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let pause_join = pause_aggregate_join("d");
     let raw = sqlx::query_as::<_, RawDsrRow>(&format!(
@@ -794,7 +796,7 @@ pub async fn load_detail(
     .bind(reviewer)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let today = today_utc(connection).await?;
@@ -841,7 +843,7 @@ pub async fn load_detail(
     .bind(dsr_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let pauses: Vec<DsrClockPause> = raw_pauses
         .into_iter()
@@ -875,7 +877,7 @@ pub async fn load_detail(
     .bind(dsr_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let affected_systems = raw_systems
         .into_iter()
@@ -891,7 +893,7 @@ pub async fn load_detail(
                 note: row.note,
             })
         })
-        .collect::<Result<Vec<_>, ApiFailure>>()?;
+        .collect::<Result<Vec<_>, AppError>>()?;
 
     let selected_engagement_ids = if reader == Reader::Operator {
         sqlx::query_scalar::<_, String>(
@@ -904,7 +906,7 @@ pub async fn load_detail(
         .bind(dsr_id)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         Vec::new()
     };
@@ -924,7 +926,7 @@ pub async fn load_detail(
         .bind(dsr_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .map(|row| RequesterDetails {
             full_name: row.full_name,
             contact_email: row.contact_email,
@@ -991,7 +993,7 @@ pub async fn create(
     connection: &mut PgConnection,
     member: &Member,
     params: CreateParams,
-) -> Result<(StatusCode, i64), ApiFailure> {
+) -> Result<(StatusCode, i64), AppError> {
     if let Some((existing_id, existing_digest)) = sqlx::query_as::<_, (i64, Vec<u8>)>(
         "SELECT id, request_digest
          FROM data_subject_requests
@@ -1002,12 +1004,12 @@ pub async fn create(
     .bind(&params.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if existing_digest.as_slice() == params.request_digest.as_slice() {
             return Ok((StatusCode::OK, existing_id));
         }
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
 
     access::require_admitted_member(
@@ -1101,7 +1103,7 @@ pub async fn create(
     .bind(params.request_digest.as_slice())
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let dsr_id = if let Some(id) = inserted_id {
         id
@@ -1115,17 +1117,14 @@ pub async fn create(
     .bind(&params.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if existing_digest.as_slice() == params.request_digest.as_slice() {
             return Ok((StatusCode::OK, existing_id));
         }
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     } else {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "requester_ref_already_exists",
-        ));
+        return Err(conflict(ErrorCode::RequesterRefAlreadyExists));
     };
 
     if let Some(details) = params.requester_details {
@@ -1170,7 +1169,7 @@ async fn verify_scope_entries(
     connection: &mut PgConnection,
     workspace_id: &str,
     ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if ids.is_empty() {
         return Ok(());
     }
@@ -1183,7 +1182,7 @@ async fn verify_scope_entries(
     .bind(ids)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if found as usize != ids.len() {
         return Err(not_found());
     }
@@ -1195,7 +1194,7 @@ async fn replace_affected_systems(
     workspace_id: &str,
     dsr_id: i64,
     ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "DELETE FROM dsr_affected_systems
          WHERE workspace_id = $1 AND dsr_id = $2 AND NOT (scope_entry_id = ANY($3))",
@@ -1205,7 +1204,7 @@ async fn replace_affected_systems(
     .bind(ids)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if !ids.is_empty() {
         sqlx::query(
@@ -1218,7 +1217,7 @@ async fn replace_affected_systems(
         .bind(ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     Ok(())
 }
@@ -1228,7 +1227,7 @@ async fn upsert_requester_details(
     member: &Member,
     dsr_id: i64,
     details: Option<RequesterDetailsInput>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     match details {
         Some(details) => {
             sqlx::query(
@@ -1253,7 +1252,7 @@ async fn upsert_requester_details(
             .bind(&member.member_id)
             .execute(connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
         None => {
             sqlx::query(
@@ -1264,7 +1263,7 @@ async fn upsert_requester_details(
             .bind(dsr_id)
             .execute(connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
     }
     Ok(())
@@ -1287,7 +1286,7 @@ async fn lock_dsr(
     connection: &mut PgConnection,
     workspace_id: &str,
     dsr_id: i64,
-) -> Result<LockedDsr, ApiFailure> {
+) -> Result<LockedDsr, AppError> {
     sqlx::query_as::<_, LockedDsr>(
         "SELECT received_on, initial_due_on, extension_months, extended_due_on,
                 closed_at, anonymised_at, identity_verification_status,
@@ -1300,7 +1299,7 @@ async fn lock_dsr(
     .bind(dsr_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -1320,10 +1319,10 @@ pub async fn update(
     member: &Member,
     dsr_id: i64,
     params: UpdateParams,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     access::require_admitted_member(
         connection,
@@ -1385,7 +1384,7 @@ pub async fn update(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if let Some(details) = params.update_requester_details {
         upsert_requester_details(connection, member, dsr_id, details).await?;
@@ -1423,7 +1422,7 @@ pub async fn change_owner(
     member: &Member,
     dsr_id: i64,
     owner_member_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let _locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     access::require_admitted_member(
         connection,
@@ -1446,7 +1445,7 @@ pub async fn change_owner(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_dsr_event(
         connection,
@@ -1475,10 +1474,10 @@ pub async fn update_identity(
     status: DsrVerificationStatus,
     method: Option<Option<String>>,
     verified_on: Option<NaiveDate>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     let today = today_utc(connection).await?;
     let verified_date = match (status, verified_on) {
@@ -1502,7 +1501,7 @@ pub async fn update_identity(
     {
         let resume_day = verified_date.unwrap_or_else(|| today.max(paused_on));
         let days = pause_interval_days(paused_on, resume_day)
-            .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_resume_date"))?;
+            .map_err(|_| invalid_code(ErrorCode::InvalidResumeDate))?;
         let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
         let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
         compute_effective_due_on(
@@ -1525,7 +1524,7 @@ pub async fn update_identity(
         .bind(&member.member_id)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         record_dsr_event(
             connection,
             &member.workspace_id,
@@ -1561,7 +1560,7 @@ pub async fn update_identity(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_dsr_event(
         connection,
@@ -1587,7 +1586,7 @@ async fn active_pause(
     connection: &mut PgConnection,
     workspace_id: &str,
     dsr_id: i64,
-) -> Result<Option<(i64, NaiveDate)>, ApiFailure> {
+) -> Result<Option<(i64, NaiveDate)>, AppError> {
     sqlx::query_as::<_, (i64, NaiveDate)>(
         "SELECT id, paused_on
          FROM dsr_clock_pauses
@@ -1597,14 +1596,14 @@ async fn active_pause(
     .bind(dsr_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn completed_pause_days(
     connection: &mut PgConnection,
     workspace_id: &str,
     dsr_id: i64,
-) -> Result<i64, ApiFailure> {
+) -> Result<i64, AppError> {
     let intervals: Vec<i64> = sqlx::query_scalar(
         "SELECT paused_days::bigint
          FROM dsr_clock_pauses
@@ -1614,7 +1613,7 @@ async fn completed_pause_days(
     .bind(dsr_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     sum_pause_days(intervals).map_err(deadline_error)
 }
 
@@ -1625,25 +1624,25 @@ pub async fn pause_clock(
     reason: DsrPauseReason,
     paused_on: NaiveDate,
     note: Option<String>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     if matches!(
         locked.identity_verification_status.as_str(),
         "verified" | "not_needed"
     ) {
-        return Err(api_error(StatusCode::CONFLICT, "identity_already_verified"));
+        return Err(conflict(ErrorCode::IdentityAlreadyVerified));
     }
     if paused_on < locked.received_on {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_pause_date"));
+        return Err(invalid_code(ErrorCode::InvalidPauseDate));
     }
     if active_pause(connection, &member.workspace_id, dsr_id)
         .await?
         .is_some()
     {
-        return Err(api_error(StatusCode::CONFLICT, "clock_already_paused"));
+        return Err(conflict(ErrorCode::ClockAlreadyPaused));
     }
     let last_resumed_on: Option<NaiveDate> = sqlx::query_scalar(
         "SELECT MAX(resumed_on)
@@ -1654,9 +1653,9 @@ pub async fn pause_clock(
     .bind(dsr_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if last_resumed_on.is_some_and(|last| paused_on < last) {
-        return Err(api_error(StatusCode::CONFLICT, "pause_interval_overlaps"));
+        return Err(conflict(ErrorCode::PauseIntervalOverlaps));
     }
     let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
     let today = today_utc(connection).await?;
@@ -1682,7 +1681,7 @@ pub async fn pause_clock(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if locked.identity_verification_status == "pending" {
         sqlx::query(
@@ -1697,7 +1696,7 @@ pub async fn pause_clock(
         .bind(&member.member_id)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     record_dsr_event(
@@ -1725,18 +1724,18 @@ pub async fn resume_clock(
     member: &Member,
     dsr_id: i64,
     resumed_on: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     let Some((pause_id, paused_on)) =
         active_pause(connection, &member.workspace_id, dsr_id).await?
     else {
-        return Err(api_error(StatusCode::CONFLICT, "clock_not_paused"));
+        return Err(conflict(ErrorCode::ClockNotPaused));
     };
     let days = pause_interval_days(paused_on, resumed_on)
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_resume_date"))?;
+        .map_err(|_| invalid_code(ErrorCode::InvalidResumeDate))?;
     let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
     let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
     let today = today_utc(connection).await?;
@@ -1761,7 +1760,7 @@ pub async fn resume_clock(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -1773,7 +1772,7 @@ pub async fn resume_clock(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_dsr_event(
         connection,
@@ -1802,10 +1801,10 @@ pub async fn extend_deadline(
     additional_months: i32,
     extension_reason: Option<&str>,
     extension_notified_on: Option<NaiveDate>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
     let extended_due_on = validate_extension(
@@ -1818,14 +1817,10 @@ pub async fn extend_deadline(
         extension_notified_on,
     )
     .map_err(deadline_error)?;
-    let reason = optional_text(extension_reason, crate::control_register::TEXT_MAX)?
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "extension_reason_required"))?;
-    let notified_on = extension_notified_on.ok_or_else(|| {
-        api_error(
-            StatusCode::BAD_REQUEST,
-            "extension_notification_date_required",
-        )
-    })?;
+    let reason = optional_text(extension_reason, TEXT_MAX)?
+        .ok_or_else(|| invalid_code(ErrorCode::ExtensionReasonRequired))?;
+    let notified_on = extension_notified_on
+        .ok_or_else(|| invalid_code(ErrorCode::ExtensionNotificationDateRequired))?;
     let active_paused_on = active_pause(connection, &member.workspace_id, dsr_id)
         .await?
         .map(|(_, paused_on)| paused_on);
@@ -1858,7 +1853,7 @@ pub async fn extend_deadline(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_dsr_event(
         connection,
@@ -1903,10 +1898,10 @@ pub async fn update_workflow(
     member: &Member,
     dsr_id: i64,
     params: WorkflowParams,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     if let Some(status) = params.art19_notice_status
         && !locked.art19_applicable
@@ -1969,7 +1964,7 @@ pub async fn update_workflow(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     for item in params.system_updates {
         let scope_id = positive_id(&item.scope_entry_id)?;
@@ -1995,7 +1990,7 @@ pub async fn update_workflow(
         .bind(note.as_deref())
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .rows_affected();
         if updated == 0 {
             return Err(not_found());
@@ -2041,25 +2036,22 @@ pub async fn record_response(
     member: &Member,
     dsr_id: i64,
     params: ResponseParams,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
     if active_pause(connection, &member.workspace_id, dsr_id)
         .await?
         .is_some()
     {
-        return Err(api_error(StatusCode::CONFLICT, "clock_paused"));
+        return Err(conflict(ErrorCode::ClockPaused));
     }
     if params.responded_on < locked.received_on {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_response_date"));
+        return Err(invalid_code(ErrorCode::InvalidResponseDate));
     }
     if params.outcome == DsrOutcome::Refused && params.refusal_reason.is_none() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "refusal_reason_required",
-        ));
+        return Err(invalid_code(ErrorCode::RefusalReasonRequired));
     }
     if let Some(status) = params.art19_notice_status
         && !locked.art19_applicable
@@ -2140,7 +2132,7 @@ pub async fn record_response(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_dsr_event(
         connection,
@@ -2171,13 +2163,13 @@ pub async fn anonymise_one(
     connection: &mut PgConnection,
     member: &Member,
     dsr_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_none() {
-        return Err(api_error(StatusCode::CONFLICT, "request_not_closed"));
+        return Err(conflict(ErrorCode::RequestNotClosed));
     }
     if locked.anonymised_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "already_anonymised"));
+        return Err(conflict(ErrorCode::AlreadyAnonymised));
     }
 
     sqlx::query(
@@ -2188,7 +2180,7 @@ pub async fn anonymise_one(
     .bind(dsr_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -2203,7 +2195,7 @@ pub async fn anonymise_one(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     record_dsr_event(
         connection,
@@ -2229,7 +2221,7 @@ pub async fn run_retention(
     connection: &mut PgConnection,
     member: &Member,
     settings: &DsrSettings,
-) -> Result<(Option<NaiveDate>, Vec<String>), ApiFailure> {
+) -> Result<(Option<NaiveDate>, Vec<String>), AppError> {
     let Some(retention_days) = settings.retention_days else {
         return Ok((None, Vec::new()));
     };
@@ -2250,7 +2242,7 @@ pub async fn run_retention(
     .bind(cutoff)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if !ids.is_empty() {
         sqlx::query(
@@ -2261,7 +2253,7 @@ pub async fn run_retention(
         .bind(&ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         sqlx::query(
             "UPDATE data_subject_requests
@@ -2276,7 +2268,7 @@ pub async fn run_retention(
         .bind(&member.member_id)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         for id in &ids {
             record_dsr_event(
@@ -2315,7 +2307,7 @@ pub async fn select_for_engagement(
     member: &Member,
     dsr_id: i64,
     engagement_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let _locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     let engagement_exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (
@@ -2327,7 +2319,7 @@ pub async fn select_for_engagement(
     .bind(engagement_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !engagement_exists {
         return Err(not_found());
     }
@@ -2344,7 +2336,7 @@ pub async fn select_for_engagement(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
 
     if inserted == 1 {
@@ -2366,7 +2358,7 @@ pub async fn remove_from_engagement(
     member: &Member,
     dsr_id: i64,
     engagement_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let _locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     let deleted = sqlx::query(
         "DELETE FROM audit_engagement_data_subject_requests
@@ -2377,7 +2369,7 @@ pub async fn remove_from_engagement(
     .bind(dsr_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     if deleted == 0 {
         return Err(not_found());
@@ -2402,7 +2394,7 @@ pub async fn build_period_export(
     settings: &DsrSettings,
     period_from: NaiveDate,
     period_until: NaiveDate,
-) -> Result<DsrPeriodExport, ApiFailure> {
+) -> Result<DsrPeriodExport, AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let pause_join = pause_aggregate_join("d");
     let raw_rows = sqlx::query_as::<_, RawDsrRow>(&format!(
@@ -2422,13 +2414,13 @@ pub async fn build_period_export(
     .bind(reviewer)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let today = today_utc(connection).await?;
     let exported_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let mut rows = Vec::with_capacity(raw_rows.len());
     let mut closed_total: i64 = 0;

@@ -1,12 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { useActionToast } from "./ui/feedback";
+import { ContentStack, Page } from "./ui/layout";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -16,7 +15,6 @@ import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
 import { buildEngagementsSearch, isRecord, parseEngagementParams } from "./audit-engagements/helpers";
 import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
-import "./audit-engagements/audit-engagements.css";
 
 export type { AuditEngagementsProps };
 
@@ -158,98 +156,90 @@ export default function AuditEngagements({
   if (verifyingNavigation) {
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
       return (
-        <Layout
-          height="auto"
-          contentWidth={960}
-          padding={0}
-          content={(
-            <LayoutContent isScrollable={false}>
-              <VStack gap={4} className="engagements-workspace">
-                <EngagementRecordPending label="Verifying engagement access" />
-              </VStack>
-            </LayoutContent>
-          )}
-        />
+        <Page type="record" hideHeader>
+          <EngagementRecordPending label="Verifying engagement access" />
+        </Page>
       );
     }
-    return <EngagementsSkeleton label="Verifying workspace access" />;
+    return (
+      <Page type="register">
+        <EngagementsSkeleton label="Verifying workspace access" />
+      </Page>
+    );
   }
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <EmptyState
-        title="Audit engagements unavailable"
-        description="Audit engagements are not available for your current workspace role."
-        headingLevel={2}
-      />
+      <Page type="register">
+        <EmptyState
+          title="Audit engagements unavailable"
+          description="Audit engagements are not available for your current workspace role."
+          headingLevel={2}
+        />
+      </Page>
     );
   }
 
   if (recordEngagementId) {
     return (
-      <Layout
-        height="auto"
-        contentWidth={960}
-        padding={0}
-        content={(
-          <LayoutContent isScrollable={false}>
-            <VStack gap={4} className="engagements-workspace">
-              <EngagementDetailSheet
-                key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
-                access={access}
-                engagementId={recordEngagementId}
-                requestedItem={requestedItem}
-                requestedFollowUpId={requestedFollowUpId}
-                detailRefreshNonce={detailRefreshNonce}
-                focusHeadingOnLoad={focusDetailOnLoad}
-                onHeadingFocused={handleHeadingFocused}
-                focusSelectedEvidence={sampleFocusSearch === search}
-                onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
-                onSelectItem={selectItem}
-                onSelectSample={(selection) => selectItem(selection, true)}
-                onOpenFollowUp={(followUpId) => {
-                  onNavigateSearch(
-                    buildEngagementsSearch({
-                      engagementId: recordEngagementId,
-                      item: requestedItem === "invalid" ? undefined : requestedItem,
-                      followUpId,
-                    }),
-                    { settled: true },
-                  );
-                }}
-                onCloseFollowUp={() => {
-                  onNavigateSearch(
-                    buildEngagementsSearch({
-                      engagementId: recordEngagementId,
-                      item: requestedItem === "invalid" ? undefined : requestedItem,
-                    }),
-                    { replace: true, settled: true },
-                  );
-                }}
-                onRevoked={reloadEngagements}
-                onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
-                onAuthFailure={handleAuthFailure}
-                headingRef={detailHeadingRef}
-              />
-            </VStack>
-          </LayoutContent>
-        )}
+      <EngagementDetailSheet
+        key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
+        access={access}
+        engagementId={recordEngagementId}
+        requestedItem={requestedItem}
+        requestedFollowUpId={requestedFollowUpId}
+        detailRefreshNonce={detailRefreshNonce}
+        focusHeadingOnLoad={focusDetailOnLoad}
+        onHeadingFocused={handleHeadingFocused}
+        focusSelectedEvidence={sampleFocusSearch === search}
+        onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
+        onSelectItem={selectItem}
+        onSelectSample={(selection) => selectItem(selection, true)}
+        onOpenFollowUp={(followUpId) => {
+          onNavigateSearch(
+            buildEngagementsSearch({
+              engagementId: recordEngagementId,
+              item: requestedItem === "invalid" ? undefined : requestedItem,
+              followUpId,
+            }),
+            { settled: true },
+          );
+        }}
+        onCloseFollowUp={() => {
+          onNavigateSearch(
+            buildEngagementsSearch({
+              engagementId: recordEngagementId,
+              item: requestedItem === "invalid" ? undefined : requestedItem,
+            }),
+            { replace: true, settled: true },
+          );
+        }}
+        onRevoked={reloadEngagements}
+        onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
+        onAuthFailure={handleAuthFailure}
+        headingRef={detailHeadingRef}
       />
     );
   }
 
   if (loading && engagements.length === 0) {
-    return <EngagementsSkeleton />;
+    return (
+      <Page type="register">
+        <EngagementsSkeleton />
+      </Page>
+    );
   }
 
   if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={errorMessage}
-        endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
-      />
+      <Page type="register">
+        <Banner
+          status="error"
+          role="alert"
+          title={errorMessage}
+          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+        />
+      </Page>
     );
   }
 
@@ -285,26 +275,31 @@ export default function AuditEngagements({
     />
   );
 
+  const notices = (stale && loadedAt) || errorMessage ? (
+    <ContentStack>
+      {stale && loadedAt && (
+        <Banner
+          status="warning"
+          role="status"
+          title="Engagements list could not be refreshed"
+          description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
+          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+        />
+      )}
+      {errorMessage && (
+        <Banner
+          status="error"
+          role="alert"
+          title={errorMessage}
+          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+        />
+      )}
+    </ContentStack>
+  ) : undefined;
+
   if (access.role === "reviewer" && (engagements.length > 1 || page > 1 || hasMore)) {
     return (
-      <VStack gap={4} className="engagements-workspace">
-        {stale && loadedAt && (
-          <Banner
-            status="warning"
-            role="status"
-            title="Engagements list could not be refreshed"
-            description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
-            endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
-          />
-        )}
-        {errorMessage && (
-          <Banner
-            status="error"
-            role="alert"
-            title={errorMessage}
-            endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
-          />
-        )}
+      <Page type="register" notice={notices}>
         <ReviewerStartList
           engagements={engagements}
           page={page}
@@ -312,7 +307,7 @@ export default function AuditEngagements({
           loadingPage={loadingPage}
           onPageChange={goToPage}
         />
-      </VStack>
+      </Page>
     );
   }
 
@@ -350,27 +345,25 @@ export default function AuditEngagements({
     }
   }
 
+  const overlays = (
+    <>
+      {requestedPeekId && !creating && (
+        <EngagementPeek
+          access={access}
+          peekId={requestedPeekId}
+          summary={peekSummary}
+          onClose={closePeek}
+          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
+          onMissing={removeStaleEngagement}
+          onAuthFailure={handleAuthFailure}
+        />
+      )}
+      {createDrawer}
+    </>
+  );
+
   return (
-    <VStack gap={4} className="engagements-workspace">
-      {stale && loadedAt && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Engagements list could not be refreshed"
-          description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
-        />
-      )}
-
-      {errorMessage && (
-        <Banner
-          status="error"
-          role="alert"
-          title={errorMessage}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
-        />
-      )}
-
+    <Page type="register" notice={notices} overlays={overlays}>
       {engagements.length === 0 && page === 1 && !hasMore ? emptyState : (
         <EngagementList
           access={access}
@@ -384,20 +377,6 @@ export default function AuditEngagements({
           onPageChange={goToPage}
         />
       )}
-
-      {requestedPeekId && !creating && (
-        <EngagementPeek
-          access={access}
-          peekId={requestedPeekId}
-          summary={peekSummary}
-          onClose={closePeek}
-          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
-          onMissing={removeStaleEngagement}
-          onAuthFailure={handleAuthFailure}
-        />
-      )}
-
-      {createDrawer}
-    </VStack>
+    </Page>
   );
 }

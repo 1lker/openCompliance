@@ -2,7 +2,7 @@
 
 use sqlx::PgConnection;
 
-use crate::{ApiFailure, access, control_register::positive_id};
+use crate::{AppError, errors, validation::positive_id};
 
 /// Whether every ID is a vendor ID in canonical form.
 pub(crate) fn valid(vendor_ids: &[String]) -> bool {
@@ -16,7 +16,7 @@ pub(crate) async fn attach(
     workspace_id: &str,
     engagement_id: &str,
     vendor_ids: &[String],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     if vendor_ids.is_empty() {
         return Ok(true);
     }
@@ -33,7 +33,7 @@ pub(crate) async fn attach(
     .bind(&ids)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     Ok(inserted == ids.len() as u64)
 }
@@ -44,7 +44,7 @@ pub(crate) async fn selected(
     workspace_id: &str,
     engagement_id: &str,
     limit: i64,
-) -> Result<Vec<String>, ApiFailure> {
+) -> Result<Vec<String>, AppError> {
     sqlx::query_scalar(
         "SELECT vendor_id::text FROM audit_engagement_vendors
          WHERE workspace_id=$1 AND engagement_id=$2 ORDER BY vendor_id LIMIT $3",
@@ -54,5 +54,5 @@ pub(crate) async fn selected(
     .bind(limit)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

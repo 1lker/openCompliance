@@ -29,17 +29,17 @@ use utoipa::{
 };
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     checks::{CheckStatus, ResultCoverage},
-    control_register::{self, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    errors::{conflict, database_input, database_unavailable, invalid_code, not_found},
     page_cursor::{AfterQuery, after_cursor},
     people::{PersonRef, person_json},
     test_catalog::{SHIPPED, find},
-    valid_id,
+    valid_id, validation,
 };
-use open_compliance_core::api_tokens::{self, TokenRefusal};
+use open_compliance_core::api_tokens;
 
 /// The longest rule identifier: the bound the check record keeps for every rule.
 pub const RULE_ID_MAX: usize = 128;
@@ -62,7 +62,7 @@ pub fn valid_rule_id(value: &str) -> bool {
 
 /// Text trimmed, present, without a NUL character and no longer than `max` characters.
 fn bounded(value: &str, max: usize) -> Option<String> {
-    control_register::text(value, max).ok()
+    validation::text(value, max).ok()
 }
 
 /// A custom rule as the operator defined it.
@@ -163,7 +163,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<AfterQuery>, QueryRejection>,
-) -> Result<Json<CustomRuleList>, ApiFailure> {
+) -> Result<Json<CustomRuleList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(query)?;
     let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
@@ -178,8 +178,8 @@ pub async fn list(
     .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let next_after = (rules.len() > PAGE_SIZE)
         .then(|| {
             rules.truncate(PAGE_SIZE);
@@ -226,8 +226,8 @@ struct ValidRule {
 }
 
 impl CreateCustomRule {
-    fn validate(self) -> Result<ValidRule, ApiFailure> {
-        let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_custom_rule");
+    fn validate(self) -> Result<ValidRule, AppError> {
+        let invalid = || invalid_code(ErrorCode::InvalidCustomRule);
         if !valid_id(&self.request_id) || !valid_rule_id(&self.id) || self.cadence_hours < 1 {
             return Err(invalid());
         }
@@ -264,7 +264,7 @@ async fn earlier_request(
     connection: &mut PgConnection,
     actor: &Member,
     input: &ValidRule,
-) -> Result<Option<String>, ApiFailure> {
+) -> Result<Option<String>, AppError> {
     let earlier = sqlx::query_as::<_, (String, bool)>(
         "SELECT id, id = $4 AND title = $5 AND description = $6 AND passes_when = $7
                     AND fails_when = $8 AND cadence_hours = $9
@@ -282,10 +282,10 @@ async fn earlier_request(
     .bind(input.cadence_hours)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     match earlier {
         Some((id, true)) => Ok(Some(id)),
-        Some((_, false)) => Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+        Some((_, false)) => Err(conflict(ErrorCode::RequestIdReused)),
         None => Ok(None),
     }
 }
@@ -306,12 +306,11 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateCustomRule>, JsonRejection>,
-) -> Result<Json<CreatedCustomRule>, ApiFailure> {
+) -> Result<Json<CreatedCustomRule>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    let Json(input) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_custom_rule"))?;
+    let Json(input) = payload.map_err(|_| invalid_code(ErrorCode::InvalidCustomRule))?;
     let input = input.validate()?;
-    let taken = || api_error(StatusCode::CONFLICT, "rule_id_taken");
+    let taken = || conflict(ErrorCode::RuleIdTaken);
     let id = match earlier_request(&mut tx, &actor, &input).await? {
         Some(id) => id,
         None => {
@@ -340,7 +339,7 @@ pub async fn create(
             .bind(&input.request_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_input)?;
             match created {
                 Some(created) => {
                     sqlx::query(
@@ -352,7 +351,7 @@ pub async fn create(
                     .bind(&created)
                     .execute(&mut *tx)
                     .await
-                    .map_err(access::unavailable)?;
+                    .map_err(database_unavailable)?;
                     created
                 }
                 None => earlier_request(&mut tx, &actor, &input)
@@ -363,9 +362,9 @@ pub async fn create(
     };
     let rule = definition(&mut tx, &actor.workspace_id, &id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(database_unavailable)?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(CreatedCustomRule {
         access: actor,
         rule,
@@ -574,7 +573,7 @@ pub async fn push(
     path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<PushedResult>), TokenRefusal> {
+) -> Result<(StatusCode, Json<PushedResult>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     // A path that names no possible rule is refused like a rule outside the token's scope.
     let Some(rule_id) = path
@@ -596,7 +595,7 @@ pub async fn push(
     .bind(&rule_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let Some((title, description, passes_when)) = rule else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
@@ -607,9 +606,9 @@ pub async fn push(
         .filter(|_| keys.next().is_none())
         .and_then(|value| value.to_str().ok())
         .filter(|key| valid_id(key))
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "idempotency_key_required"))?
+        .ok_or_else(|| invalid_code(ErrorCode::IdempotencyKeyRequired))?
         .to_owned();
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_result");
+    let invalid = || invalid_code(ErrorCode::InvalidResult);
     let mut request: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
     request.sort_all_objects();
     let canonical = serde_json::to_vec(&request).map_err(|_| invalid())?;
@@ -651,7 +650,7 @@ pub async fn push(
     .bind(&passes_when)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_input)?
     .is_some();
     let status = if created {
         let labels: Vec<&str> = input
@@ -678,7 +677,7 @@ pub async fn push(
         .bind(format!("Self-reported through the API token {}", token.name))
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         sqlx::query(
             "INSERT INTO custom_rule_results (workspace_id, check_id, rule_id, api_token_id,
                                               idempotency_key, request_digest, subject,
@@ -699,7 +698,7 @@ pub async fn push(
         .bind(&input.coverage_reason)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         sqlx::query(
             "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, custom_rule_id,
                                         check_id)
@@ -712,7 +711,7 @@ pub async fn push(
         .bind(&check_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         StatusCode::CREATED
     } else {
         let same = sqlx::query_scalar::<_, bool>(
@@ -725,9 +724,9 @@ pub async fn push(
         .bind(&request_digest)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         if same != Some(true) {
-            return Err(api_error(StatusCode::CONFLICT, "idempotency_key_reused").into());
+            return Err(conflict(ErrorCode::IdempotencyKeyReused));
         }
         StatusCode::OK
     };
@@ -738,8 +737,8 @@ pub async fn push(
     .bind(&check_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((status, Json(stored)))
 }
 

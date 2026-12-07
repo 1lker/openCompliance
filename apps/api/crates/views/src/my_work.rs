@@ -14,12 +14,12 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
-    control_register::{PAGE_SIZE, date_state, invalid},
-    github_inventory,
+    control_register::{PAGE_SIZE, date_state},
+    errors, github_inventory,
     route_guard::Admits,
 };
 use sources::{SOURCES, exception_decisions};
@@ -234,6 +234,14 @@ struct WorkItem {
     /// Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     self_reported: bool,
+    /// True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    connector_disconnected: bool,
+    /// When a remediation task's connector was disconnected; present when `connector_disconnected` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    connector_disconnected_at: Option<DateTime<Utc>>,
 }
 
 impl WorkItem {
@@ -417,16 +425,28 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported
+    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
+    NULL::timestamptz AS connector_disconnected_at
     WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported)";
+    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
+    'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at)";
 
 /// SQL: whether the check of a check result item is one a script pushed for a custom rule.
 const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
     WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
+
+/// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
+const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
+    "(SELECT connector_disconnected_at(task.workspace_id,
+    CASE WHEN task.source_kind='connector_check' THEN record.provider
+         WHEN task.source_kind='github_scheduled_check' THEN 'github' END)
+    FROM remediation_tasks task
+    LEFT JOIN connector_check_records record
+      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
+    WHERE task.workspace_id=$1 AND task.id::text=item.id)";
 
 /// The sources that ask this member, in source order.
 fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
@@ -450,7 +470,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
         .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported}
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
@@ -459,6 +479,11 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
                     SELF_REPORTED_CHECK
                 } else {
                     "FALSE"
+                },
+                disconnected_at = if matches!(source.kind, WorkKind::RemediationTask) {
+                    REMEDIATION_CONNECTOR_DISCONNECTED_AT
+                } else {
+                    "NULL::timestamptz"
                 },
             )
         });
@@ -509,16 +534,10 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
-/// How a queue read scopes GitHub organization checks: HTTP routes bind the workspace's current
-/// GitHub App installation, while background digests (`due_work`, which has no connector state)
-/// skip the installation filter so current-installation items are never silently dropped.
-enum OrganizationScope {
-    Current(Option<NonZeroU64>),
-    Any,
-}
-
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
 /// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
+/// `github_installation` scopes GitHub organization checks to the workspace's current GitHub App
+/// installation; `None` excludes all GitHub organization work.
 async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
@@ -526,16 +545,11 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
-    organization_scope: OrganizationScope,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    let (organization_rules, github_installation) = match organization_scope {
-        OrganizationScope::Current(installation) => (
-            github_inventory::organization_rule_ids(),
-            installation.map(|id| id.to_string()),
-        ),
-        OrganizationScope::Any => (Vec::new(), None),
-    };
+    let organization_rules = github_inventory::organization_rule_ids();
+    let github_installation = github_installation.map(|id| id.to_string());
     sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -587,10 +601,12 @@ impl DueWork {
 
 /// The member's overdue and due soon work, by the same rule as My work. Exception decisions and
 /// checks have no deadline, so a reminder never lists one and has no proposals to leave out.
+/// `github_installation` scopes GitHub organization work to the workspace's current installation.
 pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<DueWork, sqlx::Error> {
     let snapshot = read_queue(
         connection,
@@ -599,7 +615,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &[],
-        OrganizationScope::Any,
+        github_installation,
     )
     .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
@@ -615,7 +631,7 @@ async fn undecidable_exceptions(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     github_installation: Option<NonZeroU64>,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     let offered = |kind: fn(WorkKind) -> bool| {
         SOURCES
             .iter()
@@ -628,7 +644,7 @@ async fn undecidable_exceptions(
             Some(
                 exception_decisions::candidate_ids(tx, member, github_installation)
                     .await
-                    .map_err(access::unavailable)?,
+                    .map_err(errors::database_unavailable)?,
             )
         } else {
             return Ok(Vec::new());
@@ -636,7 +652,7 @@ async fn undecidable_exceptions(
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
+    undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
 #[utoipa::path(
@@ -654,9 +670,9 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<QueueQuery>, QueryRejection>,
-) -> Result<Json<MyWork>, ApiFailure> {
+) -> Result<Json<MyWork>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    query.map_err(|_| invalid())?;
+    query.map_err(|_| errors::invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
@@ -667,11 +683,11 @@ pub async fn list(
         Rows::Grouped,
         None,
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     // Two sources may ask one member for the same kind of work; the kind is named once.
     let mut asked: Vec<WorkKind> = Vec::new();
     for kind in asking(&member).map(|source| source.kind) {
@@ -708,14 +724,14 @@ pub async fn list_group(
     window: Option<Extension<DueSoonWindow>>,
     group: Result<Path<WorkState>, PathRejection>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<MyWorkPage>, ApiFailure> {
+) -> Result<Json<MyWorkPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Path(group) = group.map_err(|_| invalid())?;
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Path(group) = group.map_err(|_| errors::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let cursor = query
         .cursor
         .as_deref()
-        .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
+        .map(|cursor| Cursor::parse(cursor).ok_or_else(errors::invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
@@ -727,11 +743,11 @@ pub async fn list_group(
         Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MyWorkPage {
         access: member,
         as_of: snapshot.as_of,

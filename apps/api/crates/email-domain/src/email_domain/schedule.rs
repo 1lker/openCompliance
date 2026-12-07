@@ -28,8 +28,13 @@ pub async fn run(pool: PgPool, resolver: Arc<dyn DnsResolver>) {
 pub async fn run_once(pool: &PgPool, resolver: &dyn DnsResolver) -> Result<bool, RecordFailed> {
     let deadline = deadline();
     let claimed = {
-        let mut connection = pool.acquire().await?;
-        store::claim_due(&mut connection).await?
+        let mut tx = pool.begin().await?;
+        if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+            return Ok(false);
+        }
+        let claim = store::claim_due(&mut tx).await?;
+        tx.commit().await?;
+        claim
     };
     let Some(claim) = claimed else {
         return Ok(false);

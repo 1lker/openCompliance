@@ -2,11 +2,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector, SelectorOption } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
+import { Actions } from "../ui/layout";
 import {
   ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
@@ -63,7 +62,6 @@ export function EngagementAssuranceFields({
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
 }) {
-  const narrow = useIsNarrow();
   const { packs, scopeEntries, policies } = choices;
   const refusedTitles = policies.items
     .filter((policy) => refusedPolicyIds.includes(policy.id))
@@ -83,7 +81,6 @@ export function EngagementAssuranceFields({
         onChange={(type) => onChange({ ...value, type: (type ?? undefined) as AssuranceType | undefined })}
         isRequired
         isDisabled={disabled}
-        width="100%"
       />
       {dates}
       <TextInput
@@ -105,7 +102,6 @@ export function EngagementAssuranceFields({
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}
         isOptional
         isDisabled={disabled || !usable(packs)}
-        width="100%"
       />
       <MultiSelector
         label="Program scope"
@@ -120,13 +116,12 @@ export function EngagementAssuranceFields({
         isOptional
         isDisabled={disabled || !usable(scopeEntries)}
         status={refusedScope ? { type: "error", message: `Not in scope on these dates: ${refusedScope}.` } : undefined}
-        width="100%"
       />
       {scopeEntries.loadMore && (
-        <VStack hAlign={narrow ? "stretch" : "start"}>
+        <Actions stretchBelow="narrow">
           <Button label="Load more scope entries" variant="secondary" size="sm"
-            width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={scopeEntries.loadMore} />
-        </VStack>
+            isDisabled={disabled} onClick={scopeEntries.loadMore} />
+        </Actions>
       )}
       <MultiSelector
         label="Policies"
@@ -143,13 +138,12 @@ export function EngagementAssuranceFields({
         status={refusedTitles.length > 0
           ? { type: "error", message: `No version in force on these dates: ${refusedTitles.join(", ")}.` }
           : undefined}
-        width="100%"
       />
       {policies.loadMore && (
-        <VStack hAlign={narrow ? "stretch" : "start"}>
+        <Actions stretchBelow="narrow">
           <Button label="Load more policies" variant="secondary" size="sm"
-            width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={policies.loadMore} />
-        </VStack>
+            isDisabled={disabled} onClick={policies.loadMore} />
+        </Actions>
       )}
     </>
   );

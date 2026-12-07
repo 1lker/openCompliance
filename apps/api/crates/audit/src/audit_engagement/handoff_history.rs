@@ -15,8 +15,9 @@ use utoipa::ToSchema;
 
 use super::{PAGE_SIZE, engagement_in_scope};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
+    errors::{self, invalid},
     handoff_package::signing::SigningSecret,
     page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -79,10 +80,10 @@ pub async fn list(
     Path(id): Path<String>,
     cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
-) -> Result<Json<HandoffExports>, ApiFailure> {
+) -> Result<Json<HandoffExports>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(cursor)?
-        .map(|after| after.parse::<i64>().map_err(|_| access::invalid()))
+        .map(|after| after.parse::<i64>().map_err(|_| invalid()))
         .transpose()?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let mut exports = sqlx::query_as::<_, HandoffExport>(concat!(
@@ -101,7 +102,7 @@ pub async fn list(
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_after = if exports.len() > PAGE_SIZE {
         exports.truncate(PAGE_SIZE);
         exports.last().map(|export| export.id.clone())
@@ -114,8 +115,8 @@ pub async fn list(
     .bind(&member.workspace_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut exports);
     Ok(Json(HandoffExports {
         access: member,

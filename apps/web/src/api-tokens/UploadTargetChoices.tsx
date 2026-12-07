@@ -2,20 +2,17 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
 import type { UploadTargetPage } from "./transport";
-
-const LOADING_ROWS = ["first", "second", "third"] as const;
 
 /** What the form needs of one list of upload targets, read a page at a time. */
 export type UploadTargets<T> = {
@@ -116,11 +113,7 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
       description="Reload the page to read them again." />;
   }
   if (query.isPending) {
-    return (
-      <VStack gap={2} role="status" aria-label={`Loading ${subject}`}>
-        {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-      </VStack>
-    );
+    return <RegionSkeleton label={`Loading ${subject}`} rows={3} />;
   }
   const retryButton = (
     <Button label="Retry" aria-label={`Retry loading ${subject}`} variant="secondary"

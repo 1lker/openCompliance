@@ -1,12 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
@@ -15,6 +14,7 @@ import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { Facts } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -335,7 +335,6 @@ export function NonconformityFormDrawer({
             }
           }}
           isDisabled={busy || Boolean(seed?.internalAuditId)}
-          width="100%"
         />
       )}
       <TextInput
@@ -344,7 +343,6 @@ export function NonconformityFormDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Nonconformity description"
@@ -364,7 +362,6 @@ export function NonconformityFormDrawer({
             if (value === "open" || value === "action_completed") setStatus(value);
           }}
           isDisabled={busy}
-          width="100%"
         />
       ) : (
         <>
@@ -379,14 +376,12 @@ export function NonconformityFormDrawer({
               }
             }}
             isDisabled={busy}
-            width="100%"
           />
           <DateField
             label="Discovered on (UTC)"
             value={toDateValue(discoveredOn)}
             onChange={(value) => handleDiscoveredChange(value ?? "")}
             isDisabled={busy}
-            width="100%"
           />
         </>
       )}
@@ -413,7 +408,6 @@ export function NonconformityFormDrawer({
               setDueOn(value ?? "");
             }}
             isDisabled={busy}
-            width="100%"
           />
           {(needsDueReason || dueReason.trim() !== "") && (
             <TextArea
@@ -433,11 +427,10 @@ export function NonconformityFormDrawer({
             onChange={(value) => setControlId(value ?? "")}
             isOptional
             isDisabled={busy}
-            width="100%"
           />
         </>
       ) : nc ? (
-        <MetadataList orientation="horizontal" columns="multi" label={{ position: "top" }}>
+        <Facts placement="page">
           <MetadataListItem label="Owner">
             <Person person={nc.owner} inline />
           </MetadataListItem>
@@ -449,7 +442,7 @@ export function NonconformityFormDrawer({
               <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
             </MetadataListItem>
           )}
-        </MetadataList>
+        </Facts>
       ) : null}
       <TextArea
         label="Immediate correction (containment)"
@@ -603,7 +596,6 @@ export function EffectivenessReviewDrawer({
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
         isDisabled={busy || isSameAsOwner}
-        width="100%"
       />
       <RadioList
         label="Outcome"
@@ -626,11 +618,9 @@ export function EffectivenessReviewDrawer({
         maxLength={GOVERNANCE_TEXT_MAX}
         isDisabled={busy || isSameAsOwner}
       />
-      <VStack gap={1}>
-        <Text type="supporting" color="secondary">
-          Records a new corrective action revision (revision {nc.revision + 1}) with your name and review date.
-        </Text>
-      </VStack>
+      <Text type="supporting" color="secondary">
+        Records a new corrective action revision (revision {nc.revision + 1}) with your name and review date.
+      </Text>
     </FormDrawer>
   );
 }

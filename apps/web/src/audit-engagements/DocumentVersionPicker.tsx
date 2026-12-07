@@ -1,20 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { isAuthError } from "./helpers";
 import type { PeriodRecord } from "./types";
@@ -67,7 +64,6 @@ export default function DocumentVersionPicker({
   const [loadingPins, setLoadingPins] = useState(false);
   const [error, setError] = useState("");
   const [browsing, setBrowsing] = useState(false);
-  const narrow = useIsNarrow();
   const controlsRead = useRef<AbortController | null>(null);
   const reading = useRef<AbortController | null>(null);
 
@@ -141,24 +137,23 @@ export default function DocumentVersionPicker({
   const canSelect = (pin: DocumentPin) => !disabled && !atLimit && !isSelected(pin) && !isHeld(pin)
     && answerOf(pin)?.status === "in_period";
   const browse = !browsing && (
-    <Button label="Browse documents" variant="secondary"
-      width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={() => setBrowsing(true)} />
+    <Actions stretchBelow="narrow">
+      <Button label="Browse documents" variant="secondary"
+        isDisabled={disabled} onClick={() => setBrowsing(true)} />
+    </Actions>
   );
   const heading = (
     <Heading level={3} accessibilityLevel={inDrawer ? 2 : undefined} id="engagement-document-picker-heading">Documents</Heading>
   );
 
   return (
-    <VStack as="section" aria-labelledby="engagement-document-picker-heading" gap={3}>
-      <VStack gap={1}>
-        {!narrow ? (
-          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">{heading}{browse}</HStack>
-        ) : heading}
+    <ContentStack as="section" aria-labelledby="engagement-document-picker-heading">
+      <TightStack>
+        <InlineRow justify="between">{heading}{browse}</InlineRow>
         <Text as="p" type="supporting" color="secondary">
           Select a document version pinned to a control. Its evidence date must fall in the period.
         </Text>
-      </VStack>
-      {narrow && browse}
+      </TightStack>
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
       {error && <Banner status="error" role="alert" title={error} />}
       {browsing && !controls && !error && <Spinner label="Loading controls" />}
@@ -170,69 +165,62 @@ export default function DocumentVersionPicker({
           onChange={(value) => { if (value) chooseControl(value); }}
           options={controls.map((item) => ({ value: item.id, label: item.title }))}
           isDisabled={disabled}
-          width="100%"
         />
       )}
       {olderControls && (
-        <VStack hAlign={narrow ? "stretch" : "start"}>
-          <Button label="Load older controls" variant="secondary" width={narrow ? "100%" : undefined}
+        <Actions stretchBelow="narrow">
+          <Button label="Load older controls" variant="secondary"
             isDisabled={disabled} isLoading={loadingControls} onClick={() => readControls(olderControls)} />
-        </VStack>
+        </Actions>
       )}
       {control && !pins && !error && <Spinner label="Loading pinned documents" />}
       {pins?.length === 0 && (
         <Text as="p" color="secondary">No documents are pinned to this control. Pin one from the control first.</Text>
       )}
       {pins && pins.length > 0 && (
-        <VStack gap={0}>
-          {pins.map((pin, index) => (
-            <Fragment key={pin.id}>
-              {index > 0 && <Divider />}
-              <VStack gap={2} className="engagements-picker-row">
-                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-                  <VStack gap={1}>
-                    <Text weight="semibold">{pin.documentTitle}</Text>
-                    <Text type="supporting" color="secondary">
-                      Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /><ThroughApiToken name={pin.uploadedThrough} />
-                    </Text>
-                    {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
-                  </VStack>
-                  <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"
-                    width={narrow ? "100%" : undefined} isDisabled={!canSelect(pin)}
-                    tooltip={preview.periodValid && !disabled && !isSelected(pin) && !isHeld(pin)
-                      ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
-                    onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
-                </HStack>
-              </VStack>
-            </Fragment>
+        <DividerRows>
+          {pins.map((pin) => (
+            <InlineRow key={pin.id} justify="between">
+              <TightStack>
+                <Text weight="semibold">{pin.documentTitle}</Text>
+                <Text type="supporting" color="secondary">
+                  Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /><ThroughApiToken name={pin.uploadedThrough} />
+                </Text>
+                {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
+              </TightStack>
+              <Actions stretchBelow="narrow">
+                <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"
+                  isDisabled={!canSelect(pin)}
+                  tooltip={preview.periodValid && !disabled && !isSelected(pin) && !isHeld(pin)
+                    ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
+                  onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
+              </Actions>
+            </InlineRow>
           ))}
-        </VStack>
+        </DividerRows>
       )}
       {control && pins && olderPins && (
-        <VStack hAlign={narrow ? "stretch" : "start"}>
-          <Button label="Load older documents" variant="secondary" width={narrow ? "100%" : undefined}
+        <Actions stretchBelow="narrow">
+          <Button label="Load older documents" variant="secondary"
             isDisabled={disabled} isLoading={loadingPins} onClick={() => readPins(control, olderPins)} />
-        </VStack>
+        </Actions>
       )}
       {selected.length > 0 && (
-        <VStack gap={0} aria-label="Selected documents">
-          {selected.map((item, index) => (
-            <Fragment key={item.pin.id}>
-              {index > 0 && <Divider />}
-              <VStack gap={2} className="engagements-picker-row">
-                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-                  <VStack gap={0}>
-                    <Text weight="semibold">{item.pin.documentTitle}, version {item.pin.version}</Text>
-                    <Text type="supporting" color="secondary">{item.controlTitle}</Text>
-                  </VStack>
-                  <Button label="Remove" variant="ghost" width={narrow ? "100%" : undefined} isDisabled={disabled}
-                    onClick={() => onRemove(item)} />
-                </HStack>
-              </VStack>
-            </Fragment>
+        <DividerRows aria-label="Selected documents">
+          {selected.map((item) => (
+            <InlineRow key={item.pin.id} justify="between">
+              <TightStack>
+                <Text weight="semibold">{item.pin.documentTitle}, version {item.pin.version}</Text>
+                <Text type="supporting" color="secondary">{item.controlTitle}</Text>
+              </TightStack>
+              <Actions stretchBelow="narrow">
+                <Button label="Remove" variant="ghost" isDisabled={disabled}
+                  onClick={() => onRemove(item)} />
+              </Actions>
+            </InlineRow>
           ))}
-        </VStack>
+        </DividerRows>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

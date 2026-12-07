@@ -1,24 +1,21 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { workspaceHref } from "../../routes/paths";
-import { ActionRegion } from "../../ui/ActionRegion";
+import { ItemLines, RegisterTable } from "../../ui/layout";
+import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import { processingRoleLabels } from "../../vendors/transport";
 import type { PublicSubprocessor } from "../types";
 
-const STACKED_QUERY = "(width < 40rem)";
-
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
 /**
- * DESIGN.md pattern 18 (ActionRegion toggle) + IAN-311: live read-only preview of in-use
+ * DESIGN.md pattern 18 (Region toggle) + IAN-311: live read-only preview of in-use
  * subprocessors from the vendor register, hidden on the public Trust Center until turned on.
  */
 export default function SubprocessorsSection({
@@ -34,7 +31,6 @@ export default function SubprocessorsSection({
   onTurnOn: () => void;
   onRequestTurnOff: () => void;
 }) {
-  const isStacked = useMediaQuery(STACKED_QUERY);
   const rows: SubprocessorRow[] = subprocessors.map((item, index) => ({
     ...item,
     rowKey: `${index}:${item.name}`,
@@ -44,44 +40,44 @@ export default function SubprocessorsSection({
     ? "1 active subprocessor"
     : `${subprocessors.length} active subprocessors`;
 
-  const columns: TableColumn<SubprocessorRow>[] = isStacked
-    ? [
-      {
-        key: "subprocessor",
-        header: "Subprocessor",
-        width: proportional(1),
-        renderCell: (row) => (
-          <VStack gap={0.5}>
-            <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>
-            <Text type="supporting" color="secondary">{processingRoleLabels[row.processingRole]}</Text>
-            <LifecycleText kind="vendor" state={row.status} />
-          </VStack>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "name",
-        header: "Vendor",
-        width: proportional(2),
-        renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
-      },
-      {
-        key: "processingRole",
-        header: "Processing role",
-        width: proportional(1),
-        renderCell: (row) => <Text>{processingRoleLabels[row.processingRole]}</Text>,
-      },
-      {
-        key: "status",
-        header: "Status",
-        width: proportional(1),
-        renderCell: (row) => <LifecycleText kind="vendor" state={row.status} />,
-      },
-    ];
+  const columns: TableColumn<SubprocessorRow>[] = [
+    {
+      key: "name",
+      header: "Vendor",
+      width: proportional(2),
+      renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
+    },
+    {
+      key: "processingRole",
+      header: "Processing role",
+      width: proportional(1),
+      renderCell: (row) => <Text>{processingRoleLabels[row.processingRole]}</Text>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(1),
+      renderCell: (row) => <LifecycleText kind="vendor" state={row.status} />,
+    },
+  ];
+
+  const narrowColumns: TableColumn<SubprocessorRow>[] = [
+    {
+      key: "subprocessor",
+      header: "Subprocessor",
+      width: proportional(1),
+      renderCell: (row) => (
+        <ItemLines
+          lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
+          supporting={<Text type="supporting" color="secondary">{processingRoleLabels[row.processingRole]}</Text>}
+          body={<LifecycleText kind="vendor" state={row.status} />}
+        />
+      ),
+    },
+  ];
 
   return (
-    <ActionRegion
+    <Region
       title="Subprocessor list"
       meta={countLabel}
       description={(
@@ -126,17 +122,16 @@ export default function SubprocessorsSection({
             : "No in-use vendors are marked as subprocessors in Vendors yet."}
         />
       ) : (
-        <Table
+        <RegisterTable
+          kind="records"
           aria-label="Subprocessors"
           data={rows}
           idKey="rowKey"
-          density="compact"
-          dividers="rows"
-          hasHover
-          verticalAlign="middle"
           columns={columns}
+          narrowColumns={narrowColumns}
+          verticalAlign="middle"
         />
       )}
-    </ActionRegion>
+    </Region>
   );
 }

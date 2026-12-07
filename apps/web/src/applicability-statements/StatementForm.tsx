@@ -2,12 +2,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { trimProgramText } from "../program-scope/transport";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import StatementControlCatalog, { useStatementControlCatalog } from "./StatementControlCatalog";
 import {
@@ -228,7 +228,7 @@ export default function StatementForm({
       ) : undefined}
     >
       {step === "details" ? (
-        <VStack gap={3}>
+        <ContentStack>
           <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
             Details
           </Heading>
@@ -246,9 +246,9 @@ export default function StatementForm({
             isDisabled={busy}
             status={titleError}
           />
-        </VStack>
+        </ContentStack>
       ) : (
-        <VStack gap={3}>
+        <ContentStack>
           <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
             Controls
           </Heading>
@@ -271,7 +271,7 @@ export default function StatementForm({
             onBlurRationale={blurRationale}
             onSelectEditing={setEditingId}
           />
-        </VStack>
+        </ContentStack>
       )}
     </FormDrawer>
   );

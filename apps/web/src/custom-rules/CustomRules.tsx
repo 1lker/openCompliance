@@ -1,22 +1,27 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { withRequestTimeout } from "../requestTimeout";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/Region";
+import {
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  Region,
+  RegisterTable,
+} from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -25,6 +30,8 @@ import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
 import {
   cadenceLabel, createCustomRule, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts, type NewCustomRule,
 } from "./transport";
+
+type CustomRuleRow = CustomCatalogEntry & { id: string };
 
 export function customRuleHref(ruleId: string) {
   return workspaceHref("tests", { custom: ruleId });
@@ -46,20 +53,19 @@ const WORST_FIRST = [
 ] as const;
 
 /**
- * Each subject's latest result, summed up by the worst of them and how many subjects have it. `inline`: one fact of a
- * supporting line.
+ * Each subject's latest result, summed up by the worst of them and how many subjects have it.
  */
-export function ResultCounts({ results, inline }: { results: CustomResultCounts; inline?: boolean }) {
+export function ResultCounts({ results }: { results: CustomResultCounts }) {
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
   if (!worst) return <Text type="supporting" color="secondary">No result yet</Text>;
   const [result, count] = worst;
   return (
-    <HStack as={inline ? "span" : undefined} gap={2} vAlign="center" wrap="wrap">
+    <InlineRow>
       <CheckResultBadge result={result} />
       <Text type="supporting" color="secondary" hasTabularNumbers>
         {results[count]} of {results.subjects} {results.subjects === 1 ? "subject" : "subjects"}
       </Text>
-    </HStack>
+    </InlineRow>
   );
 }
 
@@ -75,17 +81,14 @@ const REFUSALS: Record<string, { message: string; field?: "id" }> = {
   invalid_custom_rule: { message: "Check the rule's details and try again." },
 };
 
-const PENDING_ROWS = [0, 1, 2];
-
 /**
  * DESIGN.md 4.1: the catalog's region of custom rules, one server page at a time. Their results come from the
  * workspace's own scripts, so each is labelled self-reported; a rule with no result within its cadence is not
  * reported.
  */
-export default function CustomRules({ access, catalog, narrow, onAccessChange }: {
+export default function CustomRules({ access, catalog, onAccessChange }: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
-  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const defines = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
@@ -141,40 +144,54 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
     }
   }
 
-  const ruleCell = (entry: CustomCatalogEntry) => narrow ? (
-    <VStack gap={1}>
-      <Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact><ReportStateText entry={entry} /></Fact>
-        <Fact><LastReported entry={entry} /></Fact>
-      </Text>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact><ResultCounts results={entry.results} inline /></Fact>
-        <Fact>Self-reported</Fact>
-      </Text>
-    </VStack>
-  ) : (
-    <VStack gap={1}>
-      <Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact><span className="test-catalog-mono">{entry.rule.id}</span></Fact>
-        <Fact>Self-reported</Fact>
-      </Text>
-    </VStack>
-  );
-  const columns = narrow
-    ? [{ key: "rule", header: "Rule", renderCell: ruleCell }]
-    : [
-      // The rule's identifier reads whole beside its title.
-      { key: "rule", header: "Rule", width: proportional(2), renderCell: ruleCell },
-      { key: "state", header: "State", renderCell: (entry: CustomCatalogEntry) => <ReportStateText entry={entry} /> },
-      { key: "results", header: "Latest results", renderCell: (entry: CustomCatalogEntry) => <ResultCounts results={entry.results} /> },
-      {
-        key: "reported", header: "Last reported",
-        renderCell: (entry: CustomCatalogEntry) => <Text type="body"><LastReported entry={entry} /></Text>,
-      },
-      { key: "cadence", header: "Expected", renderCell: (entry: CustomCatalogEntry) => <Text type="body">{cadenceLabel(entry.rule.cadenceHours)}</Text> },
-    ];
+  const narrowColumns: TableColumn<CustomRuleRow>[] = [{
+    key: "rule",
+    header: "Rule",
+    renderCell: (entry) => (
+      <ItemLines
+        lead={<Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>}
+        supporting={(
+          <InlineFacts>
+            <InlineFact><ReportStateText entry={entry} /></InlineFact>
+            <InlineFact><LastReported entry={entry} /></InlineFact>
+          </InlineFacts>
+        )}
+      >
+        <InlineRow>
+          <ResultCounts results={entry.results} />
+          <Text type="supporting" color="secondary">Self-reported</Text>
+        </InlineRow>
+      </ItemLines>
+    ),
+  }];
+
+  const columns: TableColumn<CustomRuleRow>[] = [
+    // The rule's identifier reads whole beside its title.
+    {
+      key: "rule",
+      header: "Rule",
+      width: proportional(2),
+      renderCell: (entry) => (
+        <ItemLines
+          lead={<Link href={customRuleHref(entry.rule.id)} hasUnderline>{entry.rule.title}</Link>}
+          supporting={(
+            <InlineFacts>
+              <InlineFact><MachineText as="span" type="supporting">{entry.rule.id}</MachineText></InlineFact>
+              <InlineFact>Self-reported</InlineFact>
+            </InlineFacts>
+          )}
+        />
+      ),
+    },
+    { key: "state", header: "State", renderCell: (entry) => <ReportStateText entry={entry} /> },
+    { key: "results", header: "Latest results", renderCell: (entry) => <ResultCounts results={entry.results} /> },
+    {
+      key: "reported",
+      header: "Last reported",
+      renderCell: (entry) => <Text><LastReported entry={entry} /></Text>,
+    },
+    { key: "cadence", header: "Expected", renderCell: (entry) => <Text>{cadenceLabel(entry.rule.cadenceHours)}</Text> },
+  ];
   const retry = <Button label="Retry" variant="secondary" onClick={catalog.retry} />;
   const meta = page
     ? `${page.total} ${page.total === 1 ? "rule" : "rules"}${catalog.searched ? " match" : ""}`
@@ -190,11 +207,7 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
       {!page ? (
         catalog.failure
           ? <Banner status="error" role="alert" title="Could not load custom rules." endContent={retry} />
-          : (
-            <VStack gap={2}>
-              {PENDING_ROWS.map((row) => <Skeleton key={row} height="var(--spacing-10)" />)}
-            </VStack>
-          )
+          : <RegionSkeleton label="Loading custom rules" rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
@@ -205,13 +218,17 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
                 : "A member who manages the program defines them."} />
           )
       ) : (
-        <VStack gap={3}>
-          <Table data={page.rules.map((entry) => ({ ...entry, id: entry.rule.id }))} idKey="id" columns={columns} />
-          {(catalog.page > 1 || catalog.hasMore) && (
+        <RegisterTable
+          kind="records"
+          data={page.rules.map((entry) => ({ ...entry, id: entry.rule.id }))}
+          idKey="id"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          pagination={(catalog.page > 1 || catalog.hasMore) ? (
             <Pagination variant="none" page={catalog.page} hasMore={catalog.hasMore} onChange={catalog.goTo}
               isDisabled={!catalog.settled} label="Custom rules pages" />
-          )}
-        </VStack>
+          ) : undefined}
+        />
       )}
       {drawer && (
         <DefineCustomRuleDrawer busy={busy} error={error} onClose={() => setDrawer(false)} onSubmit={(input) => void define(input)} />

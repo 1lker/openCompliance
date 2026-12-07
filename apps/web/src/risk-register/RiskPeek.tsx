@@ -1,16 +1,14 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { WrittenText } from "../ui/WrittenText";
 import { riskRecordHref, type RiskTab } from "./route";
 import { riskAcceptanceSummary, RiskStatusCell } from "./riskStatus";
@@ -27,7 +25,6 @@ export default function RiskPeek({ risk, isOpen, disabled, onClose, onReassess }
   onClose: () => void;
   onReassess: (risk: Risk) => void;
 }) {
-  const narrow = useIsNarrow();
   const acceptanceSummary = riskAcceptanceSummary(risk);
   const sections: { tab: RiskTab; label: string; meta?: string }[] = [
     { tab: "controls", label: "Treatment controls" },
@@ -50,9 +47,9 @@ export default function RiskPeek({ risk, isOpen, disabled, onClose, onReassess }
         </>
       )}
     >
-      <VStack gap={4}>
+      <ContentStack>
         <RiskStatusCell risk={risk} />
-        <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+        <Facts placement="peek">
           <MetadataListItem label="Owner">
             <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />
           </MetadataListItem>
@@ -74,38 +71,34 @@ export default function RiskPeek({ risk, isOpen, disabled, onClose, onReassess }
           <MetadataListItem label="Updated">
             <DateText value={risk.revisedAt} withTime />
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
         <WrittenText as="p">{risk.riskStatement}</WrittenText>
-        {risk.treatment && (
-          <VStack gap={1}>
-            <Heading level={3} accessibilityLevel={2}>Treatment plan</Heading>
-            <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
-          </VStack>
-        )}
-        {risk.scopeEntries.length > 0 && (
-          <VStack gap={1}>
-            <Heading level={3} accessibilityLevel={2}>Scope entries</Heading>
-            <List aria-label="Scope entries" hasDividers edge="flush">
-              {risk.scopeEntries.map((entry) => (
-                <ListItem key={entry.id} label={entry.name} description={scopeKinds[entry.kind]} />
-              ))}
-            </List>
-          </VStack>
-        )}
-        <Divider />
-        <VStack gap={1}>
-          <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
-          <List aria-label="Risk sections" hasDividers edge="flush">
-            {sections.map((section) => (
-              <ListItem
-                key={section.tab}
-                label={<Link href={riskRecordHref(risk.id, section.tab)} hasUnderline>{section.label}</Link>}
-                endContent={section.meta ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.meta}</Text> : undefined}
-              />
+      </ContentStack>
+      {risk.treatment && (
+        <PeekBlock title="Treatment plan">
+          <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
+        </PeekBlock>
+      )}
+      {risk.scopeEntries.length > 0 && (
+        <PeekBlock title="Scope entries">
+          <Rows aria-label="Scope entries">
+            {risk.scopeEntries.map((entry) => (
+              <ListItem key={entry.id} label={entry.name} description={scopeKinds[entry.kind]} />
             ))}
-          </List>
-        </VStack>
-      </VStack>
+          </Rows>
+        </PeekBlock>
+      )}
+      <PeekBlock title="Record sections">
+        <Rows aria-label="Risk sections">
+          {sections.map((section) => (
+            <ListItem
+              key={section.tab}
+              label={<Link href={riskRecordHref(risk.id, section.tab)} hasUnderline>{section.label}</Link>}
+              endContent={section.meta ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.meta}</Text> : undefined}
+            />
+          ))}
+        </Rows>
+      </PeekBlock>
     </InfoDrawer>
   );
 }

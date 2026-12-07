@@ -6,24 +6,24 @@
 //! external reviewers read only records selected in their active open engagements, pinned at the
 //! revision selected for the engagement.
 
-use axum::{
-    Extension,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Extension, http::HeaderMap};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use crate::{
-    ApiFailure, AppState,
+    AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     audit_engagement::{MAX_SELECTIONS, team_open},
     capabilities::Capability,
     config::DueSoonWindow,
-    control_register::{EXTERNAL_CODE_MAX, TODAY_UTC, invalid, not_found, positive_id, text},
+    control_register::TODAY_UTC,
+    errors::{self, invalid, not_found},
+    limits::EXTERNAL_CODE_MAX,
+    route_guard::wrong_role_error,
     valid_id,
+    validation::{positive_id, text},
 };
 
 pub mod cadence;
@@ -64,7 +64,7 @@ impl RevisionQuery {
 }
 
 impl ReadRecordQuery {
-    pub(crate) fn validate(&self) -> Result<(Option<i32>, Option<&str>), ApiFailure> {
+    pub(crate) fn validate(&self) -> Result<(Option<i32>, Option<&str>), AppError> {
         if self.revision.is_some_and(|rev| rev < 1) {
             return Err(invalid());
         }
@@ -112,14 +112,14 @@ pub(crate) enum ReadScope<'a> {
 pub(crate) async fn governance_member(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
     let reader = if member.reach(Capability::ProgramManagement).is_some() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer
     } else {
-        return Err(crate::route_guard::wrong_role());
+        return Err(wrong_role_error());
     };
     Ok((tx, member, reader))
 }
@@ -133,7 +133,7 @@ pub(crate) struct WriteBinding {
 }
 
 impl WriteBinding {
-    pub(crate) fn bind(&self, member: &Member) -> Result<(), ApiFailure> {
+    pub(crate) fn bind(&self, member: &Member) -> Result<(), AppError> {
         bind_session(member, &self.workspace_id, &self.member_id)?;
         if !valid_id(&self.request_id) {
             return Err(invalid());
@@ -146,33 +146,19 @@ pub(crate) fn bind_session(
     member: &Member,
     workspace_id: &str,
     member_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
-}
-
-pub(crate) fn conflict(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, code)
 }
 
 pub(crate) fn request_digest<T: Serialize>(value: &T) -> [u8; 32] {
     let bytes = serde_json::to_vec(value).expect("governance request serializes");
     Sha256::digest(bytes).into()
-}
-
-pub(crate) fn optional_text(
-    value: Option<&str>,
-    limit: usize,
-) -> Result<Option<String>, ApiFailure> {
-    match value.map(str::trim) {
-        None | Some("") => Ok(None),
-        Some(trimmed) => text(trimmed, limit).map(Some),
-    }
 }
 
 pub(crate) fn valid_date(date: NaiveDate) -> bool {
@@ -184,7 +170,7 @@ pub(crate) fn valid_opt_date(date: Option<NaiveDate>) -> bool {
 }
 
 /// Parses, sorts and deduplicates a list of positive record IDs up to `max`.
-pub(crate) fn normalize_id_list(ids: &[String], max: usize) -> Result<Vec<i64>, ApiFailure> {
+pub(crate) fn normalize_id_list(ids: &[String], max: usize) -> Result<Vec<i64>, AppError> {
     let mut parsed = Vec::with_capacity(ids.len());
     for raw in ids {
         parsed.push(positive_id(raw)?);
@@ -198,7 +184,7 @@ pub(crate) fn normalize_id_list(ids: &[String], max: usize) -> Result<Vec<i64>, 
 }
 
 /// Trims, validates, sorts and deduplicates framework identifiers (e.g. `iso-iec-27001:2022`).
-pub(crate) fn normalize_framework_codes(codes: &[String]) -> Result<Vec<String>, ApiFailure> {
+pub(crate) fn normalize_framework_codes(codes: &[String]) -> Result<Vec<String>, AppError> {
     let mut normalized = Vec::with_capacity(codes.len());
     for code in codes {
         let cleaned = text(code, EXTERNAL_CODE_MAX)?;
@@ -216,11 +202,11 @@ pub(crate) fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<
     window.map(|Extension(window)| i32::from(window.days()))
 }
 
-pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// SQL predicate: the engagement of row `source` (its `workspace_id` and `engagement_id`) is open
@@ -247,7 +233,7 @@ pub(crate) async fn record_event(
     member_id: &str,
     kind: &str,
     item_id: Option<i64>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let item = item_id.map(|id| id.to_string());
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
@@ -259,7 +245,7 @@ pub(crate) async fn record_event(
     .bind(item.as_deref())
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -268,7 +254,7 @@ pub(crate) async fn pinned_revision_for_reviewer(
     member: &Member,
     target: PinTarget,
     record_id: i64,
-) -> Result<Option<i32>, ApiFailure> {
+) -> Result<Option<i32>, AppError> {
     sqlx::query_scalar::<_, Option<i32>>(&format!(
         "SELECT max(selected.{rev_col})
          FROM {table} selected
@@ -284,7 +270,7 @@ pub(crate) async fn pinned_revision_for_reviewer(
     .bind(&member.member_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(crate) async fn pinned_revision_for_engagement(
@@ -294,7 +280,7 @@ pub(crate) async fn pinned_revision_for_engagement(
     target: PinTarget,
     engagement_id: &str,
     record_id: i64,
-) -> Result<Option<i32>, ApiFailure> {
+) -> Result<Option<i32>, AppError> {
     if reader == Reader::Reviewer {
         sqlx::query_scalar::<_, i32>(&format!(
             "SELECT selected.{rev_col}
@@ -314,7 +300,7 @@ pub(crate) async fn pinned_revision_for_engagement(
         .bind(&member.member_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
     } else {
         sqlx::query_scalar::<_, i32>(&format!(
             "SELECT selected.{rev_col}
@@ -331,7 +317,7 @@ pub(crate) async fn pinned_revision_for_engagement(
         .bind(record_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
     }
 }
 
@@ -344,7 +330,7 @@ pub(crate) async fn record_reviewer_read(
     target: PinTarget,
     record_id: i64,
     engagement_id: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let recorded = sqlx::query(&format!(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
          SELECT selected.workspace_id, $3::text, $4::text, selected.engagement_id, selected.{id_col}::text
@@ -364,7 +350,7 @@ pub(crate) async fn record_reviewer_read(
     .bind(engagement_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .rows_affected();
     if recorded == 0 {
         return Err(not_found());
@@ -381,7 +367,7 @@ pub(crate) async fn resolve_detail_read<'a>(
     target: PinTarget,
     record_id: i64,
     query: &'a ReadRecordQuery,
-) -> Result<(Option<i32>, Option<i32>, ReadScope<'a>), ApiFailure> {
+) -> Result<(Option<i32>, Option<i32>, ReadScope<'a>), AppError> {
     let (requested_rev, engagement_id) = query.validate()?;
     match reader {
         Reader::Operator => {

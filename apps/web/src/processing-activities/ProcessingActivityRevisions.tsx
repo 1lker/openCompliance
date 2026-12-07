@@ -2,19 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, InlineRow, ItemLines, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { ActivityLifecycleText } from "./ProcessingActivityStatus";
 import { useProcessingActivityRevisionsPageQuery } from "./queries";
@@ -131,11 +128,9 @@ function Absent() {
 function RevisionEntry({
   revision,
   previous,
-  narrow,
 }: {
   revision: ProcessingActivity;
   previous: ProcessingActivity | undefined;
-  narrow: boolean;
 }) {
   const changed = previous
     ? REVISION_FIELD_ROWS.filter((row) => row.read(revision) !== row.read(previous))
@@ -152,36 +147,32 @@ function RevisionEntry({
         </Text>
       )}
       description={(
-        <VStack gap={2}>
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
+        <TightStack>
+          <InlineRow>
             <Person person={revision.revisedBy} inline />
             <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
             <Text type="supporting" color="secondary">
               <DateText value={revision.revisedAt} withTime />
             </Text>
-          </HStack>
+          </InlineRow>
 
           {previous && changed.length > 0 && (
-            <MetadataList label={narrow ? { position: "top" } : undefined}>
+            <Facts placement="peek">
               {changed.map((row) => (
                 <MetadataListItem key={row.key} label={row.label}>
-                  <VStack gap={1}>
-                    <HStack gap={2} vAlign="start">
+                  <ItemLines>
+                    <InlineRow vAlign="start">
                       <Text type="supporting" color="secondary">Was</Text>
-                      <StackItem size="fill">
-                        {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                      </StackItem>
-                    </HStack>
-                    <HStack gap={2} vAlign="start">
+                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                    </InlineRow>
+                    <InlineRow vAlign="start">
                       <Text type="supporting" color="secondary">Now</Text>
-                      <StackItem size="fill">
-                        {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                      </StackItem>
-                    </HStack>
-                  </VStack>
+                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                    </InlineRow>
+                  </ItemLines>
                 </MetadataListItem>
               ))}
-            </MetadataList>
+            </Facts>
           )}
 
           {snapshotRows.length > 0 && (
@@ -189,16 +180,16 @@ function RevisionEntry({
               defaultIsOpen={false}
               trigger={<Text as="span">Show full revision {revision.revision}</Text>}
             >
-              <MetadataList label={narrow ? { position: "top" } : undefined}>
+              <Facts placement="peek">
                 {snapshotRows.map((row) => (
                   <MetadataListItem key={row.key} label={row.label}>
                     {row.show(revision)}
                   </MetadataListItem>
                 ))}
-              </MetadataList>
+              </Facts>
             </Collapsible>
           )}
-        </VStack>
+        </TightStack>
       )}
     />
   );
@@ -214,7 +205,6 @@ export default function ProcessingActivityRevisions({
   activityId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const { revisions, hasLoaded, status, isFetching, page, hasMore, settled, goTo, retry } =
     useProcessingActivityRevisionsPageQuery(access, activityId);
 
@@ -232,19 +222,13 @@ export default function ProcessingActivityRevisions({
   }
 
   if (status === "loading" && !hasLoaded) {
-    return (
-      <VStack gap={3} role="status" aria-busy="true" aria-label="Loading revisions">
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} width="100%" height="var(--spacing-10)" />
-        ))}
-      </VStack>
-    );
+    return <RegionSkeleton label="Loading revisions" rows={3} />;
   }
 
   const showPagination = page > 1 || hasMore;
 
   return (
-    <VStack gap={3}>
+    <ContentStack>
       {status === "error" && (
         <Banner
           status="error"
@@ -270,7 +254,7 @@ export default function ProcessingActivityRevisions({
           }
         />
       ) : revisions.length > 0 ? (
-        <List aria-label="Revision history" hasDividers edge="flush">
+        <Rows aria-label="Revision history">
           {revisions.map((revision, index) => {
             const nextOlder = revisions[index + 1];
             const previous =
@@ -280,11 +264,10 @@ export default function ProcessingActivityRevisions({
                 key={revision.revision}
                 revision={revision}
                 previous={previous}
-                narrow={narrow}
               />
             );
           })}
-        </List>
+        </Rows>
       ) : null}
 
       {showPagination && (
@@ -297,6 +280,6 @@ export default function ProcessingActivityRevisions({
           onChange={goTo}
         />
       )}
-    </VStack>
+    </ContentStack>
   );
 }

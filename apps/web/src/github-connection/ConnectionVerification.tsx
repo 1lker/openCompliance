@@ -2,12 +2,9 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
-import { useIsNarrow } from "../my-work/useIsNarrow";
-import { ActionRegion } from "../ui/ActionRegion";
 import { useActionToast } from "../ui/feedback";
+import { Facts, Region, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
@@ -27,7 +24,7 @@ type State =
 function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage"] }) {
   const { checkpoint, lastWindow } = coverage;
   return (
-    <ConnectionFacts>
+    <Facts placement="page">
       <MetadataListItem label="Connection">
         <ConnectorHealthText state="verified" reason="Installation reachable" />
       </MetadataListItem>
@@ -36,15 +33,15 @@ function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage
       </MetadataListItem>
       <MetadataListItem label="Latest collection window">
         {lastWindow ? (
-          <VStack gap={1}>
+          <TightStack>
             <Text as="p" weight="semibold">{lastWindow.complete ? "Complete" : "Incomplete"}</Text>
             <Text as="p">From <CheckTimestamp value={lastWindow.from} /> until <CheckTimestamp value={lastWindow.until} /> (exclusive)</Text>
             <Text as="p" color="secondary">Recorded <CheckTimestamp value={lastWindow.recordedAt} /></Text>
             {!lastWindow.complete && <Text as="p">{collectionFailureMessage(lastWindow.reason)}</Text>}
-          </VStack>
+          </TightStack>
         ) : "No collection window has been recorded."}
       </MetadataListItem>
-    </ConnectionFacts>
+    </Facts>
   );
 }
 
@@ -61,7 +58,6 @@ export default function ConnectionVerification({
   onAccessFailure: (failure: unknown) => boolean;
   onHealthChanged?: () => void;
 }) {
-  const isNarrow = useIsNarrow();
   const [state, setState] = useState<State>({ kind: "idle" });
   const toast = useActionToast();
   const pending = useRef(false);
@@ -88,14 +84,13 @@ export default function ConnectionVerification({
   }
 
   return (
-    <ActionRegion
+    <Region
       title="Connection verification"
       description="Check live GitHub App reachability and inspect the latest recorded collection window."
       actions={(
         <Button
           label="Verify connection"
           variant="secondary"
-          width={isNarrow ? "100%" : undefined}
           isLoading={state.kind === "checking"}
           isDisabled={disconnected}
           onClick={() => void verify()}
@@ -113,6 +108,6 @@ export default function ConnectionVerification({
       {state.kind === "ready" && (
         <RecordedCoverage coverage={state.result.coverage} />
       )}
-    </ActionRegion>
+    </Region>
   );
 }

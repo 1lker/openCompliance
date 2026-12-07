@@ -6,7 +6,6 @@ use axum::{
     Json,
     extract::State,
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -15,15 +14,14 @@ use utoipa::ToSchema;
 
 use super::{
     AuditSelection, MAX_SELECTIONS, assurance::ScopeEntryRef, check_digest, document_versions,
-    invalid, manual_evidence, pin_check, policies, prowler,
+    manual_evidence, pin_check, policies, prowler,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    control_register::positive_id,
+    errors::{self, invalid},
+    validation::positive_id,
 };
-
-pub(super) const SELECTION_UNAVAILABLE: &str = "selection_unavailable";
 
 /// The date a record is judged by and what that date means.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
@@ -279,7 +277,7 @@ pub struct PeriodPreview {
 /// Body of a 409 from engagement creation or a change of its assurance.
 #[derive(Serialize, ToSchema)]
 pub struct CreateConflict {
-    error: &'static str,
+    pub(super) error: ErrorCode,
     /// Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RecordPeriod>,
@@ -290,31 +288,11 @@ pub struct CreateConflict {
 }
 
 impl CreateConflict {
-    pub(super) fn scope(error: &'static str, scope_entries: Vec<ScopeEntryRef>) -> Self {
+    pub(super) fn scope(error: ErrorCode, scope_entries: Vec<ScopeEntryRef>) -> Self {
         Self {
             error,
             refused: Vec::new(),
             scope_entries,
-        }
-    }
-}
-
-pub enum CreateFailure {
-    Api(ApiFailure),
-    Refused(CreateConflict),
-}
-
-impl From<ApiFailure> for CreateFailure {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for CreateFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::Refused(refusal) => (StatusCode::CONFLICT, Json(refusal)).into_response(),
         }
     }
 }
@@ -387,7 +365,7 @@ async fn governing(
     member: &Member,
     record: &mut PeriodRecord,
     window: EvidenceWindow,
-) -> Result<Option<Governing>, ApiFailure> {
+) -> Result<Option<Governing>, AppError> {
     Ok(match record {
         PeriodRecord::Check {
             check_id,
@@ -442,8 +420,8 @@ async fn governing(
 }
 
 /// Records that are missing, withdrawn, stale or unreadable are unavailable. A server error is never a verdict on the record, so it stays a failure of the request.
-fn lookup_failure(failure: ApiFailure) -> Result<Option<Governing>, ApiFailure> {
-    if failure.0.is_server_error() {
+fn lookup_failure(failure: AppError) -> Result<Option<Governing>, AppError> {
+    if failure.status().is_server_error() {
         Err(failure)
     } else {
         Ok(None)
@@ -455,7 +433,7 @@ async fn report_governing(
     workspace_id: &str,
     finding_id: &str,
     report_id: &str,
-) -> Result<Option<Governing>, ApiFailure> {
+) -> Result<Option<Governing>, AppError> {
     Ok(sqlx::query_scalar::<_, NaiveDate>(
         "SELECT assessed_on FROM external_finding_reports WHERE workspace_id = $1 AND finding_id = $2 AND id = $3",
     )
@@ -464,7 +442,7 @@ async fn report_governing(
     .bind(report_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .map(|date| Governing {
         date,
         kind: GoverningDateKind::Assessed,
@@ -477,7 +455,7 @@ async fn assess(
     member: &Member,
     mut record: PeriodRecord,
     window: EvidenceWindow,
-) -> Result<RecordPeriod, ApiFailure> {
+) -> Result<RecordPeriod, AppError> {
     let governing = governing(state, tx, member, &mut record, window).await?;
     Ok(answer(record, governing, window))
 }
@@ -489,7 +467,7 @@ pub(super) async fn refusals(
     member: &Member,
     records: Vec<PeriodRecord>,
     window: EvidenceWindow,
-) -> Result<(), CreateFailure> {
+) -> Result<(), AppError> {
     let mut refused = Vec::new();
     for record in records {
         let assessed = assess(state, tx, member, record, window).await?;
@@ -500,11 +478,16 @@ pub(super) async fn refusals(
     if refused.is_empty() {
         Ok(())
     } else {
-        Err(CreateFailure::Refused(CreateConflict {
-            error: SELECTION_UNAVAILABLE,
+        let refusal = CreateConflict {
+            error: ErrorCode::SelectionUnavailable,
             refused,
             scope_entries: Vec::new(),
-        }))
+        };
+        Err(AppError::with_payload(
+            StatusCode::CONFLICT,
+            refusal.error,
+            refusal,
+        ))
     }
 }
 
@@ -524,7 +507,7 @@ pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PeriodPreviewRequest>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<PeriodPreview>, ApiFailure> {
+) -> Result<Json<PeriodPreview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let window = window_of(input.period_from, input.period_until, input.as_of_on);

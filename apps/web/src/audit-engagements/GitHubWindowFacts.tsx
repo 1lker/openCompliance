@@ -1,7 +1,7 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { ContentStack, Facts, MachineText } from "../ui/layout";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { CollectionWindow } from "./githubWindowTransport";
 
@@ -11,8 +11,8 @@ export default function GitHubWindowFacts({ window, sampled }: { window: Collect
     : String(window.populationCount);
 
   return (
-    <VStack gap={3}>
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+    <ContentStack>
+      <Facts placement="page">
         <MetadataListItem label="Window start">
           <CheckTimestamp value={window.windowFrom} />
         </MetadataListItem>
@@ -26,20 +26,20 @@ export default function GitHubWindowFacts({ window, sampled }: { window: Collect
         <MetadataListItem label="Recorded">
           <CheckTimestamp value={window.recordedAt} />
         </MetadataListItem>
-      </MetadataList>
+      </Facts>
       <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Collection identifiers</Text>}>
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <Facts placement="page">
           <MetadataListItem label="Collection run">
-            <Text className="oc-machine-text">{window.collectionRunId}</Text>
+            <MachineText>{window.collectionRunId}</MachineText>
           </MetadataListItem>
           <MetadataListItem label="GitHub App installation">
-            <Text className="oc-machine-text">{window.installationId}</Text>
+            <MachineText>{window.installationId}</MachineText>
           </MetadataListItem>
           <MetadataListItem label="Repository ID">
-            <Text className="oc-machine-text">{window.repositoryId}</Text>
+            <MachineText>{window.repositoryId}</MachineText>
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
       </Collapsible>
-    </VStack>
+    </ContentStack>
   );
 }

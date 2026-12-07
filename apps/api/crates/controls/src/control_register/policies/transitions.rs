@@ -2,7 +2,6 @@ use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -11,19 +10,19 @@ use utoipa::ToSchema;
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyRevisionResponse, bind_actor,
-    conflict, record_event, require_current, require_policy, revision, revision_number,
+    record_event, require_current, require_policy, revision, revision_number,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{invalid, policy_templates, positive_id, text},
+    errors, limits,
 };
 
 /// The text still carries a placeholder of a starter policy template.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct PlaceholdersNotFilled {
-    error: &'static str,
+    error: ErrorCode,
     /// The placeholders still in the text, as the template wrote them, in the order they first
     /// appear.
     placeholders: Vec<String>,
@@ -31,18 +30,19 @@ pub(crate) struct PlaceholdersNotFilled {
 
 /// A draft with a placeholder left can be saved, but it is neither submitted nor approved: the
 /// answer names the placeholders so the author can fill them.
-fn refuse_placeholders(title: &str, content: &str) -> Result<Option<Response>, ApiFailure> {
+fn refuse_placeholders(title: &str, content: &str) -> Result<(), AppError> {
     let placeholders = policy_templates::unfilled_placeholders(&[title, content])?;
-    Ok((!placeholders.is_empty()).then(|| {
-        (
+    if !placeholders.is_empty() {
+        return Err(AppError::with_payload(
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(PlaceholdersNotFilled {
-                error: "policy_has_placeholders",
+            ErrorCode::PolicyHasPlaceholders,
+            PlaceholdersNotFilled {
+                error: ErrorCode::PolicyHasPlaceholders,
                 placeholders,
-            }),
-        )
-            .into_response()
-    }))
+            },
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -125,7 +125,7 @@ pub async fn submit(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<SubmitPolicy>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -147,38 +147,42 @@ pub async fn submit(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved_number) = saved {
         if saved_number != number {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         require_current(&mut tx, &member, id, number).await?;
         let draft = revision(&mut tx, &member, id, number).await?;
         if draft.state != PolicyLifecycleState::Draft {
-            return Err(conflict("revision_not_draft"));
+            return Err(errors::conflict(ErrorCode::RevisionNotDraft));
         }
-        if let Some(refusal) = refuse_placeholders(&draft.title, &draft.content)? {
-            return Ok(refusal);
-        }
+        refuse_placeholders(&draft.title, &draft.content)?;
         sqlx::query(
             "INSERT INTO program_policy_submissions (workspace_id,policy_id,revision,submitted_by_member_id,request_id)
              VALUES ($1,$2,$3,$4,$5)",
-        ).bind(&member.workspace_id).bind(id).bind(number).bind(&member.member_id).bind(&input.request_id)
-          .execute(&mut *tx).await.map_err(access::unavailable)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(number)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyRevisionResponse {
             access: member,
             revision,
         }),
-    )
-        .into_response())
+    ))
 }
 
 #[utoipa::path(
@@ -202,7 +206,7 @@ pub async fn review(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<ReviewPolicy>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -213,7 +217,7 @@ pub async fn review(
         &input.member_id,
         &input.request_id,
     )?;
-    let reason = text(&input.reason, 2000)?;
+    let reason = text(&input.reason, limits::TEXT_MAX)?;
     let schedule = Schedule {
         effective_from: input.effective_from,
         next_review_on: input.next_review_on,
@@ -235,7 +239,7 @@ pub async fn review(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some((saved_number, saved_decision, saved_reason, saved_single)) = saved {
         if saved_number != number
             || saved_decision != input.decision
@@ -244,25 +248,20 @@ pub async fn review(
             || schedule.effective_from.is_some()
                 && !schedule.matches(&revision(&mut tx, &member, id, number).await?)
         {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         require_current(&mut tx, &member, id, number).await?;
         let current = revision(&mut tx, &member, id, number).await?;
         if current.review.is_some() {
-            return Err(conflict("revision_already_reviewed"));
+            return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));
         }
         if input.decision == PolicyReviewDecision::Approved {
-            if let Some(refusal) = refuse_placeholders(&current.title, &current.content)? {
-                return Ok(refusal);
-            }
+            refuse_placeholders(&current.title, &current.content)?;
             let own = current.created_by_member_id == member.member_id;
             if own && !input.single_operator {
-                return Err(api_error(
-                    StatusCode::FORBIDDEN,
-                    "independent_approver_required",
-                ));
+                return Err(errors::forbidden(ErrorCode::IndependentApproverRequired));
             }
             if !own && input.single_operator {
                 return Err(invalid());
@@ -271,9 +270,18 @@ pub async fn review(
         sqlx::query(
             "INSERT INTO program_policy_reviews (workspace_id,policy_id,revision,decision,reason,reviewed_by_member_id,request_id,single_operator)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        ).bind(&member.workspace_id).bind(id).bind(number).bind(input.decision).bind(reason)
-          .bind(&member.member_id).bind(&input.request_id).bind(input.single_operator)
-          .execute(&mut *tx).await.map_err(access::unavailable)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(number)
+        .bind(input.decision)
+        .bind(reason)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .bind(input.single_operator)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         record_event(&mut tx, &member, id, number, "policy_revision_reviewed").await?;
         if schedule.effective_from.is_some() {
             put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
@@ -281,15 +289,14 @@ pub async fn review(
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyRevisionResponse {
             access: member,
             revision,
         }),
-    )
-        .into_response())
+    ))
 }
 
 #[utoipa::path(
@@ -312,7 +319,7 @@ pub async fn publish(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<PublishPolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -338,32 +345,32 @@ pub async fn publish(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved_number) = saved {
         if saved_number != number
             || (schedule.effective_from.is_some() || schedule.next_review_on.is_some())
                 && !schedule.matches(&revision(&mut tx, &member, id, number).await?)
         {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         require_current(&mut tx, &member, id, number).await?;
         let current = revision(&mut tx, &member, id, number).await?;
         if current.publication.is_some() {
-            return Err(conflict("revision_already_published"));
+            return Err(errors::conflict(ErrorCode::RevisionAlreadyPublished));
         }
         if !current
             .review
             .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
         {
-            return Err(conflict("revision_not_approved"));
+            return Err(errors::conflict(ErrorCode::RevisionNotApproved));
         }
         put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyRevisionResponse {
@@ -381,7 +388,7 @@ async fn put_in_force(
     number: i32,
     request_id: &str,
     schedule: Schedule,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (not_past, after_latest, review_after): (bool, bool, bool) = sqlx::query_as(
         "SELECT effective.day>=clock.today,
                 effective.day>=COALESCE((SELECT max(effective_from) FROM program_policy_publications
@@ -396,12 +403,14 @@ async fn put_in_force(
     .bind(schedule.next_review_on)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !not_past || !review_after {
         return Err(invalid());
     }
     if !after_latest {
-        return Err(conflict("effective_date_before_scheduled_revision"));
+        return Err(errors::conflict(
+            ErrorCode::EffectiveDateBeforeScheduledRevision,
+        ));
     }
     sqlx::query(
         "INSERT INTO program_policy_publications
@@ -422,6 +431,6 @@ async fn put_in_force(
     .bind(schedule.next_review_on)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_event(connection, member, id, number, "policy_revision_published").await
 }

@@ -1,19 +1,18 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
+import { ContentStack, InlineFacts, ItemLines, MachineText, Page, RegisterTable } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person, personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -24,10 +23,6 @@ import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport"
 import { isFailure, useApiTokens, type ApiTokenFailure } from "./useApiTokens";
 
 export const CREATE_API_TOKEN_BUTTON_ID = "create-api-token";
-/** DESIGN.md 4.8: stacked rows below 640 px; every column from 1024 px; between them, the columns that fit. */
-const STACKED_QUERY = "(width < 40rem)";
-const WIDE_QUERY = "(width >= 64rem)";
-type Layout = "stacked" | "medium" | "wide";
 
 type Task =
   | { kind: "revoke"; token: ApiTokenRow; error?: string }
@@ -93,17 +88,19 @@ function TokenState({ token }: { token: ApiTokenRow }) {
  * The token's entry: its name, then one supporting line with the start of its value, its scopes and, stacked, who
  * created it; stacked, the state with its dates last.
  */
-function TokenIdentity({ token, layout }: { token: ApiTokenRow; layout: Layout }) {
+function TokenIdentity({ token, stacked }: { token: ApiTokenRow; stacked: boolean }) {
   return (
-    <VStack gap={0.5}>
+    <ItemLines>
       <WrittenText weight="semibold"><bdi>{token.name}</bdi></WrittenText>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact><span className="oc-machine-text">{token.hint}…</span></Fact>
-        <Fact>{scopeLabels(token)}</Fact>
-        {layout === "stacked" && <Fact>Created by <bdi>{personName(token.createdBy)}</bdi></Fact>}
-      </Text>
-      {layout === "stacked" && <TokenState token={token} />}
-    </VStack>
+      <InlineFacts
+        items={[
+          <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
+          scopeLabels(token),
+          stacked && <>Created by <bdi>{personName(token.createdBy)}</bdi></>,
+        ]}
+      />
+      {stacked && <TokenState token={token} />}
+    </ItemLines>
   );
 }
 
@@ -118,75 +115,93 @@ function sharedNames(tokens: readonly ApiTokenRow[]) {
   return shared;
 }
 
-function TokenTable({ tokens, layout, isFetching, onRevoke }: {
+function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
   tokens: ApiTokenRow[];
-  layout: Layout;
+  isWide: boolean;
   isFetching: boolean;
+  pagination?: ReactNode;
   onRevoke: (token: ApiTokenRow) => void;
 }) {
   const shared = sharedNames(tokens);
-  const identity: TableColumn<ApiTokenRow> = {
+  const wideIdentity: TableColumn<ApiTokenRow> = {
     key: "token",
     header: "API token",
     width: proportional(2),
-    renderCell: (token) => <TokenIdentity token={token} layout={layout} />,
+    renderCell: (token) => <TokenIdentity token={token} stacked={false} />,
+  };
+  const stackedIdentity: TableColumn<ApiTokenRow> = {
+    key: "token",
+    header: "API token",
+    width: proportional(2),
+    renderCell: (token) => <TokenIdentity token={token} stacked />,
   };
   const createdBy: TableColumn<ApiTokenRow> = {
     key: "createdBy",
     header: "Created by",
     width: proportional(1),
-    renderCell: (token) => layout === "wide"
+    renderCell: (token) => isWide
       ? <Person person={token.createdBy} secondary={<DateText value={token.createdAt} />} inline />
       : <Person person={token.createdBy} inline />,
   };
   const actions: TableColumn<ApiTokenRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (token) => token.state !== "revoked" && (
-      <MoreMenu data-api-token-actions={token.id} size="lg" alignment="end"
+      <MoreMenu
+        data-api-token-actions={token.id}
+        size="lg"
+        alignment="end"
         label={shared.has(token.name) ? `Actions for ${token.name} (${token.hint})` : `Actions for ${token.name}`}
-        items={[{ label: "Revoke", variant: "destructive" as const, onClick: () => onRevoke(token) }]} />
+        items={[{ label: "Revoke", variant: "destructive" as const, onClick: () => onRevoke(token) }]}
+      />
     ),
   };
-  const columns: TableColumn<ApiTokenRow>[] = layout === "stacked" ? [identity, actions]
-    : layout === "medium" ? [
-      identity,
-      createdBy,
-      { key: "state", header: "Status", width: proportional(2), renderCell: (token) => <TokenState token={token} /> },
-      actions,
-    ] : [
-      identity,
-      createdBy,
-      {
-        key: "state",
-        header: "Status",
-        width: pixel(120),
-        renderCell: (token) => (
-          <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? undefined} />
-        ),
-      },
-      {
-        key: "expires",
-        header: "Expires",
-        width: pixel(120),
-        renderCell: (token) => <Text><DateText value={token.expiresAt} /></Text>,
-      },
-      {
-        key: "lastUsed",
-        header: "Last used",
-        width: pixel(140),
-        renderCell: (token) => token.lastUsedAt
-          ? <Text><DateText value={token.lastUsedAt} withTime /></Text>
-          : <Text color="secondary">{neverUsed(token)}</Text>,
-      },
-      actions,
-    ];
+  const columns: TableColumn<ApiTokenRow>[] = isWide ? [
+    wideIdentity,
+    createdBy,
+    {
+      key: "state",
+      header: "Status",
+      width: pixel(120),
+      renderCell: (token) => (
+        <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? undefined} />
+      ),
+    },
+    {
+      key: "expires",
+      header: "Expires",
+      width: pixel(120),
+      renderCell: (token) => <Text><DateText value={token.expiresAt} /></Text>,
+    },
+    {
+      key: "lastUsed",
+      header: "Last used",
+      width: pixel(140),
+      renderCell: (token) => token.lastUsedAt
+        ? <Text><DateText value={token.lastUsedAt} withTime /></Text>
+        : <Text color="secondary">{neverUsed(token)}</Text>,
+    },
+    actions,
+  ] : [
+    wideIdentity,
+    createdBy,
+    { key: "state", header: "Status", width: proportional(2), renderCell: (token) => <TokenState token={token} /> },
+    actions,
+  ];
+  const narrowColumns: TableColumn<ApiTokenRow>[] = [stackedIdentity, actions];
   return (
-    <VStack className="oc-whole-times">
-      <Table aria-label="API tokens" aria-busy={isFetching} data={tokens} idKey="id" density="compact" dividers="rows" hasHover
-        verticalAlign="middle" columns={columns} />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="API tokens"
+      aria-busy={isFetching}
+      data={tokens}
+      idKey="id"
+      verticalAlign="middle"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
   );
 }
 
@@ -203,9 +218,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
 }) {
   const vm = useApiTokens(access, onAccessChange);
   const toast = useActionToast();
-  const isStacked = useMediaQuery(STACKED_QUERY);
-  const isWide = useMediaQuery(WIDE_QUERY);
-  const layout: Layout = isStacked ? "stacked" : isWide ? "wide" : "medium";
+  const isWide = !useIsCompact();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiTokenFailure>();
   const [task, setTask] = useState<Task>();
@@ -273,36 +286,97 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
 
   if (vm.status === "unavailable") {
     return (
-      <Banner status="warning" role="alert" title={<Heading level={2}>API tokens unavailable</Heading>}
-        description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      <Page type="register">
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>API tokens unavailable</Heading>}
+          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
     );
   }
   if (!vm.register && vm.status === "loading") return <WorkspacePending view="api-tokens" />;
   if (!vm.register) {
     return (
-      <Banner status="error" role="alert" title={<Heading level={2}>Could not load API tokens</Heading>}
-        endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
+      <Page type="register">
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load API tokens</Heading>}
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+        />
+      </Page>
     );
   }
   const { register } = vm;
   const count = register.tokens.length;
+  const notice = vm.status === "error" ? (
+    <Banner
+      status="error"
+      role="alert"
+      title={<Heading level={2}>{vm.current ? "Could not refresh API tokens" : "Could not load that page of API tokens"}</Heading>}
+      description={vm.loadedAt
+        ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
+        : "Showing the last loaded list."}
+      endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+    />
+  ) : undefined;
+  const pagination = (vm.page > 1 || vm.hasMore) ? (
+    <Pagination
+      variant="none"
+      page={vm.page}
+      hasMore={vm.hasMore}
+      onChange={vm.goTo}
+      isDisabled={!vm.settled}
+      label="API token pages"
+    />
+  ) : undefined;
+  const overlays = (
+    <>
+      {creating && (
+        <CreateApiTokenDrawer
+          access={access}
+          expiry={register.expiry}
+          busy={vm.busy}
+          error={createError}
+          onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
+          onSubmit={(input) => void create(input)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {task?.kind === "revoke" && (
+        <ConfirmDialog
+          onClose={() => closeTask({ kind: "menu", id: task.token.id })}
+          title={`Revoke ${task.token.name}?`}
+          description="Every request with it is refused from now on. What it did stays in Activity."
+          error={task.error}
+          actionLabel={task.error ? "Retry" : "Revoke API token"}
+          isBusy={vm.busy}
+          onConfirm={() => void revoke(task.token)}
+        />
+      )}
+      {task?.kind === "value" && (
+        <ApiTokenValueDialog
+          token={task.token}
+          value={task.value}
+          onClose={() => closeTask({ kind: "create" })}
+        />
+      )}
+    </>
+  );
 
   return (
-    <VStack gap={4}>
-      {vm.status === "error" && (
-        <Banner status="error" role="alert"
-          title={<Heading level={2}>{vm.current ? "Could not refresh API tokens" : "Could not load that page of API tokens"}</Heading>}
-          description={vm.loadedAt
-            ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
-            : "Showing the last loaded list."}
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
-      )}
+    <Page type="register" notice={notice} overlays={overlays}>
       {count === 0 && vm.page === 1 ? (
-        <EmptyState title="No API tokens yet" headingLevel={2}
-          description="Use Create API token to let a script or internal tool read this workspace's status, push results for its custom rules or upload evidence to chosen evidence requests and controls." />
+        <EmptyState
+          title="No API tokens yet"
+          headingLevel={2}
+          description="Use Create API token to let a script or internal tool read this workspace's status, push results for its custom rules or upload evidence to chosen evidence requests and controls."
+        />
       ) : (
-        <VStack as="section" aria-label="Workspace API tokens" gap={3}>
+        <ContentStack as="section" aria-label="Workspace API tokens">
           {count > 0 ? (
             <>
               <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -311,39 +385,27 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
                   : count === 1 ? "1 API token" : `${count} API tokens`} · newest first
                 · {register.requestsPerMinute} requests a minute each
               </Text>
-              <TokenTable tokens={register.tokens} layout={layout} isFetching={vm.isFetching}
-                onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }} />
+              <TokenTable
+                tokens={register.tokens}
+                isWide={isWide}
+                isFetching={vm.isFetching}
+                pagination={pagination}
+                onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
+              />
             </>
           ) : (
-            <EmptyState isCompact title="No API tokens on this page" headingLevel={2}
-              description="The list changed since this page was read. Return to the previous page to see the current API tokens." />
+            <>
+              <EmptyState
+                isCompact
+                title="No API tokens on this page"
+                headingLevel={2}
+                description="The list changed since this page was read. Return to the previous page to see the current API tokens."
+              />
+              {pagination}
+            </>
           )}
-          {(vm.page > 1 || vm.hasMore) && (
-            <Pagination variant="none" page={vm.page} hasMore={vm.hasMore} onChange={vm.goTo}
-              isDisabled={!vm.settled} label="API token pages" />
-          )}
-        </VStack>
+        </ContentStack>
       )}
-
-      {creating && (
-        <CreateApiTokenDrawer access={access} expiry={register.expiry} busy={vm.busy} error={createError}
-          onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
-          onSubmit={(input) => void create(input)} onAccessChange={onAccessChange} />
-      )}
-      {task?.kind === "revoke" && (
-        <AlertDialog isOpen
-          onOpenChange={(open) => { if (!open && !vm.busy) closeTask({ kind: "menu", id: task.token.id }); }}
-          title={`Revoke ${task.token.name}?`}
-          description={[
-            task.error,
-            "Every request with it is refused from now on. What it did stays in Activity.",
-          ].filter(Boolean).join(" ")}
-          actionLabel={task.error ? "Retry" : "Revoke API token"} isActionLoading={vm.busy}
-          onAction={() => void revoke(task.token)} />
-      )}
-      {task?.kind === "value" && (
-        <ApiTokenValueDialog token={task.token} value={task.value} onClose={() => closeTask({ kind: "create" })} />
-      )}
-    </VStack>
+    </Page>
   );
 }

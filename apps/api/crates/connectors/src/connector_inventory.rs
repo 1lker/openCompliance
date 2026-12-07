@@ -11,18 +11,18 @@ pub(crate) mod limits;
 pub mod secret_reference;
 pub mod store;
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiFailure, api_error,
+    AppError, ErrorCode,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthState},
     },
+    errors,
     people::PersonRef,
 };
 
@@ -63,12 +63,12 @@ pub async fn require_connected(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if disconnected(connection, workspace, provider, "FOR SHARE")
         .await
-        .map_err(crate::access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     Ok(())
 }

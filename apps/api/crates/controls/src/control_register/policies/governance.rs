@@ -11,14 +11,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    PolicyPage, PolicySummary, bind_actor, bind_session, conflict, require_policy, summaries,
-    summary,
+    PolicyPage, PolicySummary, bind_actor, bind_session, require_policy, summaries, summary,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     control_register::{ControlQuery, invalid, not_found, positive_id, text},
-    valid_id,
+    errors, limits, valid_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -78,7 +77,7 @@ pub async fn update(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdatePolicyGovernance>, JsonRejection>,
-) -> Result<Json<PolicySummaryResponse>, ApiFailure> {
+) -> Result<Json<PolicySummaryResponse>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -95,7 +94,7 @@ pub async fn update(
     )
     .await
     {
-        Err(error) if error.0 == StatusCode::NOT_FOUND => return Err(invalid()),
+        Err(error) if error.is_not_found() => return Err(invalid()),
         result => result?,
     }
     sqlx::query(
@@ -107,9 +106,9 @@ pub async fn update(
     .bind(input.review_interval_months)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let policy = summary(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicySummaryResponse {
         access: member,
         policy,
@@ -135,7 +134,7 @@ pub async fn retire(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RetirePolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicySummaryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicySummaryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -153,13 +152,13 @@ pub async fn retire(
     .bind(id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let status = match retired {
         (Some(by), Some(request)) if by == member.member_id && request == input.request_id => {
             StatusCode::OK
         }
-        (Some(_), _) => return Err(conflict("policy_retired")),
+        (Some(_), _) => return Err(errors::conflict(ErrorCode::PolicyRetired)),
         _ => {
             sqlx::query(
                 "UPDATE program_policies SET retired_at=statement_timestamp(),retired_by_member_id=$3,retirement_request_id=$4
@@ -171,12 +170,12 @@ pub async fn retire(
             .bind(&input.request_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             StatusCode::CREATED
         }
     };
     let policy = summary(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicySummaryResponse {
@@ -205,7 +204,7 @@ pub async fn record_review(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordPolicyReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicySummaryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicySummaryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -215,7 +214,7 @@ pub async fn record_review(
         &input.member_id,
         &input.request_id,
     )?;
-    let note = text(&input.note, 2000)?;
+    let note = text(&input.note, limits::TEXT_MAX)?;
     require_policy(&mut tx, &member, id, true).await?;
     let saved: Option<(i32, NaiveDate, String)> = sqlx::query_as(
         "SELECT revision,next_review_on,note FROM program_policy_periodic_reviews
@@ -227,23 +226,23 @@ pub async fn record_review(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = saved {
         if saved != (input.expected_revision, input.next_review_on, note) {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let current = summary(&mut tx, &member, id).await?;
         if current.in_force_revision != Some(input.expected_revision) {
-            return Err(conflict("revision_changed"));
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
         let future: bool =
             sqlx::query_scalar("SELECT $1::date>(statement_timestamp() AT TIME ZONE 'UTC')::date")
                 .bind(input.next_review_on)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
         if !future {
             return Err(invalid());
         }
@@ -261,11 +260,11 @@ pub async fn record_review(
         .bind(&input.request_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
     let policy = summary(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicySummaryResponse {
@@ -290,11 +289,11 @@ pub async fn review_due(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyPage>, ApiFailure> {
+) -> Result<Json<PolicyPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = summaries(&mut tx, &member, before, true).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }

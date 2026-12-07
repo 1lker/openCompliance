@@ -36,7 +36,22 @@
         "legal-requirements",
         "external-contacts",
         "customer-communication",
-        "security-in-projects"
+        "security-in-projects",
+        "regulatory-entity-registration",
+        "union-representative-designation",
+        "domain-registration-data",
+        "prohibited-ai-screening",
+        "ai-law-enforcement-biometric-safeguards",
+        "high-risk-ai-compliance-and-accessibility",
+        "high-risk-ai-deployer-operations",
+        "high-risk-ai-conformity-and-ce-marking",
+        "ai-database-registration",
+        "gpai-copyright-compliance",
+        "product-cybersecurity-classification",
+        "product-user-security-instructions",
+        "product-conformity-assessment",
+        "product-eu-doc-and-ce-marking",
+        "product-authorised-representative"
       ],
       "frameworkMappings": [
         {
@@ -298,7 +313,20 @@
         "risk-assessment",
         "threat-intelligence",
         "security-in-projects",
-        "impact-assessments"
+        "impact-assessments",
+        "control-applicability-rationale",
+        "ict-risk-profile-and-proportionality",
+        "ict-risk-framework-review-report",
+        "tlpt-governance-and-risk-management",
+        "prohibited-ai-screening",
+        "ai-risk-classification",
+        "high-risk-ai-testing-and-validation",
+        "high-risk-ai-post-market-monitoring",
+        "ai-fundamental-rights-impact-assessment",
+        "gpai-systemic-risk-notification-and-mitigation",
+        "ai-real-world-testing",
+        "product-cybersecurity-classification",
+        "product-technical-documentation"
       ],
       "frameworkMappings": [
         {
@@ -789,7 +817,13 @@
         "change-approval",
         "configuration-management",
         "environment-separation",
-        "separation-of-duties"
+        "separation-of-duties",
+        "high-risk-ai-compliance-and-accessibility",
+        "ai-value-chain-roles-and-cooperation",
+        "high-risk-ai-conformity-and-ce-marking",
+        "product-support-and-updates",
+        "product-conformity-assessment",
+        "product-traceability-and-modifications"
       ],
       "frameworkMappings": [
         {
@@ -980,7 +1014,10 @@
       "starterControls": [
         "logging-and-monitoring-policy",
         "logging-and-monitoring",
-        "threat-intelligence"
+        "threat-intelligence",
+        "high-risk-ai-automatic-logging",
+        "high-risk-ai-post-market-monitoring",
+        "product-data-access-and-telemetry"
       ],
       "frameworkMappings": [
         {
@@ -1383,7 +1420,8 @@
         "incident-response",
         "incident-review",
         "external-contacts",
-        "customer-communication"
+        "customer-communication",
+        "major-incident-cost-and-loss-reporting"
       ],
       "frameworkMappings": [
         {
@@ -1680,7 +1718,23 @@
         "supplier-security-policy",
         "supplier-security",
         "outsourced-development",
-        "processing-arrangements"
+        "processing-arrangements",
+        "supplier-directory",
+        "ict-risk-profile-and-proportionality",
+        "tlpt-tester-qualification-and-independence",
+        "ict-third-party-register-of-information",
+        "group-ict-third-party-governance",
+        "third-party-conflict-of-interest-management",
+        "critical-ict-provider-oversight-follow-up",
+        "high-risk-ai-authorised-representative",
+        "gpai-authorised-representative",
+        "high-risk-ai-importer-and-distributor-checks",
+        "ai-value-chain-roles-and-cooperation",
+        "product-sbom-and-components",
+        "product-authorised-representative",
+        "product-importer-checks",
+        "product-distributor-checks",
+        "product-traceability-and-modifications"
       ],
       "frameworkMappings": [
         {
@@ -2306,7 +2360,12 @@
         "impact-assessments",
         "automated-decisions",
         "data-protection-officer",
-        "processing-arrangements"
+        "processing-arrangements",
+        "domain-registration-data",
+        "high-risk-ai-data-governance",
+        "ai-fundamental-rights-impact-assessment",
+        "ai-law-enforcement-biometric-safeguards",
+        "research-archiving-and-statistics-safeguards"
       ],
       "frameworkMappings": [
         {
@@ -2478,7 +2537,8 @@
       "starterControls": [
         "code-of-conduct",
         "confidentiality-terms",
-        "roles-and-responsibilities"
+        "roles-and-responsibilities",
+        "ai-infringement-reporting"
       ],
       "frameworkMappings": [
         {
@@ -2588,7 +2648,9 @@
         "confidentiality-terms",
         "awareness-training",
         "leavers-and-movers",
-        "code-of-conduct"
+        "code-of-conduct",
+        "ai-literacy",
+        "high-risk-ai-deployer-operations"
       ],
       "frameworkMappings": [
         {
@@ -2840,7 +2902,10 @@
         "asset-inventory",
         "endpoint-management",
         "leavers-and-movers",
-        "deletion-and-disposal"
+        "deletion-and-disposal",
+        "ai-risk-classification",
+        "ai-database-registration",
+        "supported-software-lifecycle"
       ],
       "frameworkMappings": [
         {
@@ -2966,7 +3031,8 @@
       "starterControls": [
         "information-classification",
         "information-transfer",
-        "data-leakage-prevention"
+        "data-leakage-prevention",
+        "high-risk-ai-data-governance"
       ],
       "frameworkMappings": [
         {
@@ -3098,7 +3164,8 @@
       "starterControls": [
         "encryption",
         "data-leakage-prevention",
-        "information-transfer"
+        "information-transfer",
+        "product-data-access-and-telemetry"
       ],
       "frameworkMappings": [
         {
@@ -3241,7 +3308,10 @@
       "starterControls": [
         "records-protection",
         "deletion-and-disposal",
-        "processing-records"
+        "processing-records",
+        "high-risk-ai-technical-documentation",
+        "product-data-access-and-telemetry",
+        "product-technical-documentation"
       ],
       "frameworkMappings": [
         {
@@ -3373,7 +3443,18 @@
         "source-code-access",
         "outsourced-development",
         "privacy-by-design",
-        "security-in-projects"
+        "security-in-projects",
+        "high-risk-ai-testing-and-validation",
+        "high-risk-ai-technical-documentation",
+        "high-risk-ai-human-oversight-design",
+        "high-risk-ai-accuracy-robustness-and-security",
+        "gpai-model-documentation",
+        "gpai-systemic-risk-notification-and-mitigation",
+        "ai-real-world-testing",
+        "product-secure-design-and-defaults",
+        "product-data-access-and-telemetry",
+        "product-resilience-and-hardening",
+        "product-technical-documentation"
       ],
       "frameworkMappings": [
         {
@@ -3518,7 +3599,14 @@
         "vulnerability-management",
         "malware-protection",
         "threat-intelligence",
-        "configuration-management"
+        "configuration-management",
+        "tlpt-governance-and-risk-management",
+        "tlpt-tester-qualification-and-independence",
+        "tlpt-execution-closure-and-remediation",
+        "high-risk-ai-accuracy-robustness-and-security",
+        "product-sbom-and-components",
+        "product-support-and-updates",
+        "supported-software-lifecycle"
       ],
       "frameworkMappings": [
         {
@@ -3652,7 +3740,8 @@
         "endpoint-management",
         "malware-protection",
         "asset-inventory",
-        "acceptable-use"
+        "acceptable-use",
+        "endpoint-software-firewall"
       ],
       "frameworkMappings": [
         {
@@ -3794,7 +3883,8 @@
       "starterControls": [
         "network-security",
         "configuration-management",
-        "information-transfer"
+        "information-transfer",
+        "product-resilience-and-hardening"
       ],
       "frameworkMappings": [
         {
@@ -4334,7 +4424,9 @@
         "data-subject-requests",
         "automated-decisions",
         "privacy-notices",
-        "deletion-and-disposal"
+        "deletion-and-disposal",
+        "ai-decision-explanations",
+        "data-protection-complaints"
       ],
       "frameworkMappings": [
         {
@@ -4576,7 +4668,9 @@
         "9. Related Policies and References"
       ],
       "starterControls": [
-        "privacy-notices"
+        "privacy-notices",
+        "ai-interaction-and-synthetic-content-transparency",
+        "ai-decision-explanations"
       ],
       "frameworkMappings": [
         {
@@ -4685,7 +4779,12 @@
       "starterControls": [
         "customer-communication",
         "external-contacts",
-        "vulnerability-management"
+        "vulnerability-management",
+        "high-risk-ai-transparency-and-instructions",
+        "ai-interaction-and-synthetic-content-transparency",
+        "gpai-training-content-summary",
+        "coordinated-vulnerability-disclosure",
+        "product-user-security-instructions"
       ],
       "frameworkMappings": [
         {

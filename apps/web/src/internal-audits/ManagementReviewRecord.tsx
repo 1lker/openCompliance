@@ -1,32 +1,36 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { withRequestTimeout } from "../requestTimeout";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
-import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  Page,
+  Rows,
+  TightStack,
+} from "../ui/layout";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { RowWithAction } from "../ui/RowWithAction";
+import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -112,7 +116,7 @@ function ManagementReviewHistory({
       {revisions.status === "unavailable" ? (
         <Banner status="warning" role="alert" title="Revision history is not available" />
       ) : (
-        <VStack gap={3}>
+        <ContentStack>
           {revisions.status === "error" && (
             <Banner
               status="error"
@@ -123,31 +127,29 @@ function ManagementReviewHistory({
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
-            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
-              {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-            </VStack>
+            <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <List aria-label="Management review revisions" hasDividers edge="flush">
+              <Rows kind="log" aria-label="Management review revisions">
                 {(revisions.revisions.length > 0 ? revisions.revisions : [review]).map((rev) => (
                   <ListItem
                     key={rev.revision}
                     label={(
-                      <HStack gap={2} vAlign="center" wrap="wrap">
+                      <InlineRow>
                         <Text type="label">Revision {rev.revision}</Text>
                         <ReviewStatusText status={rev.status} />
-                      </HStack>
+                      </InlineRow>
                     )}
                     description={(
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
-                        <Fact><DateText value={rev.revisedAt} withTime /></Fact>
-                        <Fact>{rev.addressedCount + rev.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length} inputs covered</Fact>
-                      </Text>
+                      <InlineFacts>
+                        <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
+                        <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
+                        <InlineFact>{rev.addressedCount + rev.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length} inputs covered</InlineFact>
+                      </InlineFacts>
                     )}
                   />
                 ))}
-              </List>
+              </Rows>
               {revisions.totalPages > 1 && (
                 <Pagination
                   label="Management review revision pages"
@@ -167,7 +169,7 @@ function ManagementReviewHistory({
               actions={<Button label="Go to first page" variant="secondary" onClick={() => setPage(1)} />}
             />
           ) : null}
-        </VStack>
+        </ContentStack>
       )}
     </Region>
   );
@@ -185,6 +187,7 @@ export default function ManagementReviewRecord({
   pinned,
   rawTab,
   operator,
+  overlays,
   onBack,
   onTab,
   onEdit,
@@ -197,6 +200,7 @@ export default function ManagementReviewRecord({
   pinned?: PinnedGovernanceRead;
   rawTab: string | null;
   operator: boolean;
+  overlays?: ReactNode;
   onBack: () => void;
   onTab: (tab: ReviewRecordTab) => void;
   onEdit: (detail: ManagementReviewDetail) => void;
@@ -338,8 +342,8 @@ export default function ManagementReviewRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Layout height="auto" contentWidth={960} padding={0}>
-        <VStack gap={6} maxWidth={960}>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
           {crumbs}
           <EmptyState
             headingLevel={1}
@@ -347,15 +351,15 @@ export default function ManagementReviewRecord({
             description="It may not exist or may not be shared with you."
             actions={<Button label="Back to management reviews" variant="secondary" onClick={onBack} />}
           />
-        </VStack>
-      </Layout>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!detail || !review) {
     return (
-      <Layout height="auto" contentWidth={960} padding={0}>
-        <VStack gap={6} maxWidth={960}>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
           {crumbs}
           {detailQuery.isError ? (
             <Banner
@@ -365,398 +369,387 @@ export default function ManagementReviewRecord({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
             />
           ) : (
-            <VStack gap={3} role="status" aria-busy="true" aria-label="Loading management review">
-              <Skeleton height="var(--spacing-8)" width="45%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-            </VStack>
+            <PageSkeleton kind="record" label="Loading management review" />
           )}
-        </VStack>
-      </Layout>
+        </ContentStack>
+      </Page>
     );
   }
 
   const coveredCount = review.addressedCount + review.notApplicableCount;
   const isDraft = review.status === "draft";
 
+  const noticeItems = [
+    isPinned ? (
+      <InlineRow key="pinned">
+        <Text color="secondary">
+          Viewing pinned revision {review.revision} in read-only mode.
+        </Text>
+        <Link href={managementReviewHref(review.id)} hasUnderline>
+          View latest revision
+        </Link>
+      </InlineRow>
+    ) : null,
+    completeError ? (
+      <Banner
+        key="complete-error"
+        status="error"
+        role="alert"
+        title={completeError.title}
+        description={completeError.description}
+      />
+    ) : null,
+    detailQuery.isError ? (
+      <Banner
+        key="refresh"
+        status="warning"
+        role="status"
+        title="Management review could not be refreshed"
+        description="Showing the last loaded revision."
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+      />
+    ) : null,
+  ].filter(Boolean);
+
+  const tabs = (
+    <TabList
+      value={tab}
+      onChange={(value) => onTab(value as ReviewRecordTab)}
+      aria-label="Management review sections"
+    >
+      <Tab
+        value="inputs"
+        label="Inputs"
+        endContent={<Text type="supporting">{coveredCount}/{MANAGEMENT_REVIEW_INPUTS.length}</Text>}
+      />
+      <Tab
+        value="decisions"
+        label="Decisions"
+        endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
+      />
+      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+    </TabList>
+  );
+
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Status">
+        <ReviewStatusText status={review.status} />
+      </MetadataListItem>
+      <MetadataListItem label="Meeting date">
+        {review.status === "completed"
+          ? <DateText value={review.reviewDate} />
+          : <DueText date={review.reviewDate} state={review.overdue ? "overdue" : "none"} />}
+      </MetadataListItem>
+      <MetadataListItem label="Inputs covered">
+        <Text hasTabularNumbers>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Attendees">
+        <Text hasTabularNumbers>{review.attendees.length}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Sign-off">
+        {review.completedAt && review.completedBy ? (
+          <Person person={review.completedBy} inline />
+        ) : (
+          <Text color="secondary">Draft</Text>
+        )}
+      </MetadataListItem>
+    </Facts>
+  );
+
   return (
-    <Layout height="auto" contentWidth={960} padding={0}>
-      <VStack gap={6} maxWidth={960}>
-          <VStack gap={3}>
-            {crumbs}
-            <PageHeader
-              title={review.title}
-              description={isPinned
-                ? `MR-${review.id} · Pinned revision ${review.revision}`
-                : `MR-${review.id} · Revision ${review.revision}`}
-              headingRef={headingRef}
-              primaryAction={canMutate && isDraft ? (
-                <Button
-                  label="Mark complete"
-                  variant="primary"
-                  isLoading={completing}
-                  onClick={() => void handleComplete(detail)}
-                />
-              ) : undefined}
-              secondaryActions={canMutate && isDraft ? (
-                <>
-                  <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
-                  <PageHeaderMenu
-                    label={`More actions for ${review.title}`}
-                    items={[{ label: "Add action", onClick: () => onAddAction(detail) }]}
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={review.title}
+      description={isPinned
+        ? `MR-${review.id} · Pinned revision ${review.revision}`
+        : `MR-${review.id} · Revision ${review.revision}`}
+      headingRef={headingRef}
+      primaryAction={canMutate && isDraft ? (
+        <Button
+          label="Mark complete"
+          variant="primary"
+          isLoading={completing}
+          onClick={() => void handleComplete(detail)}
+        />
+      ) : undefined}
+      secondaryActions={canMutate && isDraft ? (
+        <>
+          <Button label="Edit draft" variant="secondary" onClick={() => onEdit(detail)} />
+          <PageHeaderMenu
+            label={`More actions for ${review.title}`}
+            items={[{ label: "Add action", onClick: () => onAddAction(detail) }]}
+          />
+        </>
+      ) : undefined}
+      tabs={tabs}
+      notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
+      facts={facts}
+      overlays={overlays}
+    >
+      {tab === "inputs" && (
+        <>
+          <Region title="Required clause 9.3.2 inputs" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
+            <Rows aria-label="Management review inputs">
+              {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
+                const entry = review.inputs.find((item) => item.key === canonical.key);
+                const status = entry?.status ?? "pending";
+                return (
+                  <ListItem
+                    key={canonical.key}
+                    label={(
+                      <InlineRow>
+                        <Text type="label">{canonical.order}. {canonical.topic}</Text>
+                        <ReviewInputStatusText status={status} />
+                      </InlineRow>
+                    )}
+                    description={(
+                      <TightStack>
+                        {status === "addressed" && entry?.summary && (
+                          <WrittenText as="p">{entry.summary}</WrittenText>
+                        )}
+                        {status === "not_applicable" && entry?.notApplicableReason && (
+                          <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
+                        )}
+                        {status === "pending" && (
+                          <Text color="secondary">
+                            Not addressed yet. {canonical.guidance}
+                          </Text>
+                        )}
+                      </TightStack>
+                    )}
                   />
-                </>
-              ) : undefined}
-            />
-            {isPinned && (
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text color="secondary">
-                  Viewing pinned revision {review.revision} in read-only mode.
-                </Text>
-                <Link href={managementReviewHref(review.id)} hasUnderline>
-                  View latest revision
-                </Link>
-              </HStack>
-            )}
-          </VStack>
+                );
+              })}
+            </Rows>
+          </Region>
 
-          {completeError && (
-            <Banner
-              status="error"
-              role="alert"
-              title={completeError.title}
-              description={completeError.description}
-            />
-          )}
-
-          {detailQuery.isError && (
-            <Banner
-              status="warning"
-              role="status"
-              title="Management review could not be refreshed"
-              description="Showing the last loaded revision."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-            />
-          )}
-
-          <MetadataList
-            orientation="vertical"
-            columns="multi"
-            label={{ position: "top" }}
-          >
-            <MetadataListItem label="Status">
-              <ReviewStatusText status={review.status} />
-            </MetadataListItem>
-            <MetadataListItem label="Meeting date">
-              {review.status === "completed"
-                ? <DateText value={review.reviewDate} />
-                : <DueText date={review.reviewDate} state={review.overdue ? "overdue" : "none"} />}
-            </MetadataListItem>
-            <MetadataListItem label="Inputs covered">
-              <Text hasTabularNumbers>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Attendees">
-              <Text hasTabularNumbers>{review.attendees.length}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Sign-off">
-              {review.completedAt && review.completedBy ? (
-                <Person person={review.completedBy} inline />
+          <Region title="Attendees and sign-off" meta={`${review.attendees.length}`}>
+            <ContentStack>
+              {review.attendees.length === 0 ? (
+                <Text color="secondary">No attendees recorded yet.</Text>
               ) : (
-                <Text color="secondary">Draft</Text>
+                <Rows aria-label="Meeting attendees">
+                  {review.attendees.map((attendee, index) => (
+                    <ListItem
+                      key={`${attendee.name}:${index}`}
+                      label={attendee.name}
+                      description={attendee.roleTitle}
+                    />
+                  ))}
+                </Rows>
               )}
-            </MetadataListItem>
-          </MetadataList>
+              {review.summary && (
+                <TightStack>
+                  <Text type="label" color="secondary">Summary</Text>
+                  <WrittenText as="p">{review.summary}</WrittenText>
+                </TightStack>
+              )}
+              {review.completedAt && (
+                <InlineFacts>
+                  <InlineFact>Signed off by {review.completedBy ? personName(review.completedBy) : "Operator"}</InlineFact>
+                  <InlineFact><DateText value={review.completedAt} withTime /></InlineFact>
+                </InlineFacts>
+              )}
+            </ContentStack>
+          </Region>
 
-          <TabList
-            value={tab}
-            onChange={(value) => onTab(value as ReviewRecordTab)}
-            hasDivider
-            aria-label="Management review sections"
-          >
-            <Tab
-              value="inputs"
-              label="Inputs"
-              endContent={<Text type="supporting">{coveredCount}/{MANAGEMENT_REVIEW_INPUTS.length}</Text>}
-            />
-            <Tab
-              value="decisions"
-              label="Decisions"
-              endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
-            />
-            <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
-          </TabList>
-
-          {tab === "inputs" && (
-            <VStack gap={6}>
-              <Region title="Required clause 9.3.2 inputs" meta={`${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} covered`}>
-                <List aria-label="Management review inputs" hasDividers edge="flush">
-                  {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
-                    const entry = review.inputs.find((item) => item.key === canonical.key);
-                    const status = entry?.status ?? "pending";
-                    return (
-                      <ListItem
-                        key={canonical.key}
-                        label={(
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Text type="label">{canonical.order}. {canonical.topic}</Text>
-                            <ReviewInputStatusText status={status} />
-                          </HStack>
-                        )}
-                        description={(
-                          <VStack gap={1}>
-                            {status === "addressed" && entry?.summary && (
-                              <WrittenText as="p">{entry.summary}</WrittenText>
-                            )}
-                            {status === "not_applicable" && entry?.notApplicableReason && (
-                              <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
-                            )}
-                            {status === "pending" && (
-                              <Text color="secondary">
-                                Not addressed yet. {canonical.guidance}
-                              </Text>
-                            )}
-                          </VStack>
-                        )}
-                      />
-                    );
-                  })}
-                </List>
-              </Region>
-
-              <Divider />
-
-              <Region title="Attendees and sign-off" meta={`${review.attendees.length}`}>
-                <VStack gap={4}>
-                  {review.attendees.length === 0 ? (
-                    <Text color="secondary">No attendees recorded yet.</Text>
-                  ) : (
-                    <List aria-label="Meeting attendees" hasDividers edge="flush">
-                      {review.attendees.map((attendee, index) => (
-                        <ListItem
-                          key={`${attendee.name}:${index}`}
-                          label={attendee.name}
-                          description={attendee.roleTitle}
-                        />
-                      ))}
-                    </List>
-                  )}
-                  {review.summary && (
-                    <VStack gap={1}>
-                      <Text type="label" color="secondary">Summary</Text>
-                      <WrittenText as="p">{review.summary}</WrittenText>
-                    </VStack>
-                  )}
-                  {review.completedAt && (
-                    <Text type="supporting" color="secondary" className="oc-facts-line">
-                      <Fact>Signed off by {review.completedBy ? personName(review.completedBy) : "Operator"}</Fact>
-                      <Fact><DateText value={review.completedAt} withTime /></Fact>
-                    </Text>
-                  )}
-                </VStack>
-              </Region>
-
-              <Divider />
-
-              <Region title="Linked internal audits" meta={`${detail.linkedAudits.length}`}>
-                {detail.linkedAudits.length === 0 ? (
-                  <Text color="secondary">No internal audits linked to this review.</Text>
-                ) : (
-                  <List aria-label="Linked internal audits" hasDividers edge="flush">
-                    {detail.linkedAudits.map((audit) => (
-                      <ListItem
-                        key={audit.id}
-                        label={(
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Link href={internalAuditHref(audit.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
-                              {audit.title}
-                            </Link>
-                            <AuditStatusText status={audit.status} />
-                          </HStack>
-                        )}
-                        description={(
-                          <Text type="supporting" color="secondary" className="oc-facts-line">
-                            <Fact>IA-{audit.id}</Fact>
-                            <Fact>
-                              {audit.auditDate
-                                ? <>Held <DateText value={audit.auditDate} /></>
-                                : <>Planned <DateText value={audit.plannedDate} /></>}
-                            </Fact>
-                          </Text>
-                        )}
-                      />
-                    ))}
-                  </List>
-                )}
-              </Region>
-
-              <Divider />
-
-              <Region title="Linked nonconformities and corrective actions" meta={`${detail.linkedNonconformities.length}`}>
-                {detail.linkedNonconformities.length === 0 ? (
-                  <Text color="secondary">No corrective actions linked to this review.</Text>
-                ) : (
-                  <List aria-label="Linked corrective actions" hasDividers edge="flush">
-                    {detail.linkedNonconformities.map((nc) => (
-                      <ListItem
-                        key={nc.id}
-                        label={(
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Link href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
-                              {nc.title}
-                            </Link>
-                            <NonconformityStatusText status={nc.status} />
-                          </HStack>
-                        )}
-                        description={(
-                          <Text type="supporting" color="secondary" className="oc-facts-line">
-                            <Fact>NC-{nc.id}</Fact>
-                            <Fact>{SEVERITY_LABELS[nc.severity]}</Fact>
-                            <Fact>Due <DateText value={nc.dueOn} /></Fact>
-                          </Text>
-                        )}
-                      />
-                    ))}
-                  </List>
-                )}
-              </Region>
-            </VStack>
-          )}
-
-          {tab === "decisions" && (
-            <VStack gap={6}>
-              <Region title="Recorded outputs and decisions" meta={`${review.decisions.length}`}>
-                <List aria-label="Mandatory management review outputs" hasDividers edge="flush">
-                  {MANDATORY_REVIEW_OUTPUTS.map((output) => {
-                    if (output.category === "signoff") {
-                      return (
-                        <ListItem
-                          key={output.category}
-                          label={output.title}
-                          description={(
-                            <Text type="supporting" color="secondary" className="oc-facts-line">
-                              <Fact>Meeting date <DateText value={review.reviewDate} /></Fact>
-                              <Fact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</Fact>
-                              <Fact>
-                                {review.completedAt
-                                  ? <>Completed <DateText value={review.completedAt} withTime /></>
-                                  : "Draft sign-off pending"}
-                              </Fact>
-                            </Text>
-                          )}
-                        />
-                      );
-                    }
-                    const matching = review.decisions.filter((d) => d.category === output.category);
-                    return (
-                      <ListItem
-                        key={output.category}
-                        label={output.title}
-                        description={(
-                          <VStack gap={1}>
-                            {matching.length > 0 ? (
-                              matching.map((decision, idx) => (
-                                <WrittenText key={idx} as="p">{decision.summary}</WrittenText>
-                              ))
-                            ) : (
-                              <Text color="secondary">
-                                None recorded yet. {output.description}
-                              </Text>
-                            )}
-                          </VStack>
-                        )}
-                      />
-                    );
-                  })}
-                  {review.decisions
-                    .filter((decision) => decision.category === "general")
-                    .map((decision, idx) => (
-                      <ListItem
-                        key={`general-${idx}`}
-                        label={DECISION_CATEGORY_LABELS.general}
-                        description={<WrittenText as="p">{decision.summary}</WrittenText>}
-                      />
-                    ))}
-                </List>
-              </Region>
-
-              <Divider />
-
-              <ActionRegion
-                title="Assigned actions"
-                meta={`${detail.actions.length}`}
-                actions={canMutate
-                  ? <Button label="Add action" variant="secondary" onClick={() => onAddAction(detail)} />
-                  : undefined}
-              >
-                {detail.actions.length === 0 ? (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="No actions assigned"
-                    description={canMutate
-                      ? "Assign follow-up actions with named owners and due dates."
-                      : "No actions were recorded for this management review."}
+          <Region title="Linked internal audits" meta={`${detail.linkedAudits.length}`}>
+            {detail.linkedAudits.length === 0 ? (
+              <Text color="secondary">No internal audits linked to this review.</Text>
+            ) : (
+              <Rows aria-label="Linked internal audits">
+                {detail.linkedAudits.map((audit) => (
+                  <ListItem
+                    key={audit.id}
+                    label={(
+                      <InlineRow>
+                        <Link href={internalAuditHref(audit.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
+                          {audit.title}
+                        </Link>
+                        <AuditStatusText status={audit.status} />
+                      </InlineRow>
+                    )}
+                    description={(
+                      <InlineFacts>
+                        <InlineFact>IA-{audit.id}</InlineFact>
+                        <InlineFact>
+                          {audit.auditDate
+                            ? <>Held <DateText value={audit.auditDate} /></>
+                            : <>Planned <DateText value={audit.plannedDate} /></>}
+                        </InlineFact>
+                      </InlineFacts>
+                    )}
                   />
-                ) : (
-                  <List aria-label="Management review actions" hasDividers edge="flush">
-                    {detail.actions.map((action) => (
-                      <ListItem
-                        key={action.id}
-                        label={(
-                          <RowWithAction
-                            summary={(
-                              <VStack gap={1}>
-                                <HStack gap={2} vAlign="center" wrap="wrap">
-                                  <Text type="label">{action.title}</Text>
-                                  <ReviewActionStatusText status={action.status} />
-                                </HStack>
-                                <HStack gap={3} vAlign="center" wrap="wrap">
-                                  <Person person={action.owner} secondary="Owner" inline />
-                                  {action.status === "open" ? (
-                                    <DueText
-                                      date={action.dueOn}
-                                      state={action.overdue ? "overdue" : "none"}
-                                      prefix="Due"
-                                    />
-                                  ) : action.completedAt ? (
-                                    <Text type="supporting" color="secondary">
-                                      Completed <DateText value={action.completedAt} withTime />
-                                    </Text>
-                                  ) : null}
-                                </HStack>
-                                {action.description && <WrittenText as="p">{action.description}</WrittenText>}
-                              </VStack>
-                            )}
-                            action={canMutate && action.status === "open" ? (
-                              <Button
-                                label="Mark completed"
-                                variant="ghost"
-                                size="sm"
-                                isLoading={completingActionId === action.id}
-                                onClick={() => void handleCompleteAction(detail, action.id)}
-                              />
-                            ) : undefined}
-                          />
-                        )}
-                      />
-                    ))}
-                  </List>
-                )}
-              </ActionRegion>
-            </VStack>
-          )}
+                ))}
+              </Rows>
+            )}
+          </Region>
 
-          {tab === "history" && (
-            <ManagementReviewHistory
-              key={`${review.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
-              access={access}
-              review={review}
-              pinned={pinned}
-              revisionCount={detail.revisionCount}
-              onAccessChange={onAccessChange}
-            />
-          )}
-      </VStack>
-    </Layout>
+          <Region title="Linked nonconformities and corrective actions" meta={`${detail.linkedNonconformities.length}`}>
+            {detail.linkedNonconformities.length === 0 ? (
+              <Text color="secondary">No corrective actions linked to this review.</Text>
+            ) : (
+              <Rows aria-label="Linked corrective actions">
+                {detail.linkedNonconformities.map((nc) => (
+                  <ListItem
+                    key={nc.id}
+                    label={(
+                      <InlineRow>
+                        <Link href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
+                          {nc.title}
+                        </Link>
+                        <NonconformityStatusText status={nc.status} />
+                      </InlineRow>
+                    )}
+                    description={(
+                      <InlineFacts>
+                        <InlineFact>NC-{nc.id}</InlineFact>
+                        <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+                        <InlineFact>Due <DateText value={nc.dueOn} /></InlineFact>
+                      </InlineFacts>
+                    )}
+                  />
+                ))}
+              </Rows>
+            )}
+          </Region>
+        </>
+      )}
+
+      {tab === "decisions" && (
+        <>
+          <Region title="Recorded outputs and decisions" meta={`${review.decisions.length}`}>
+            <Rows aria-label="Mandatory management review outputs">
+              {MANDATORY_REVIEW_OUTPUTS.map((output) => {
+                if (output.category === "signoff") {
+                  return (
+                    <ListItem
+                      key={output.category}
+                      label={output.title}
+                      description={(
+                        <InlineFacts>
+                          <InlineFact>Meeting date <DateText value={review.reviewDate} /></InlineFact>
+                          <InlineFact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</InlineFact>
+                          <InlineFact>
+                            {review.completedAt
+                              ? <>Completed <DateText value={review.completedAt} withTime /></>
+                              : "Draft sign-off pending"}
+                          </InlineFact>
+                        </InlineFacts>
+                      )}
+                    />
+                  );
+                }
+                const matching = review.decisions.filter((d) => d.category === output.category);
+                return (
+                  <ListItem
+                    key={output.category}
+                    label={output.title}
+                    description={(
+                      <TightStack>
+                        {matching.length > 0 ? (
+                          matching.map((decision, idx) => (
+                            <WrittenText key={idx} as="p">{decision.summary}</WrittenText>
+                          ))
+                        ) : (
+                          <Text color="secondary">
+                            None recorded yet. {output.description}
+                          </Text>
+                        )}
+                      </TightStack>
+                    )}
+                  />
+                );
+              })}
+              {review.decisions
+                .filter((decision) => decision.category === "general")
+                .map((decision, idx) => (
+                  <ListItem
+                    key={`general-${idx}`}
+                    label={DECISION_CATEGORY_LABELS.general}
+                    description={<WrittenText as="p">{decision.summary}</WrittenText>}
+                  />
+                ))}
+            </Rows>
+          </Region>
+
+          <Region
+            title="Assigned actions"
+            meta={`${detail.actions.length}`}
+            actions={canMutate
+              ? <Button label="Add action" variant="secondary" onClick={() => onAddAction(detail)} />
+              : undefined}
+          >
+            {detail.actions.length === 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No actions assigned"
+                description={canMutate
+                  ? "Assign follow-up actions with named owners and due dates."
+                  : "No actions were recorded for this management review."}
+              />
+            ) : (
+              <Rows aria-label="Management review actions">
+                {detail.actions.map((action) => (
+                  <ListItem
+                    key={action.id}
+                    label={(
+                      <RowWithAction
+                        summary={(
+                          <TightStack>
+                            <InlineRow>
+                              <Text type="label">{action.title}</Text>
+                              <ReviewActionStatusText status={action.status} />
+                            </InlineRow>
+                            <InlineRow>
+                              <Person person={action.owner} secondary="Owner" inline />
+                              {action.status === "open" ? (
+                                <DueText
+                                  date={action.dueOn}
+                                  state={action.overdue ? "overdue" : "none"}
+                                  prefix="Due"
+                                />
+                              ) : action.completedAt ? (
+                                <Text type="supporting" color="secondary">
+                                  Completed <DateText value={action.completedAt} withTime />
+                                </Text>
+                              ) : null}
+                            </InlineRow>
+                            {action.description && <WrittenText as="p">{action.description}</WrittenText>}
+                          </TightStack>
+                        )}
+                        action={canMutate && action.status === "open" ? (
+                          <Button
+                            label="Mark completed"
+                            variant="ghost"
+                            size="sm"
+                            isLoading={completingActionId === action.id}
+                            onClick={() => void handleCompleteAction(detail, action.id)}
+                          />
+                        ) : undefined}
+                      />
+                    )}
+                  />
+                ))}
+              </Rows>
+            )}
+          </Region>
+        </>
+      )}
+
+      {tab === "history" && (
+        <ManagementReviewHistory
+          key={`${review.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
+          access={access}
+          review={review}
+          pinned={pinned}
+          revisionCount={detail.revisionCount}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </Page>
   );
 }

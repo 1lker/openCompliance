@@ -3,17 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { useActionToast } from "../ui/feedback";
+import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -57,7 +55,6 @@ export function FollowUpThreadPanel({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const {
     signal,
@@ -262,7 +259,7 @@ export function FollowUpThreadPanel({
       meta={thread && <LifecycleText kind="follow_up" state={thread.resolved ? "resolved" : "open"} />}
       actions={<Button label="Close thread" variant="ghost" onClick={onClose} />}
     >
-      <VStack gap={4}>
+      <ContentStack>
         {loading && <Spinner label="Loading follow-up thread" />}
 
         {notFound && (
@@ -286,9 +283,9 @@ export function FollowUpThreadPanel({
 
         {thread && followUpItemLabel && (
           <>
-            <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
-              <VStack gap={1.5}>
-                <Text type="body">{followUpItemLabel}</Text>
+            <InlineRow justify="between" vAlign="start">
+              <TightStack>
+                <Text>{followUpItemLabel}</Text>
                 <FeedbackAuthor
                   memberId={thread.followUp.authorMemberId}
                   person={thread.followUp.author}
@@ -302,7 +299,7 @@ export function FollowUpThreadPanel({
                   }
                 />
                 {thread.followUp.message && <WrittenText as="p">{thread.followUp.message}</WrittenText>}
-              </VStack>
+              </TightStack>
               <Button
                 label={`Inspect ${followUpItemLabel}`}
                 variant="ghost"
@@ -310,19 +307,19 @@ export function FollowUpThreadPanel({
               >
                 Inspect
               </Button>
-            </HStack>
+            </InlineRow>
 
             <Divider />
 
             {thread.entries.length > 0 ? (
-              <List hasDividers edge="flush" aria-label="Follow-up replies">
+              <Rows aria-label="Follow-up replies">
                 {thread.entries.map((entry) => (
                   <ListItem
                     key={entry.id}
                     align="start"
                     label={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
                     description={
-                      <VStack gap={1.5}>
+                      <TightStack>
                         <FeedbackAuthor
                           memberId={entry.authorMemberId}
                           person={entry.author}
@@ -336,25 +333,24 @@ export function FollowUpThreadPanel({
                           }
                         />
                         {entry.message && <WrittenText>{entry.message}</WrittenText>}
-                      </VStack>
+                      </TightStack>
                     }
                   />
                 ))}
-              </List>
+              </Rows>
             ) : (
               <Text as="p" color="secondary">No replies recorded yet.</Text>
             )}
 
             {thread.nextBefore && (
-              <VStack hAlign={narrow ? "stretch" : "start"}>
+              <Actions stretchBelow="narrow">
                 <Button
                   label="Load older replies"
                   variant="secondary"
-                  width={narrow ? "100%" : undefined}
                   isLoading={loadingMore}
                   onClick={() => void loadOlderReplies()}
                 />
-              </VStack>
+              </Actions>
             )}
 
             {replyError && <Banner status="error" role="alert" title={replyError} />}
@@ -372,16 +368,15 @@ export function FollowUpThreadPanel({
                     isDisabled={replyBusy}
                     rows={3}
                   />
-                  <VStack hAlign={narrow ? "stretch" : "start"}>
+                  <Actions stretchBelow="narrow">
                     <Button
                       type="submit"
                       label="Send response"
                       variant="secondary"
-                      width={narrow ? "100%" : undefined}
                       isLoading={replyBusy}
                       isDisabled={!isValidFeedbackText(replyNote)}
                     />
-                  </VStack>
+                  </Actions>
                 </FormLayout>
               </form>
             )}
@@ -398,22 +393,21 @@ export function FollowUpThreadPanel({
                     isDisabled={resolveBusy}
                     rows={2}
                   />
-                  <VStack hAlign={narrow ? "stretch" : "start"}>
+                  <Actions stretchBelow="narrow">
                     <Button
                       type="submit"
                       label="Resolve follow-up"
                       variant="secondary"
-                      width={narrow ? "100%" : undefined}
                       isLoading={resolveBusy}
                       isDisabled={!resolutionNoteValid}
                     />
-                  </VStack>
+                  </Actions>
                 </FormLayout>
               </form>
             )}
           </>
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

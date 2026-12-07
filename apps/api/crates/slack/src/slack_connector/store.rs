@@ -163,6 +163,11 @@ pub(crate) async fn connect(
     member: &crate::access::Member,
     new: NewConnection<'_>,
 ) -> Result<Option<Replaced>, sqlx::Error> {
+    // Serialize Slack connect against closing disconnected Slack remediation tasks without proof
+    // (`FOR SHARE` on `workspaces` conflicts with `FOR NO KEY UPDATE` taken by `lock_workspace`;
+    // PostgreSQL Explicit Locking:
+    // https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS).
+    crate::access::lock_workspace(&mut *connection, &member.workspace_id).await?;
     let replaced = sqlx::query_as::<_, (String, Vec<u8>)>(
         "SELECT team_id, sealed_token FROM slack_connections WHERE workspace_id = $1 FOR UPDATE",
     )
@@ -272,6 +277,10 @@ pub(crate) async fn disconnect(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
+    // Serialize Slack disconnect on the `workspaces` row (which persists after deleting
+    // `slack_connections`), matching `connect` and `remediation_tasks::store::close`
+    // (https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS).
+    crate::access::lock_workspace(&mut *connection, workspace).await?;
     sqlx::query("DELETE FROM slack_connections WHERE workspace_id = $1")
         .bind(workspace)
         .execute(connection)

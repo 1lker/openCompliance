@@ -2,17 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
-import { HStack } from "@astryxdesign/core/HStack";
-import { StackItem } from "@astryxdesign/core/Stack";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { DateField } from "../ui/DateField";
+import { ContentStack, FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
@@ -96,17 +93,6 @@ function asDate(value: string) {
   return isValidIsoDate(value) ? (value as ISODateString) : undefined;
 }
 
-/** Two date fields side by side from 640 px and stacked below it (DESIGN.md 4.8). */
-function DateFieldPair({ narrow, start, end }: { narrow: boolean; start: ReactNode; end: ReactNode }) {
-  if (narrow) return <VStack gap={3}>{start}{end}</VStack>;
-  return (
-    <HStack gap={3} vAlign="start">
-      <StackItem size="fill">{start}</StackItem>
-      <StackItem size="fill">{end}</StackItem>
-    </HStack>
-  );
-}
-
 /** The create form in its side drawer. The drawer opens from the page header's primary action. */
 export function CreateEngagementDrawer({ isOpen, ...props }: {
   isOpen: boolean;
@@ -129,7 +115,6 @@ function CreateEngagementForm({
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
@@ -454,7 +439,7 @@ function CreateEngagementForm({
       disabledReason={!canSubmit && missing.length > 0 ? `Add ${missing.join(", ")} to create the engagement.` : undefined}
       error={submitError || undefined} formRef={formRef}>
       {refused.length > 0 && (
-        <div ref={refusalBannerRef} tabIndex={-1}>
+        <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
           <Banner
             status="warning"
             role="alert"
@@ -468,7 +453,7 @@ function CreateEngagementForm({
               />
             )}
           />
-        </div>
+        </ContentStack>
       )}
       <TextInput
         label="Engagement title"
@@ -504,73 +489,58 @@ function CreateEngagementForm({
               onChange={(next) => setAsOfOn(next ?? "")}
               isRequired
               isDisabled={submitting}
-              width="100%"
             />
           ) : (
-            <DateFieldPair
-              narrow={narrow}
-              start={(
-                <DateField
-                  label="Audit period start"
-                  description="UTC, first included day."
-                  value={asDate(periodDates.from)}
-                  onChange={(next) => setPeriodFrom(next ?? "")}
-                  isRequired
-                  isDisabled={submitting}
-                  width="100%"
-                />
-              )}
-              end={(
-                <DateField
-                  label="Audit period end"
-                  description="UTC, first excluded day."
-                  value={asDate(periodDates.until)}
-                  onChange={(next) => setPeriodUntil(next ?? "")}
-                  isRequired
-                  isDisabled={submitting}
-                  width="100%"
-                  status={
-                    isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
-                      ? { type: "error", message: "Period end must be after period start." }
-                      : undefined
-                  }
-                />
-              )}
-            />
+            <FormRow>
+              <DateField
+                label="Audit period start"
+                description="UTC, first included day."
+                value={asDate(periodDates.from)}
+                onChange={(next) => setPeriodFrom(next ?? "")}
+                isRequired
+                isDisabled={submitting}
+              />
+              <DateField
+                label="Audit period end"
+                description="UTC, first excluded day."
+                value={asDate(periodDates.until)}
+                onChange={(next) => setPeriodUntil(next ?? "")}
+                isRequired
+                isDisabled={submitting}
+                status={
+                  isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
+                    ? { type: "error", message: "Period end must be after period start." }
+                    : undefined
+                }
+              />
+            </FormRow>
           )
         )}
       />
 
-      <DateFieldPair
-        narrow={narrow}
-        start={(
-          <DateField
-            label="Access starts"
-            description="UTC. The audit team can sign in from this day."
-            value={asDate(accessStartsOn)}
-            onChange={(next) => setAccessStartsOn(next ?? "")}
-            isRequired
-            isDisabled={submitting}
-            width="100%"
-          />
-        )}
-        end={(
-          <DateField
-            label="Access ends"
-            description="UTC, last day included. It cannot be in the past."
-            value={asDate(accessEndsOn)}
-            onChange={(next) => setAccessEndsOn(next ?? "")}
-            isRequired
-            isDisabled={submitting}
-            width="100%"
-            status={
-              isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
-                ? { type: "error", message: "Access must end on or after the day it starts." }
-                : undefined
-            }
-          />
-        )}
-      />
+      <FormRow>
+        <DateField
+          label="Access starts"
+          description="UTC. The audit team can sign in from this day."
+          value={asDate(accessStartsOn)}
+          onChange={(next) => setAccessStartsOn(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+        />
+        <DateField
+          label="Access ends"
+          description="UTC, last day included. It cannot be in the past."
+          value={asDate(accessEndsOn)}
+          onChange={(next) => setAccessEndsOn(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+          status={
+            isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
+              ? { type: "error", message: "Access must end on or after the day it starts." }
+              : undefined
+          }
+        />
+      </FormRow>
 
       <PersonPicker
         label="Lead reviewer"

@@ -16,11 +16,11 @@ use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found, positive_id, text},
+    errors::{self, conflict, invalid, invalid_code, not_found},
     people, valid_id,
+    validation::{positive_id, text},
 };
 
 use super::{
@@ -52,14 +52,14 @@ use super::{
 async fn incident_member(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
     let reader = if member.is_operator() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer
     } else {
-        return Err(crate::route_guard::wrong_role());
+        return Err(crate::route_guard::wrong_role_error());
     };
     Ok((tx, member, reader))
 }
@@ -119,7 +119,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListIncidentsQuery>, QueryRejection>,
-) -> Result<Json<IncidentPage>, ApiFailure> {
+) -> Result<Json<IncidentPage>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -184,7 +184,7 @@ pub async fn list(
         settings.breach_due_soon_hours,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut incidents);
 
     Ok(Json(IncidentPage {
@@ -216,7 +216,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateIncident>, JsonRejection>,
-) -> Result<(StatusCode, Json<IncidentDetailResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<IncidentDetailResponse>), AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     bind_request(
@@ -250,7 +250,7 @@ pub async fn create(
     if !input.kind.involves_personal_data()
         && (input.aware_at.is_some() || input.processing_role.is_some())
     {
-        return Err(api_error(StatusCode::BAD_REQUEST, "breach_not_applicable"));
+        return Err(invalid_code(ErrorCode::BreachNotApplicable));
     }
     let aware_at = input.aware_at.map(valid_timestamp).transpose()?;
     let scope_ids = normalize_ids(&input.affected_system_ids)?;
@@ -287,8 +287,8 @@ pub async fn create(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_conflict"))?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| conflict(ErrorCode::RequestIdConflict))?;
 
         let settings = load_settings(&mut tx, &member.workspace_id).await?;
         let mut incident = load_incident_detail(
@@ -301,7 +301,7 @@ pub async fn create(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok((
             StatusCode::OK,
@@ -330,7 +330,7 @@ pub async fn create(
         .bind(&reporter_member_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
     }
 
@@ -364,7 +364,7 @@ pub async fn create(
     .bind(digest.as_slice())
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     replace_links(
         &mut tx,
@@ -394,7 +394,7 @@ pub async fn create(
         .bind(&member.member_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     let summary_text = if input.is_exercise {
@@ -439,7 +439,7 @@ pub async fn create(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok((
@@ -469,7 +469,7 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let redact = check_readable(&mut tx, &member, reader, incident_id, true).await?;
@@ -485,7 +485,7 @@ pub async fn detail(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -515,7 +515,7 @@ pub async fn update(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdateIncident>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -567,7 +567,7 @@ pub async fn update(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -585,15 +585,15 @@ pub async fn update(
         .bind(incident_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        return Err(api_error(StatusCode::CONFLICT, "incident_closed"));
+        return Err(conflict(ErrorCode::IncidentClosed));
     }
 
     if input.is_exercise != current_is_exercise {
-        return Err(api_error(StatusCode::CONFLICT, "exercise_flag_immutable"));
+        return Err(conflict(ErrorCode::ExerciseFlagImmutable));
     }
 
     if current_kind.involves_personal_data() && !input.kind.involves_personal_data() {
@@ -631,9 +631,9 @@ pub async fn update(
         .bind(incident_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if has_breach_data {
-            return Err(api_error(StatusCode::CONFLICT, "breach_assessment_exists"));
+            return Err(conflict(ErrorCode::BreachAssessmentExists));
         }
         sqlx::query(
             "DELETE FROM incident_breach_assessments WHERE workspace_id = $1 AND incident_id = $2",
@@ -642,7 +642,7 @@ pub async fn update(
         .bind(incident_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     access::require_admitted_member(
@@ -659,7 +659,7 @@ pub async fn update(
     .bind(&input.reporter_member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     sqlx::query(
@@ -685,7 +685,7 @@ pub async fn update(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if input.kind.involves_personal_data() {
         sqlx::query(
@@ -699,7 +699,7 @@ pub async fn update(
         .bind(&member.member_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     replace_links(
@@ -734,7 +734,7 @@ pub async fn update(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -764,7 +764,7 @@ pub async fn change_state(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeIncidentState>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -776,7 +776,7 @@ pub async fn change_state(
     )?;
 
     if input.state == IncidentState::Closed {
-        return Err(api_error(StatusCode::BAD_REQUEST, "use_close_endpoint"));
+        return Err(invalid_code(ErrorCode::UseCloseEndpoint));
     }
     input.reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
     let digest = request_digest("change_incident_state", &input)?;
@@ -805,7 +805,7 @@ pub async fn change_state(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -824,7 +824,7 @@ pub async fn change_state(
         .bind(incident_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
@@ -832,13 +832,10 @@ pub async fn change_state(
             input.state,
             IncidentState::Open | IncidentState::Investigating
         ) {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_state_transition",
-            ));
+            return Err(invalid_code(ErrorCode::InvalidStateTransition));
         }
         if input.reason.is_none() {
-            return Err(api_error(StatusCode::BAD_REQUEST, "reason_required"));
+            return Err(invalid_code(ErrorCode::ReasonRequired));
         }
     }
 
@@ -876,7 +873,7 @@ pub async fn change_state(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let summary = format!(
         "State changed from {} to {}",
@@ -924,7 +921,7 @@ pub async fn change_state(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -954,7 +951,7 @@ pub async fn change_owner(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeIncidentOwner>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -993,7 +990,7 @@ pub async fn change_owner(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -1010,11 +1007,11 @@ pub async fn change_owner(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        return Err(api_error(StatusCode::CONFLICT, "incident_closed"));
+        return Err(conflict(ErrorCode::IncidentClosed));
     }
 
     access::require_admitted_member(
@@ -1036,7 +1033,7 @@ pub async fn change_owner(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_incident_event(
         &mut tx,
@@ -1059,7 +1056,7 @@ pub async fn change_owner(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -1089,7 +1086,7 @@ pub async fn change_severity(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeIncidentSeverity>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -1126,7 +1123,7 @@ pub async fn change_severity(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -1143,11 +1140,11 @@ pub async fn change_severity(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        return Err(api_error(StatusCode::CONFLICT, "incident_closed"));
+        return Err(conflict(ErrorCode::IncidentClosed));
     }
 
     sqlx::query(
@@ -1161,7 +1158,7 @@ pub async fn change_severity(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let summary = format!(
         "Severity changed from {} to {}",
@@ -1209,7 +1206,7 @@ pub async fn change_severity(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -1240,7 +1237,7 @@ pub async fn list_timeline(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<CursorQuery>, QueryRejection>,
-) -> Result<Json<IncidentTimelinePage>, ApiFailure> {
+) -> Result<Json<IncidentTimelinePage>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1248,7 +1245,7 @@ pub async fn list_timeline(
     let redact = check_readable(&mut tx, &member, reader, incident_id, true).await?;
     let (mut entries, next_before) =
         load_timeline_page(&mut tx, &member.workspace_id, incident_id, before, redact).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut entries);
 
     Ok(Json(IncidentTimelinePage {
@@ -1278,7 +1275,7 @@ pub async fn append_timeline(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AppendTimelineEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<IncidentTimelineEntryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<IncidentTimelineEntryResponse>), AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -1312,7 +1309,7 @@ pub async fn append_timeline(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let target = incident_id.to_string();
@@ -1338,8 +1335,8 @@ pub async fn append_timeline(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_conflict"))?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| conflict(ErrorCode::RequestIdConflict))?;
 
         let mut entry = load_timeline_entry(
             &mut tx,
@@ -1349,7 +1346,7 @@ pub async fn append_timeline(
             false,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut entry]);
         return Ok((
             StatusCode::OK,
@@ -1370,7 +1367,7 @@ pub async fn append_timeline(
         .bind(target_entry_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
     }
 
@@ -1394,7 +1391,7 @@ pub async fn append_timeline(
     .bind(digest.as_slice())
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_incident_event(
         &mut tx,
@@ -1408,7 +1405,7 @@ pub async fn append_timeline(
 
     let mut entry =
         load_timeline_entry(&mut tx, &member.workspace_id, incident_id, entry_id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut entry]);
 
     Ok((
@@ -1439,7 +1436,7 @@ pub async fn upsert_breach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpsertBreachAssessment>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -1489,32 +1486,23 @@ pub async fn upsert_breach(
     if input.authority_notification_decision != NotificationDecision::Pending
         && input.authority_decision_reasoning.is_none()
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "decision_reasoning_required",
-        ));
+        return Err(invalid_code(ErrorCode::DecisionReasoningRequired));
     }
     if input.data_subjects_notification_decision != NotificationDecision::Pending
         && input.data_subjects_decision_reasoning.is_none()
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "decision_reasoning_required",
-        ));
+        return Err(invalid_code(ErrorCode::DecisionReasoningRequired));
     }
     if let Some(notified_at) = authority_notified_at {
         let Some(aware) = aware_at else {
-            return Err(api_error(StatusCode::BAD_REQUEST, "aware_at_required"));
+            return Err(invalid_code(ErrorCode::AwareAtRequired));
         };
         if notified_at < aware {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_timestamp_order",
-            ));
+            return Err(invalid_code(ErrorCode::InvalidTimestampOrder));
         }
         let deadline = notification_deadline(aware);
         if notified_at > deadline && input.delay_reason.is_none() {
-            return Err(api_error(StatusCode::BAD_REQUEST, "delay_reason_required"));
+            return Err(invalid_code(ErrorCode::DelayReasonRequired));
         }
     }
 
@@ -1544,7 +1532,7 @@ pub async fn upsert_breach(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -1561,16 +1549,16 @@ pub async fn upsert_breach(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        return Err(api_error(StatusCode::CONFLICT, "incident_closed"));
+        return Err(conflict(ErrorCode::IncidentClosed));
     }
 
     if !current_kind.involves_personal_data() {
         if !input.flag_as_breach {
-            return Err(api_error(StatusCode::BAD_REQUEST, "breach_not_applicable"));
+            return Err(invalid_code(ErrorCode::BreachNotApplicable));
         }
         sqlx::query(
             "UPDATE incidents SET kind = 'both', updated_by_member_id = $3, updated_at = $4
@@ -1582,7 +1570,7 @@ pub async fn upsert_breach(
         .bind(now)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     // Preserve earlier deciders when a decision and its reasoning have not changed.
@@ -1608,7 +1596,7 @@ pub async fn upsert_breach(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (auth_decided_by, auth_decided_at) =
         if input.authority_notification_decision == NotificationDecision::Pending {
@@ -1736,7 +1724,7 @@ pub async fn upsert_breach(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     sqlx::query(
         "UPDATE incidents SET updated_by_member_id = $3, updated_at = $4
@@ -1748,7 +1736,7 @@ pub async fn upsert_breach(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let body = format!(
         "Breach assessment updated (authority decision: {}, data subjects decision: {}).",
@@ -1792,7 +1780,7 @@ pub async fn upsert_breach(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -1822,7 +1810,7 @@ pub async fn close(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CloseIncident>, JsonRejection>,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -1875,7 +1863,7 @@ pub async fn close(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok(Json(IncidentDetailResponse {
             access: member,
@@ -1892,11 +1880,11 @@ pub async fn close(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
-        return Err(api_error(StatusCode::CONFLICT, "incident_already_closed"));
+        return Err(conflict(ErrorCode::IncidentAlreadyClosed));
     }
 
     // Security-only incidents close cleanly with zero breach fields; personal-data breaches MUST
@@ -1923,7 +1911,7 @@ pub async fn close(
         .bind(incident_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let Some((
             aware_at,
@@ -1935,10 +1923,7 @@ pub async fn close(
             ds_reasoning,
         )) = breach
         else {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "breach_decision_required",
-            ));
+            return Err(invalid_code(ErrorCode::BreachDecisionRequired));
         };
 
         if auth_decision == NotificationDecision::Pending
@@ -1948,17 +1933,14 @@ pub async fn close(
             || ds_decision == NotificationDecision::Pending
             || ds_reasoning.as_deref().is_none_or(|s| s.trim().is_empty())
         {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "breach_decision_required",
-            ));
+            return Err(invalid_code(ErrorCode::BreachDecisionRequired));
         }
 
         if let (Some(aware), Some(notified)) = (aware_at, auth_notified_at)
             && notified > notification_deadline(aware)
             && delay_reason.as_deref().is_none_or(|s| s.trim().is_empty())
         {
-            return Err(api_error(StatusCode::BAD_REQUEST, "delay_reason_required"));
+            return Err(invalid_code(ErrorCode::DelayReasonRequired));
         }
     }
 
@@ -1994,7 +1976,7 @@ pub async fn close(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     for item in &input.follow_up_items {
         sqlx::query(
@@ -2010,7 +1992,7 @@ pub async fn close(
         .bind(&member.member_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     let closure_body = if input.follow_up_items.is_empty() {
@@ -2058,7 +2040,7 @@ pub async fn close(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -2090,7 +2072,7 @@ pub async fn list_follow_up_items(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<FollowUpListQuery>, QueryRejection>,
-) -> Result<Json<IncidentFollowUpPage>, ApiFailure> {
+) -> Result<Json<IncidentFollowUpPage>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -2114,7 +2096,7 @@ pub async fn list_follow_up_items(
         incident_id,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut follow_ups);
 
     Ok(Json(IncidentFollowUpPage {
@@ -2147,7 +2129,7 @@ pub async fn complete_follow_up(
     Path((id, follow_up_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<CompleteFollowUp>, JsonRejection>,
-) -> Result<Json<IncidentFollowUpResponse>, ApiFailure> {
+) -> Result<Json<IncidentFollowUpResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let fu_id = positive_id(&follow_up_id)?;
@@ -2176,7 +2158,7 @@ pub async fn complete_follow_up(
     {
         let mut follow_up =
             load_follow_up(&mut tx, &member.workspace_id, incident_id, fu_id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut follow_up]);
         return Ok(Json(IncidentFollowUpResponse {
             access: member,
@@ -2193,14 +2175,11 @@ pub async fn complete_follow_up(
     .bind(fu_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_status == super::types::IncidentFollowUpStatus::Completed {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "follow_up_already_completed",
-        ));
+        return Err(conflict(ErrorCode::FollowUpAlreadyCompleted));
     }
 
     sqlx::query(
@@ -2219,10 +2198,10 @@ pub async fn complete_follow_up(
     .bind(&input.note)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let mut follow_up = load_follow_up(&mut tx, &member.workspace_id, incident_id, fu_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut follow_up]);
 
     Ok(Json(IncidentFollowUpResponse {
@@ -2251,7 +2230,7 @@ pub async fn pin_engagement(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<PinIncidentEngagement>, JsonRejection>,
-) -> Result<(StatusCode, Json<IncidentDetailResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<IncidentDetailResponse>), AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -2290,7 +2269,7 @@ pub async fn pin_engagement(
             now,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut incident]);
         return Ok((
             StatusCode::OK,
@@ -2310,7 +2289,7 @@ pub async fn pin_engagement(
     .bind(incident_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     sqlx::query_scalar::<_, bool>(
@@ -2321,7 +2300,7 @@ pub async fn pin_engagement(
     .bind(&input.engagement_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let existed = sqlx::query_scalar::<_, bool>(
@@ -2335,7 +2314,7 @@ pub async fn pin_engagement(
     .bind(incident_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     sqlx::query(
         "INSERT INTO audit_engagement_incidents
@@ -2354,7 +2333,7 @@ pub async fn pin_engagement(
     .bind(now)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_incident_event(
         &mut tx,
@@ -2377,7 +2356,7 @@ pub async fn pin_engagement(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     let status = if existed {
@@ -2415,7 +2394,7 @@ pub async fn unpin_engagement(
     State(state): State<AppState>,
     Path((id, engagement_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<IncidentDetailResponse>, ApiFailure> {
+) -> Result<Json<IncidentDetailResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     if !valid_id(&engagement_id) {
@@ -2430,7 +2409,7 @@ pub async fn unpin_engagement(
     .bind(&engagement_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
 
     if deleted == 0 {
@@ -2459,7 +2438,7 @@ pub async fn unpin_engagement(
         now,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut incident]);
 
     Ok(Json(IncidentDetailResponse {
@@ -2490,7 +2469,7 @@ pub async fn activity(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<CursorQuery>, QueryRejection>,
-) -> Result<Json<IncidentActivityPage>, ApiFailure> {
+) -> Result<Json<IncidentActivityPage>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -2498,7 +2477,7 @@ pub async fn activity(
     check_readable(&mut tx, &member, reader, incident_id, false).await?;
     let (mut events, next_before) =
         list_activity(&mut tx, &member, reader, incident_id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut events);
 
     Ok(Json(IncidentActivityPage {
@@ -2521,10 +2500,10 @@ pub async fn activity(
 pub async fn get_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<IncidentSettingsResponse>, ApiFailure> {
+) -> Result<Json<IncidentSettingsResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let settings = load_settings(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(IncidentSettingsResponse {
         access: member,
         settings,
@@ -2548,7 +2527,7 @@ pub async fn update_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<UpdateIncidentSettings>, JsonRejection>,
-) -> Result<Json<IncidentSettingsResponse>, ApiFailure> {
+) -> Result<Json<IncidentSettingsResponse>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_request(
@@ -2581,7 +2560,7 @@ pub async fn update_settings(
         == Idempotency::Replay
     {
         let settings = load_settings(&mut tx, &member.workspace_id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(IncidentSettingsResponse {
             access: member,
             settings,
@@ -2595,7 +2574,7 @@ pub async fn update_settings(
         &normalized_tiers,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok(Json(IncidentSettingsResponse {
         access: member,

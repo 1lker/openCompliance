@@ -1,8 +1,11 @@
 mod approval_example;
 mod deployment_check;
+mod installation_cli;
 mod logging;
 mod ops_health;
 mod ops_metrics;
+#[cfg(test)]
+mod recovery_tests;
 mod route_guard_app;
 mod setup_check;
 
@@ -449,7 +452,7 @@ use axum::{
         DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -464,9 +467,10 @@ use utoipa::OpenApi;
 use open_compliance_connectors::collection_catch_up;
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
-use open_compliance_controls::connector_record;
+use open_compliance_controls::{connector_record, restore_drills};
 use open_compliance_core::{
-    access, api_core, api_tokens::Scope, config, evidence_store, oidc_provider, route_guard,
+    access, api_core, api_tokens::Scope, config, errors, evidence_store, installation_identity,
+    limits, oidc_provider, route_guard,
 };
 #[cfg(test)]
 use open_compliance_core::{capabilities, server_secret};
@@ -483,7 +487,9 @@ use open_compliance_views::{
 };
 
 use access::{AccessPolicy, Role};
-use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
+#[cfg(test)]
+use api_core::ApiFailure;
+use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
 use checks::{
     Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
     export::{ExportRequest, finish_export, scoped_export},
@@ -492,7 +498,8 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS, READ_TESTS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
+    READ_RESTORE_DRILLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -930,11 +937,20 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         trust_center::publish_document,
         trust_center::withdraw_document,
         trust_center::public_view,
-        trust_center::public_download
+        trust_center::public_download,
+        installation_identity::get_identity,
+        installation_identity::confirm_identity,
+        restore_drills::list,
+        restore_drills::read,
+        restore_drills::record,
+        restore_drills::list_for_control,
+        restore_drills::attach_to_control
     ),
     components(schemas(
         ops_health::Health,
         ApiError,
+        ErrorCode,
+        limits::ApiLimits,
         my_work::WorkState,
         vendors::VendorView,
         incidents::ExerciseFilter,
@@ -974,6 +990,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
             std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if let Some(exit_code) = installation_cli::maybe_run(&arguments).await {
+        if exit_code != 0 {
+            std::process::exit(exit_code);
         }
         return Ok(());
     }
@@ -1237,6 +1259,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         oidc,
         github: github.map(|connection| connection as Arc<dyn Any + Send + Sync>),
     };
+    let identity =
+        installation_identity::reconcile_on_startup(&state.pool, state.access.origin()).await?;
+    if identity.collection_paused {
+        tracing::warn!(
+            mode = identity.mode.as_str(),
+            restored_from_backup_at = ?identity.restored_from_backup_at,
+            "Installation collection is paused until an administrator confirms this instance"
+        );
+    }
     if seed_example {
         approval_example::content::seed(&state).await?;
     }
@@ -1300,7 +1331,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
-        .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
+        .map(|config| tokio::spawn(notifications::worker::run(state.clone(), config)));
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state.clone()));
     let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
     if let Some(public_metrics) = metrics_settings
@@ -1542,7 +1573,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1649,12 +1680,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             ),
         )
         .route(
+            "/installation/identity",
+            route_guard::get(Members(ADMINISTER), installation_identity::get_identity)
+                .post(Members(ADMINISTER), installation_identity::confirm_identity)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/recovery/drills",
+            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::list)
+                .post(Members(ADMINISTER), restore_drills::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/recovery/drills/{id}",
+            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::read),
+        )
+        .route(
             "/connectors/google-workspace/runs/{id}/export",
             route_guard::post(Members(ADMINISTER), google_routes::export),
         )
         .route(
             "/connectors/google-workspace/start",
-            route_guard::post(Members(ADMINISTER), google_routes::start),
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::start),
         )
         .route(
             "/connectors/google-workspace/callback",
@@ -1665,9 +1712,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/complete",
-            route_guard::post(Members(ADMINISTER), google_routes::complete)
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::complete)
                 .presenting_refusals(google_routes::consent_not_allowed)
-                .layer(DefaultBodyLimit::max(8192)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/connectors/google-workspace/latest",
@@ -1694,7 +1741,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/disconnect",
-            route_guard::post(Members(ADMINISTER), google_routes::screen::disconnect),
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::screen::disconnect),
         )
         .route(
             "/connectors/google-cloud",
@@ -1702,11 +1749,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-cloud/verify",
-            route_guard::post(Members(ADMINISTER), google_cloud::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::verify),
         )
         .route(
             "/connectors/google-cloud/runs",
-            route_guard::post(Members(ADMINISTER), google_cloud::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::run_now),
         )
         .route(
             "/connectors/google-cloud/schedule",
@@ -1721,7 +1768,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/start",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::start),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::start),
         )
         .route(
             "/connectors/slack/callback",
@@ -1732,9 +1779,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/complete",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::complete)
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::complete)
                 .presenting_refusals(slack_connector::routes::install_not_allowed)
-                .layer(DefaultBodyLimit::max(8192)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/connectors/slack/schedule",
@@ -1742,15 +1789,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/verify",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::verify),
         )
         .route(
             "/connectors/slack/run",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::run_now),
         )
         .route(
             "/connectors/slack/disconnect",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::disconnect),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::disconnect),
         )
         .route(
             "/connectors/azure",
@@ -1758,16 +1805,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/azure/verify",
-            route_guard::post(Members(ADMINISTER), azure::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::verify),
         )
         .route(
             "/connectors/azure/runs",
-            route_guard::post(Members(ADMINISTER), azure::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::run_now),
         )
         .route(
             "/connectors/azure/schedule",
             route_guard::put(Members(ADMINISTER), azure::routes::configure_schedule)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/aws",
@@ -1775,11 +1822,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/aws/verify",
-            route_guard::post(Members(ADMINISTER), aws_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), aws_connector::routes::verify),
         )
         .route(
             "/connectors/aws/runs",
-            route_guard::post(Members(ADMINISTER), aws_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), aws_connector::routes::run_now),
         )
         .route(
             "/connectors/aws/schedule",
@@ -1794,12 +1841,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/entra/runs",
-            route_guard::post(Members(ADMINISTER), entra::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), entra::routes::run_now),
         )
         .route(
             "/connectors/entra/schedule",
             route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/okta",
@@ -1807,7 +1854,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/okta/runs",
-            route_guard::post(Members(ADMINISTER), okta_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), okta_connector::routes::run_now),
         )
         .route(
             "/connectors/okta/schedule",
@@ -1830,7 +1877,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/rippling/runs",
-            route_guard::post(Members(ADMINISTER), rippling::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), rippling::routes::run_now),
         )
         .route(
             "/connectors/rippling/schedule",
@@ -1842,7 +1889,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post(Members(ADMINISTER), connector_inventory_routes::validate),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::validate,
+            ),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
@@ -1853,14 +1903,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
-            route_guard::put(
+            route_guard::put_collecting(
                 Members(ADMINISTER),
                 connector_inventory_routes::rotate_secret_reference,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
-            route_guard::post(Members(ADMINISTER), connector_inventory_routes::disconnect),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::disconnect,
+            ),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
@@ -1875,8 +1928,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/verify",
-            route_guard::post(Members(ADMINISTER), github_routes::verify)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::verify)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/repositories",
@@ -1884,8 +1937,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/repositories/verify",
-            route_guard::post(Members(ADMINISTER), github_repositories::routes::verify)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_repositories::routes::verify)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/repositories/decisions",
@@ -1898,8 +1951,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/tests/run",
-            route_guard::post(Members(ADMINISTER), github_tests::routes::run_now)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_tests::routes::run_now)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/app-manifest",
@@ -1907,18 +1960,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/app-manifest/conversions",
-            route_guard::post(Members(ADMINISTER), github_tests::manifest::convert)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_tests::manifest::convert)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/capture",
-            route_guard::post(Members(ADMINISTER), github_routes::capture)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::capture)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/window",
-            route_guard::post(Members(ADMINISTER), github_routes::capture_window)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::capture_window)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/schedule",
@@ -1926,19 +1979,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 github_schedule::history,
             )
-            .post(Members(ADMINISTER), github_schedule::configure)
-            .layer(DefaultBodyLimit::max(1024)),
+            .post_collecting(Members(ADMINISTER), github_schedule::configure)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/remediations/github",
             route_guard::get(Members(MANAGE_PROGRAM), github_remediation::history)
                 .post(Members(MANAGE_PROGRAM), github_remediation::assign)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/remediations/github/{id}/verify",
-            route_guard::post(Members(MANAGE_PROGRAM), github_remediation::verify)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(MANAGE_PROGRAM), github_remediation::verify)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/remediations",
@@ -1961,12 +2014,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/remediations/{id}/fix",
             route_guard::post(Members(ASSIGNED_WORK), remediation_tasks::fix)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/remediations/{id}/verify",
             route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::verify)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/remediations/{id}/send-back",
@@ -1992,7 +2045,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 check_review::exceptions::read,
             )
             .post(Members(MANAGE_PROGRAM), check_review::exceptions::propose)
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/checks/{id}/exceptions/earlier",
@@ -2004,7 +2057,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
             route_guard::post(Members(APPROVE), check_review::exceptions::decide)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
@@ -2012,7 +2065,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 check_review::exceptions::retest::link,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/covered-runs",
@@ -2041,7 +2094,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(Admits::external(&[Role::Reviewer])),
                 check_review::disposition,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/checks/{id}/review/follow-ups",
@@ -2049,12 +2102,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(Admits::external(&[Role::Reviewer])),
                 check_review::request_follow_up,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/checks/{id}/review/follow-ups/{follow_up_id}/responses",
             route_guard::post(Members(MANAGE_PROGRAM), check_review::respond)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/checks/{id}/review/follow-ups/{follow_up_id}/resolve",
@@ -2062,7 +2115,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(Admits::external(&[Role::Reviewer])),
                 check_review::resolve,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/external-findings",
@@ -2071,7 +2124,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 external_findings::list,
             )
             .post(Members(MANAGE_PROGRAM), external_findings::create)
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/external-findings/{id}",
@@ -2086,7 +2139,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(Admits::external(&[Role::Tester])),
                 external_findings::record_report,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/external-findings/{id}/report-files",
@@ -2109,12 +2162,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 audit_engagement::list,
             )
             .post(Members(MANAGE_PROGRAM), audit_engagement::create)
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/period-preview",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::period::preview)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/github-windows",
@@ -2143,7 +2196,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::github_window_sample::attach,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/{id}/applicability-statement",
@@ -2158,32 +2211,32 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 audit_engagement::handoff::export,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/audit-engagements/{id}/revoke",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::revoke)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/audit-engagements/{id}/reviewers",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::invite)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/audit-engagements/{id}/reviewers/{memberId}/remove",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::remove)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/audit-engagements/{id}/release",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::release)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/audit-engagements/{id}/access",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::extend)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/audit-engagements/{id}/complete",
@@ -2191,17 +2244,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 audit_engagement::team::complete,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/audit-engagements/{id}/reopen",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::reopen)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/audit-engagements/{id}/assurance",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::assurance::set)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/audit-engagements/{id}/evidence",
@@ -2209,7 +2262,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::added_evidence::add,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/audit-engagements/{id}/continuity",
@@ -2256,7 +2309,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 audit_engagement::feedback::record,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/audit-engagements/{id}/feedback/{follow_up_id}",
@@ -2293,7 +2346,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS),
                 control_register::reviews::set_interval,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/controls/{id}/evidence-links",
@@ -2305,7 +2358,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS),
                 control_register::evidence_links::attach,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/manual-evidence",
@@ -2317,7 +2370,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS),
                 control_register::manual_evidence::record,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/restore-drills",
+            route_guard::get(Members(OWN_CONTROLS), restore_drills::list_for_control)
+                .post(Members(OWN_CONTROLS), restore_drills::attach_to_control)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/evidence-periods",
@@ -2329,7 +2388,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_schedule::periods::request,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/framework-references",
@@ -2341,7 +2400,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::framework_references::attach,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/scope",
@@ -2425,7 +2484,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                     Members(MANAGE_PROGRAM),
                     control_register::scope_links::attach,
                 )
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks",
@@ -2437,7 +2496,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::create,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/program/risks/{id}/revisions",
@@ -2449,7 +2508,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::revisions::append,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/program/risks/{id}/acceptances",
@@ -2457,7 +2516,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::acceptances::propose,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/risks/{id}/acceptances/{acceptance_id}/decision",
@@ -2465,7 +2524,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(APPROVE),
                 control_register::program_risks::acceptances::decide,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/risks/{id}/owner-acceptance",
@@ -2473,7 +2532,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::acceptances::accept_by_owner,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/{id}/treatment-controls",
@@ -2485,7 +2544,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_controls::attach,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/{id}/treatment-controls/{link_id}/unlink",
@@ -2493,7 +2552,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_controls::unlink,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/applicability-statements",
@@ -2505,7 +2564,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::applicability_statements::create,
             )
-            .layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
         )
         .route(
             "/program/applicability-statements/{id}",
@@ -2520,7 +2579,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::applicability_statements::export::download,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/evidence-requests",
@@ -2532,7 +2591,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_requests::create,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/submit",
@@ -2540,7 +2599,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ASSIGNED_WORK.or(&[Role::Participant])),
                 control_register::evidence_requests::submit,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}",
@@ -2555,7 +2614,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_requests::review::record,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
@@ -2563,7 +2622,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_requests::reassign::record,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/documents",
@@ -2576,7 +2635,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/program/policies",
             route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::list)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::create)
-                .layer(DefaultBodyLimit::max(256 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/program/policies/{id}",
@@ -2586,7 +2645,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/program/policies/{id}/revisions",
             route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::history)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::revise)
-                .layer(DefaultBodyLimit::max(256 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/review",
@@ -2594,7 +2653,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(APPROVE),
                 control_register::policies::transitions::review,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/publish",
@@ -2602,7 +2661,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(APPROVE),
                 control_register::policies::transitions::publish,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/acknowledgements",
@@ -2614,7 +2673,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::acknowledgements::assign,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/review-due",
@@ -2629,7 +2688,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::governance::update,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/{id}/retire",
@@ -2637,7 +2696,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::governance::retire,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/{id}/periodic-reviews",
@@ -2645,7 +2704,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::governance::record_review,
             )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/policies/{id}/comparison",
@@ -2660,7 +2719,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::transitions::submit,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
@@ -2693,7 +2752,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::links::link,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/policies/{id}/controls/{link_id}/unlink",
@@ -2701,7 +2760,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::links::unlink,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/policies",
@@ -2730,7 +2789,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(Admits::external(&[Role::Participant])),
                 control_register::policies::acknowledgements::acknowledge,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/workspace/evidence-requests",
@@ -2745,7 +2804,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_requests::register::reassign,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/workspace/evidence-requests/due-date",
@@ -2753,7 +2812,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::evidence_requests::register::change_due_date,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/workspace/readiness/evidence-requests",
@@ -2789,33 +2848,33 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/members",
             route_guard::get(Members(ADMINISTER), members::routes::list)
                 .post(Members(ADMINISTER), members::routes::add)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/members/{member_id}/access-code",
             route_guard::post(Members(ADMINISTER), members::routes::reissue_code)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/members/{member_id}/role",
             route_guard::post(Members(ADMINISTER), members::routes::change_role)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/members/{member_id}/deactivate",
             route_guard::post(Members(ADMINISTER), members::routes::deactivate)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/api-tokens",
             route_guard::get(Members(ADMINISTER), api_tokens::list)
                 .post(Members(ADMINISTER), api_tokens::create)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/api-tokens/{token_id}/revoke",
             route_guard::post(Members(ADMINISTER), api_tokens::revoke)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/v1/status",
@@ -2921,7 +2980,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/controls/{id}/document-pins",
             route_guard::get(Members(OWN_CONTROLS), control_register::document_pins::list)
                 .post(Members(OWN_CONTROLS), control_register::document_pins::pin)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/evidence-items",
@@ -2962,7 +3021,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS),
                 control_register::evidence_items::link_document,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
@@ -2977,7 +3036,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::document_versions::withdraw,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/controls",
@@ -3012,7 +3071,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Public("starts single sign-on before a session exists"),
                 oidc_routes::start,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/oidc/callback",
@@ -3027,7 +3086,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
                 export_check,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/checks/{id}/bundle",
@@ -3035,7 +3094,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
                 export_bundle,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/checks/{id}/connector-record",
@@ -3043,7 +3102,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
                 connector_record::export,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/session",
@@ -3056,7 +3115,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Public("signs out, also when the session has already ended"),
                 access::sign_out,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/test-catalog",
@@ -3093,19 +3152,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/email-domains",
             route_guard::get(Members(ADMINISTER), email_domain::routes::list)
-                .post(Members(ADMINISTER), email_domain::routes::add_domain)
-                .layer(DefaultBodyLimit::max(8192)),
+                .post_collecting(Members(ADMINISTER), email_domain::routes::add_domain)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/email-domains/schedule",
             route_guard::put(Members(ADMINISTER), email_domain::routes::set_schedule)
                 .delete(Members(ADMINISTER), email_domain::routes::clear_schedule)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/email-domains/run",
-            route_guard::post(Members(ADMINISTER), email_domain::routes::run_now)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), email_domain::routes::run_now)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/email-domains/{name}",
@@ -3125,7 +3184,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 framework_packs::packs::set_activation,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements",
@@ -3142,7 +3201,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",
             route_guard::post(Members(MANAGE_PROGRAM), framework_packs::gaps::map)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/framework-packs/controls/{id}/requirements",
@@ -3151,13 +3210,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/drafts",
             route_guard::get(Members(MANAGE_PROGRAM), check_drafts::read)
-                .post(Members(MANAGE_PROGRAM), check_drafts::generate)
-                .layer(DefaultBodyLimit::max(1024)),
+                .post_collecting(Members(MANAGE_PROGRAM), check_drafts::generate)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/checks/{id}/drafts/{draft_id}/decisions",
             route_guard::post(Members(MANAGE_PROGRAM), check_drafts::decide)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/my-work",
@@ -3173,8 +3232,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/notifications/test",
-            route_guard::post(Members(ADMINISTER), notifications::routes::send_test)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::post_collecting(Members(ADMINISTER), notifications::routes::send_test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .merge(approval_example::switch::routes(access))
         .route(
@@ -3288,7 +3347,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/handoff-signing-keys/rotate",
             route_guard::post(Members(ADMINISTER), handoff_package::routes::rotate)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/migrations",
@@ -3437,7 +3496,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::governance_records::raise_nonconformity,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/governance/cadence",
@@ -3446,7 +3505,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/governance/cadence",
             route_guard::put(Members(MANAGE_PROGRAM), governance::cadence::update)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/internal-audits",
@@ -3455,7 +3514,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 governance::internal_audits::list,
             )
             .post(Members(MANAGE_PROGRAM), governance::internal_audits::create)
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/internal-audits/{id}",
@@ -3474,7 +3533,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::internal_audits::append_revision,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/internal-audits/{id}/findings",
@@ -3494,7 +3553,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::create,
             )
-            .layer(DefaultBodyLimit::max(256 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/management-reviews/{id}",
@@ -3513,7 +3572,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::append_revision,
             )
-            .layer(DefaultBodyLimit::max(256 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/management-reviews/{id}/complete",
@@ -3521,7 +3580,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::complete,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/management-reviews/{id}/actions",
@@ -3529,7 +3588,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::create_action,
             )
-            .layer(DefaultBodyLimit::max(16 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/management-reviews/{id}/actions/{action_id}/complete",
@@ -3537,7 +3596,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::management_reviews::complete_action,
             )
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/nonconformities",
@@ -3549,7 +3608,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 governance::nonconformities::create,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/nonconformities/{id}",
@@ -3568,7 +3627,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ASSIGNED_WORK),
                 governance::nonconformities::append_revision,
             )
-            .layer(DefaultBodyLimit::max(64 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/nonconformities/{id}/effectiveness-reviews",
@@ -3746,7 +3805,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 change_records::routes::read_settings,
             )
             .put(Members(MANAGE_PROGRAM), change_records::routes::update_settings)
-            .layer(DefaultBodyLimit::max(1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/changes/imports/preview",
@@ -3782,17 +3841,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM.or(&[Role::Participant])),
                 change_records::routes::submit,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/changes/{id}/approve",
             route_guard::post(Members(APPROVE), change_records::routes::approve)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/changes/{id}/reject",
             route_guard::post(Members(APPROVE), change_records::routes::reject)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/changes/{id}/implement",
@@ -3802,7 +3861,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/changes/{id}/close",
             route_guard::post(Members(MANAGE_PROGRAM), change_records::routes::close)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/v1/changes",
@@ -3924,12 +3983,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/settings",
             route_guard::put(Members(PRIVACY), data_subject_requests::update_settings)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/retention/run",
             route_guard::post(Members(PRIVACY), data_subject_requests::run_retention)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/export",
@@ -3937,7 +3996,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(READ_DATA_SUBJECT_REQUESTS),
                 data_subject_requests::export,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}",
@@ -3964,7 +4023,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/owner",
             route_guard::post(Members(PRIVACY), data_subject_requests::change_owner)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/identity",
@@ -3979,7 +4038,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/resume",
             route_guard::post(Members(PRIVACY), data_subject_requests::resume_clock)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/extension",
@@ -4003,7 +4062,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/anonymise",
             route_guard::post(Members(PRIVACY), data_subject_requests::anonymise)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/engagements",
@@ -4011,7 +4070,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(PRIVACY),
                 data_subject_requests::select_for_engagement,
             )
-            .layer(DefaultBodyLimit::max(2 * 1024)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/data-subject-requests/{id}/engagements/{engagementId}",
@@ -4037,7 +4096,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/trust-center/documents/{id}/withdraw",
             route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/public/trust-center/{slug}",
@@ -4066,6 +4125,7 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     access.approval_example = true;
     let mut contract = Api::openapi();
     route_guard::document(&mut contract, api_routes(&access).declared());
+    limits::document(&mut contract);
     Ok(contract)
 }
 
@@ -4082,11 +4142,11 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
 async fn workspace_overview(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Overview>, ApiFailure> {
+) -> Result<Json<Overview>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
     let mut overview = checks::overview(&mut tx, member.as_ref())
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;
     Ok(Json(overview))
@@ -4122,13 +4182,12 @@ async fn list_check_summaries(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<CheckSummaryQuery>, QueryRejection>,
-) -> Result<Json<CheckSummaries>, ApiFailure> {
+) -> Result<Json<CheckSummaries>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let limit = query.limit.unwrap_or(checks::DEFAULT_PAGE_SIZE);
     if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let search = query
         .search
@@ -4136,7 +4195,7 @@ async fn list_check_summaries(
         .map(str::trim)
         .filter(|search| !search.is_empty());
     if search.is_some_and(|search| search.contains('\0')) {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let results = query
         .result
@@ -4149,7 +4208,7 @@ async fn list_check_summaries(
                 .collect::<Result<Vec<_>, _>>()
         })
         .transpose()
-        .map_err(|_| invalid())?;
+        .map_err(|_| errors::invalid())?;
     let cursor = match (query.after_checked_at, query.after_id) {
         (None, None) => None,
         (Some(checked_at), Some(id))
@@ -4157,7 +4216,7 @@ async fn list_check_summaries(
         {
             Some(CheckCursor { checked_at, id })
         }
-        _ => return Err(invalid()),
+        _ => return Err(errors::invalid()),
     };
     // Later pages, searches and filters are reads inside one visit; only opening the list leaves an event.
     let opens_list = cursor.is_none() && search.is_none() && results.is_none();
@@ -4170,11 +4229,11 @@ async fn list_check_summaries(
         results.as_deref(),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if opens_list {
         finish_checks_read(tx, member.as_ref(), None).await?;
     } else {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
     }
     summaries.access = member;
     Ok(Json(summaries))
@@ -4194,17 +4253,16 @@ async fn check_detail(
     State(state): State<AppState>,
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
-) -> Result<Json<CheckDetail>, ApiFailure> {
+) -> Result<Json<CheckDetail>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let not_found = || api_error(StatusCode::NOT_FOUND, "not_found");
     if id.contains('\0') {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     let check = checks::read(&mut tx, member.as_ref(), &id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .pop()
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
     Ok(Json(CheckDetail {
         check,
@@ -4215,9 +4273,13 @@ async fn check_detail(
 async fn begin_checks_read(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Option<access::Member>), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Option<access::Member>), AppError> {
     if state.access.public_demo {
-        let tx = state.pool.begin().await.map_err(access::unavailable)?;
+        let tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         return Ok((tx, None));
     }
     let (tx, member) = access::guard(state, headers).await?;
@@ -4228,7 +4290,7 @@ async fn finish_checks_read(
     mut tx: Transaction<'_, Postgres>,
     member: Option<&access::Member>,
     check_id: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if let Some(member) = member {
         access::event(
             &mut tx,
@@ -4238,9 +4300,9 @@ async fn finish_checks_read(
             check_id,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
-    tx.commit().await.map_err(access::unavailable)
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -4262,7 +4324,7 @@ async fn export_check(
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), ApiFailure> {
+) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), AppError> {
     let (tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
     finish_export(tx, &member, &id).await?;
     Ok((
@@ -4293,7 +4355,7 @@ async fn export_bundle(
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
     let (mut tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
     #[derive(sqlx::FromRow)]
     struct BundleInput {
@@ -4319,8 +4381,8 @@ async fn export_bundle(
     .bind(&id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
     let window = match (input.window_from, input.window_until, input.window_complete) {
         (Some(from), Some(until), Some(complete)) => Some(portable_bundle::CollectionWindow {
             from,
@@ -4329,7 +4391,7 @@ async fn export_bundle(
         }),
         _ => None,
     };
-    let failure = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "bundle_unavailable");
+    let failure = || AppError::internal(ErrorCode::BundleUnavailable);
     let capture = input
         .capture
         .read(state.evidence_store.as_ref())
@@ -4368,6 +4430,9 @@ async fn shutdown() {
     }
     let _ = interrupt.await;
 }
+
+#[cfg(test)]
+mod error_contract_tests;
 
 #[cfg(test)]
 mod tests {

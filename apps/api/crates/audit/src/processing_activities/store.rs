@@ -22,16 +22,15 @@ use super::{
     validate_review_interval,
 };
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     audit_engagement::team_open,
-    control_register::{
-        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, policies::CONTENT_MAX,
-        positive_id, text,
-    },
+    control_register::{PAGE_SIZE, TODAY_UTC, policies::CONTENT_MAX},
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{self, PersonRef, person_json},
     route_guard, valid_id,
+    validation::{positive_id, text},
 };
 
 /// Scope predicate shared with `audit_engagement.rs`: operators see every workspace engagement;
@@ -341,7 +340,7 @@ async fn record_event(
     kind: &str,
     engagement_id: Option<&str>,
     item_id: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
          VALUES ($1, $2, $3, $4, $5)",
@@ -353,18 +352,18 @@ async fn record_event(
     .bind(item_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
-async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
-fn valid_calendar_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+fn valid_calendar_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)
     } else {
@@ -379,7 +378,7 @@ async fn require_linked_records(
     vendor_ids: &[i64],
     control_ids: &[i64],
     scope_ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access::require_workspace_role(connection, workspace_id, owner_member_id, Role::Operator)
         .await?;
     if !vendor_ids.is_empty() {
@@ -392,7 +391,7 @@ async fn require_linked_records(
         .bind(vendor_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != vendor_ids.len() as i64 {
             return Err(not_found());
         }
@@ -407,7 +406,7 @@ async fn require_linked_records(
         .bind(control_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != control_ids.len() as i64 {
             return Err(not_found());
         }
@@ -422,7 +421,7 @@ async fn require_linked_records(
         .bind(scope_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != scope_ids.len() as i64 {
             return Err(not_found());
         }
@@ -434,7 +433,7 @@ async fn require_risks(
     connection: &mut PgConnection,
     workspace_id: &str,
     risk_ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if risk_ids.is_empty() {
         return Ok(());
     }
@@ -447,7 +446,7 @@ async fn require_risks(
     .bind(risk_ids)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if count != risk_ids.len() as i64 {
         return Err(not_found());
     }
@@ -459,7 +458,7 @@ async fn lock_activity(
     workspace_id: &str,
     activity_id: i64,
     for_update: bool,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let lock = if for_update {
         "FOR UPDATE"
     } else {
@@ -472,7 +471,7 @@ async fn lock_activity(
     .bind(activity_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
@@ -481,7 +480,7 @@ async fn load_current_head(
     connection: &mut PgConnection,
     workspace_id: &str,
     activity_id: i64,
-) -> Result<(CurrentHeadRow, Vec<i64>, Vec<i64>, Vec<i64>), ApiFailure> {
+) -> Result<(CurrentHeadRow, Vec<i64>, Vec<i64>, Vec<i64>), AppError> {
     let head = sqlx::query_as::<_, CurrentHeadRow>(
         "SELECT revision, name, purpose, role, status, legal_basis, legal_basis_notes,
                 controller_details, categories_of_data_subjects, categories_of_personal_data,
@@ -496,7 +495,7 @@ async fn load_current_head(
     .bind(activity_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let vendor_ids: Vec<i64> = sqlx::query_scalar(
         "SELECT vendor_id FROM processing_activity_revision_vendors
@@ -507,7 +506,7 @@ async fn load_current_head(
     .bind(head.revision)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let control_ids: Vec<i64> = sqlx::query_scalar(
         "SELECT control_id FROM processing_activity_revision_controls
          WHERE workspace_id = $1 AND activity_id = $2 AND revision = $3 ORDER BY control_id",
@@ -517,7 +516,7 @@ async fn load_current_head(
     .bind(head.revision)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let scope_ids: Vec<i64> = sqlx::query_scalar(
         "SELECT scope_entry_id FROM processing_activity_revision_scope_entries
          WHERE workspace_id = $1 AND activity_id = $2 AND revision = $3 ORDER BY scope_entry_id",
@@ -527,7 +526,7 @@ async fn load_current_head(
     .bind(head.revision)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok((head, vendor_ids, control_ids, scope_ids))
 }
 
@@ -543,7 +542,7 @@ async fn insert_revision(
     request_id: &str,
     digest: &[u8; 32],
     previous_revised_at: Option<DateTime<Utc>>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO processing_activity_revisions (
              workspace_id, activity_id, revision, change, name, purpose, role, status,
@@ -596,7 +595,7 @@ async fn insert_revision(
     .bind(previous_revised_at)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if !data.vendor_ids.is_empty() {
         sqlx::query(
@@ -609,7 +608,7 @@ async fn insert_revision(
         .bind(&data.vendor_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     if !data.control_ids.is_empty() {
         sqlx::query(
@@ -622,7 +621,7 @@ async fn insert_revision(
         .bind(&data.control_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     if !data.scope_ids.is_empty() {
         sqlx::query(
@@ -635,7 +634,7 @@ async fn insert_revision(
         .bind(&data.scope_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     Ok(())
 }
@@ -647,7 +646,7 @@ pub async fn read_activity(
     activity_id: i64,
     revision: Option<i32>,
     due_soon_days: Option<i32>,
-) -> Result<ProcessingActivity, ApiFailure> {
+) -> Result<ProcessingActivity, AppError> {
     let fields = activity_select_fields("$4");
     sqlx::query_as::<_, ProcessingActivity>(&format!(
         "SELECT {fields}
@@ -665,7 +664,7 @@ pub async fn read_activity(
     .bind(due_soon_days)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -674,7 +673,7 @@ pub async fn register_summary(
     connection: &mut PgConnection,
     workspace_id: &str,
     due_soon_days: Option<i32>,
-) -> Result<ProcessingRegisterSummary, ApiFailure> {
+) -> Result<ProcessingRegisterSummary, AppError> {
     let review_state = review_state_sql("$2");
     sqlx::query_as::<_, ProcessingRegisterSummary>(&format!(
         "WITH active_rows AS (
@@ -708,7 +707,7 @@ pub async fn register_summary(
     .bind(due_soon_days)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Lists processing activities with filtering, search, cursor paging, and summary counts.
@@ -724,7 +723,7 @@ pub async fn list_activities(
         Vec<ProcessingActivity>,
         Option<String>,
     ),
-    ApiFailure,
+    AppError,
 > {
     let summary = register_summary(&mut *connection, workspace_id, due_soon_days).await?;
     let search = query
@@ -776,7 +775,7 @@ pub async fn list_activities(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
@@ -792,7 +791,7 @@ pub async fn create_activity(
     member: &Member,
     input: &CreateProcessingActivity,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
@@ -807,10 +806,7 @@ pub async fn create_activity(
         optional_text(input.third_country_transfers.as_deref(), TEXT_MAX)?;
     let transfer_safeguard = optional_text(input.transfer_safeguard.as_deref(), TEXT_MAX)?;
     if transfer_safeguard.is_some() && third_country_transfers.is_none() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "transfer_safeguard_requires_transfers",
-        ));
+        return Err(invalid_code(ErrorCode::TransferSafeguardRequiresTransfers));
     }
     let retention_period = optional_text(input.retention_period.as_deref(), TEXT_MAX)?;
     let vendor_ids = normalize_ids(&input.processor_vendor_ids)?;
@@ -822,7 +818,7 @@ pub async fn create_activity(
         Some(day) => {
             let day = valid_calendar_day(day)?;
             if day > today {
-                return Err(api_error(StatusCode::BAD_REQUEST, "reviewed_on_in_future"));
+                return Err(invalid_code(ErrorCode::ReviewedOnInFuture));
             }
             Some(day)
         }
@@ -868,10 +864,10 @@ pub async fn create_activity(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let activity = read_activity(
             &mut *connection,
@@ -905,7 +901,7 @@ pub async fn create_activity(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let Some(activity_id) = created_id else {
         let (existing_id, stored_digest) = sqlx::query_as::<_, (i64, Vec<u8>)>(
@@ -920,9 +916,9 @@ pub async fn create_activity(
         .bind(&input.request_id)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let activity = read_activity(
             &mut *connection,
@@ -978,7 +974,7 @@ pub async fn list_revisions(
     activity_id: i64,
     before: Option<i32>,
     due_soon_days: Option<i32>,
-) -> Result<(Vec<ProcessingActivity>, Option<String>), ApiFailure> {
+) -> Result<(Vec<ProcessingActivity>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = activity_select_fields("$4");
     let mut rows = sqlx::query_as::<_, ProcessingActivity>(&format!(
@@ -998,7 +994,7 @@ pub async fn list_revisions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.revision.to_string())
@@ -1022,10 +1018,10 @@ async fn append_next_revision(
     previous_revised_at: DateTime<Utc>,
     event_kind: &str,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     let revision = expected_revision
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
     insert_revision(
         &mut *connection,
@@ -1072,7 +1068,7 @@ async fn replayed_revision(
     request_id: &str,
     digest: &[u8; 32],
     due_soon_days: Option<i32>,
-) -> Result<Option<ProcessingActivity>, ApiFailure> {
+) -> Result<Option<ProcessingActivity>, AppError> {
     let existing = sqlx::query_as::<_, (i32, Vec<u8>)>(
         "SELECT revision, request_digest
          FROM processing_activity_revisions
@@ -1085,12 +1081,12 @@ async fn replayed_revision(
     .bind(request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((saved_rev, stored_digest)) = existing else {
         return Ok(None);
     };
     if saved_rev - 1 != expected_revision || stored_digest.as_slice() != digest.as_slice() {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     let activity = read_activity(
         &mut *connection,
@@ -1110,7 +1106,7 @@ pub async fn revise_activity(
     activity_id: i64,
     input: &ReviseProcessingActivity,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if input.expected_revision < 1 || !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
@@ -1125,10 +1121,7 @@ pub async fn revise_activity(
         optional_text(input.third_country_transfers.as_deref(), TEXT_MAX)?;
     let transfer_safeguard = optional_text(input.transfer_safeguard.as_deref(), TEXT_MAX)?;
     if transfer_safeguard.is_some() && third_country_transfers.is_none() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "transfer_safeguard_requires_transfers",
-        ));
+        return Err(invalid_code(ErrorCode::TransferSafeguardRequiresTransfers));
     }
     let retention_period = optional_text(input.retention_period.as_deref(), TEXT_MAX)?;
     let vendor_ids = normalize_ids(&input.processor_vendor_ids)?;
@@ -1231,7 +1224,7 @@ pub async fn revise_activity(
     }
 
     if head.revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     require_linked_records(
@@ -1267,7 +1260,7 @@ pub async fn record_review(
     activity_id: i64,
     input: &RecordActivityReview,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if input.expected_revision < 1 {
         return Err(invalid());
     }
@@ -1294,7 +1287,7 @@ pub async fn record_review(
     let reviewed_on = match requested_day {
         Some(day) => {
             if day > today {
-                return Err(api_error(StatusCode::BAD_REQUEST, "reviewed_on_in_future"));
+                return Err(invalid_code(ErrorCode::ReviewedOnInFuture));
             }
             day
         }
@@ -1304,13 +1297,13 @@ pub async fn record_review(
     let (head, vendor_ids, control_ids, scope_ids) =
         load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
     if head.revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let next = NormalizedRevision {
         name: head.name,
@@ -1361,7 +1354,7 @@ pub async fn change_owner(
     activity_id: i64,
     input: &ChangeActivityOwner,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if input.expected_revision < 1 || !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
@@ -1385,7 +1378,7 @@ pub async fn change_owner(
     let (head, vendor_ids, control_ids, scope_ids) =
         load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
     if head.revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     access::require_workspace_role(
@@ -1445,7 +1438,7 @@ pub async fn change_review_interval(
     activity_id: i64,
     input: &ChangeActivityReviewInterval,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if input.expected_revision < 1 {
         return Err(invalid());
     }
@@ -1474,7 +1467,7 @@ pub async fn change_review_interval(
     let (head, vendor_ids, control_ids, scope_ids) =
         load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
     if head.revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     let next = NormalizedRevision {
@@ -1526,7 +1519,7 @@ pub async fn change_status(
     activity_id: i64,
     input: &ChangeActivityStatus,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity), AppError> {
     if input.expected_revision < 1 {
         return Err(invalid());
     }
@@ -1550,7 +1543,7 @@ pub async fn change_status(
     let (head, vendor_ids, control_ids, scope_ids) =
         load_current_head(&mut *connection, &member.workspace_id, activity_id).await?;
     if head.revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     let change = match input.status {
@@ -1607,7 +1600,7 @@ pub async fn latest_screening(
     connection: &mut PgConnection,
     workspace_id: &str,
     activity_id: i64,
-) -> Result<Option<DpiaScreening>, ApiFailure> {
+) -> Result<Option<DpiaScreening>, AppError> {
     let fields = screening_select_fields();
     sqlx::query_as::<_, DpiaScreening>(&format!(
         "SELECT {fields}
@@ -1619,7 +1612,7 @@ pub async fn latest_screening(
     .bind(activity_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub async fn latest_dpia_for_screening(
@@ -1627,7 +1620,7 @@ pub async fn latest_dpia_for_screening(
     workspace_id: &str,
     activity_id: i64,
     screening_id: i64,
-) -> Result<Option<DpiaRecord>, ApiFailure> {
+) -> Result<Option<DpiaRecord>, AppError> {
     let fields = dpia_select_fields();
     sqlx::query_as::<_, DpiaRecord>(&format!(
         "SELECT {fields}
@@ -1640,7 +1633,7 @@ pub async fn latest_dpia_for_screening(
     .bind(screening_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub async fn list_dpia_screenings(
@@ -1648,7 +1641,7 @@ pub async fn list_dpia_screenings(
     workspace_id: &str,
     activity_id: i64,
     before: Option<i64>,
-) -> Result<(Vec<DpiaScreening>, Option<String>), ApiFailure> {
+) -> Result<(Vec<DpiaScreening>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = screening_select_fields();
     let mut rows = sqlx::query_as::<_, DpiaScreening>(&format!(
@@ -1664,7 +1657,7 @@ pub async fn list_dpia_screenings(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
@@ -1685,7 +1678,7 @@ pub async fn record_dpia_screening(
     activity_id: i64,
     input: &RecordDpiaScreening,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity, DpiaScreening), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity, DpiaScreening), AppError> {
     let reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
     let approver = input
         .approver_member_id
@@ -1725,10 +1718,10 @@ pub async fn record_dpia_screening(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let fields = screening_select_fields();
         let screening = sqlx::query_as::<_, DpiaScreening>(&format!(
@@ -1739,7 +1732,7 @@ pub async fn record_dpia_screening(
         .bind(existing_id)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         let activity = read_activity(
             &mut *connection,
             &member.workspace_id,
@@ -1761,7 +1754,7 @@ pub async fn record_dpia_screening(
     .bind(activity_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if special_categories
@@ -1769,17 +1762,13 @@ pub async fn record_dpia_screening(
         && input.outcome == DpiaScreeningOutcome::NotRequired
         && (reason.is_none() || approver.is_none())
     {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "dpia_override_requires_reason_and_approver",
+        return Err(unprocessable(
+            ErrorCode::DpiaOverrideRequiresReasonAndApprover,
         ));
     }
 
     if approver.as_deref() == Some(member.member_id.as_str()) {
-        return Err(api_error(
-            StatusCode::FORBIDDEN,
-            "independent_approver_required",
-        ));
+        return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
     if let Some(approver_id) = approver.as_deref() {
@@ -1811,7 +1800,7 @@ pub async fn record_dpia_screening(
     .bind(digest.as_slice())
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let item_id = activity_id.to_string();
     record_event(
@@ -1833,7 +1822,7 @@ pub async fn record_dpia_screening(
     .bind(screening_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let activity = read_activity(
         &mut *connection,
         &member.workspace_id,
@@ -1850,7 +1839,7 @@ pub async fn list_dpia_records(
     workspace_id: &str,
     activity_id: i64,
     before: Option<i32>,
-) -> Result<(Vec<DpiaRecord>, Option<String>), ApiFailure> {
+) -> Result<(Vec<DpiaRecord>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = dpia_select_fields();
     let mut rows = sqlx::query_as::<_, DpiaRecord>(&format!(
@@ -1866,7 +1855,7 @@ pub async fn list_dpia_records(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.version.to_string())
@@ -1883,7 +1872,7 @@ pub async fn record_dpia(
     activity_id: i64,
     input: &RecordDpia,
     due_soon_days: Option<i32>,
-) -> Result<(StatusCode, ProcessingActivity, DpiaRecord), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivity, DpiaRecord), AppError> {
     if !valid_id(&input.approver_member_id) {
         return Err(invalid());
     }
@@ -1917,10 +1906,10 @@ pub async fn record_dpia(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let fields = dpia_select_fields();
         let record = sqlx::query_as::<_, DpiaRecord>(&format!(
@@ -1931,7 +1920,7 @@ pub async fn record_dpia(
         .bind(existing_id)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         let activity = read_activity(
             &mut *connection,
             &member.workspace_id,
@@ -1952,17 +1941,14 @@ pub async fn record_dpia(
     .bind(activity_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let Some((screening_id, DpiaScreeningOutcome::Required)) = screening else {
-        return Err(api_error(StatusCode::CONFLICT, "dpia_not_required"));
+        return Err(conflict(ErrorCode::DpiaNotRequired));
     };
 
     if input.approver_member_id == member.member_id {
-        return Err(api_error(
-            StatusCode::FORBIDDEN,
-            "independent_approver_required",
-        ));
+        return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
     access::require_workspace_role(
@@ -1982,10 +1968,10 @@ pub async fn record_dpia(
     .bind(activity_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_version = current_version
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
     let dpia_id: i64 = sqlx::query_scalar(
         "INSERT INTO processing_activity_dpias (
@@ -2010,7 +1996,7 @@ pub async fn record_dpia(
     .bind(digest.as_slice())
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if !risk_ids.is_empty() {
         sqlx::query(
@@ -2022,7 +2008,7 @@ pub async fn record_dpia(
         .bind(&risk_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     let item_id = activity_id.to_string();
@@ -2045,7 +2031,7 @@ pub async fn record_dpia(
     .bind(dpia_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let activity = read_activity(
         &mut *connection,
         &member.workspace_id,
@@ -2068,7 +2054,7 @@ pub async fn build_export(
     processing_role: ProcessingActivityRole,
     format: ProcessingExportFormat,
     cutoff: Option<&AsOfCutoff>,
-) -> Result<RenderedExport, ApiFailure> {
+) -> Result<RenderedExport, AppError> {
     let cutoff_ts = cutoff.map(AsOfCutoff::inclusive_bound);
     let rows = sqlx::query_as::<_, ExportSourceRow>(&format!(
         "SELECT r.activity_id::text AS id, r.revision, r.name, r.purpose, r.role,
@@ -2167,7 +2153,7 @@ pub async fn build_export(
     .bind(cutoff_ts)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let export_rows = rows
         .into_iter()
@@ -2212,7 +2198,7 @@ pub async fn build_export(
 pub async fn record_direct_export_event(
     connection: &mut PgConnection,
     member: &Member,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     record_event(
         connection,
         &member.workspace_id,
@@ -2229,7 +2215,7 @@ pub async fn create_saved_export(
     connection: &mut PgConnection,
     member: &Member,
     input: &CreateProcessingActivityExport,
-) -> Result<(StatusCode, ProcessingActivityExportSummary), ApiFailure> {
+) -> Result<(StatusCode, ProcessingActivityExportSummary), AppError> {
     let cutoff = input
         .as_of
         .as_deref()
@@ -2249,10 +2235,10 @@ pub async fn create_saved_export(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let summary =
             read_export_summary(&mut *connection, &member.workspace_id, existing_id).await?;
@@ -2289,7 +2275,7 @@ pub async fn create_saved_export(
     .bind(digest.as_slice())
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let (status, export_id) = match inserted_id {
         Some(id) => {
@@ -2315,9 +2301,9 @@ pub async fn create_saved_export(
             .bind(&input.request_id)
             .fetch_one(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if stored_digest.as_slice() != digest.as_slice() {
-                return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+                return Err(conflict(ErrorCode::RequestIdReused));
             }
             (StatusCode::OK, existing_id)
         }
@@ -2331,7 +2317,7 @@ async fn read_export_summary(
     connection: &mut PgConnection,
     workspace_id: &str,
     export_id: i64,
-) -> Result<ProcessingActivityExportSummary, ApiFailure> {
+) -> Result<ProcessingActivityExportSummary, AppError> {
     let fields = export_summary_fields();
     sqlx::query_as::<_, ProcessingActivityExportSummary>(&format!(
         "SELECT {fields} FROM processing_activity_exports e
@@ -2341,7 +2327,7 @@ async fn read_export_summary(
     .bind(export_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -2349,7 +2335,7 @@ pub async fn list_saved_exports(
     connection: &mut PgConnection,
     workspace_id: &str,
     before: Option<i64>,
-) -> Result<(Vec<ProcessingActivityExportSummary>, Option<String>), ApiFailure> {
+) -> Result<(Vec<ProcessingActivityExportSummary>, Option<String>), AppError> {
     let fields = export_summary_fields();
     let mut rows = sqlx::query_as::<_, ProcessingActivityExportSummary>(&format!(
         "SELECT {fields} FROM processing_activity_exports e
@@ -2361,7 +2347,7 @@ pub async fn list_saved_exports(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
@@ -2386,7 +2372,7 @@ pub async fn load_saved_export(
     connection: &mut PgConnection,
     workspace_id: &str,
     export_id: i64,
-) -> Result<StoredExportDownload, ApiFailure> {
+) -> Result<StoredExportDownload, AppError> {
     sqlx::query_as::<_, StoredExportDownload>(
         "SELECT id, role, format, content_digest, content_bytes
          FROM processing_activity_exports
@@ -2396,7 +2382,7 @@ pub async fn load_saved_export(
     .bind(export_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -2405,15 +2391,15 @@ pub async fn load_saved_export(
 // ---------------------------------------------------------------------------
 
 /// Verifies `member` may read/manage `engagement_id`. Uses the same `team_open!` boundary as
-/// `audit_engagement.rs`; unexpected roles are refused with `route_guard::wrong_role()`.
+/// `audit_engagement.rs`; unexpected roles are refused with `route_guard::wrong_role_error()`.
 async fn require_engagement_in_scope(
     connection: &mut PgConnection,
     member: &Member,
     engagement_id: &str,
     for_update: bool,
-) -> Result<(Option<DateTime<Utc>>, Option<DateTime<Utc>>), ApiFailure> {
+) -> Result<(Option<DateTime<Utc>>, Option<DateTime<Utc>>), AppError> {
     if !member.is_operator() && !member.is_reviewer() {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     }
     let lock = if for_update { "UPDATE" } else { "SHARE" };
     sqlx::query_as::<_, (Option<DateTime<Utc>>, Option<DateTime<Utc>>)>(&format!(
@@ -2428,7 +2414,7 @@ async fn require_engagement_in_scope(
     .bind(engagement_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -2437,7 +2423,7 @@ pub async fn list_engagement_exports(
     member: &Member,
     engagement_id: &str,
     before: Option<i64>,
-) -> Result<(Vec<EngagementProcessingExport>, Option<String>), ApiFailure> {
+) -> Result<(Vec<EngagementProcessingExport>, Option<String>), AppError> {
     require_engagement_in_scope(&mut *connection, member, engagement_id, false).await?;
     let mut rows: Vec<EngagementProcessingExport> = sqlx::query_as::<_, EngagementExportRow>(
         &format!(
@@ -2463,7 +2449,7 @@ pub async fn list_engagement_exports(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(EngagementProcessingExport::from)
     .collect();
@@ -2483,12 +2469,12 @@ pub async fn select_engagement_export(
     member: &Member,
     engagement_id: &str,
     export_id_raw: &str,
-) -> Result<(StatusCode, EngagementProcessingExport), ApiFailure> {
+) -> Result<(StatusCode, EngagementProcessingExport), AppError> {
     let export_id = positive_id(export_id_raw)?;
     let (revoked_at, completed_at) =
         require_engagement_in_scope(&mut *connection, member, engagement_id, true).await?;
     if revoked_at.is_some() || completed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "engagement_closed"));
+        return Err(conflict(ErrorCode::EngagementClosed));
     }
 
     // Verify export belongs to the same workspace (cross-workspace -> 404 byte-identical).
@@ -2499,7 +2485,7 @@ pub async fn select_engagement_export(
     .bind(export_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let inserted = sqlx::query(
@@ -2514,7 +2500,7 @@ pub async fn select_engagement_export(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
 
     let status = if inserted == 1 {
@@ -2552,7 +2538,7 @@ pub async fn select_engagement_export(
     .bind(export_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     Ok((status, EngagementProcessingExport::from(row)))
 }
@@ -2562,11 +2548,11 @@ pub async fn remove_engagement_export(
     member: &Member,
     engagement_id: &str,
     export_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (revoked_at, completed_at) =
         require_engagement_in_scope(&mut *connection, member, engagement_id, true).await?;
     if revoked_at.is_some() || completed_at.is_some() {
-        return Err(api_error(StatusCode::CONFLICT, "engagement_closed"));
+        return Err(conflict(ErrorCode::EngagementClosed));
     }
     let deleted = sqlx::query(
         "DELETE FROM audit_engagement_processing_exports
@@ -2577,7 +2563,7 @@ pub async fn remove_engagement_export(
     .bind(export_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     if deleted == 0 {
         return Err(not_found());
@@ -2602,7 +2588,7 @@ pub async fn download_engagement_export(
     member: &Member,
     engagement_id: &str,
     export_id: i64,
-) -> Result<StoredExportDownload, ApiFailure> {
+) -> Result<StoredExportDownload, AppError> {
     require_engagement_in_scope(&mut *connection, member, engagement_id, false).await?;
     let download = sqlx::query_as::<_, StoredExportDownload>(
         "SELECT e.id, e.role, e.format, e.content_digest, e.content_bytes
@@ -2616,7 +2602,7 @@ pub async fn download_engagement_export(
     .bind(export_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let item_id = export_id.to_string();

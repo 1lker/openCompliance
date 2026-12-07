@@ -2,13 +2,13 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { useServerError } from "../ui/feedback";
+import { TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
@@ -69,12 +69,12 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
     <FormDrawer title="Review evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
       onClose={onCancel} onSubmit={submit} submitLabel="Record review" isSubmitting={busy}
       isDirty={decision !== OPENING_DECISION || Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
-      <VStack gap={1}>
+      <TightStack>
         <WrittenText as="p" type="supporting">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>
         <SubmittedBy submission={submission} />
         <ManualEvidenceDetails evidence={evidence} file={submission.document} canDownload={access.role === "operator"} />
-      </VStack>
+      </TightStack>
       <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
       <RadioList label="Decision" value={decision} isDisabled={busy}
         onChange={(value) => { setDecision(value as Decision); setProblems({}); }}>
@@ -88,7 +88,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
         <>
           <PersonPicker access={access} role="operator" label="Assignee" value={assigneeMemberId}
             onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
-            isDisabled={busy} width="100%" />
+            isDisabled={busy} />
           <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
           <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
         </>

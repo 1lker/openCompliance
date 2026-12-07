@@ -2,39 +2,44 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Table } from "@astryxdesign/core/Table";
+import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
-import { controlHref } from "../controls/links";
-import { evidenceTypeLabel } from "../controls/evidenceType";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { evidenceTypeLabel } from "../controls/evidenceType";
+import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  MachineText,
+  Page,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   cadenceText,
@@ -73,28 +78,23 @@ function conditionItems(version: TestRuleVersion) {
   ];
 }
 
-/** Labels sit beside their values on wide screens and above them on narrow ones. */
-function labelPosition(narrow: boolean) {
-  return { position: narrow ? "top" : "start" } as const;
-}
-
-function Conditions({ version, narrow }: { version: TestRuleVersion; narrow: boolean }) {
+function Conditions({ version }: { version: TestRuleVersion }) {
   return (
-    <MetadataList orientation="vertical" label={labelPosition(narrow)}>
+    <Facts placement="peek">
       <MetadataListItem label="What it checks">{version.checks}</MetadataListItem>
       {conditionItems(version)}
-    </MetadataList>
+    </Facts>
   );
 }
 
 function RunResult({ run }: { run: TestRun }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       <CheckResultBadge result={run.result} />
       {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
         <Text type="supporting" color="secondary">{reasonText(run.coverageReasons)}</Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -103,20 +103,20 @@ function runVersion(run: TestRun) {
 }
 
 /** The run's receipt link: a GitHub run names its pull request, as GitHub does, then its title. */
-function RunLink({ run, href, narrow }: { run: TestRun; href?: string; narrow: boolean }) {
+function RunLink({ run, href, compact }: { run: TestRun; href?: string; compact: boolean }) {
   if (run.pullRequest == null) {
     const time = <DateText value={run.checkedAt} withTime />;
-    return href ? <Link href={href} hasUnderline>{time}</Link> : <Text type="body">{time}</Text>;
+    return href ? <Link href={href} hasUnderline>{time}</Link> : <Text>{time}</Text>;
   }
   const pullRequest = `Pull request #${run.pullRequest}`;
-  if (narrow) {
-    return href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text type="body">{pullRequest}</Text>;
+  if (compact) {
+    return href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
   }
   return (
-    <VStack gap={1}>
-      {href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text type="body">{pullRequest}</Text>}
+    <TightStack>
+      {href ? <Link href={href} hasUnderline>{pullRequest}</Link> : <Text>{pullRequest}</Text>}
       <Text type="supporting" color="secondary">{run.title} · <DateText value={run.checkedAt} withTime /></Text>
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -156,7 +156,6 @@ function Runs({
   entry,
   runs,
   runHref,
-  narrow,
   connects,
   page,
   hasMore,
@@ -166,45 +165,47 @@ function Runs({
   entry: TestCatalogEntry;
   runs: TestRun[];
   runHref: RunHrefResolver;
-  narrow: boolean;
   connects: boolean;
   page: number;
   hasMore: boolean;
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
-  const checked = (run: TestRun) => (
-    <VStack gap={1}>
-      <RunLink run={run} href={runHref(run.checkId)} narrow={narrow} />
-      {narrow && (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact><span className="test-catalog-mono">{run.targetName}</span></Fact>
-          {run.pullRequest != null && <Fact><DateText value={run.checkedAt} withTime /></Fact>}
-          <Fact>{runVersion(run)}</Fact>
-        </Text>
-      )}
-      {narrow && <RunResult run={run} />}
-    </VStack>
-  );
+  const narrowColumns: TableColumn<TestRun>[] = [{
+    key: "checkedAt",
+    header: "Run",
+    renderCell: (run) => (
+      <ItemLines
+        lead={<RunLink run={run} href={runHref(run.checkId)} compact />}
+        supporting={(
+          <InlineFacts>
+            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
+            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
+            <InlineFact>{runVersion(run)}</InlineFact>
+          </InlineFacts>
+        )}
+      >
+        <RunResult run={run} />
+      </ItemLines>
+    ),
+  }];
+  const columns: TableColumn<TestRun>[] = [
+    { key: "checkedAt", header: "Run", renderCell: (run) => <RunLink run={run} href={runHref(run.checkId)} compact={false} /> },
+    { key: "target", header: "Scope", renderCell: (run) => <MachineText>{run.targetName}</MachineText> },
+    { key: "result", header: "Result", renderCell: (run) => <RunResult run={run} /> },
+    { key: "version", header: "Version", renderCell: (run) => <Text>{runVersion(run)}</Text> },
+  ];
+
   return (
-    <VStack gap={3}>
-      <Table
-        aria-label="Runs"
-        data={runs}
-        idKey="checkId"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-        emptyState={<NoRuns entry={entry} connects={connects} />}
-        columns={narrow ? [{ key: "checkedAt", header: "Run", renderCell: checked }] : [
-          { key: "checkedAt", header: "Run", renderCell: checked },
-          { key: "target", header: "Scope", renderCell: (run: TestRun) => <Text type="body" className="test-catalog-mono">{run.targetName}</Text> },
-          { key: "result", header: "Result", renderCell: (run: TestRun) => <RunResult run={run} /> },
-          { key: "version", header: "Version", renderCell: (run: TestRun) => <Text type="body">{runVersion(run)}</Text> },
-        ]}
-      />
-      {(page > 1 || hasMore) && (
+    <RegisterTable
+      kind="log"
+      aria-label="Runs"
+      data={runs}
+      idKey="checkId"
+      emptyState={<NoRuns entry={entry} connects={connects} />}
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={(page > 1 || hasMore) ? (
         <Pagination
           variant="none"
           label="Run pages"
@@ -213,8 +214,8 @@ function Runs({
           isDisabled={loadingPage}
           onChange={onPage}
         />
-      )}
-    </VStack>
+      ) : undefined}
+    />
   );
 }
 
@@ -265,7 +266,7 @@ function NoIntendedControls({ starter, detached, adopts }: {
 function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; reviewer: boolean; adopts: boolean }) {
   const { entry, controls, intendedControls, starterControls, detachedControls } = detail;
   return (
-    <VStack gap={5}>
+    <ContentStack>
       {!reviewer && (
         <Region
           level={2}
@@ -273,14 +274,11 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
           title="Controls that name this test"
           description="Controls set to use this test as their evidence, whether or not it has run."
         >
-          <Table
+          <RegisterTable
+            kind="records"
             aria-labelledby="test-intended-heading"
             data={intendedControls}
             idKey="controlId"
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
             emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} adopts={adopts} />}
             columns={[
               {
@@ -290,7 +288,7 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
                   <Link href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
                 ),
               },
-              { key: "version", header: "Test version", renderCell: (control) => <Text type="body">{versionLabel(control.ruleVersion)}</Text> },
+              { key: "version", header: "Test version", renderCell: (control) => <Text>{versionLabel(control.ruleVersion)}</Text> },
             ]}
           />
         </Region>
@@ -302,14 +300,11 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
           title="Controls that pin this test"
           description="Controls that hold one of this test's results as evidence."
         >
-          <Table
+          <RegisterTable
+            kind="records"
             aria-labelledby="test-controls-heading"
             data={controls}
             idKey="controlId"
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
             emptyState={(
               <EmptyState
                 title="No control pins this test"
@@ -326,38 +321,35 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
                   <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
                 ),
               },
-              { key: "revision", header: "Pinned on", renderCell: (control) => <Text type="body">Revision {control.controlRevision}</Text> },
+              { key: "revision", header: "Pinned on", renderCell: (control) => <Text>Revision {control.controlRevision}</Text> },
             ]}
           />
         </Region>
       )}
       <Region level={2} headingId="test-requirements-heading" title="Requirements it can support">
-        <Table
+        <RegisterTable
+          kind="records"
           aria-labelledby="test-requirements-heading"
           data={entry.requirements.map((requirement) => ({ ...requirement, key: `${requirement.framework}/${requirement.identifier}` }))}
           idKey="key"
-          density="compact"
-          dividers="rows"
-          hasHover
-          verticalAlign="middle"
           columns={[
             {
               key: "identifier",
               header: "Requirement",
               renderCell: (requirement) => (
-                <VStack gap={1}>
-                  <Text type="body" className="test-catalog-mono">{requirement.identifier}</Text>
+                <TightStack>
+                  <MachineText>{requirement.identifier}</MachineText>
                   <Mark kind="framework" id={requirement.framework}>
-                    <Text type="body" color="secondary">{requirement.frameworkName}</Text>
+                    <Text color="secondary">{requirement.frameworkName}</Text>
                   </Mark>
-                </VStack>
+                </TightStack>
               ),
             },
-            { key: "title", header: "Title", renderCell: (requirement) => <Text type="body">{requirement.title}</Text> },
+            { key: "title", header: "Title", renderCell: (requirement) => <Text>{requirement.title}</Text> },
           ]}
         />
       </Region>
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -393,7 +385,6 @@ export default function TestRecord({
   useOwnPageHeader(true);
   const read = useCallback((signal: AbortSignal) => readRule(access, ruleId, null, signal), [access, ruleId]);
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
-  const narrow = useNarrowViewport();
   const heading = useRef<HTMLHeadingElement>(null);
   const [runsPageState, setRunsPageState] = useState<RunsPageState | null>(null);
   const [loadingPage, setLoadingPage] = useState(false);
@@ -422,44 +413,41 @@ export default function TestRecord({
 
   const backHref = catalogHref(filters);
   const crumbs = (title: string) => (
-    <HStack className="test-catalog-breadcrumbs">
-      <Breadcrumbs label="Test navigation">
-        <BreadcrumbItem href={backHref}>Tests</BreadcrumbItem>
-        <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
-      </Breadcrumbs>
-    </HStack>
+    <Breadcrumbs label="Test navigation">
+      <BreadcrumbItem href={backHref}>Tests</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+    </Breadcrumbs>
   );
 
   if (detail.status === "unavailable") {
     return (
-      <VStack gap={4} className="test-catalog">
-        {crumbs("Test")}
-        <EmptyState
-          title="Test unavailable"
-          description="This test is not in the catalog for your workspace."
-          headingLevel={1}
-          actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
-        />
-      </VStack>
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs("Test")}
+          <EmptyState
+            title="Test unavailable"
+            description="This test is not in the catalog for your workspace."
+            headingLevel={1}
+            actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
+          />
+        </ContentStack>
+      </Page>
     );
   }
   if (!loaded) {
-    return (
-      <VStack gap={4} className="test-catalog">
-        {crumbs("Test")}
-        {detail.status === "error" ? (
-          <>
-            <Heading level={1}>Test</Heading>
-            <Banner
-              status="error"
-              role="alert"
-              title="Could not load this test."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
-            />
-          </>
-        ) : <WorkspacePending view="tests" />}
-      </VStack>
-    );
+    if (detail.status === "error") {
+      return (
+        <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load this test."
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
+          />
+        </Page>
+      );
+    }
+    return <PageSkeleton kind="record" label="Loading test" hideHeader />;
   }
 
   const loadedAt = detail.data!.loadedAt;
@@ -523,21 +511,46 @@ export default function TestRecord({
     onNavigateSearch(buildTestRecordSearch(entry.ruleId, next, filters), { replace: true, settled: true });
   };
 
+  const tabs = (
+    <TabList value={activeTab} onChange={selectTab} aria-label="Test sections">
+      <Tab value="runs" label="Runs" endContent={<Text type="supporting" hasTabularNumbers>{runsTabCount}</Text>} />
+      <Tab value="details" label="Details" />
+      {settings.length > 0 && (
+        <Tab value="settings" label="Settings" endContent={<Text type="supporting" hasTabularNumbers>{settings.length}</Text>} />
+      )}
+      <Tab value="mappings" label="Mappings" endContent={<Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text>} />
+      <Tab value="versions" label="Versions" endContent={<Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text>} />
+    </TabList>
+  );
+
+  const facts = (
+    <Facts placement="page">
+      {entry.state === "disabled" ? (
+        <MetadataListItem label="Connection">
+          <ConnectorHealthText state={entry.connectorHealth} />
+        </MetadataListItem>
+      ) : (
+        <MetadataListItem label="Latest result"><EntryState entry={entry} /></MetadataListItem>
+      )}
+      <MetadataListItem label="Last complete run">
+        {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
+      </MetadataListItem>
+      <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
+      <MetadataListItem label="Runs">{cadenceText(entry.cadence)}</MetadataListItem>
+      <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
+    </Facts>
+  );
+
   return (
-    <VStack gap={4} className="test-catalog">
-      {crumbs(entry.title)}
-      <header className="oc-page-header">
-        <VStack gap={1} className="oc-page-header-text">
-          <HStack gap={3} wrap="wrap" vAlign="center">
-            <Mark kind="connector" id={entry.provider} size="lg">
-              <Heading level={1} ref={heading} tabIndex={-1}>{entry.title}</Heading>
-            </Mark>
-            <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />
-          </HStack>
-          {summary && <Text type="body" color="secondary">{summary}</Text>}
-        </VStack>
-      </header>
-      {detail.status === "error" && (
+    <Page
+      type="record"
+      breadcrumbs={crumbs(entry.title)}
+      title={entry.title}
+      mark={{ kind: "connector", id: entry.provider }}
+      status={<LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
+      description={summary || undefined}
+      headingRef={heading}
+      notice={detail.status === "error" ? (
         <Banner
           status="warning"
           role="alert"
@@ -545,114 +558,83 @@ export default function TestRecord({
           description={<>Showing results loaded <CheckTimestamp value={loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
         />
-      )}
-      <Panel>
-        <MetadataList
-          orientation={narrow ? "vertical" : "horizontal"}
-          columns={narrow ? undefined : "multi"}
-          label={narrow ? { position: "top" } : undefined}
-        >
-          {entry.state === "disabled" ? (
-            <MetadataListItem label="Connection">
-              <ConnectorHealthText state={entry.connectorHealth} />
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label="Latest result"><EntryState entry={entry} /></MetadataListItem>
-          )}
-          <MetadataListItem label="Last complete run">
-            {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
-          </MetadataListItem>
-          <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
-          <MetadataListItem label="Runs">{cadenceText(entry.cadence)}</MetadataListItem>
-          <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
-        </MetadataList>
-      </Panel>
-      <VStack gap={3}>
-        <TabList value={activeTab} onChange={selectTab} hasDivider aria-label="Test sections">
-          <Tab value="runs" label="Runs" endContent={<Text type="supporting" hasTabularNumbers>{runsTabCount}</Text>} />
-          <Tab value="details" label="Details" />
-          {settings.length > 0 && (
-            <Tab value="settings" label="Settings" endContent={<Text type="supporting" hasTabularNumbers>{settings.length}</Text>} />
-          )}
-          <Tab value="mappings" label="Mappings" endContent={<Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text>} />
-          <Tab value="versions" label="Versions" endContent={<Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text>} />
-        </TabList>
-        {activeTab === "runs" && (
-          <VStack as="section" aria-label="Runs" gap={3}>
-            {activePageError && detail.status !== "error" && (
-              <Banner
-                status="error"
-                role="alert"
-                title={activePageError.direction === "newer" ? "Could not load newer runs." : "Could not load older runs."}
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void goToRunsPage(activePageError.target)} />}
-              />
-            )}
-            <Runs
-              entry={entry}
-              runs={runs}
-              runHref={runHref}
-              narrow={narrow}
-              connects={opensSetup(access, entry)}
-              page={runsPage}
-              hasMore={Boolean(runsNextAfter)}
-              loadingPage={loadingPage}
-              onPage={(target) => void goToRunsPage(target)}
+      ) : undefined}
+      tabs={tabs}
+      facts={facts}
+    >
+      {activeTab === "runs" && (
+        <ContentStack as="section" aria-label="Runs">
+          {activePageError && detail.status !== "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title={activePageError.direction === "newer" ? "Could not load newer runs." : "Could not load older runs."}
+              endContent={<Button label="Retry" variant="secondary" onClick={() => void goToRunsPage(activePageError.target)} />}
             />
-          </VStack>
-        )}
-        {activeTab === "details" && (
-          <VStack as="section" aria-label="Details" gap={4}>
-            <MetadataList orientation="vertical" label={labelPosition(narrow)}>
-              {current && <MetadataListItem label="What it checks">{current.checks}</MetadataListItem>}
-              {current && conditionItems(current)}
-              <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
-              <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-              <MetadataListItem label="Provider permissions">
-                <VStack gap={1}>
-                  {entry.permissions.map((permission) => (
-                    <Text key={permission} type="body" className="test-catalog-mono">{permission}</Text>
-                  ))}
-                </VStack>
-              </MetadataListItem>
-              <MetadataListItem label="Rule">
-                <Identifier value={entry.version} label="rule version" />
-              </MetadataListItem>
-            </MetadataList>
-          </VStack>
-        )}
-        {activeTab === "settings" && settings.length > 0 && (
-          <TestSettingsSection
-            access={access}
-            ruleId={entry.ruleId}
-            settings={settings}
-            narrow={narrow}
-            onChanged={(next) => setChanged({ loadedAt, settings: next })}
-            onAccessChange={onAccessChange}
+          )}
+          <Runs
+            entry={entry}
+            runs={runs}
+            runHref={runHref}
+            connects={opensSetup(access, entry)}
+            page={runsPage}
+            hasMore={Boolean(runsNextAfter)}
+            loadingPage={loadingPage}
+            onPage={(target) => void goToRunsPage(target)}
           />
-        )}
-        {activeTab === "mappings" && (
-          <VStack as="section" aria-label="Mappings" gap={4}>
-            <Mappings
-              detail={loaded}
-              reviewer={reviewer}
-              adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
-            />
-          </VStack>
-        )}
-        {activeTab === "versions" && (
-          <VStack as="section" aria-label="Versions" gap={5}>
-            {entry.versions.map((version, index) => (
-              <Region
-                key={version.version}
-                level={2}
-                title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
-              >
-                <Conditions version={version} narrow={narrow} />
-              </Region>
-            ))}
-          </VStack>
-        )}
-      </VStack>
-    </VStack>
+        </ContentStack>
+      )}
+      {activeTab === "details" && (
+        <ContentStack as="section" aria-label="Details">
+          <Facts placement="peek">
+            {current && <MetadataListItem label="What it checks">{current.checks}</MetadataListItem>}
+            {current && conditionItems(current)}
+            <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
+            <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
+            <MetadataListItem label="Provider permissions">
+              <TightStack>
+                {entry.permissions.map((permission) => (
+                  <MachineText key={permission}>{permission}</MachineText>
+                ))}
+              </TightStack>
+            </MetadataListItem>
+            <MetadataListItem label="Rule">
+              <Identifier value={entry.version} label="rule version" />
+            </MetadataListItem>
+          </Facts>
+        </ContentStack>
+      )}
+      {activeTab === "settings" && settings.length > 0 && (
+        <TestSettingsSection
+          access={access}
+          ruleId={entry.ruleId}
+          settings={settings}
+          onChanged={(next) => setChanged({ loadedAt, settings: next })}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {activeTab === "mappings" && (
+        <ContentStack as="section" aria-label="Mappings">
+          <Mappings
+            detail={loaded}
+            reviewer={reviewer}
+            adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
+          />
+        </ContentStack>
+      )}
+      {activeTab === "versions" && (
+        <ContentStack as="section" aria-label="Versions">
+          {entry.versions.map((version, index) => (
+            <Region
+              key={version.version}
+              level={2}
+              title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
+            >
+              <Conditions version={version} />
+            </Region>
+          ))}
+        </ContentStack>
+      )}
+    </Page>
   );
 }

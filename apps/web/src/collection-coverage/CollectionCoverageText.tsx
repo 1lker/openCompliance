@@ -1,6 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
+import { TightStack } from "../ui/layout";
 import { CoverageText } from "../ui/status/CoverageText";
 import { type CoverageLag, formatBehind, RUN_REASONS } from "./coverageText";
 
@@ -24,8 +24,8 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
     </>
   );
   return (
-    <VStack gap={1}>
-      <VStack gap={0} data-coverage-state={coverage.state}>
+    <TightStack>
+      <Text as="div" data-coverage-state={coverage.state}>
         {behind ? (
           <CoverageText coverage="behind" detail={<>{covered} · {formatBehind(coverage.behindSince, coverage.asOf)}</>} />
         ) : coverage.state === "current" ? (
@@ -33,7 +33,7 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
         ) : (
           <CoverageText coverage="not_started" />
         )}
-      </VStack>
+      </Text>
       {reason && coverage.incompleteRuns > 0 && (
         <Text type="supporting" color="secondary">
           {coverage.incompleteRuns === 1
@@ -42,6 +42,6 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
           {reason}
         </Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }

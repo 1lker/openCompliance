@@ -1,13 +1,20 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { formatDate } from "../ui/format";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  Region,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { personName } from "../ui/Person";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
@@ -48,18 +55,18 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
         />
       )}
       description={(
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>
+        <ItemLines>
+          <InlineFacts>
+            <InlineFact>
               Paused <DateText value={pause.pausedOn} />
-            </Fact>
-            <Fact>
+            </InlineFact>
+            <InlineFact>
               {pause.resumedOn ? <>Resumed <DateText value={pause.resumedOn} /></> : "Not resumed yet"}
-            </Fact>
-            {pause.pausedBy && <Fact>{personName(pause.pausedBy)}</Fact>}
-          </Text>
+            </InlineFact>
+            {pause.pausedBy && <InlineFact>{personName(pause.pausedBy)}</InlineFact>}
+          </InlineFacts>
           {pause.note && <WrittenText>{pause.note}</WrittenText>}
-        </VStack>
+        </ItemLines>
       )}
     />
   );
@@ -68,7 +75,6 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
 export type DsrDetailDeadlineSectionProps = {
   request: DataSubjectRequestDetail;
   canManage: boolean;
-  narrow: boolean;
   onPauseClock: () => void;
   onResumeClock: () => void;
   onExtendDeadline: () => void;
@@ -82,7 +88,6 @@ export type DsrDetailDeadlineSectionProps = {
 export function DsrDetailDeadlineSection({
   request,
   canManage,
-  narrow,
   onPauseClock,
   onResumeClock,
   onExtendDeadline,
@@ -118,8 +123,8 @@ export function DsrDetailDeadlineSection({
   ) : undefined;
 
   return (
-    <ActionRegion title="Deadline and statutory clock" meta={meta} actions={actions}>
-      <VStack gap={4}>
+    <Region title="Deadline and statutory clock" meta={meta} actions={actions}>
+      <ContentStack>
         {request.answeredLate && (
           <StatusMark
             form="attention"
@@ -130,11 +135,7 @@ export function DsrDetailDeadlineSection({
           />
         )}
 
-        <MetadataList
-          columns="multi"
-          orientation={narrow ? "vertical" : "horizontal"}
-          label={{ position: "top" }}
-        >
+        <Facts placement="page">
           <MetadataListItem label="Received on">
             <DateText value={request.receivedOn} />
           </MetadataListItem>
@@ -154,7 +155,7 @@ export function DsrDetailDeadlineSection({
               <DateText value={request.effectiveDueOnAtClose} />
             </MetadataListItem>
           )}
-        </MetadataList>
+        </Facts>
 
         {request.deadlineRuleSummary && (
           <Text color="secondary">
@@ -163,9 +164,9 @@ export function DsrDetailDeadlineSection({
         )}
 
         {request.extensionApplied && (
-          <VStack gap={2}>
+          <TightStack>
             <Heading level={3}>Extension record</Heading>
-            <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+            <Facts placement="peek">
               <MetadataListItem label="Additional period">
                 {request.extensionMonths === 1 ? "1 calendar month" : `${request.extensionMonths} calendar months`}
               </MetadataListItem>
@@ -184,21 +185,21 @@ export function DsrDetailDeadlineSection({
                   <WrittenText>{request.extensionReason}</WrittenText>
                 </MetadataListItem>
               )}
-            </MetadataList>
-          </VStack>
+            </Facts>
+          </TightStack>
         )}
 
         {request.pauses.length > 0 && (
-          <VStack gap={2}>
+          <TightStack>
             <Heading level={3}>Identity-verification pause log</Heading>
-            <List aria-label="Identity-verification pauses" hasDividers edge="flush">
+            <Rows aria-label="Identity-verification pauses">
               {request.pauses.map((pause) => (
                 <PauseEntry key={pause.id} pause={pause} />
               ))}
-            </List>
-          </VStack>
+            </Rows>
+          </TightStack>
         )}
-      </VStack>
-    </ActionRegion>
+      </ContentStack>
+    </Region>
   );
 }

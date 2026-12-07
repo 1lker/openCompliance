@@ -1,17 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useId, useMemo, useState, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { Fact } from "../ui/Fact";
+import {
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  RegisterTable,
+  TableRowButton,
+} from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
-import { useNarrowViewport } from "./useNarrowViewport";
 
 type Props = {
   policies: Policy[];
@@ -24,10 +30,13 @@ function OpenPolicy({ policy, disabled, onOpen, buttonRef }: {
   policy: Policy; disabled: boolean; onOpen: (policy: Policy) => void; buttonRef: Ref<HTMLButtonElement>;
 }) {
   return (
-    <Button label={policy.title} variant="ghost" ref={buttonRef} isDisabled={disabled} className="policy-title-button"
-      onClick={() => onOpen(policy)}>
-      <Text type="label" weight="semibold" dir="auto">{policy.title}</Text>
-    </Button>
+    <TableRowButton
+      label={policy.title}
+      buttonRef={buttonRef}
+      onClick={() => { if (!disabled) onOpen(policy); }}
+    >
+      <WrittenText as="span" type="label" weight="semibold" dir="auto">{policy.title}</WrittenText>
+    </TableRowButton>
   );
 }
 
@@ -49,50 +58,38 @@ function priorInForceText(policy: Policy): string | null {
 }
 
 /**
- * Stacked row below 640 px: one full-row trigger keeping the touch target while preserving the standard gap between
- * the title and its state line, with at most three layers (title, state and review date, owner and earlier in-force
- * revision when one differs).
+ * Stacked row below 640 px: keeps the title trigger, state and review date, and owner/in-force metadata
+ * within three layers.
  */
 function StackedPolicyRow({ policy, disabled, onOpen, buttonRef }: {
   policy: Policy; disabled: boolean; onOpen: (policy: Policy) => void; buttonRef: Ref<HTMLButtonElement>;
 }) {
-  const detailsId = useId();
   const priorInForce = priorInForceText(policy);
   const hasReviewDate = policy.inForceRevision !== null && policy.nextReviewOn !== null;
   const missingReviewDate = policy.inForceRevision !== null && policy.nextReviewOn === null;
   return (
-    <Button
-      label={policy.title}
-      aria-label={policy.title}
-      aria-describedby={detailsId}
-      variant="ghost"
-      width="100%"
-      ref={buttonRef}
-      isDisabled={disabled}
-      className="policy-title-button"
-      onClick={() => onOpen(policy)}
+    <ItemLines
+      lead={<OpenPolicy policy={policy} disabled={disabled} onOpen={onOpen} buttonRef={buttonRef} />}
+      supporting={(
+        <InlineFacts
+          items={[
+            <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+            priorInForce,
+            missingReviewDate ? "No review date" : false,
+          ]}
+        />
+      )}
     >
-      <VStack as="span" gap={1} hAlign="start" width="100%">
-        <Text as="span" type="label" weight="semibold" dir="auto">{policy.title}</Text>
-        <VStack as="span" gap={1} hAlign="start" width="100%" id={detailsId}>
-          <HStack as="span" gap={3} wrap="wrap" vAlign="center">
-            <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
-            {hasReviewDate && <PolicyNextReview policy={policy} prefix="Next review" />}
-          </HStack>
-          <Text as="span" type="supporting" color="secondary" className="oc-facts-line">
-            <Fact><bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi></Fact>
-            {priorInForce && <Fact>{priorInForce}</Fact>}
-            {missingReviewDate && <Fact>No review date</Fact>}
-          </Text>
-        </VStack>
-      </VStack>
-    </Button>
+      <InlineRow>
+        <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
+        {hasReviewDate && <PolicyNextReview policy={policy} prefix="Next review" />}
+      </InlineRow>
+    </ItemLines>
   );
 }
 
 export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Props) {
   const [query, setQuery] = useState("");
-  const narrow = useNarrowViewport();
   const needle = query.trim().toLocaleLowerCase();
   const visible = useMemo(
     () => (needle ? policies.filter(({ title }) => title.toLocaleLowerCase().includes(needle)) : policies),
@@ -102,23 +99,24 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
     <OpenPolicy policy={policy} disabled={!canOpen} onOpen={onOpen} buttonRef={rowRef(policy.id)} />
   );
 
-  // Next review keeps a fixed 130 px so an overdue date never clips from 640 px up; the other columns share what
-  // remains with minWidth 0 so all five fit without sideways scroll.
+  // Next review keeps a fixed 152 px so an overdue date (icon + unwrapped date inside balanced cell padding)
+  // never clips from 640 px up; the other columns share what remains with minWidth 0 so all five fit without
+  // sideways scroll.
   const wide: TableColumn<Policy>[] = [
-    { key: "title", header: "Policy", width: proportional(3, { minWidth: 0 }), renderCell: open },
+    { key: "title", header: "Policy", width: proportional(2.8, { minWidth: 0 }), renderCell: open },
     {
       key: "state", header: "State", width: proportional(2.1, { minWidth: 0 }),
       renderCell: (policy) => <PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />,
     },
     {
-      key: "inForce", header: "In force", width: proportional(1.6, { minWidth: 0 }),
+      key: "inForce", header: "In force", width: proportional(1.8, { minWidth: 0 }),
       renderCell: (policy) => (
         <Text as="span" color={policy.inForceRevision === null ? "secondary" : undefined}>{inForceText(policy)}</Text>
       ),
     },
     { key: "owner", header: "Owner", width: proportional(1.8, { minWidth: 0 }),
       renderCell: (policy) => <MemberPerson person={policy.owner} /> },
-    { key: "nextReview", header: "Next review", width: pixel(130),
+    { key: "nextReview", header: "Next review", width: pixel(152),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];
   const stacked: TableColumn<Policy>[] = [
@@ -137,25 +135,31 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
     );
   }
 
+  const countText = needle
+    ? `${visible.length} of ${policies.length} policies`
+    : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+
   return (
-    <VStack gap={3} className="oc-whole-times">
-      <HStack gap={3} wrap="wrap" vAlign="center" justify="between" role="search" aria-label="Filter policies">
-        <div className="policy-search">
-          <TextInput label="Search policies" isLabelHidden type="search" startIcon="search" placeholder="Search policies"
-            value={query} onChange={setQuery} width="100%" />
-        </div>
-        <Text as="p" type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {needle ? `${visible.length} of ${policies.length} policies` : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`}
-        </Text>
-      </HStack>
+    <ContentStack>
+      <FilterBar label="Filter policies" count={countText}>
+        <TextInput label="Search policies" isLabelHidden type="search" startIcon="search" placeholder="Search policies"
+          value={query} onChange={setQuery} />
+      </FilterBar>
       {visible.length === 0 ? (
         <EmptyState title="No policies match" headingLevel={3}
           description="Change the search to see more policies."
           actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />} />
       ) : (
-        <Table aria-label="Policies" data={visible} idKey="id" density="compact" dividers="rows" hasHover
-          verticalAlign="middle" emptyState={false} columns={narrow ? stacked : wide} />
+        <RegisterTable
+          kind="records"
+          aria-label="Policies"
+          data={visible}
+          idKey="id"
+          emptyState={false}
+          columns={wide}
+          narrowColumns={stacked}
+        />
       )}
-    </VStack>
+    </ContentStack>
   );
 }
