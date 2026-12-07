@@ -340,7 +340,7 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
             Some("NIST-CSF-2.0"),
             Some("NIST CSF 2.0"),
         ),
-        None
+        Some(("nist-csf", "2.0"))
     );
     assert_eq!(
         match_shipped_framework(
@@ -353,7 +353,7 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
 }
 
 #[test]
-fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_substrings() {
+fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substrings() {
     // UK GDPR must match uk-gdpr and NEVER eu-gdpr.
     assert_eq!(
         match_shipped_framework(
@@ -403,7 +403,7 @@ fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_s
     );
 
     // Every shipped pack in the catalogue must match by its own identifiers.
-    let shipped_cases: [(&str, &str, &str, Option<&str>); 12] = [
+    let shipped_cases: [(&str, &str, &str, Option<&str>); 22] = [
         (
             "aicpa-soc2-security",
             "2017",
@@ -444,6 +444,26 @@ fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_s
             "uk-cyber-essentials",
             "v3.3",
             "UK Cyber Essentials with Plus",
+            None,
+        ),
+        ("nist-csf", "2.0", "NIST CSF 2.0", None),
+        ("nist-sp-800-53", "r5-5.2.0", "NIST SP 800-53 Rev. 5", None),
+        ("nist-sp-800-171", "r3", "NIST SP 800-171 Rev. 3", None),
+        ("cmmc", "2.0-32cfr170", "CMMC 2.0", None),
+        ("fedramp", "cr26-v33", "FedRAMP", None),
+        ("nist-ai-rmf", "1.0", "NIST AI RMF", None),
+        (
+            "hipaa-security-rule",
+            "45cfr164c-2020",
+            "HIPAA Security Rule",
+            None,
+        ),
+        ("ccpa-cpra", "2026", "CCPA and CPRA", None),
+        ("nydfs-500", "23nycrr500-2023", "NYDFS Part 500", None),
+        (
+            "ftc-safeguards",
+            "16cfr314-2024",
+            "FTC Safeguards Rule",
             None,
         ),
     ];

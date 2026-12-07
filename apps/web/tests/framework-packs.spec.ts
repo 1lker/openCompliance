@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { packAttributions } from "../src/framework-packs/packAttributions";
+import { formatDate } from "../src/ui/format";
 import { scanAccessibility } from "./support/accessibility";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
@@ -875,6 +876,12 @@ type ShippedPack = {
   requirements: (Record<string, unknown> & { identifier: string; title: string; parent?: string; section?: boolean })[];
 };
 
+const shippedDetailFields = [
+  "appliesFrom", "appliesFromAnnexI", "effectiveMandatoryFrom", "amendedBy", "amendedFrom",
+  "role", "entityScope", "riskClass", "kind", "level", "criticalityLevel", "maturityLevels",
+  "baselines", "specificationType", "oscalId",
+] as const;
+
 /** A shipped pack file as the gap view would serve it right after activation: every requirement at `No control`. */
 function shippedGaps(file: string) {
   const shipped = JSON.parse(readFileSync(join(shippedPacksDir, file), "utf8")) as ShippedPack;
@@ -882,10 +889,13 @@ function shippedGaps(file: string) {
   const requirements = shipped.requirements.map((item): Requirement => {
     const section = item.section ?? parents.has(item.identifier);
     const details: Record<string, unknown> = {};
-    if (item.criticalityLevel !== undefined) details.criticalityLevel = item.criticalityLevel;
-    if (item.maturityLevels !== undefined) details.maturityLevels = item.maturityLevels;
+    for (const field of shippedDetailFields) {
+      if (item[field] !== undefined) details[field] = item[field];
+    }
+    const entry = requirement(item.identifier, item.title, item.parent ?? null, section ? "section" : "no_control");
+    if (typeof item.description === "string") entry.description = item.description;
     return {
-      ...requirement(item.identifier, item.title, item.parent ?? null, section ? "section" : "no_control"),
+      ...entry,
       ...(Object.keys(details).length ? { details } : {}),
     };
   });
@@ -2302,4 +2312,741 @@ test("gap view keeps an open non-section parent requirement across filter update
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentDetail).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+});
+
+const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const ALL_FACET_LABELS = ["Baseline", "Level", "Role", "Risk class", "Specification type", "Applies from"] as const;
+type FacetLabel = (typeof ALL_FACET_LABELS)[number];
+
+const usPacks: readonly { file: string; facets: readonly FacetLabel[] }[] = [
+  { file: "nist-csf-2.0.json", facets: [] },
+  { file: "nist-sp-800-53-r5-5.2.0.json", facets: ["Baseline"] },
+  { file: "nist-sp-800-171-r3.json", facets: [] },
+  { file: "cmmc-2.0-32cfr170.json", facets: ["Level"] },
+  { file: "fedramp-cr26-v33.json", facets: ["Role", "Risk class", "Applies from"] },
+  { file: "nist-ai-rmf-1.0.json", facets: [] },
+  { file: "hipaa-security-rule-45cfr164c-2020.json", facets: ["Specification type"] },
+  { file: "ccpa-cpra-2026.json", facets: ["Role", "Applies from"] },
+  { file: "nydfs-500-23nycrr500-2023.json", facets: ["Role", "Applies from"] },
+  { file: "ftc-safeguards-16cfr314-2024.json", facets: ["Applies from"] },
+];
+
+function requirementsRegion(page: Page) {
+  return page.getByRole("region", { name: "Requirements", exact: true });
+}
+
+async function chooseFacet(page: Page, label: FacetLabel, optionName: string | RegExp) {
+  await requirementsRegion(page).getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }).click();
+  await page.getByRole("option", { name: optionName, exact: typeof optionName === "string" }).click();
+}
+
+async function expectFacetPickers(page: Page, expected: readonly FacetLabel[]) {
+  const region = requirementsRegion(page);
+  for (const label of ALL_FACET_LABELS) {
+    await expect(region.getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }), label)
+      .toHaveCount(expected.includes(label) ? 1 : 0);
+  }
+}
+
+function mappableDescendants(requirements: readonly Requirement[], identifier: string): Requirement[] {
+  return requirements
+    .filter((item) => item.parent === identifier)
+    .flatMap((item) => [...(item.state !== "section" ? [item] : []), ...mappableDescendants(requirements, item.identifier)]);
+}
+
+/** Identifiers the gap tree renders: every mappable requirement and its ancestor sections/parents. */
+function visibleTreeIds(requirements: readonly Requirement[]): Set<string> {
+  const byId = new Map(requirements.map((item) => [item.identifier, item]));
+  const keep = new Set<string>();
+  for (const item of requirements) {
+    if (item.state === "section") continue;
+    let current: Requirement | undefined = item;
+    while (current && !keep.has(current.identifier)) {
+      keep.add(current.identifier);
+      current = current.parent ? byId.get(current.parent) : undefined;
+    }
+  }
+  return keep;
+}
+
+for (const { file, facets } of usPacks) {
+  test(`${file}: activates the US pack, counts every mappable requirement including parents, exposes only its metadata pickers, and shows its licence attribution`, async ({ page }) => {
+    const { pack, requirements, noControl } = shippedGaps(file);
+    if (requirements.length > 500) test.setTimeout(60_000);
+    const parentIds = new Set(requirements.map((item) => item.parent).filter(Boolean));
+    const mappableParents = requirements.filter((item) => item.state === "no_control" && parentIds.has(item.identifier));
+    const visibleIds = visibleTreeIds(requirements);
+    const omittedSections = requirements.filter((item) => !visibleIds.has(item.identifier));
+    const writes: unknown[] = [];
+    const state = { active: false };
+    const served = (): Pack => ({
+      ...pack,
+      active: state.active,
+      activation: state.active ? { active: true, recordedByMemberId: operator.memberId, recordedAt } : null,
+    });
+
+    await mockSession(page);
+    await mockConnectorCoverage(page);
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+      json: { access: operator, packs: [served()], nextBefore: null },
+    }));
+    const path = `**/api/framework-packs/shipped/${pack.framework}/${pack.edition}`;
+    await page.route(`${path}/activation`, (route) => {
+      writes.push(route.request().postDataJSON());
+      state.active = true;
+      return route.fulfill({ json: { access: operator, pack: served() } });
+    });
+    await page.route(`${path}/requirements`, (route) => route.fulfill({
+      json: { access: operator, pack: served(), counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [] } satisfies Gaps,
+    }));
+
+    await page.goto("/frameworks");
+    await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: `Activate ${pack.name}?` });
+    await expect(confirm).toBeVisible();
+    expect(writes).toHaveLength(0);
+    await confirm.getByRole("button", { name: "Activate framework" }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, active: true });
+
+    await notifications(page).getByRole("link", { name: "View" }).click();
+    await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${escapePattern(pack.framework)}%2F${escapePattern(pack.edition)}(&|$)`));
+    await expect(page.getByRole("heading", { name: pack.name, level: 1 })).toBeVisible();
+    await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(1);
+    await expect(page.getByLabel("Framework summary")).toContainText(String(noControl));
+
+    await expectFacetPickers(page, facets);
+
+    // Every mappable requirement and its ancestor chain appears in the tree; non-operative sections without mappable children are omitted and never counted.
+    await expect(page.getByRole("treeitem")).toHaveCount(visibleIds.size);
+    for (const omitted of omittedSections) {
+      expect(omitted.state, omitted.identifier).toBe("section");
+      await expect(page.getByRole("treeitem", { name: new RegExp(`^${escapePattern(omitted.identifier)} `) })).toHaveCount(0);
+    }
+    await page.getByRole("radio", { name: "No control" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${noControl} requirements`);
+
+    const target = mappableParents[0] ?? requirements.find((item) => item.state === "no_control")!;
+    const targetLabel = `${target.identifier} ${target.title}`;
+    const targetItem = page.getByRole("treeitem", { name: new RegExp(`^${escapePattern(targetLabel)}`) });
+    if (mappableParents.length > 0) {
+      const below = mappableDescendants(requirements, target.identifier).length;
+      expect(below).toBeGreaterThan(0);
+      await expect(targetItem.getByText("No control", { exact: true })).toHaveCount(1 + below);
+    }
+    await targetItem.getByText(targetLabel, { exact: true }).click();
+    await expect(page.getByRole("region", { name: targetLabel, exact: true }).getByRole("button", { name: "Map control" })).toBeEnabled();
+
+    // Short attribution under the title and full licence, source and edition notes in the drawer.
+    const attribution = packAttributions[pack.framework]!;
+    expect(attribution, pack.framework).toBeDefined();
+    const line = page.getByRole("button", { name: "Licence note" }).locator("..");
+    for (const part of [attribution.source, attribution.edition, attribution.licence]) {
+      await expect(line).toContainText(part);
+    }
+    await page.getByRole("button", { name: "Licence note" }).click();
+    const notes = page.getByRole("dialog", { name: "Licence note" });
+    await expect(notes.getByText(pack.licenceNote, { exact: true })).toBeVisible();
+    await expect(notes.getByText(pack.sourceNote, { exact: true })).toBeVisible();
+    await expect(notes.getByText(pack.sourceEdition ?? pack.edition, { exact: true })).toBeVisible();
+  });
+}
+
+function usPackFixture(
+  framework: string,
+  edition: string,
+  name: string,
+  requirements: Requirement[],
+): Gaps {
+  const mapped = requirements.filter((item) => item.state === "mapped").length;
+  const noControl = requirements.filter((item) => item.state === "no_control").length;
+  return {
+    access: operator,
+    pack: {
+      ...iso,
+      framework,
+      edition,
+      name,
+      active: true,
+      activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
+      requirementCount: mapped + noControl,
+      mappedRequirementCount: mapped,
+    },
+    counts: { noControl, mapped },
+    requirements,
+    unmappedCitations: [],
+  };
+}
+
+async function mockUsGapPack(
+  page: Page,
+  framework: string,
+  edition: string,
+  view: () => Gaps,
+  onMap?: (body: { requirementIdentifier: string; controlId: string }) => void,
+) {
+  await mockSession(page);
+  await mockConnectorCoverage(page);
+  await mockControlTests(page, () => [], `shipped/${framework}/${edition}`);
+  await page.route(`**/api/framework-packs/shipped/${framework}/${edition}/requirements`, (route) =>
+    route.fulfill({ json: view() }),
+  );
+  await page.route(`**/api/framework-packs/shipped/${framework}/${edition}/mappings`, (route) => {
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    onMap?.(body);
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        mapping: {
+          id: "81",
+          requirementIdentifier: body.requirementIdentifier,
+          controlId: body.controlId,
+          controlRevision: 1,
+          mappedByMemberId: operator.memberId,
+          mappedAt: recordedAt,
+        },
+      },
+    });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [control, inventory], nextBefore: null } }),
+  );
+}
+
+test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserves ancestor context, persists in URL, clears stale detail, renders Baselines, and passes accessibility", { tag: "@matrix" }, async ({ page }) => {
+  let enhancementMapped = false;
+  const writes: { requirementIdentifier: string; controlId: string }[] = [];
+  const buildView = (): Gaps => {
+    const ac2: Requirement = {
+      ...requirement("AC-2", "Account Management", "AC", "mapped"),
+      controls: [mappedTo(control)],
+      details: { kind: "control", baselines: ["low", "moderate", "high"] },
+    };
+    const ac2Enh: Requirement = {
+      ...requirement("AC-2(1)", "Automated System Account Management", "AC-2", enhancementMapped ? "mapped" : "no_control"),
+      controls: enhancementMapped ? [mappedTo(inventory)] : [],
+      details: { kind: "enhancement", baselines: ["moderate", "high"] },
+    };
+    const pt1: Requirement = {
+      ...requirement("PT-1", "Policy and Procedures", "PT", "no_control"),
+      details: { kind: "control", baselines: ["privacy"] },
+    };
+    const ac10: Requirement = {
+      ...requirement("AC-10", "Concurrent Session Control", "AC", "no_control"),
+      details: { kind: "control", baselines: [] },
+    };
+    return usPackFixture("nist-sp-800-53", "r5-5.2.0", "NIST SP 800-53 Rev. 5", [
+      requirement("AC", "Access Control", null, "section"),
+      ac2,
+      ac2Enh,
+      ac10,
+      requirement("PT", "PII Processing and Transparency", null, "section"),
+      pt1,
+    ]);
+  };
+
+  await mockUsGapPack(page, "nist-sp-800-53", "r5-5.2.0", buildView, (body) => {
+    writes.push(body);
+    if (body.requirementIdentifier === "AC-2(1)") enhancementMapped = true;
+  });
+
+  // Unknown baseline param in URL is ignored cleanly.
+  await page.goto("/frameworks?pack=shipped%2Fnist-sp-800-53%2Fr5-5.2.0&baseline=unknown");
+  await expectFacetPickers(page, ["Baseline"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText("4 requirements");
+
+  // Low baseline matches only AC-2.
+  await chooseFacet(page, "Baseline", "Low");
+  await expect(page).toHaveURL(/baseline=low(&|$)/);
+  await expect(count).toHaveText("1 of 4 requirements");
+  await expect(page.getByRole("treeitem", { name: /^AC-2 Account Management/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /^AC-2\(1\)/ })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /^PT-1 / })).toHaveCount(0);
+
+  // Moderate + No control keeps mapped parent AC-2 in the tree as ancestor of AC-2(1), while counting only AC-2(1).
+  await chooseFacet(page, "Baseline", "Moderate");
+  await expect(page).toHaveURL(/baseline=moderate(&|$)/);
+  await expect(count).toHaveText("2 of 4 requirements");
+  await page.getByRole("radio", { name: "No control" }).click();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).toHaveURL(/baseline=moderate/);
+  await expect(count).toHaveText("1 of 4 requirements");
+  await expect(page.getByRole("treeitem", { name: /^AC-2 Account Management/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /^AC-2\(1\)/ })).toBeVisible();
+
+  // Opening AC-2(1) renders formatted Baselines in Requirement levels and preserves baseline in breadcrumbs across reload.
+  await page.getByRole("treeitem", { name: /^AC-2\(1\)/ }).click();
+  await expect(page).toHaveURL(/requirement=AC-2%281%29|requirement=AC-2\(1\)/);
+  const detail = page.getByRole("region", { name: /AC-2\(1\) Automated System Account Management/ });
+  const levels = detail.getByLabel("Requirement levels");
+  await expect(levels).toContainText("Baselines");
+  await expect(levels).toContainText("Moderate, High");
+  const crumbs = detail.getByRole("navigation", { name: "Requirement navigation" });
+  await expect(crumbs.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("href", /baseline=moderate/);
+  await expect(crumbs.getByRole("link", { name: "AC-2", exact: true })).toHaveAttribute("href", /baseline=moderate/);
+
+  await page.reload();
+  await expect(page).toHaveURL(/baseline=moderate/);
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(detail).toBeVisible();
+  await expect(count).toHaveText("1 of 4 requirements");
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations).toEqual([]);
+
+  // Switching to Privacy clears stale AC-2(1) from URL and shows PT-1.
+  await chooseFacet(page, "Baseline", "Privacy");
+  await expect(page).toHaveURL(/baseline=privacy/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /^PT-1 / })).toBeVisible();
+  await expect(count).toHaveText("1 of 4 requirements");
+
+  // Search yielding 0 matches offers Clear filters, which resets state, q and baseline.
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("no-match");
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/baseline=|state=|q=/);
+  await expect(count).toHaveText("4 requirements");
+
+  // Requirement with empty baselines renders no Requirement levels section.
+  await page.getByRole("treeitem", { name: /^AC-10 / }).click();
+  await expect(page.getByRole("region", { name: /AC-10 Concurrent Session Control/ }).getByLabel("Requirement levels")).toHaveCount(0);
+
+  // Mapping AC-2(1) under baseline=moderate & state=no_control sends the mapping and clears the now-filtered-out detail.
+  await chooseFacet(page, "Baseline", "Moderate");
+  await page.getByRole("radio", { name: "No control" }).click();
+  await page.getByRole("treeitem", { name: /^AC-2\(1\)/ }).click();
+  await detail.getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await drawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "AC-2(1)", controlId: inventory.id })]);
+  await expect(page).toHaveURL(/baseline=moderate/);
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+});
+
+test("CMMC level picker filters L1, L2 and L3, persists across reload, clears filters, and renders Level in detail", async ({ page }) => {
+  const view = usPackFixture("cmmc", "2.0-32cfr170", "CMMC 2.0", [
+    requirement("AC", "Access Control", null, "section"),
+    { ...requirement("AC.L1-b.1.i", "Authorized Access Control", "AC", "no_control"), details: { level: "L1" } },
+    { ...requirement("AC.L2-3.1.3", "Control CUI Flow", "AC", "no_control"), details: { level: "L2" } },
+    { ...requirement("AC.L3-3.1.2e", "Restrict Access to Systems", "AC", "no_control"), details: { level: "L3" } },
+  ]);
+  await mockUsGapPack(page, "cmmc", "2.0-32cfr170", () => view);
+
+  await page.goto("/frameworks?pack=shipped%2Fcmmc%2F2.0-32cfr170");
+  await expectFacetPickers(page, ["Level"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText("3 requirements");
+
+  for (const [level, id] of [["L1", "AC.L1-b.1.i"], ["L2", "AC.L2-3.1.3"], ["L3", "AC.L3-3.1.2e"]] as const) {
+    await chooseFacet(page, "Level", level);
+    await expect(page).toHaveURL(new RegExp(`level=${level}(&|$)`));
+    await expect(count).toHaveText("1 of 3 requirements");
+    await page.getByRole("treeitem", { name: new RegExp(`^${escapePattern(id)} `) }).click();
+    const levels = page.getByLabel("Requirement levels");
+    await expect(levels).toContainText("Level");
+    await expect(levels).toContainText(level);
+  }
+
+  await page.reload();
+  await expect(page).toHaveURL(/level=L3/);
+  await expect(count).toHaveText("1 of 3 requirements");
+
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("no-match");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/level=|q=/);
+  await expect(count).toHaveText("3 requirements");
+});
+
+test("FedRAMP role, risk class and applies-from pickers combine without splitting verbatim risk classes, persist across reload, format dates, and pass accessibility", { tag: "@matrix" }, async ({ page }) => {
+  const view = usPackFixture("fedramp", "cr26-v33", "FedRAMP", [
+    requirement("KSI", "Key Security Indicators", null, "section"),
+    {
+      ...requirement("KSI-CED-RAT", "Continuous assessment readiness", "KSI", "no_control"),
+      details: { role: "Providers", riskClass: "20x/Rev5 (B,C,D)", appliesFrom: "2026-01-05" },
+    },
+    {
+      ...requirement("KSI-IAM-MFA", "Phishing-resistant MFA", "KSI", "no_control"),
+      details: { role: "Providers", riskClass: "20x MUST: B,C,D; MAY: A", appliesFrom: "2027-01-01" },
+    },
+    {
+      ...requirement("FRR-AGY-01", "Agency authorization review", "KSI", "no_control"),
+      details: { role: "Agencies", riskClass: "Program-wide (no CSO class)", appliesFrom: "2026-01-05" },
+    },
+  ]);
+  await mockUsGapPack(page, "fedramp", "cr26-v33", () => view);
+
+  await page.goto("/frameworks?pack=shipped%2Ffedramp%2Fcr26-v33");
+  await expectFacetPickers(page, ["Role", "Risk class", "Applies from"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText("3 requirements");
+
+  await chooseFacet(page, "Role", "Providers");
+  await expect(page).toHaveURL(/role=Providers/);
+  await expect(count).toHaveText("2 of 3 requirements");
+
+  await chooseFacet(page, "Risk class", "20x MUST: B,C,D; MAY: A");
+  await expect(count).toHaveText("1 of 3 requirements");
+  await expect(page.getByRole("treeitem", { name: /^KSI-IAM-MFA / })).toBeVisible();
+
+  await chooseFacet(page, "Risk class", "20x/Rev5 (B,C,D)");
+  await expect(page).toHaveURL(/riskClass=20x%2FRev5/);
+  await expect(count).toHaveText("1 of 3 requirements");
+
+  await chooseFacet(page, "Applies from", formatDate("2026-01-05"));
+  await expect(page).toHaveURL(/appliesFrom=2026-01-05/);
+  await expect(count).toHaveText("1 of 3 requirements");
+
+  await page.getByRole("treeitem", { name: /^KSI-CED-RAT / }).click();
+  const detail = page.getByRole("region", { name: /KSI-CED-RAT Continuous assessment readiness/ });
+  const levels = detail.getByLabel("Requirement levels");
+  await expect(levels).toContainText("Role");
+  await expect(levels).toContainText("Providers");
+  await expect(levels).toContainText("Risk class");
+  await expect(levels).toContainText("20x/Rev5 (B,C,D)");
+  await expect(levels).toContainText("Applies from");
+  await expect(levels.locator('time[datetime="2026-01-05"]')).toBeVisible();
+  await expect(levels).not.toContainText("2026-01-05");
+
+  await page.reload();
+  await expect(page).toHaveURL(/role=Providers/);
+  await expect(page).toHaveURL(/riskClass=20x%2FRev5/);
+  await expect(page).toHaveURL(/appliesFrom=2026-01-05/);
+  await expect(detail).toBeVisible();
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations).toEqual([]);
+
+  // Switching Role to Agencies drops the stale provider requirement and yields 0 matches under the provider riskClass.
+  await chooseFacet(page, "Role", "Agencies");
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/role=|riskClass=|appliesFrom=/);
+  await expect(count).toHaveText("3 requirements");
+});
+
+test("HIPAA specification type picker filters Required and Addressable while keeping mappable parent standards mappable", async ({ page }) => {
+  let parentMapped = false;
+  const writes: { requirementIdentifier: string; controlId: string }[] = [];
+  const buildView = (): Gaps => {
+    const standard: Requirement = {
+      ...requirement("164.308(a)(1)(i)", "Security management process", "164.308", parentMapped ? "mapped" : "no_control"),
+      controls: parentMapped ? [mappedTo(control)] : [],
+      details: { kind: "standard" },
+    };
+    return usPackFixture("hipaa-security-rule", "45cfr164c-2020", "HIPAA Security Rule", [
+      requirement("164.308", "Administrative safeguards", null, "section"),
+      standard,
+      {
+        ...requirement("164.308(a)(1)(ii)(A)", "Risk analysis", "164.308(a)(1)(i)", "no_control"),
+        details: { kind: "implementation_specification", specificationType: "required" },
+      },
+      {
+        ...requirement("164.308(a)(3)(ii)(A)", "Authorization and/or supervision", "164.308(a)(1)(i)", "no_control"),
+        details: { kind: "implementation_specification", specificationType: "addressable" },
+      },
+    ]);
+  };
+  await mockUsGapPack(page, "hipaa-security-rule", "45cfr164c-2020", buildView, (body) => {
+    writes.push(body);
+    if (body.requirementIdentifier === "164.308(a)(1)(i)") parentMapped = true;
+  });
+
+  await page.goto("/frameworks?pack=shipped%2Fhipaa-security-rule%2F45cfr164c-2020");
+  await expectFacetPickers(page, ["Specification type"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText("3 requirements");
+
+  // Filtering to Required keeps parent standard 164.308(a)(1)(i) as ancestor while counting only the 1 matching spec.
+  await chooseFacet(page, "Specification type", "Required");
+  await expect(page).toHaveURL(/specificationType=required/);
+  await expect(count).toHaveText("1 of 3 requirements");
+  await expect(page.getByRole("treeitem", { name: /^164\.308\(a\)\(1\)\(i\) / })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /^164\.308\(a\)\(1\)\(ii\)\(A\) / })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /^164\.308\(a\)\(3\)\(ii\)\(A\) / })).toHaveCount(0);
+
+  await page.getByRole("treeitem", { name: /^164\.308\(a\)\(1\)\(ii\)\(A\) / }).click();
+  await expect(page.getByLabel("Requirement levels")).toContainText("Specification type");
+  await expect(page.getByLabel("Requirement levels")).toContainText("Required");
+
+  // Switching to Addressable persists across reload and updates detail.
+  await chooseFacet(page, "Specification type", "Addressable");
+  await expect(page).toHaveURL(/specificationType=addressable/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await page.reload();
+  await expect(page).toHaveURL(/specificationType=addressable/);
+  await page.getByRole("treeitem", { name: /^164\.308\(a\)\(3\)\(ii\)\(A\) / }).click();
+  await expect(page.getByLabel("Requirement levels")).toContainText("Addressable");
+
+  // The mappable parent standard itself can be opened and mapped directly (and non-level kind does not render Requirement levels).
+  const parentLabel = "164.308(a)(1)(i) Security management process";
+  await page.getByRole("treeitem", { name: /^164\.308\(a\)\(1\)\(i\) / }).getByText(parentLabel, { exact: true }).click();
+  const parentDetail = page.getByRole("region", { name: parentLabel, exact: true });
+  await expect(parentDetail.getByLabel("Requirement levels")).toHaveCount(0);
+  await parentDetail.getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await drawer.getByRole("checkbox", { name: control.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "164.308(a)(1)(i)", controlId: control.id })]);
+});
+
+test("CCPA and NYDFS format snake_case roles and effective dates in pickers and requirement detail", async ({ page }) => {
+  const ccpaView = usPackFixture("ccpa-cpra", "2026", "CCPA and CPRA", [
+    requirement("STATUTE", "Statutory provisions", null, "section"),
+    {
+      ...requirement("CCR-7220", "ADMT risk assessment notice", "STATUTE", "no_control"),
+      details: { role: "admt_significant_decision_business", appliesFrom: "2027-01-01" },
+    },
+    {
+      ...requirement("CIV-1798.136", "Opt-out preference signal support", "STATUTE", "no_control"),
+      details: { role: "browser_developer", appliesFrom: "2026-01-01" },
+    },
+  ]);
+  await mockUsGapPack(page, "ccpa-cpra", "2026", () => ccpaView);
+
+  await page.goto("/frameworks?pack=shipped%2Fccpa-cpra%2F2026");
+  await expectFacetPickers(page, ["Role", "Applies from"]);
+  await chooseFacet(page, "Role", "ADMT significant decision business");
+  await expect(page).toHaveURL(/role=admt_significant_decision_business/);
+  await page.getByRole("treeitem", { name: /^CCR-7220 / }).click();
+  const ccpaLevels = page.getByLabel("Requirement levels");
+  await expect(ccpaLevels).toContainText("ADMT significant decision business");
+  await expect(ccpaLevels.locator('time[datetime="2027-01-01"]')).toBeVisible();
+  await expect(ccpaLevels).not.toContainText("admt_significant_decision_business");
+
+  const nydfsView = usPackFixture("nydfs-500", "23nycrr500-2023", "NYDFS Part 500", [
+    requirement("500.2", "Cybersecurity program", null, "section"),
+    {
+      ...requirement("500.2(c)", "Independent audit for Class A companies", "500.2", "no_control"),
+      details: { role: "class_a_company", appliesFrom: "2024-04-29" },
+    },
+  ]);
+  await mockUsGapPack(page, "nydfs-500", "23nycrr500-2023", () => nydfsView);
+
+  await page.goto("/frameworks?pack=shipped%2Fnydfs-500%2F23nycrr500-2023");
+  await expectFacetPickers(page, ["Role", "Applies from"]);
+  await chooseFacet(page, "Role", "Class A company");
+  await expect(page).toHaveURL(/role=class_a_company/);
+  await page.getByRole("treeitem", { name: /^500\.2\(c\) / }).click();
+  const nydfsLevels = page.getByLabel("Requirement levels");
+  await expect(nydfsLevels).toContainText("Class A company");
+  await expect(nydfsLevels.locator('time[datetime="2024-04-29"]')).toBeVisible();
+  await expect(nydfsLevels).not.toContainText("class_a_company");
+});
+
+test("malformed or blank US metadata values produce no picker options or requirement levels and still open the requirement", async ({ page }) => {
+  const malformed = {
+    ...requirement("AC-99", "Malformed metadata requirement", "AC", "no_control"),
+    details: {
+      baselines: ["", 42],
+      level: "   ",
+      role: 123,
+      riskClass: "",
+      specificationType: "  ",
+      appliesFrom: "2026-13-45",
+      kind: "control",
+      oscalId: "ac-99",
+    },
+  } as unknown as Requirement;
+  const view = usPackFixture("nist-sp-800-53", "r5-5.2.0", "NIST SP 800-53 Rev. 5", [
+    requirement("AC", "Access Control", null, "section"),
+    malformed,
+  ]);
+  await mockUsGapPack(page, "nist-sp-800-53", "r5-5.2.0", () => view);
+
+  await page.goto("/frameworks?pack=shipped%2Fnist-sp-800-53%2Fr5-5.2.0&requirement=AC-99");
+  await expectFacetPickers(page, []);
+  await expect(page.getByRole("heading", { name: /AC-99 Malformed metadata requirement/ })).toBeVisible();
+  await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
+});
+
+test("non-operator role cannot open a US framework pack or read its requirements", async ({ page }) => {
+  const reviewer = { workspaceId: "northwind", memberId: "sam-patel", role: "reviewer" } satisfies WorkspaceAccess;
+  const reads: string[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/framework-packs/**", (route) => {
+    reads.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  await page.goto("/frameworks?pack=shipped%2Fnist-sp-800-53%2Fr5-5.2.0&baseline=moderate");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("tree")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Map control" })).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+for (const [status, error, heading] of [
+  [401, "sign_in_required", /^Sign in/i],
+  [403, "role_not_allowed", /^View unavailable$/],
+  [404, "not_found", /^Framework unavailable$/],
+  [409, "pack_inactive", /^Framework not active$/],
+] as const) {
+  test(`US framework pack requirements answered ${status} shows the right state with no tree or metadata pickers`, async ({ page }) => {
+    await mockSession(page);
+    await page.route("**/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0/requirements", (route) =>
+      route.fulfill({ status, json: { error } }),
+    );
+    await page.goto("/frameworks?pack=shipped%2Fnist-sp-800-53%2Fr5-5.2.0&baseline=low");
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: /^Baseline/ })).toHaveCount(0);
+    if (status === 409) {
+      await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    }
+  });
+}
+
+test("US pack activation handles 409 retry with the same requestId and closes on 401/403 scope refusals", async ({ page }) => {
+  const { pack } = shippedGaps("cmmc-2.0-32cfr170.json");
+  await mockSession(page);
+  const writes: { requestId?: string; active?: boolean }[] = [];
+  let failOnce = true;
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [pack], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) => {
+    const body = route.request().postDataJSON() as { requestId?: string; active?: boolean };
+    writes.push(body);
+    if (failOnce) {
+      failOnce = false;
+      return route.fulfill({ status: 409, json: { error: "conflict" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        pack: { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
+      },
+    });
+  });
+
+  await page.goto("/frameworks");
+  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Activate ${pack.name}?` });
+  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await expect(confirm.getByRole("button", { name: "Try again" })).toBeVisible();
+  await confirm.getByRole("button", { name: "Try again" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]?.requestId).toBeTruthy();
+  expect(writes[1]?.requestId).toBe(writes[0]?.requestId);
+
+  // A 403 refusal closes the confirmation and hands access denial to the workspace shell.
+  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) =>
+    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }),
+  );
+  await page.goto("/frameworks");
+  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
+  await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+
+  // A 401 refusal closes the confirmation and prompts sign-in.
+  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) =>
+    route.fulfill({ status: 401, json: { error: "sign_in_required" } }),
+  );
+  await page.goto("/frameworks");
+  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
+  await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Sign in/i }).first()).toBeVisible();
+});
+
+test("EU AI Act and CRA split snake_case role and risk-class CSV lists into individual token options and match by token membership", async ({ page }) => {
+  const aiAct = shippedGaps("eu-ai-act-2024-1689-2026-07-27.json");
+  const aiActView: Gaps = {
+    access: operator,
+    pack: { ...aiAct.pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
+    counts: { noControl: aiAct.noControl, mapped: 0 },
+    requirements: aiAct.requirements,
+    unmappedCitations: [],
+  };
+  await mockUsGapPack(page, aiAct.pack.framework, aiAct.pack.edition, () => aiActView);
+
+  await page.goto(`/frameworks?pack=shipped%2F${encodeURIComponent(aiAct.pack.framework)}%2F${encodeURIComponent(aiAct.pack.edition)}`);
+  await expectFacetPickers(page, ["Role", "Risk class", "Applies from"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText(`${aiAct.noControl} requirements`);
+
+  // Role picker lists only individual tokens (no combined CSV options like "Provider, Deployer").
+  const roleCombo = requirementsRegion(page).getByRole("combobox", { name: /^Role/ });
+  await roleCombo.click();
+  await expect(page.getByRole("option")).toHaveCount(7);
+  await expect(page.getByRole("option", { name: "Provider, Deployer", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Deployer", exact: true }).click();
+  await expect(page).toHaveURL(/role=deployer(&|$)/);
+  // 24 deployer-only + 23 multi-role requirements containing deployer = 47 matches.
+  await expect(count).toHaveText(`47 of ${aiAct.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ })).toBeVisible();
+
+  await page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ }).click();
+  const aiDetail = page.getByRole("region", { name: /ART-4\(1\) AI literacy/ });
+  await expect(aiDetail.getByLabel("Requirement levels")).toContainText("Provider, Deployer");
+
+  await page.reload();
+  await expect(page).toHaveURL(/role=deployer(&|$)/);
+  await expect(count).toHaveText(`47 of ${aiAct.noControl} requirements`);
+  await expect(aiDetail).toBeVisible();
+
+  // Provider matches all 117 requirements containing provider (91 provider-only + 26 multi-role).
+  await chooseFacet(page, "Role", "Provider");
+  await expect(page).toHaveURL(/role=provider(&|$)/);
+  await expect(count).toHaveText(`117 of ${aiAct.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ })).toBeVisible();
+
+  // Cyber Resilience Act splits both role and riskClass CSV lists and exposes standalone Authorized representative.
+  const cra = shippedGaps("eu-cra-2024-2847.json");
+  const craView: Gaps = {
+    access: operator,
+    pack: { ...cra.pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
+    counts: { noControl: cra.noControl, mapped: 0 },
+    requirements: cra.requirements,
+    unmappedCitations: [],
+  };
+  await mockUsGapPack(page, cra.pack.framework, cra.pack.edition, () => craView);
+
+  await page.goto(`/frameworks?pack=shipped%2F${encodeURIComponent(cra.pack.framework)}%2F${encodeURIComponent(cra.pack.edition)}`);
+  await expectFacetPickers(page, ["Role", "Risk class", "Applies from"]);
+  await expect(count).toHaveText(`${cra.noControl} requirements`);
+
+  await requirementsRegion(page).getByRole("combobox", { name: /^Role/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(6);
+  await expect(page.getByRole("option", { name: "Manufacturer, Importer, Distributor", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Authorized representative", exact: true }).click();
+  await expect(page).toHaveURL(/role=authorized_representative(&|$)/);
+  await expect(count).toHaveText(`1 of ${cra.noControl} requirements`);
+
+  await chooseFacet(page, "Role", "Manufacturer");
+  await expect(count).toHaveText(`99 of ${cra.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-6 / })).toBeVisible();
+
+  // Clear Role and verify Risk class splits composite lists ("important_class_i,important_class_ii", etc.).
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("no-match");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(count).toHaveText(`${cra.noControl} requirements`);
+
+  await requirementsRegion(page).getByRole("combobox", { name: /^Risk class/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(5);
+  await expect(page.getByRole("option", { name: "Important class I, Important class II", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Important class I", exact: true }).click();
+  await expect(page).toHaveURL(/riskClass=important_class_i(&|$)/);
+  await expect(count).toHaveText(`7 of ${cra.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-7\(1\) / })).toBeVisible();
+
+  await chooseFacet(page, "Risk class", "Important class II");
+  await expect(count).toHaveText(`6 of ${cra.noControl} requirements`);
+
+  await chooseFacet(page, "Risk class", "Critical");
+  await expect(count).toHaveText(`5 of ${cra.noControl} requirements`);
 });

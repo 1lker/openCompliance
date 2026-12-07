@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 30,
+  "version": 31,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -31,6 +31,22 @@
           "edition": "v3.3",
           "requirements": [
             "CE-SCOPE.1"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.OC-01",
+            "GV.OC-02"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "MAS-CSO-IIR",
+            "MAS-CSO-FLO"
           ]
         }
       ]
@@ -90,6 +106,61 @@
           "edition": "2024-1689-2026-07-27",
           "requirements": [
             "ART-17(1)(l)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-01",
+            "GV.RR-03",
+            "GV.OV-01",
+            "GV.OV-02",
+            "GV.OV-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-6"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-PIY-RES",
+            "KSI-PIY-RIS"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.5",
+            "GOVERN 2.3"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.3",
+            "500.4(b)",
+            "500.4(c)",
+            "500.4(d)(2)",
+            "500.4(d)(3)",
+            "500.4(d)(4)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(g)",
+            "314.4(i)(1)",
+            "314.4(i)(2)"
           ]
         }
       ]
@@ -196,6 +267,103 @@
             "ART-24",
             "ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-03",
+            "ID.RA-04",
+            "ID.RA-05",
+            "ID.RA-06",
+            "ID.RA-07"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-4",
+            "RA-3",
+            "RA-7"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.04",
+            "03.11.01",
+            "03.11.04"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.4",
+            "RA.L2-3.11.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SCR-MIT",
+            "KSI-SVC-EIS"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.4",
+            "MAP 4.1",
+            "MAP 4.2",
+            "MEASURE 2.10",
+            "MANAGE 1.2",
+            "MANAGE 1.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(1)(i)",
+            "164.308(a)(1)(ii)(A)",
+            "164.308(a)(1)(ii)(B)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)",
+            "CCR-7152",
+            "CCR-7155"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.2(b)",
+            "500.9(a)",
+            "500.9(b)(1)",
+            "500.9(b)(2)",
+            "500.9(b)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(b)(1)(i)",
+            "314.4(b)(1)(ii)",
+            "314.4(b)(1)(iii)",
+            "314.4(b)(2)",
+            "314.4(g)"
+          ]
         }
       ]
     },
@@ -272,6 +440,77 @@
             "ART-57(1)-(2)",
             "ART-58(1)"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-06",
+            "ID.IM-01",
+            "ID.IM-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CA-5",
+            "PM-4",
+            "RA-7",
+            "SI-2(7)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.11.04",
+            "03.12.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CA.L2-3.12.2"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-INR-AAR",
+            "KSI-SVC-EIS"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.306(e)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CCR-7123"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.17(b)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(g)",
+            "314.4(h)(5)"
+          ]
         }
       ]
     },
@@ -333,6 +572,66 @@
           "requirements": [
             "DORA-ART-6(6)-(7)",
             "DORA-ART-11(3)-(5)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.OV-03",
+            "ID.IM-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CA-2",
+            "CA-2(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.12.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CA.L2-3.12.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SVC-EIS"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(8)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CCR-7120",
+            "CCR-7122",
+            "CCR-7123"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.2(c)"
           ]
         }
       ]
@@ -416,6 +715,69 @@
           "requirements": [
             "ART-24"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.PO-01",
+            "GV.PO-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-1"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.15.01"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "CDS-CSO-IRP"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.306(e)",
+            "164.308(a)(1)(i)",
+            "164.316(a)",
+            "164.316(b)(1)",
+            "164.316(b)(2)(ii)",
+            "164.316(b)(2)(iii)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.2(a)",
+            "500.3"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.3(a)"
+          ]
         }
       ]
     },
@@ -483,6 +845,51 @@
           "requirements": [
             "ART-17(1)(m)"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-2",
+            "PM-19"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.5",
+            "GOVERN 2.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(2)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.4(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(a)",
+            "314.4(h)(3)"
+          ]
         }
       ]
     },
@@ -532,6 +939,34 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-21"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.04"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.4"
           ]
         }
       ]
@@ -588,6 +1023,27 @@
           "requirements": [
             "RTS-1774-ART-19"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-04"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PS-8"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(1)(ii)(C)"
+          ]
         }
       ]
     },
@@ -630,6 +1086,41 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-19"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-04"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PS-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.09.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "PS.L2-3.9.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(ii)(B)"
           ]
         }
       ]
@@ -705,6 +1196,21 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-29"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-04"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PS-6",
+            "PS-6(3)"
           ]
         }
       ]
@@ -798,6 +1304,71 @@
           "requirements": [
             "CE-4.9"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AT-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AT-2",
+            "AT-4"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.02.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AT.L2-3.2.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CED-RAT"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(5)(i)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.130",
+            "CCR-7100"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.14(a)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(e)(1)"
+          ]
         }
       ]
     },
@@ -876,6 +1447,55 @@
             "CE-2.1",
             "CE-4.3",
             "CE-4.6"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RR-04",
+            "PR.AA-01",
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-2",
+            "PS-4",
+            "PS-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.01",
+            "03.09.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "PS.L2-3.9.2"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(i)",
+            "164.308(a)(3)(ii)(C)",
+            "164.308(a)(4)(ii)(C)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(6)"
           ]
         }
       ]
@@ -1040,6 +1660,92 @@
           "requirements": [
             "CE-2.5"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-1",
+            "AC-3",
+            "AC-6",
+            "CM-5",
+            "MP-2"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.02",
+            "03.01.05",
+            "03.04.05",
+            "03.08.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.i",
+            "AC.L1-b.1.ii",
+            "AC.L2-3.1.1",
+            "AC.L2-3.1.2",
+            "AC.L2-3.1.5",
+            "CM.L2-3.4.5",
+            "MP.L2-3.8.2"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-DFP",
+            "KSI-IAM-ELP"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(i)",
+            "164.308(a)(3)(ii)(A)",
+            "164.308(a)(4)(i)",
+            "164.308(a)(4)(ii)(B)",
+            "164.312(a)(1)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)",
+            "CIV-1798.150"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.3",
+            "500.7(a)(1)",
+            "500.7(a)(2)",
+            "500.7(a)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)",
+            "314.4(c)(1)(ii)"
+          ]
         }
       ]
     },
@@ -1114,6 +1820,66 @@
           "requirements": [
             "CE-4.1",
             "CE-4.2"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-01",
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-2",
+            "IA-2"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.01",
+            "03.05.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.i",
+            "IA.L1-b.1.v",
+            "AC.L2-3.1.1",
+            "IA.L2-3.5.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(i)",
+            "164.308(a)(3)(ii)(A)",
+            "164.308(a)(4)(i)",
+            "164.308(a)(4)(ii)(B)",
+            "164.308(a)(4)(ii)(C)",
+            "164.312(a)(2)(i)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(1)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)"
           ]
         }
       ]
@@ -1195,6 +1961,67 @@
           "requirements": [
             "CE-2.1",
             "CE-4.3"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-2",
+            "AC-6(7)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.01",
+            "03.01.05"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.i",
+            "AC.L2-3.1.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-IAM-ELP"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(ii)(B)",
+            "164.308(a)(4)(ii)(C)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(4)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)",
+            "314.4(c)(1)(ii)"
           ]
         }
       ]
@@ -1310,6 +2137,79 @@
             "CE-4.6",
             "CEP-TC5"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-6(1)",
+            "AC-6(2)",
+            "AC-6(5)",
+            "AC-6(7)",
+            "AC-6(10)",
+            "AU-9(4)",
+            "CM-5",
+            "CM-5(5)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.05",
+            "03.01.06",
+            "03.01.07",
+            "03.03.08",
+            "03.04.05"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.5",
+            "AC.L2-3.1.6",
+            "AC.L2-3.1.7",
+            "AU.L2-3.3.9",
+            "CM.L2-3.4.5"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-IAM-ELP"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(4)(ii)(C)",
+            "164.312(a)(1)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(2)",
+            "500.7(a)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(ii)"
+          ]
         }
       ]
     },
@@ -1390,6 +2290,20 @@
           "requirements": [
             "CE-4.4",
             "CEP-TC4"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IA-2(1)"
           ]
         }
       ]
@@ -1524,6 +2438,88 @@
             "CE-4.10",
             "CEP-TC4"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-01",
+            "PR.AA-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IA-2",
+            "IA-2(1)",
+            "IA-2(2)",
+            "IA-5",
+            "IA-5(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.05.01",
+            "03.05.03",
+            "03.05.07",
+            "03.05.12"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IA.L1-b.1.v",
+            "IA.L1-b.1.vi",
+            "IA.L2-3.5.1",
+            "IA.L2-3.5.2",
+            "IA.L2-3.5.3",
+            "IA.L2-3.5.7",
+            "IA.L2-3.5.8",
+            "IA.L2-3.5.9",
+            "IA.L2-3.5.10"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-IAM-SNU"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(5)(ii)(D)",
+            "164.312(d)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.150"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(b)",
+            "500.12(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)",
+            "314.4(c)(5)"
+          ]
         }
       ]
     },
@@ -1557,6 +2553,14 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-16"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-05",
+            "PR.PS-06"
           ]
         }
       ]
@@ -1622,6 +2626,42 @@
           "edition": "2024-1689-2026-07-27",
           "requirements": [
             "ART-17(1)(c)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-07",
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.03"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.3"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(7)"
           ]
         }
       ]
@@ -1728,6 +2768,65 @@
           "requirements": [
             "ART-25"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SA-3",
+            "SA-8",
+            "SA-15"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.16.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L2-3.13.2"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-PIY-RSD",
+            "VDR-CSO-DFR"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "MAP 1.6"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.8(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(4)"
+          ]
         }
       ]
     },
@@ -1812,6 +2911,45 @@
           "requirements": [
             "ANNEX-I.P2.3"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-3(2)",
+            "CM-4(1)",
+            "SA-3(2)",
+            "SA-11",
+            "SA-15(12)"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "MEASURE 2.7"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.8(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(4)"
+          ]
         }
       ]
     },
@@ -1868,6 +3006,22 @@
           "requirements": [
             "ART-59(1)"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06",
+            "PR.IR-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-4(1)",
+            "SA-3(2)"
+          ]
         }
       ]
     },
@@ -1913,6 +3067,36 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-16"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SA-4",
+            "SA-11",
+            "SA-15"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.8(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(4)"
           ]
         }
       ]
@@ -2003,6 +3187,72 @@
           "requirements": [
             "CE-SCOPE.3"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.AM-01",
+            "ID.AM-02",
+            "ID.AM-04",
+            "ID.AM-07",
+            "ID.AM-08"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-8",
+            "CM-8(1)",
+            "CM-8(4)",
+            "CM-12",
+            "PM-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.10",
+            "03.04.11"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "MAS-CSO-IIR"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.6"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.13(a)(1)",
+            "500.13(a)(2)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(2)"
+          ]
         }
       ]
     },
@@ -2060,6 +3310,27 @@
             "CIR-12.3",
             "CIR-12.3.1",
             "CIR-12.3.3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PL-4"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.15.03"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.310(b)"
           ]
         }
       ]
@@ -2153,6 +3424,49 @@
             "CE-2.7",
             "CE-3.3"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-01",
+            "PR.PS-01",
+            "PR.PS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-11",
+            "AC-19",
+            "AC-19(5)",
+            "MP-6(8)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.10",
+            "03.01.18"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.10",
+            "AC.L2-3.1.18",
+            "AC.L2-3.1.19"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(a)(2)(iv)"
+          ]
         }
       ]
     },
@@ -2203,6 +3517,34 @@
           "edition": "v3.3",
           "requirements": [
             "CE-SCOPE.3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PE-17"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.10.06"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "PE.L2-3.10.6"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.310(b)"
           ]
         }
       ]
@@ -2286,6 +3628,54 @@
             "CE-5.2",
             "CE-5.3",
             "CEP-TC3"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-05",
+            "DE.CM-09"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SI-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.14.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SI.L1-b.1.xiii",
+            "SI.L1-b.1.xiv",
+            "SI.L1-b.1.xv",
+            "SI.L2-3.14.2",
+            "SI.L2-3.14.4",
+            "SI.L2-3.14.5"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(5)(ii)(B)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.14(a)(2)"
           ]
         }
       ]
@@ -2458,6 +3848,70 @@
             "CEP-TC1",
             "CEP-TC2"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-01",
+            "PR.PS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "RA-5",
+            "SI-2"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.11.02",
+            "03.14.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SI.L1-b.1.xii",
+            "RA.L2-3.11.2",
+            "RA.L2-3.11.3",
+            "SI.L2-3.14.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SCR-MON",
+            "VDR-CSO-DET",
+            "VDR-CSO-RES",
+            "VDR-CSO-ADT",
+            "VDR-CSO-DAC",
+            "VDR-TFR-RMN"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.5(a)(2)",
+            "500.5(b)",
+            "500.5(c)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(d)(1)",
+            "314.4(d)(2)",
+            "314.4(d)(2)(ii)"
+          ]
         }
       ]
     },
@@ -2567,6 +4021,62 @@
             "CE-2.3",
             "CE-2.4"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-01",
+            "PR.PS-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-2",
+            "CM-6",
+            "CM-7",
+            "CM-7(5)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.01",
+            "03.04.02",
+            "03.04.06",
+            "03.04.08"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.1",
+            "CM.L2-3.4.2",
+            "CM.L2-3.4.6",
+            "CM.L2-3.4.7",
+            "CM.L2-3.4.8"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-DFP",
+            "KSI-CNA-IBP",
+            "KSI-CNA-MAT",
+            "KSI-MLA-EVC"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(5)"
+          ]
         }
       ]
     },
@@ -2638,6 +4148,55 @@
             "ART-9",
             "ART-10",
             "ART-11A"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.AM-07"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "MP-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.08.04"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "MP.L2-3.8.4"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "MAS-CSO-FLO"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.13(a)(1)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(2)"
           ]
         }
       ]
@@ -2713,6 +4272,27 @@
           "requirements": [
             "RTS-1774-ART-14",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CA-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.12.05"
           ]
         }
       ]
@@ -2868,6 +4448,88 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-01",
+            "PR.DS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-17(2)",
+            "CP-9(8)",
+            "SC-8",
+            "SC-8(1)",
+            "SC-12",
+            "SC-13",
+            "SC-28",
+            "SC-28(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.08.09",
+            "03.13.08",
+            "03.13.10",
+            "03.13.11"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.13",
+            "MP.L2-3.8.6",
+            "MP.L2-3.8.9",
+            "SC.L2-3.13.8",
+            "SC.L2-3.13.10",
+            "SC.L2-3.13.16"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SVC-SIN"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(a)(2)(iv)",
+            "164.312(e)(1)",
+            "164.312(e)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)",
+            "CIV-1798.150"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.15(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(3)"
+          ]
         }
       ]
     },
@@ -2967,6 +4629,76 @@
           "requirements": [
             "ART-17"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.AM-08",
+            "PR.PS-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "MP-6",
+            "SI-12(3)",
+            "SR-12"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.08.03"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "MP.L1-b.1.vii",
+            "MA.L2-3.7.3",
+            "MP.L2-3.8.3"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SVC-RUD"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.310(d)(2)(i)",
+            "164.310(d)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.105",
+            "CCR-7022"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.13(b)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(6)(i)"
+          ]
         }
       ]
     },
@@ -3061,6 +4793,44 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-02",
+            "DE.CM-09"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-4",
+            "SI-19(4)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.03"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.3"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)",
+            "CIV-1798.150"
           ]
         }
       ]
@@ -3192,6 +4962,66 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-11"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CP-9",
+            "CP-9(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.08.09"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "MP.L2-3.8.9"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-RPL-ABO",
+            "KSI-RPL-TRC"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(7)(ii)(A)",
+            "164.308(a)(7)(ii)(B)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(d)(2)",
+            "500.16(e)"
+          ]
         }
       ]
     },
@@ -3246,6 +5076,21 @@
             "DORA-ART-12(4)-(7)",
             "RTS-1774-ART-9",
             "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.IR-03",
+            "PR.IR-04"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-OFA"
           ]
         }
       ]
@@ -3418,6 +5263,109 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-04",
+            "DE.CM-01",
+            "DE.CM-03",
+            "DE.CM-09",
+            "DE.AE-02",
+            "DE.AE-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-6(9)",
+            "AU-2",
+            "AU-3",
+            "AU-6",
+            "AU-8",
+            "AU-9",
+            "AU-9(4)",
+            "AU-11",
+            "AU-12",
+            "SC-45",
+            "SI-4"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.07",
+            "03.03.01",
+            "03.03.02",
+            "03.03.03",
+            "03.03.05",
+            "03.03.07",
+            "03.03.08",
+            "03.14.06"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L2-3.1.7",
+            "AU.L2-3.3.1",
+            "AU.L2-3.3.2",
+            "AU.L2-3.3.3",
+            "AU.L2-3.3.5",
+            "AU.L2-3.3.7",
+            "AU.L2-3.3.8",
+            "AU.L2-3.3.9",
+            "SI.L2-3.14.6",
+            "SI.L2-3.14.7"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CMT-LMC",
+            "KSI-MLA-LET",
+            "KSI-MLA-OSM",
+            "KSI-MLA-RVL"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(1)(ii)(D)",
+            "164.308(a)(5)(ii)(C)",
+            "164.312(b)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(e)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.6(a)(2)",
+            "500.14(a)(1)",
+            "500.14(b)(2)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(8)",
+            "314.4(d)(1)",
+            "314.4(d)(2)"
+          ]
         }
       ]
     },
@@ -3553,6 +5501,73 @@
             "CE-1.5",
             "CE-1.6"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.IR-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-4",
+            "AC-17",
+            "AC-17(3)",
+            "SC-7",
+            "SC-7(5)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.03",
+            "03.01.12",
+            "03.13.01",
+            "03.13.06"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L1-b.1.x",
+            "SC.L1-b.1.xi",
+            "AC.L2-3.1.3",
+            "AC.L2-3.1.12",
+            "AC.L2-3.1.14",
+            "SC.L2-3.13.1",
+            "SC.L2-3.13.5",
+            "SC.L2-3.13.6"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-MAT",
+            "KSI-CNA-RNT",
+            "KSI-CNA-RVP",
+            "KSI-CNA-ULN"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(e)(1)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(5)",
+            "500.14(a)(2)"
+          ]
         }
       ]
     },
@@ -3619,6 +5634,35 @@
           "edition": "v3.3",
           "requirements": [
             "CE-SCOPE.2"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-10"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SA-9"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.16.03"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-IBP",
+            "MAS-CSO-TPR"
           ]
         }
       ]
@@ -3756,6 +5800,105 @@
           "edition": "v3.3",
           "requirements": [
             "CE-SCOPE.2"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.SC-05",
+            "GV.SC-06",
+            "GV.SC-07",
+            "ID.RA-10"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-20",
+            "PM-30(1)",
+            "RA-3(1)",
+            "SA-4",
+            "SA-9",
+            "SR-3",
+            "SR-5",
+            "SR-5(2)",
+            "SR-6"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.20",
+            "03.16.03",
+            "03.17.02",
+            "03.17.03"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.iii",
+            "AC.L2-3.1.20"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SCR-MIT",
+            "KSI-SCR-MON",
+            "MAS-CSO-TPR"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 6.1",
+            "MAP 4.1",
+            "MAP 4.2",
+            "MANAGE 3.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(b)(1)",
+            "164.308(b)(2)",
+            "164.308(b)(3)",
+            "164.314(a)(1)",
+            "164.314(a)(2)(i)",
+            "164.314(a)(2)(iii)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.4(a)(3)",
+            "500.11(a)(1)",
+            "500.11(a)(2)",
+            "500.11(a)(3)",
+            "500.11(a)(4)",
+            "500.11(b)(1)",
+            "500.11(b)(2)",
+            "500.11(b)(3)",
+            "500.11(b)(4)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(a)(3)",
+            "314.4(f)(1)",
+            "314.4(f)(2)",
+            "314.4(f)(3)"
           ]
         }
       ]
@@ -3943,6 +6086,100 @@
           "requirements": [
             "CE-4.10"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.IM-04",
+            "DE.AE-04",
+            "DE.AE-06",
+            "DE.AE-08",
+            "RS.MA-01",
+            "RS.MA-02",
+            "RS.MA-03",
+            "RS.MA-04",
+            "RS.AN-08",
+            "RS.CO-02",
+            "RS.CO-03",
+            "RS.MI-01",
+            "RS.MI-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IR-1",
+            "IR-4",
+            "IR-6",
+            "IR-8"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.06.01",
+            "03.06.02",
+            "03.06.05"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IR.L2-3.6.1",
+            "IR.L2-3.6.2"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-INR-RIR"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 6.2",
+            "MANAGE 2.3",
+            "MANAGE 4.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(6)(i)",
+            "164.308(a)(6)(ii)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(a)(1)",
+            "500.16(b)",
+            "500.17(a)(1)",
+            "500.17(a)(2)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(h)(1)",
+            "314.4(h)(2)",
+            "314.4(h)(3)",
+            "314.4(h)(4)",
+            "314.4(h)(5)",
+            "314.4(h)(6)",
+            "314.4(h)(7)",
+            "314.4(j)(1)"
+          ]
         }
       ]
     },
@@ -4012,6 +6249,79 @@
             "ART-20(2)",
             "ART-55(1)(c)",
             "ART-73(6)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.IM-03",
+            "RS.AN-03",
+            "RS.AN-06",
+            "RS.AN-07",
+            "RC.RP-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IR-4",
+            "IR-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.06.01",
+            "03.06.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IR.L2-3.6.1",
+            "IR.L2-3.6.2"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-INR-AAR",
+            "KSI-INR-RPI"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "MANAGE 4.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(6)(ii)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(a)(1)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(h)(5)",
+            "314.4(h)(6)",
+            "314.4(h)(7)"
           ]
         }
       ]
@@ -4122,6 +6432,62 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.IM-04",
+            "PR.IR-03",
+            "RC.RP-01",
+            "RC.RP-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CP-2",
+            "CP-4",
+            "CP-10"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-OFA",
+            "KSI-RPL-ARP",
+            "KSI-RPL-RRO",
+            "KSI-RPL-TRC"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 6.2",
+            "MANAGE 2.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(7)(i)",
+            "164.308(a)(7)(ii)(B)",
+            "164.308(a)(7)(ii)(C)",
+            "164.308(a)(7)(ii)(D)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(a)(2)",
+            "500.16(b)",
+            "500.16(d)(1)"
+          ]
         }
       ]
     },
@@ -4162,6 +6528,21 @@
             "MADDE-17",
             "MADDE-18",
             "MADDE-28"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.OC-03"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.1",
+            "MAP 4.1"
           ]
         }
       ]
@@ -4243,6 +6624,63 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-5"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.AM-08",
+            "PR.DS-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AU-11",
+            "SI-12",
+            "SI-12(3)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.14.08"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.316(b)(1)",
+            "164.316(b)(2)(i)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CCR-7101",
+            "CCR-7155"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.6(b)",
+            "500.13(b)",
+            "500.17(b)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(6)(i)",
+            "314.4(c)(6)(ii)"
           ]
         }
       ]
@@ -4405,6 +6843,54 @@
           "requirements": [
             "ART-31"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-02",
+            "RS.CO-02",
+            "RS.CO-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IR-6",
+            "PM-15"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.06.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IR.L2-3.6.2"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.2(e)",
+            "500.17(a)(1)",
+            "500.17(a)(2)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(h)(4)",
+            "314.4(j)(1)"
+          ]
         }
       ]
     },
@@ -4454,6 +6940,52 @@
           "requirements": [
             "DORA-ART-13",
             "DORA-ART-45(1)-(2)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-02",
+            "ID.RA-03",
+            "DE.AE-07"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-16",
+            "RA-3(3)",
+            "SI-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.14.03"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SI.L2-3.14.3"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "VDR-CSO-DET"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.5(b)"
           ]
         }
       ]
@@ -4510,6 +7042,49 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-25"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.RA-07"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-4",
+            "SA-3"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.04"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.4"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-PIY-RSD"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "MAP 1.6"
           ]
         }
       ]
@@ -4597,6 +7172,65 @@
           "requirements": [
             "ART-55(1)(d)"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-06",
+            "DE.CM-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "MP-2",
+            "PE-1",
+            "PE-2",
+            "PE-3",
+            "PE-6"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.08.02",
+            "03.10.01",
+            "03.10.02",
+            "03.10.07"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "PE.L1-b.1.viii",
+            "PE.L1-b.1.ix",
+            "MP.L2-3.8.2",
+            "PE.L2-3.10.1",
+            "PE.L2-3.10.2",
+            "PE.L2-3.10.3",
+            "PE.L2-3.10.4",
+            "PE.L2-3.10.5"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.310(a)(1)",
+            "164.310(a)(2)(ii)",
+            "164.310(a)(2)(iii)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)"
+          ]
         }
       ]
     },
@@ -4671,6 +7305,44 @@
             "RTS-1774-ART-18",
             "RTS-1774-ART-32"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-03",
+            "PR.IR-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PE-4",
+            "PE-9",
+            "PE-18"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.10.08"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "PE.L2-3.10.2"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.310(a)(2)(ii)"
+          ]
         }
       ]
     },
@@ -4725,6 +7397,20 @@
             "ANNEX-I.P2.6",
             "ANNEX-II.2"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "RA-5(11)"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-PIY-RVD"
+          ]
         }
       ]
     },
@@ -4771,6 +7457,14 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-30"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-5(1)",
+            "PT-3"
           ]
         }
       ]
@@ -4848,6 +7542,27 @@
             "ART-10",
             "ART-11A"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PT-2",
+            "PT-3",
+            "PT-4",
+            "PT-4(3)",
+            "PT-7"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.120",
+            "CCR-7002",
+            "CCR-7070",
+            "CCR-7071"
+          ]
         }
       ]
     },
@@ -4917,6 +7632,33 @@
             "ART-12",
             "ART-13",
             "ART-14"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-20(1)",
+            "PT-5"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(a)-(b)",
+            "CIV-1798.110",
+            "CIV-1798.115",
+            "CIV-1798.120",
+            "CIV-1798.121",
+            "CIV-1798.130",
+            "CCR-7003",
+            "CCR-7011",
+            "CCR-7012",
+            "CCR-7013",
+            "CCR-7014",
+            "CCR-7072",
+            "CCR-7220"
           ]
         }
       ]
@@ -4997,6 +7739,42 @@
             "ART-20",
             "ART-21"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-3(14)",
+            "SI-18(4)",
+            "SI-18(5)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.105",
+            "CIV-1798.106",
+            "CIV-1798.110",
+            "CIV-1798.115",
+            "CIV-1798.120",
+            "CIV-1798.121",
+            "CIV-1798.130",
+            "CIV-1798.135",
+            "CCR-7020",
+            "CCR-7021",
+            "CCR-7022",
+            "CCR-7023",
+            "CCR-7024",
+            "CCR-7026",
+            "CCR-7027",
+            "CCR-7060",
+            "CCR-7061",
+            "CCR-7062",
+            "CCR-7101",
+            "CCR-7221",
+            "CCR-7222"
+          ]
         }
       ]
     },
@@ -5030,6 +7808,14 @@
             "ART-22B",
             "ART-22C",
             "ART-22D"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CCR-7200",
+            "CCR-7221"
           ]
         }
       ]
@@ -5073,6 +7859,22 @@
             "ART-5",
             "ART-25"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SA-8(33)",
+            "SI-12(1)"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(c)",
+            "CCR-7002"
+          ]
         }
       ]
     },
@@ -5112,6 +7914,30 @@
           "requirements": [
             "ART-35",
             "ART-36"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "RA-8"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "MEASURE 2.10"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CCR-7150",
+            "CCR-7152",
+            "CCR-7154",
+            "CCR-7155"
           ]
         }
       ]
@@ -5165,6 +7991,15 @@
             "ART-27",
             "ART-28",
             "ART-29"
+          ]
+        },
+        {
+          "framework": "ccpa-cpra",
+          "edition": "2026",
+          "requirements": [
+            "CIV-1798.100(d)",
+            "CCR-7051",
+            "CCR-7053"
           ]
         }
       ]
@@ -5249,6 +8084,27 @@
           "requirements": [
             "ART-33",
             "ART-34"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "RS.CO-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IR-8(1)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(j)(1)"
           ]
         }
       ]
@@ -5424,6 +8280,60 @@
             "ART-13(2)",
             "ART-13(3)"
           ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.RM-01",
+            "GV.RM-02",
+            "GV.RM-04",
+            "GV.RM-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "PM-9",
+            "RA-1"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 1.3",
+            "GOVERN 1.4",
+            "MAP 1.5"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(1)(i)",
+            "164.308(a)(1)(ii)(A)",
+            "164.308(a)(1)(ii)(B)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.9(b)(1)",
+            "500.9(b)(2)",
+            "500.9(b)(3)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(b)(1)(i)",
+            "314.4(b)(1)(ii)",
+            "314.4(b)(1)(iii)"
+          ]
         }
       ]
     },
@@ -5473,6 +8383,20 @@
             "DORA-ART-12",
             "DORA-ART-12(1)-(3)",
             "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(7)(ii)(A)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(a)(2)"
           ]
         }
       ]
@@ -5532,6 +8456,27 @@
           "requirements": [
             "ANNEX-I.P2.2"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CMT-RVP"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(7)"
+          ]
         }
       ]
     },
@@ -5583,6 +8528,35 @@
             "ART-19(1)",
             "ART-26(6)"
           ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AU-1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(1)(ii)(D)",
+            "164.308(a)(5)(ii)(C)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.14(a)(1)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(8)"
+          ]
         }
       ]
     },
@@ -5630,6 +8604,46 @@
             "RTS-1774-ART-24",
             "RTS-1774-ART-26",
             "RTS-1774-ART-39"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "ID.IM-04",
+            "RC.RP-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CP-1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-RPL-ARP",
+            "KSI-RPL-RRO"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(7)(i)",
+            "164.308(a)(7)(ii)(B)",
+            "164.308(a)(7)(ii)(C)",
+            "164.308(a)(7)(ii)(D)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.16(a)(2)"
           ]
         }
       ]
@@ -5691,6 +8705,55 @@
           "edition": "2024-2847",
           "requirements": [
             "ART-13(5)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "GV.SC-01",
+            "GV.SC-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SA-1",
+            "SR-1"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "requirements": [
+            "GOVERN 6.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(b)(1)",
+            "164.308(b)(2)",
+            "164.308(b)(3)",
+            "164.314(a)(1)",
+            "164.314(a)(2)(i)",
+            "164.314(a)(2)(iii)"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.11(a)(1)",
+            "500.11(a)(2)",
+            "500.11(a)(3)",
+            "500.11(a)(4)",
+            "500.11(b)(1)",
+            "500.11(b)(2)",
+            "500.11(b)(3)",
+            "500.11(b)(4)"
           ]
         }
       ]

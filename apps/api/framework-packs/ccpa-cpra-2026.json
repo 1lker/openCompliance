@@ -1,0 +1,436 @@
+{
+  "formatVersion": 2,
+  "framework": "ccpa-cpra",
+  "name": "CCPA and CPRA",
+  "edition": "2026",
+  "sourceEdition": "Cal. Civ. Code §§ 1798.100–1798.199.100 (effective Jan 1, 2026, including AB 137 & AB 566) and 11 CCR §§ 7000–7304 (CPPA Regulations effective Jan 1, 2026, including Cybersecurity Audits, Risk Assessments, ADMT, and Insurance)",
+  "sourceNote": "Identifiers and headings follow the 12 operative statutory sections of the California Consumer Privacy Act of 2018 (Cal. Civ. Code Title 1.81.5, §§ 1798.100–1798.136 and 1798.150, effective January 1, 2026, including AB 137 and AB 566) and all 52 operative regulatory sections across Articles 1–12 of Title 11 CCR Division 6 Chapter 1 (§§ 7002–7271, effective January 1, 2026), taken from the official California Privacy Protection Agency (CPPA) publications at https://cppa.ca.gov/regulations/ (https://cppa.ca.gov/pdf/20260101_ccpa_statute.pdf and https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf). Non-control definition, exemption, overview and agency enforcement sections (Cal. Civ. Code §§ 1798.140–1798.148, 1798.155–1798.199.100; 11 CCR §§ 7000, 7001, 7010, 7270, 7300–7304) are omitted. Where split statutory subdivisions (Cal. Civ. Code § 1798.100(a)–(e)) or an unheaded section (§ 1798.136) have no separate published heading, statutory clause extracts are used. Scoped and phased provisions carry role and appliesFrom fields. Consult official California statutory and regulatory texts for authoritative wording.",
+  "licenceNote": "California statutes (Cal. Civ. Code §§ 1798.100–1798.199.100) and binding CPPA regulations (11 CCR §§ 7000–7304) are uncopyrightable edicts of government under federal copyright law (Georgia v. Public.Resource.Org, Inc., 590 U.S. 255 (2020); U.S. Copyright Office Compendium, 3d ed., § 313.6(C)(2)). State of California Conditions of Use (https://www.ca.gov/legal/conditions-of-use/) likewise state that website content is generally in the public domain unless otherwise indicated. Identifiers, headings and statutory clause extracts are sourced strictly from the official CPPA PDFs published at https://cppa.ca.gov/regulations/ (https://cppa.ca.gov/pdf/20260101_ccpa_statute.pdf and https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf); no Westlaw or Barclays (Thomson Reuters) Official CCR editorial matter, annotations or compilation text is reproduced.",
+  "requirements": [
+    {
+      "identifier": "STATUTE",
+      "title": "California Consumer Privacy Act of 2018 (Cal. Civ. Code §§ 1798.100–1798.150)"
+    },
+    {
+      "identifier": "CIV-1798.100",
+      "title": "General Duties of Businesses that Collect Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.100(a)-(b)",
+      "title": "At or before the point of collection, inform consumers of categories, purposes, sale or sharing, and retention of personal and sensitive personal information",
+      "parent": "CIV-1798.100"
+    },
+    {
+      "identifier": "CIV-1798.100(c)",
+      "title": "Collection, use, retention, and sharing of personal information shall be reasonably necessary and proportionate to disclosed or compatible purposes",
+      "parent": "CIV-1798.100"
+    },
+    {
+      "identifier": "CIV-1798.100(d)",
+      "title": "Enter into an agreement with any third party, service provider, or contractor receiving personal information specifying limited purposes and CCPA obligations",
+      "parent": "CIV-1798.100"
+    },
+    {
+      "identifier": "CIV-1798.100(e)",
+      "title": "Implement reasonable security procedures and practices appropriate to the nature of the personal information in accordance with Section 1798.81.5",
+      "parent": "CIV-1798.100"
+    },
+    {
+      "identifier": "CIV-1798.105",
+      "title": "Consumers’ Right to Delete Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.106",
+      "title": "Consumers’ Right to Correct Inaccurate Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.110",
+      "title": "Consumers’ Right to Know What Personal Information is Being Collected. Right to Access Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.115",
+      "title": "Consumers’ Right to Know What Personal Information is Sold or Shared and to Whom",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.120",
+      "title": "Consumers’ Right to Opt Out of Sale or Sharing of Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.121",
+      "title": "Consumers’ Right to Limit Use and Disclosure of Sensitive Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.125",
+      "title": "Consumers’ Right of No Retaliation Following Opt Out or Exercise of Other Rights",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.130",
+      "title": "Notice, Disclosure, Correction, and Deletion Requirements",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.135",
+      "title": "Methods of Limiting Sale, Sharing, and Use of Personal Information and Use of Sensitive Personal Information",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "CIV-1798.136",
+      "title": "Browsers must include easily configurable opt-out preference signal functionality and clear public disclosures on how it works and its intended effect",
+      "parent": "STATUTE",
+      "appliesFrom": "2027-01-01",
+      "role": "browser_developer"
+    },
+    {
+      "identifier": "CIV-1798.150",
+      "title": "Personal Information Security Breaches",
+      "parent": "STATUTE"
+    },
+    {
+      "identifier": "REG-ART1",
+      "title": "11 CCR Article 1 — General Provisions (§§ 7002–7004)"
+    },
+    {
+      "identifier": "CCR-7002",
+      "title": "Restrictions on the Collection and Use of Personal Information",
+      "parent": "REG-ART1"
+    },
+    {
+      "identifier": "CCR-7003",
+      "title": "Requirements for Disclosures and Communications to Consumers",
+      "parent": "REG-ART1"
+    },
+    {
+      "identifier": "CCR-7004",
+      "title": "Requirements for Methods for Submitting CCPA Requests and Obtaining Consumer Consent",
+      "parent": "REG-ART1"
+    },
+    {
+      "identifier": "REG-ART2",
+      "title": "11 CCR Article 2 — Required Disclosures to Consumers (§§ 7011–7016)"
+    },
+    {
+      "identifier": "CCR-7011",
+      "title": "Privacy Policy",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "CCR-7012",
+      "title": "Notice at Collection of Personal Information",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "CCR-7013",
+      "title": "Notice of Right to Opt-out of Sale/Sharing and the “Do Not Sell or Share My Personal Information” Link",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "CCR-7014",
+      "title": "Notice of Right to Limit and the “Limit the Use of My Sensitive Personal Information” Link",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "CCR-7015",
+      "title": "Alternative Opt-out Link",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "CCR-7016",
+      "title": "Notice of Financial Incentive",
+      "parent": "REG-ART2"
+    },
+    {
+      "identifier": "REG-ART3",
+      "title": "11 CCR Article 3 — Business Practices for Handling Consumer Requests (§§ 7020–7028)"
+    },
+    {
+      "identifier": "CCR-7020",
+      "title": "Methods for Submitting Requests to Delete, Requests to Correct, and Requests to Know",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7021",
+      "title": "Timelines for Responding to Requests to Delete, Requests to Correct, Requests to Know, Requests to Access ADMT, and Requests to Appeal ADMT",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7022",
+      "title": "Requests to Delete",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7023",
+      "title": "Requests to Correct",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7024",
+      "title": "Requests to Know",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7025",
+      "title": "Opt-out Preference Signals",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7026",
+      "title": "Requests to Opt-out of Sale/Sharing",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7027",
+      "title": "Requests to Limit Use and Disclosure of Sensitive Personal Information",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "CCR-7028",
+      "title": "Requests to Opt-in After Opting-out of the Sale or Sharing of Personal Information or Limiting the Use and Disclosure of Sensitive Personal Information",
+      "parent": "REG-ART3"
+    },
+    {
+      "identifier": "REG-ART4",
+      "title": "11 CCR Article 4 — Service Providers, Contractors, and Third Parties (§§ 7050–7053)"
+    },
+    {
+      "identifier": "CCR-7050",
+      "title": "Service Providers and Contractors",
+      "parent": "REG-ART4",
+      "role": "service_provider_or_contractor"
+    },
+    {
+      "identifier": "CCR-7051",
+      "title": "Contract Requirements for Service Providers and Contractors",
+      "parent": "REG-ART4"
+    },
+    {
+      "identifier": "CCR-7052",
+      "title": "Third Parties",
+      "parent": "REG-ART4",
+      "role": "third_party"
+    },
+    {
+      "identifier": "CCR-7053",
+      "title": "Contract Requirements for Third Parties",
+      "parent": "REG-ART4"
+    },
+    {
+      "identifier": "REG-ART5",
+      "title": "11 CCR Article 5 — Verification of Requests (§§ 7060–7063)"
+    },
+    {
+      "identifier": "CCR-7060",
+      "title": "General Rules Regarding Verification",
+      "parent": "REG-ART5"
+    },
+    {
+      "identifier": "CCR-7061",
+      "title": "Verification for Password-Protected Accounts",
+      "parent": "REG-ART5"
+    },
+    {
+      "identifier": "CCR-7062",
+      "title": "Verification for Non-Accountholders",
+      "parent": "REG-ART5"
+    },
+    {
+      "identifier": "CCR-7063",
+      "title": "Authorized Agents",
+      "parent": "REG-ART5"
+    },
+    {
+      "identifier": "REG-ART6",
+      "title": "11 CCR Article 6 — Special Rules Regarding Consumers Less Than 16 Years of Age (§§ 7070–7072)"
+    },
+    {
+      "identifier": "CCR-7070",
+      "title": "Consumers Less Than 13 Years of Age",
+      "parent": "REG-ART6"
+    },
+    {
+      "identifier": "CCR-7071",
+      "title": "Consumers at Least 13 Years of Age and Less Than 16 Years of Age",
+      "parent": "REG-ART6"
+    },
+    {
+      "identifier": "CCR-7072",
+      "title": "Notices to Consumers Less Than 16 Years of Age",
+      "parent": "REG-ART6"
+    },
+    {
+      "identifier": "REG-ART7",
+      "title": "11 CCR Article 7 — Non-Discrimination (§§ 7080–7081)"
+    },
+    {
+      "identifier": "CCR-7080",
+      "title": "Discriminatory Practices",
+      "parent": "REG-ART7"
+    },
+    {
+      "identifier": "CCR-7081",
+      "title": "Calculating the Value of Consumer Data",
+      "parent": "REG-ART7"
+    },
+    {
+      "identifier": "REG-ART8",
+      "title": "11 CCR Article 8 — Training and Record-Keeping (§§ 7100–7102)"
+    },
+    {
+      "identifier": "CCR-7100",
+      "title": "Training",
+      "parent": "REG-ART8"
+    },
+    {
+      "identifier": "CCR-7101",
+      "title": "Record-Keeping",
+      "parent": "REG-ART8"
+    },
+    {
+      "identifier": "CCR-7102",
+      "title": "Requirements for Businesses Collecting Large Amounts of Personal Information",
+      "parent": "REG-ART8",
+      "role": "large_data_holder"
+    },
+    {
+      "identifier": "REG-ART9",
+      "title": "11 CCR Article 9 — Cybersecurity Audits (§§ 7120–7124)"
+    },
+    {
+      "identifier": "CCR-7120",
+      "title": "Requirement to Complete a Cybersecurity Audit",
+      "parent": "REG-ART9",
+      "appliesFrom": "2028-04-01",
+      "role": "significant_security_risk_business"
+    },
+    {
+      "identifier": "CCR-7121",
+      "title": "Timing Requirements for Cybersecurity Audits and Audit Reports",
+      "parent": "REG-ART9",
+      "appliesFrom": "2028-04-01",
+      "role": "significant_security_risk_business"
+    },
+    {
+      "identifier": "CCR-7122",
+      "title": "Thoroughness and Independence of Cybersecurity Audits",
+      "parent": "REG-ART9",
+      "appliesFrom": "2028-04-01",
+      "role": "significant_security_risk_business"
+    },
+    {
+      "identifier": "CCR-7123",
+      "title": "Scope of Cybersecurity Audit and Audit Report",
+      "parent": "REG-ART9",
+      "appliesFrom": "2028-04-01",
+      "role": "significant_security_risk_business"
+    },
+    {
+      "identifier": "CCR-7124",
+      "title": "Certification of Completion",
+      "parent": "REG-ART9",
+      "appliesFrom": "2028-04-01",
+      "role": "significant_security_risk_business"
+    },
+    {
+      "identifier": "REG-ART10",
+      "title": "11 CCR Article 10 — Risk Assessments (§§ 7150–7157)"
+    },
+    {
+      "identifier": "CCR-7150",
+      "title": "When a Business Must Conduct a Risk Assessment",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7151",
+      "title": "Stakeholder Involvement for Risk Assessments",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7152",
+      "title": "Risk Assessment Requirements",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7153",
+      "title": "Additional Requirements for Businesses that Process Personal Information to Train Automated Decisionmaking Technology",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7154",
+      "title": "Goal of a Risk Assessment",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7155",
+      "title": "Timing and Retention Requirements for Risk Assessments",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7156",
+      "title": "Conducting Risk Assessments for a Comparable Set of Processing Activities or in Compliance with Other Laws or Regulations",
+      "parent": "REG-ART10",
+      "appliesFrom": "2026-01-01"
+    },
+    {
+      "identifier": "CCR-7157",
+      "title": "Submission of Risk Assessments to the Agency",
+      "parent": "REG-ART10",
+      "appliesFrom": "2028-04-01"
+    },
+    {
+      "identifier": "REG-ART11",
+      "title": "11 CCR Article 11 — Automated Decisionmaking Technology (§§ 7200, 7220–7222)"
+    },
+    {
+      "identifier": "CCR-7200",
+      "title": "When a Business’s Use of Automated Decisionmaking Technology is Subject to the Requirements of This Article",
+      "parent": "REG-ART11",
+      "appliesFrom": "2027-01-01",
+      "role": "admt_significant_decision_business"
+    },
+    {
+      "identifier": "CCR-7220",
+      "title": "Pre-use Notice Requirements",
+      "parent": "REG-ART11",
+      "appliesFrom": "2027-01-01",
+      "role": "admt_significant_decision_business"
+    },
+    {
+      "identifier": "CCR-7221",
+      "title": "Requests to Opt-Out of ADMT",
+      "parent": "REG-ART11",
+      "appliesFrom": "2027-01-01",
+      "role": "admt_significant_decision_business"
+    },
+    {
+      "identifier": "CCR-7222",
+      "title": "Requests to Access ADMT",
+      "parent": "REG-ART11",
+      "appliesFrom": "2027-01-01",
+      "role": "admt_significant_decision_business"
+    },
+    {
+      "identifier": "REG-ART12",
+      "title": "11 CCR Article 12 — Insurance Companies (§ 7271)"
+    },
+    {
+      "identifier": "CCR-7271",
+      "title": "General Application of the CCPA to Insurance Companies",
+      "parent": "REG-ART12",
+      "appliesFrom": "2026-01-01",
+      "role": "insurance_company"
+    }
+  ]
+}
