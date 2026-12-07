@@ -12,25 +12,31 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-pub(crate) use self::workspace::compute_not_covered;
-pub use self::{
+pub(crate) use self::{
     manual::{
         APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE, BRANCH_RESTRICTED_PARAMETERS,
-        MANUAL_EVIDENCE_PERIOD_DAYS, MANUAL_RULE_IDS, ManualEvidenceRecord,
-        PRODUCTION_BRANCH_RESTRICTED, WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED,
+        MANUAL_EVIDENCE_PERIOD_DAYS, MANUAL_RULE_IDS, PRODUCTION_BRANCH_RESTRICTED,
+        WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED,
     },
     merged_pr::{
-        COLLECTOR_VERSION, EMERGENCY_TITLE_MARKER, PARAMETERS as MERGED_PR_PARAMETERS,
-        PullRequestObserved, PullRequestReceipt, RETROSPECTIVE_WINDOW_DAYS,
-        RULE as MERGED_PR_APPROVED, RepositoryMergedPrInputs, RetrospectiveApprovalRecord,
+        COLLECTOR_VERSION, PARAMETERS as MERGED_PR_PARAMETERS, PullRequestObserved,
+        PullRequestReceipt, RepositoryMergedPrInputs,
     },
     workspace::{
         ACCOUNTS_LINKED_PARAMETERS, ACCOUNTS_LINKED_TO_PEOPLE, APPROVED_PUBLIC_REPOSITORIES,
         APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, IN_SCOPE_REPOSITORIES_COVERED,
-        MEMBERS_2FA, NotCoveredChange, NotCoveredEntry, REPOSITORY_VISIBILITY_APPROVED,
-        REPOSITORY_VISIBILITY_PARAMETERS, RepositoryDecision, StoredRepositoryDecision,
-        WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
+        MEMBERS_2FA, REPOSITORY_VISIBILITY_APPROVED, REPOSITORY_VISIBILITY_PARAMETERS,
+        StoredRepositoryDecision, WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
+        compute_not_covered,
     },
+};
+pub use self::{
+    manual::ManualEvidenceRecord,
+    merged_pr::{
+        EMERGENCY_TITLE_MARKER, RETROSPECTIVE_WINDOW_DAYS, RULE as MERGED_PR_APPROVED,
+        RetrospectiveApprovalRecord,
+    },
+    workspace::{NotCoveredChange, NotCoveredEntry, RepositoryDecision},
 };
 use crate::{
     bitbucket::{
@@ -105,20 +111,20 @@ pub const JUDGES: [Judge; 9] = [
 
 /// Resolved operator settings for one Bitbucket Cloud collection run.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RuleSettings {
-    pub merged_pr: Settings,
-    pub branch_restricted: Settings,
-    pub approvals_required: Settings,
-    pub workspace_2fa: Settings,
-    pub workspace_admins: Settings,
-    pub accounts_linked: Settings,
-    pub repository_visibility: Settings,
+pub(crate) struct RuleSettings {
+    pub(crate) merged_pr: Settings,
+    pub(crate) branch_restricted: Settings,
+    pub(crate) approvals_required: Settings,
+    pub(crate) workspace_2fa: Settings,
+    pub(crate) workspace_admins: Settings,
+    pub(crate) accounts_linked: Settings,
+    pub(crate) repository_visibility: Settings,
 }
 
 impl RuleSettings {
     /// Every Bitbucket parameter unset (no invented defaults).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn defaults() -> Self {
+    #[cfg(test)]
+    pub(crate) fn defaults() -> Self {
         Self {
             merged_pr: Settings::defaults(MERGED_PR_PARAMETERS.parameters),
             branch_restricted: Settings::defaults(BRANCH_RESTRICTED_PARAMETERS.parameters),
@@ -210,14 +216,14 @@ impl RuleSettings {
 /// Serializable snapshot of the settings recorded in a run receipt for offline replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RecordedRuleSettings {
-    pub merged_pr: Vec<Setting>,
-    pub branch_restricted: Vec<Setting>,
-    pub approvals_required: Vec<Setting>,
-    pub workspace_2fa: Vec<Setting>,
-    pub workspace_admins: Vec<Setting>,
-    pub accounts_linked: Vec<Setting>,
-    pub repository_visibility: Vec<Setting>,
+pub(crate) struct RecordedRuleSettings {
+    pub(crate) merged_pr: Vec<Setting>,
+    pub(crate) branch_restricted: Vec<Setting>,
+    pub(crate) approvals_required: Vec<Setting>,
+    pub(crate) workspace_2fa: Vec<Setting>,
+    pub(crate) workspace_admins: Vec<Setting>,
+    pub(crate) accounts_linked: Vec<Setting>,
+    pub(crate) repository_visibility: Vec<Setting>,
 }
 
 impl RecordedRuleSettings {
@@ -237,9 +243,9 @@ impl RecordedRuleSettings {
 /// Recorded HR roster snapshot serialized inside the Bitbucket run receipt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RecordedHrRoster {
-    pub provider: crate::connector_contract::Provider,
-    pub roster: hr_roster::Roster,
+pub(crate) struct RecordedHrRoster {
+    pub(crate) provider: crate::connector_contract::Provider,
+    pub(crate) roster: hr_roster::Roster,
 }
 
 impl From<hr_roster::Recorded> for RecordedHrRoster {
@@ -263,25 +269,25 @@ impl RecordedHrRoster {
 /// Every Bitbucket Cloud fact read during one collection run. Contains zero tokens or secrets.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RunInputs {
-    pub bb_workspace: String,
-    pub bb_workspace_name: String,
+pub(crate) struct RunInputs {
+    pub(crate) bb_workspace: String,
+    pub(crate) bb_workspace_name: String,
     #[serde(default)]
-    pub workspace_failure: Option<CallFailure>,
-    pub repositories: Vec<RepositoryInfo>,
-    pub repositories_failure: Option<CallFailure>,
-    pub stored_repositories: Vec<StoredRepositoryDecision>,
-    pub merged_pr_repositories: Vec<RepositoryMergedPrInputs>,
-    pub members: Vec<WorkspaceMember>,
-    pub members_failure: Option<CallFailure>,
+    pub(crate) workspace_failure: Option<CallFailure>,
+    pub(crate) repositories: Vec<RepositoryInfo>,
+    pub(crate) repositories_failure: Option<CallFailure>,
+    pub(crate) stored_repositories: Vec<StoredRepositoryDecision>,
+    pub(crate) merged_pr_repositories: Vec<RepositoryMergedPrInputs>,
+    pub(crate) members: Vec<WorkspaceMember>,
+    pub(crate) members_failure: Option<CallFailure>,
     #[serde(default)]
-    pub member_emails_failure: Option<CallFailure>,
-    pub workspace_permissions: Vec<WorkspacePermission>,
-    pub workspace_permissions_failure: Option<CallFailure>,
-    pub repository_permissions: Vec<RepositoryPermission>,
-    pub repository_permissions_failure: Option<CallFailure>,
-    pub hr_roster: Option<RecordedHrRoster>,
-    pub manual_evidence: Vec<ManualEvidenceRecord>,
+    pub(crate) member_emails_failure: Option<CallFailure>,
+    pub(crate) workspace_permissions: Vec<WorkspacePermission>,
+    pub(crate) workspace_permissions_failure: Option<CallFailure>,
+    pub(crate) repository_permissions: Vec<RepositoryPermission>,
+    pub(crate) repository_permissions_failure: Option<CallFailure>,
+    pub(crate) hr_roster: Option<RecordedHrRoster>,
+    pub(crate) manual_evidence: Vec<ManualEvidenceRecord>,
 }
 
 impl RunInputs {
@@ -368,37 +374,37 @@ impl RunInputs {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = BitbucketCheckOutcome)]
-pub struct RecordedCheckOutcome {
-    pub rule_id: String,
-    pub target_id: String,
-    pub target_name: String,
-    pub requested_scope: Vec<String>,
+pub(crate) struct RecordedCheckOutcome {
+    pub(crate) rule_id: String,
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) requested_scope: Vec<String>,
     #[schema(value_type = String)]
-    pub outcome: Outcome,
-    pub description: String,
+    pub(crate) outcome: Outcome,
+    pub(crate) description: String,
 }
 
 /// Complete receipt of one Bitbucket Cloud run, capable of deterministic offline replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunReceipt {
-    pub format: String,
-    pub workspace_id: String,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub inputs: RunInputs,
-    pub settings: RecordedRuleSettings,
-    pub missing_scopes: Vec<String>,
-    pub pull_request_receipts: Vec<PullRequestReceipt>,
-    pub not_covered: Vec<NotCoveredEntry>,
-    pub outcomes: Vec<RecordedCheckOutcome>,
+    pub(crate) format: String,
+    pub(crate) workspace_id: String,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) inputs: RunInputs,
+    pub(crate) settings: RecordedRuleSettings,
+    pub(crate) missing_scopes: Vec<String>,
+    pub(crate) pull_request_receipts: Vec<PullRequestReceipt>,
+    pub(crate) not_covered: Vec<NotCoveredEntry>,
+    pub(crate) outcomes: Vec<RecordedCheckOutcome>,
 }
 
 /// Output of evaluating one Bitbucket Cloud run: contract check results, receipt, and open
 /// emergency PRs still awaiting retrospective approval.
-pub struct EvaluatedRun {
-    pub results: Vec<CheckResult>,
-    pub receipt: RunReceipt,
+pub(crate) struct EvaluatedRun {
+    pub(crate) results: Vec<CheckResult>,
+    pub(crate) receipt: RunReceipt,
     pub(crate) open_emergency_prs: Vec<PullRequestObserved>,
 }
 
@@ -567,6 +573,7 @@ pub(crate) fn evaluate_run(
         &inputs.bb_workspace_name,
         &inputs.workspace_permissions,
         inputs.workspace_permissions_failure.as_ref(),
+        inputs.member_emails_failure.as_ref(),
         &settings.workspace_admins,
         started_at,
         finished_at,

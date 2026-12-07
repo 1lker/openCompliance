@@ -14,7 +14,7 @@ use std::{
 };
 
 use axum::http::{HeaderMap, StatusCode};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::PgPool;
 use tokio::time::Instant;
 
@@ -23,16 +23,20 @@ use super::{
     client::{
         ApiToken, BitbucketClient, CallFailure, RepositoryInfo, SourceError, validate_api_base_url,
     },
-    constants::{EVENT_COLLECTED, normalize_id, valid_email, valid_workspace_slug},
+    constants::{
+        CHECKPOINT_CLOCK_SKEW_SECONDS, EVENT_COLLECTED, INITIAL_PR_LOOKBACK_HOURS, normalize_id,
+        valid_braced_uuid, valid_email, valid_workspace_slug,
+    },
     rules::{
-        self, EvaluatedRun, ManualEvidenceRecord, PullRequestObserved, RecordedHrRoster,
-        RepositoryDecision, RepositoryMergedPrInputs, RetrospectiveApprovalRecord, RuleSettings,
-        RunInputs, StoredRepositoryDecision,
+        self, APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, EvaluatedRun,
+        ManualEvidenceRecord, PullRequestObserved, RecordedHrRoster, RepositoryDecision,
+        RepositoryMergedPrInputs, RetrospectiveApprovalRecord, RuleSettings, RunInputs,
+        StoredRepositoryDecision,
     },
     store::{self, LeaseClaim, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppState, access,
+    AppError, AppState, ErrorCode, access,
     connector_contract::{
         Provider,
         health::{self, HealthChange},
@@ -49,8 +53,8 @@ pub enum RunError {
     NotConnected,
     /// Another manual or scheduled run holds the lease for this workspace.
     Busy,
-    /// Invalid or refused operator session/role when re-checked in the recording transaction.
-    Refused(StatusCode, &'static str),
+    /// Invalid or refused operator session/role when re-checked in the claim or recording transaction.
+    Refused(StatusCode, ErrorCode),
     /// Database or contract store failure.
     Database,
 }
@@ -335,11 +339,14 @@ async fn collect_with_token(
             continue;
         };
 
-        let window_from = context
-            .pr_checkpoints
-            .get(&norm_uuid)
-            .filter(|(branch, _)| branch.trim() == production_branch)
-            .map(|(_, checkpoint)| *checkpoint);
+        let window_from = Some(
+            context
+                .pr_checkpoints
+                .get(&norm_uuid)
+                .filter(|(branch, _)| branch.trim() == production_branch)
+                .map(|(_, checkpoint)| (*checkpoint).min(started_at))
+                .unwrap_or_else(|| started_at - TimeDelta::hours(INITIAL_PR_LOOKBACK_HOURS)),
+        );
 
         let prs_listing = client
             .merged_pull_requests(
@@ -347,6 +354,7 @@ async fn collect_with_token(
                 account_email,
                 &bb_workspace,
                 slug,
+                Some(production_branch),
                 window_from,
                 Some(started_at),
                 deadline,
@@ -373,9 +381,16 @@ async fn collect_with_token(
         let mut target_prs: Vec<_> = prs_listing
             .items
             .into_iter()
-            .filter(|pr| pr.destination_branch.as_deref().map(str::trim) == Some(production_branch))
+            .filter(|pr| {
+                pr.state
+                    .as_deref()
+                    .map(str::trim)
+                    .is_some_and(|state| state.eq_ignore_ascii_case("MERGED"))
+                    && pr.destination_branch.as_deref().map(str::trim) == Some(production_branch)
+            })
             .collect();
         target_prs.sort_by_key(|pr| pr.id);
+        target_prs.dedup_by_key(|pr| pr.id);
 
         let mut pull_requests = Vec::with_capacity(target_prs.len());
         let mut fetched_ids = BTreeSet::new();
@@ -592,35 +607,53 @@ async fn collect_with_token(
         workspace_scope_verified = true;
     }
 
-    // 4b. When an HR roster with emails is available, correlate member UUIDs with emails in
-    //     batches of at most 90 HR emails using `q=user.email IN (...)&fields=+values.user.email`.
-    let hr_emails: Vec<String> = context
-        .hr_roster
-        .as_ref()
-        .map(|recorded| {
-            recorded
-                .roster
-                .people
-                .iter()
-                .filter_map(|person| person.work_email.as_deref())
-                .map(normalize_id)
-                .filter(|email| valid_email(email))
-                .collect::<BTreeSet<_>>()
+    // 4b. Correlate member UUIDs with verified emails in batches of at most 90 addresses using
+    //     `q=user.email IN (...)&fields=+values.user.email`, unioning valid emails from the HR
+    //     roster, `approved_workspace_admins`, and `approved_service_accounts` even when `hr_roster`
+    //     is absent (325-54).
+    let mut lookup_email_set: BTreeSet<String> = BTreeSet::new();
+    if let Some(recorded) = context.hr_roster.as_ref() {
+        for person in &recorded.roster.people {
+            if let Some(email) = person.work_email.as_deref() {
+                let norm = normalize_id(email);
+                if valid_email(&norm) {
+                    lookup_email_set.insert(norm);
+                }
+            }
+        }
+    }
+    for entry in context
+        .settings
+        .workspace_admins
+        .names(APPROVED_WORKSPACE_ADMINS.key)
+        .into_iter()
+        .flatten()
+        .chain(
+            context
+                .settings
+                .accounts_linked
+                .names(APPROVED_SERVICE_ACCOUNTS.key)
                 .into_iter()
-                .collect()
-        })
-        .unwrap_or_default();
+                .flatten(),
+        )
+    {
+        let norm = normalize_id(&entry);
+        if valid_email(&norm) {
+            lookup_email_set.insert(norm);
+        }
+    }
+    let lookup_emails: Vec<String> = lookup_email_set.into_iter().collect();
 
     let mut email_by_uuid: BTreeMap<String, String> = BTreeMap::new();
     let mut member_emails_failure: Option<CallFailure> = None;
 
-    if members_listing.failure.is_none() && !hr_emails.is_empty() {
+    if members_listing.failure.is_none() && !lookup_emails.is_empty() {
         let email_lookup = client
             .workspace_members_by_emails(
                 token,
                 account_email,
                 &bb_workspace,
-                &hr_emails,
+                &lookup_emails,
                 workspace_scope_verified,
                 deadline,
             )
@@ -775,6 +808,21 @@ pub async fn run_for_workspace(
 ) -> Result<Vec<TestResult>, RunError> {
     let claim = {
         let mut tx = pool.begin().await?;
+        // Verify the operator's session and sign-in policy BEFORE `claim_manual` mutates
+        // `claim_fence` or `lease_until` (325-62).
+        if let TriggerContext::Manual {
+            state,
+            headers,
+            member,
+        } = trigger
+        {
+            access::require_same_member(&mut tx, state, headers, member)
+                .await
+                .map_err(|failure| {
+                    let error = AppError::from(failure);
+                    RunError::Refused(error.status(), error.code())
+                })?;
+        }
         let claim = match store::claim_manual(&mut tx, workspace_id).await? {
             ManualClaim::Claimed(claim) => claim,
             ManualClaim::Busy => return Err(RunError::Busy),
@@ -883,14 +931,17 @@ async fn execute_claimed_run(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+                .map_err(|failure| {
+                    let error = AppError::from(failure);
+                    RunError::Refused(error.status(), error.code())
+                })?;
             (Trigger::Manual, Some(member.member_id.as_str()))
         }
     };
 
-    if !store::still_connected(&mut tx, workspace_id, claim.claim_fence).await?
-        || connector_inventory::disconnected_held(&mut tx, workspace_id, Provider::Bitbucket)
-            .await?
+    // Canonical lock order (325-56): ALWAYS lock `connector_inventory` BEFORE `bitbucket_connections`.
+    if connector_inventory::disconnected_held(&mut tx, workspace_id, Provider::Bitbucket).await?
+        || !store::still_connected(&mut tx, workspace_id, claim.claim_fence).await?
     {
         return Err(RunError::NotConnected);
     }
@@ -907,6 +958,68 @@ async fn execute_claimed_run(
             .is_none(),
     )
     .await?;
+
+    // Persist workspace identities and observed PR authors read in this run for retrospective
+    // approver verification (325-48).
+    {
+        let inputs = &collected.evaluated.receipt.inputs;
+        let mut identities: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
+        for member in &inputs.members {
+            if valid_braced_uuid(&member.uuid) {
+                identities.insert(
+                    normalize_id(&member.uuid),
+                    (member.account_id.clone(), member.display_name.clone()),
+                );
+            }
+        }
+        for perm in &inputs.workspace_permissions {
+            if valid_braced_uuid(&perm.user_uuid) {
+                identities
+                    .entry(normalize_id(&perm.user_uuid))
+                    .or_insert_with(|| (perm.account_id.clone(), perm.display_name.clone()));
+            }
+        }
+        for perm in &inputs.repository_permissions {
+            if valid_braced_uuid(&perm.user_uuid) {
+                identities
+                    .entry(normalize_id(&perm.user_uuid))
+                    .or_insert_with(|| (None, perm.display_name.clone()));
+            }
+        }
+        let identity_rows: Vec<(String, Option<String>, Option<String>)> = identities
+            .into_iter()
+            .map(|(uuid, (account_id, display_name))| (uuid, account_id, display_name))
+            .collect();
+        store::sync_workspace_identities(
+            &mut tx,
+            workspace_id,
+            &identity_rows,
+            inputs.members_failure.is_none(),
+        )
+        .await?;
+
+        let mut pr_authors: Vec<(&str, i64, String)> = Vec::new();
+        for repo in &inputs.merged_pr_repositories {
+            for pr in &repo.pull_requests {
+                if let Ok(pr_id) = i64::try_from(pr.pull_request_id)
+                    && pr_id > 0
+                    && let Some(author_uuid) = pr
+                        .author
+                        .as_ref()
+                        .and_then(|author| author.uuid.as_deref())
+                        .map(str::trim)
+                        .filter(|uuid| valid_braced_uuid(uuid))
+                {
+                    pr_authors.push((
+                        repo.repository_uuid.as_str(),
+                        pr_id,
+                        normalize_id(author_uuid),
+                    ));
+                }
+            }
+        }
+        store::upsert_pr_authors(&mut tx, workspace_id, &pr_authors).await?;
+    }
 
     let mut recorded = Vec::with_capacity(collected.evaluated.results.len());
     for result in &collected.evaluated.results {
@@ -929,9 +1042,34 @@ async fn execute_claimed_run(
     // `complete` on documented non-admin setups while keeping exact per-check coverage gaps.
     let complete = collected.failure.is_none();
 
-    // Advance PR checkpoints and replace retained open emergency PRs ONLY after a complete run,
-    // advancing each repository's checkpoint to `started_at` (never `finished_at`).
-    if complete {
+    // Advance PR checkpoints and update retained open emergency PRs ONLY when the run could judge
+    // every PR in the repository's window: run complete, both `emergency_title_marker` and
+    // `retrospective_approval_window_days` configured, listing complete, and every PR has
+    // complete participants and activity (325-51). Advance to `started_at` minus the clock-skew
+    // margin (`CHECKPOINT_CLOCK_SKEW_SECONDS`) so minor clock drift never skips PRs (325-62).
+    let merged_pr_settings = collected.evaluated.receipt.settings.to_settings().merged_pr;
+    if complete && rules::merged_pr::settings_configured(&merged_pr_settings) {
+        let checkpoint_at =
+            collected.started_at - TimeDelta::seconds(CHECKPOINT_CLOCK_SKEW_SECONDS);
+        let selected_repo_uuids: Vec<&str> = collected
+            .evaluated
+            .receipt
+            .inputs
+            .merged_pr_repositories
+            .iter()
+            .map(|repo| repo.repository_uuid.as_str())
+            .collect();
+        store::prune_unselected_open_emergency_prs(&mut tx, workspace_id, &selected_repo_uuids)
+            .await?;
+
+        let mut open_by_repo: BTreeMap<String, Vec<&PullRequestObserved>> = BTreeMap::new();
+        for pr in &collected.evaluated.open_emergency_prs {
+            open_by_repo
+                .entry(normalize_id(&pr.repository_uuid))
+                .or_default()
+                .push(pr);
+        }
+
         for repo in &collected.evaluated.receipt.inputs.merged_pr_repositories {
             let Some(branch) = repo
                 .production_branch
@@ -941,28 +1079,35 @@ async fn execute_claimed_run(
             else {
                 continue;
             };
-            let repo_complete = repo.listing_failure.is_none()
-                && repo
-                    .pull_requests
-                    .iter()
-                    .all(|pr| pr.detail_failure.is_none() && pr.activity_failure.is_none());
-            if repo_complete {
+            let repo_judgeable = repo.listing_failure.is_none()
+                && repo.pull_requests.iter().all(|pr| {
+                    pr.detail_failure.is_none()
+                        && pr.activity_failure.is_none()
+                        && pr.participants_complete
+                        && pr.activity_complete
+                });
+            if repo_judgeable {
                 store::advance_pr_checkpoint(
                     &mut tx,
                     workspace_id,
                     &repo.repository_uuid,
                     branch,
-                    collected.started_at,
+                    checkpoint_at,
+                )
+                .await?;
+                let repo_open = open_by_repo
+                    .get(&normalize_id(&repo.repository_uuid))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                store::sync_open_emergency_prs_for_repo(
+                    &mut tx,
+                    workspace_id,
+                    &repo.repository_uuid,
+                    repo_open,
                 )
                 .await?;
             }
         }
-        store::sync_open_emergency_prs(
-            &mut tx,
-            workspace_id,
-            &collected.evaluated.open_emergency_prs,
-        )
-        .await?;
     }
 
     let run_id = store::record_run(

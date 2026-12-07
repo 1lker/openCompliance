@@ -13,6 +13,7 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 
+#[cfg(any(test, feature = "test-support"))]
 pub use schedule::RunError;
 
 use std::{
@@ -40,7 +41,7 @@ use crate::{
 
 /// Key that seals Bitbucket Cloud scoped API tokens at rest via HKDF-derived AES-256-GCM.
 /// Its key material never prints or leaves this value.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -56,7 +57,7 @@ fn aad(workspace: &str, bb_workspace: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::BitbucketToken))
     }
 
@@ -85,8 +86,8 @@ impl TokenSeal {
 }
 
 /// Deterministic fixture seal for integration and unit tests.
-#[cfg(any(test, feature = "test-support"))]
-pub fn fixture_seal() -> Arc<TokenSeal> {
+#[cfg(test)]
+pub(crate) fn fixture_seal() -> Arc<TokenSeal> {
     Arc::new(TokenSeal::new(&EncryptionSecret::from_bytes(&[17; 32])))
 }
 
@@ -131,12 +132,12 @@ impl Config {
     }
 
     /// AES-256-GCM token seal derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.
-    pub fn seal(&self) -> &TokenSeal {
+    pub(crate) fn seal(&self) -> &TokenSeal {
         &self.seal
     }
 
     /// Whether the deployment requires HTTPS origins (propagated to scheduled runs).
-    pub fn secure(&self) -> bool {
+    pub(crate) fn secure(&self) -> bool {
         self.secure
     }
 
@@ -248,7 +249,7 @@ impl Config {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = BitbucketRunTrigger)]
-pub enum Trigger {
+pub(crate) enum Trigger {
     Scheduled,
     Manual,
 }

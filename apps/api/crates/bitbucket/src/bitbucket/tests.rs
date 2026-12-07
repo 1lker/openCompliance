@@ -10,6 +10,7 @@ use std::{
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::json;
 use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
@@ -19,11 +20,12 @@ use super::{
     client::{
         AccountRef, ApiToken, ApprovalEvent, CallFailure, ParticipantRecord, RepositoryInfo,
         RepositoryPermission, SourceError, UpdateEvent, WorkspaceMember, WorkspacePermission,
-        validate_api_base_url,
+        classify_forbidden, validate_api_base_url,
     },
     constants::{
-        API_ORIGIN, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
-        TOKEN_FILE_ENV, WORKSPACE_ENV, valid_workspace_slug,
+        API_ORIGIN, HEADER_ACCEPTED_OAUTH_SCOPES, HEADER_OAUTH_SCOPES, INITIAL_PR_LOOKBACK_HOURS,
+        SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, TOKEN_FILE_ENV,
+        WORKSPACE_ENV, valid_workspace_slug,
     },
     fixture_seal,
     rules::{
@@ -155,11 +157,18 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(fake.methods().iter().all(|method| method == "GET"));
 
-    // Verify pagelen=50 on PR list and PR activity endpoints (325-8).
+    // Verify pagelen=50 on PR list and PR activity endpoints (325-8), and state="MERGED" +
+    // destination.branch.name="main" placed inside BBQL `q` without a separate `state=` query
+    // parameter (325-46, 325-55).
     let reqs = fake.requests();
     assert!(
-        reqs.iter()
-            .any(|r| r.contains("/pullrequests?state=MERGED&pagelen=50"))
+        reqs.iter().any(|r| {
+            r.contains("/pullrequests?pagelen=50&q=")
+                && !r.contains("state=MERGED")
+                && r.contains("state%3D%22MERGED%22")
+                && r.contains("destination.branch.name%3D%22main%22")
+        }),
+        "expected BBQL state=\"MERGED\" and destination.branch.name=\"main\" inside q: {reqs:?}"
     );
     assert!(
         reqs.iter()
@@ -418,8 +427,9 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     let (res, _) = eval_single_pr(pr_emerg_self, &settings, eval_past_window);
     assert_eq!(res.outcome(), Outcome::Failed);
 
-    // 10. Emergency change with missing approver_bitbucket_uuid -> fails closed to
-    //     InsufficientEvidence naming why independence cannot be verified (325-3).
+    // 10. Emergency change with missing or malformed approver_bitbucket_uuid -> fails closed to
+    //     InsufficientEvidence inside the window, and transitions to Failed once the deadline
+    //     passes (325-3, 325-48, 325-63).
     let mut pr_emerg_no_uuid = pr_emerg.clone();
     pr_emerg_no_uuid.retrospective_approval = Some(retro_approval(
         REPO_CORE_UUID,
@@ -428,9 +438,25 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
         None,
         ts("2026-12-04T15:00:00Z"),
     ));
-    let (res, rec) = eval_single_pr(pr_emerg_no_uuid, &settings, eval_inside_window);
+    let (res, rec) = eval_single_pr(pr_emerg_no_uuid.clone(), &settings, eval_inside_window);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert!(rec.reason.contains("approverBitbucketUuid"));
+    let (res_expired, rec_expired) = eval_single_pr(pr_emerg_no_uuid, &settings, eval_past_window);
+    assert_eq!(res_expired.outcome(), Outcome::Failed);
+    assert!(rec_expired.reason.contains("approverBitbucketUuid"));
+
+    let mut pr_emerg_bad_uuid = pr_emerg.clone();
+    pr_emerg_bad_uuid.retrospective_approval = Some(retro_approval(
+        REPO_CORE_UUID,
+        6,
+        "member-ben",
+        Some("not-a-braced-uuid"),
+        ts("2026-12-04T15:00:00Z"),
+    ));
+    let (res_bad_in, _) = eval_single_pr(pr_emerg_bad_uuid.clone(), &settings, eval_inside_window);
+    assert_eq!(res_bad_in.outcome(), Outcome::InsufficientEvidence);
+    let (res_bad_past, _) = eval_single_pr(pr_emerg_bad_uuid, &settings, eval_past_window);
+    assert_eq!(res_bad_past.outcome(), Outcome::Failed);
 
     // 11. Emergency change with pre-merge retrospective approval -> rejected (325-3).
     let mut pr_emerg_pre_merge = pr_emerg.clone();
@@ -1793,6 +1819,7 @@ async fn windowed_pr_collection_filters_by_checkpoint_and_retains_open_emergency
                 {
                     "id": 201,
                     "title": "[EMERGENCY] Patch billing crash",
+                    "state": "MERGED",
                     "updated_on": recent_merge_str,
                     "destination": {"branch": {"name": "main"}}
                 }
@@ -2073,4 +2100,632 @@ fn checked_arithmetic_rejects_overflow_and_impossible_counts_on_replay() {
         }),
         None
     );
+}
+
+// ============================================================================
+// 11. Round-2 regression & behavior coverage (325-46, 325-48, 325-54, 325-55, 325-62, 325-63)
+// ============================================================================
+
+#[tokio::test]
+async fn merged_pr_listing_puts_state_merged_inside_bbql_q_and_filters_non_merged_prs() {
+    let fake = FakeBitbucket::start().await;
+    let now = Utc::now();
+    let recent = (now - TimeDelta::hours(2)).to_rfc3339();
+    let open_ts = (now - TimeDelta::hours(4)).to_rfc3339();
+
+    // Seed MERGED #101 alongside OPEN #102, DECLINED #103, SUPERSEDED #104 on `main`.
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {
+                    "id": 101,
+                    "title": "Add invoice pagination",
+                    "state": "MERGED",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "main"}}
+                },
+                {
+                    "id": 102,
+                    "title": "WIP open branch",
+                    "state": "OPEN",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "main"}}
+                },
+                {
+                    "id": 103,
+                    "title": "Declined experiment",
+                    "state": "DECLINED",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "main"}}
+                },
+                {
+                    "id": 104,
+                    "title": "Superseded hotfix",
+                    "state": "SUPERSEDED",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "main"}}
+                }
+            ]
+        })),
+    );
+    // Give the non-merged PRs valid unapproved details so if the connector ever fetches them,
+    // `bitbucket-merged-pr-approved` would fail instead of passing!
+    for (id, state) in [(102u64, "OPEN"), (103, "DECLINED"), (104, "SUPERSEDED")] {
+        fake.set(
+            &format!("/2.0/repositories/northwind/core-api/pullrequests/{id}"),
+            Page::ok(json!({
+                "id": id,
+                "title": format!("Non-merged PR {id}"),
+                "state": state,
+                "author": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
+                "destination": {"branch": {"name": "main"}, "commit": {"hash": "111111111111"}},
+                "created_on": open_ts,
+                "updated_on": recent,
+                "participants": []
+            })),
+        );
+        fake.set(
+            &format!("/2.0/repositories/northwind/core-api/pullrequests/{id}/activity?pagelen=50"),
+            Page::ok(json!({"values": []})),
+        );
+    }
+
+    // Prove FakeBitbucket mirrors live Bitbucket Cloud: passing `state=MERGED` as a separate query
+    // parameter alongside `q=updated_on <= ...` (the old buggy wire shape) ignores `state=MERGED`
+    // and returns OPEN/DECLINED/SUPERSEDED PRs too.
+    let http = reqwest::Client::new();
+    let old_shape: serde_json::Value = http
+        .get(format!(
+            "{}2.0/repositories/northwind/core-api/pullrequests",
+            fake.origin
+        ))
+        .query(&[
+            ("state", "MERGED"),
+            ("pagelen", "50"),
+            ("q", &format!("updated_on <= {}", now.to_rfc3339())),
+        ])
+        .bearer_auth(TEST_TOKEN)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        old_shape["values"].as_array().unwrap().len(),
+        4,
+        "FakeBitbucket must ignore separate state=MERGED when q is present"
+    );
+
+    // Current connector places state="MERGED" inside `q`, omits separate `state=`, never fetches
+    // non-merged PRs, and passes `bitbucket-merged-pr-approved`.
+    fake.clear_requests();
+    let collected = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    assert!(collected.failure.is_none());
+    let reqs = fake.requests();
+    assert!(
+        reqs.iter().any(|r| {
+            r.contains("/core-api/pullrequests?pagelen=50&q=")
+                && !r.contains("state=MERGED")
+                && r.contains("state%3D%22MERGED%22")
+        }),
+        "expected state=\"MERGED\" inside q without separate state=: {reqs:?}"
+    );
+    assert!(
+        !reqs
+            .iter()
+            .any(|r| r.contains("/pullrequests/102")
+                || r.contains("/pullrequests/103")
+                || r.contains("/pullrequests/104")),
+        "non-merged PRs must not be fetched: {reqs:?}"
+    );
+    let check = find_checks(&collected.evaluated.results, MERGED_PR_APPROVED.id)
+        .into_iter()
+        .find(|c| c.collection().target.id == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check.outcome(), Outcome::Passed);
+    collected.evaluated.receipt.replay().unwrap();
+
+    // Defensive client-side filter: even if an upstream response returns non-MERGED or state-less
+    // PRs despite `q=state="MERGED"`, `merged_pull_requests` drops every PR whose state is not
+    // `"MERGED"`.
+    fake.bypass_pr_q_filter(true);
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {"id": 101, "title": "Merged PR", "state": "MERGED", "updated_on": recent, "destination": {"branch": {"name": "main"}}},
+                {"id": 102, "title": "Open PR", "state": "OPEN", "updated_on": recent, "destination": {"branch": {"name": "main"}}},
+                {"id": 105, "title": "Missing state PR", "updated_on": recent, "destination": {"branch": {"name": "main"}}}
+            ]
+        })),
+    );
+    let listing = fake
+        .client()
+        .merged_pull_requests(
+            &fake.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            "core-api",
+            Some("main"),
+            None,
+            Some(now),
+            Instant::now() + budget(),
+        )
+        .await;
+    assert!(listing.failure.is_none());
+    let ids: Vec<u64> = listing.items.iter().map(|pr| pr.id).collect();
+    assert_eq!(ids, vec![101]);
+}
+
+#[tokio::test]
+async fn carried_forward_emergency_pr_expires_to_failed_with_missing_or_unverified_retro_approval() {
+    let fake = FakeBitbucket::start().await;
+    let now = Utc::now();
+    // Emergency PR #205 merged 8 days ago — past the 7-day retrospective approval window!
+    let merged_at = now - TimeDelta::days(8);
+    let opened_at = merged_at - TimeDelta::hours(1);
+
+    let mut pr = base_pr(205, "[EMERGENCY] Bypass stuck deploy");
+    pr.created_on = Some(opened_at);
+    pr.updated_on = Some(merged_at);
+    pr.participants.clear();
+    pr.approvals.clear();
+    pr.updates = vec![
+        UpdateEvent {
+            date: Some(opened_at),
+            state: Some("OPEN".to_owned()),
+            title: Some(pr.title_as_read.clone()),
+            author_uuid: Some(USER_ANA_UUID.to_owned()),
+            reason: None,
+            source_commit: Some("aaaa1111".to_owned()),
+            source_branch: Some("hotfix".to_owned()),
+            destination_commit: Some("111111111111".to_owned()),
+            destination_branch: Some("main".to_owned()),
+        },
+        UpdateEvent {
+            date: Some(merged_at),
+            state: Some("MERGED".to_owned()),
+            title: Some(pr.title_as_read.clone()),
+            author_uuid: Some(USER_ANA_UUID.to_owned()),
+            reason: None,
+            source_commit: Some("aaaa1111".to_owned()),
+            source_branch: Some("hotfix".to_owned()),
+            destination_commit: Some("111111111111".to_owned()),
+            destination_branch: Some("main".to_owned()),
+        },
+    ];
+
+    // Checkpoint is after PR #101 and PR #205 so Bitbucket returns 0 new PRs; PR #205 arrives
+    // exclusively from `open_emergency_prs`.
+    let make_ctx = |retro: Option<rules::RetrospectiveApprovalRecord>| {
+        let mut ctx = base_context(now);
+        ctx.pr_checkpoints.insert(
+            REPO_CORE_UUID.to_ascii_lowercase(),
+            ("main".to_owned(), now - TimeDelta::minutes(5)),
+        );
+        ctx.open_emergency_prs
+            .insert(REPO_CORE_UUID.to_ascii_lowercase(), vec![pr.clone()]);
+        if let Some(approval) = retro {
+            ctx.retrospective_approvals.push(approval);
+        }
+        ctx
+    };
+
+    // (a) No retrospective approval once deadline passes -> Failed, cleared from open_emergency_prs.
+    let run_missing = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        make_ctx(None),
+        Instant::now() + budget(),
+    )
+    .await;
+    let check_missing = find_checks(&run_missing.evaluated.results, MERGED_PR_APPROVED.id)
+        .into_iter()
+        .find(|c| c.collection().target.id == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check_missing.outcome(), Outcome::Failed);
+    assert!(run_missing.evaluated.open_emergency_prs.is_empty());
+    run_missing.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(&run_missing.evaluated.results);
+
+    // (b) Retrospective approval missing approver_bitbucket_uuid once deadline passes -> Failed!
+    let run_no_uuid = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        make_ctx(Some(retro_approval(
+            REPO_CORE_UUID,
+            205,
+            "member-ben",
+            None,
+            merged_at + TimeDelta::days(1),
+        ))),
+        Instant::now() + budget(),
+    )
+    .await;
+    let check_no_uuid = find_checks(&run_no_uuid.evaluated.results, MERGED_PR_APPROVED.id)
+        .into_iter()
+        .find(|c| c.collection().target.id == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check_no_uuid.outcome(), Outcome::Failed);
+    assert!(run_no_uuid.evaluated.open_emergency_prs.is_empty());
+    run_no_uuid.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(&run_no_uuid.evaluated.results);
+}
+
+#[tokio::test]
+async fn email_lookup_resolves_approved_workspace_admins_without_hr_roster_and_service_account_emails()
+{
+    let now = Utc::now();
+
+    // (a) Without HR roster, `approved_workspace_admins` configured by email MUST still trigger
+    // batched `q=user.email IN (...)` lookup and pass `bitbucket-workspace-admins-approved` (325-54).
+    let fake_admins = FakeBitbucket::start().await;
+    let mut ctx_admins = base_context(now);
+    ctx_admins.hr_roster = None;
+    ctx_admins.settings.workspace_admins = with_param(
+        Settings::defaults(rules::WORKSPACE_ADMINS_PARAMETERS.parameters),
+        &APPROVED_WORKSPACE_ADMINS,
+        SettingValue::Names {
+            names: vec![
+                "ana@northwind.example".to_owned(),
+                TEST_ACCOUNT_EMAIL.to_owned(),
+            ],
+        },
+    );
+    let run_admins = observe(
+        &fake_admins.client(),
+        Some(&fake_admins.token()),
+        None,
+        ctx_admins,
+        Instant::now() + budget(),
+    )
+    .await;
+    assert!(
+        fake_admins
+            .requests()
+            .iter()
+            .any(|r| r.contains("/members?pagelen=100&q=user.email")),
+        "expected batched email lookup for approved_workspace_admins without HR roster: {:?}",
+        fake_admins.requests()
+    );
+    let admin_check = find_checks(&run_admins.evaluated.results, WORKSPACE_ADMINS_APPROVED.id)[0];
+    assert_eq!(
+        admin_check.outcome(),
+        Outcome::Passed,
+        "email-based approved_workspace_admins must pass without HR roster: {}",
+        admin_check.description()
+    );
+    run_admins.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(&run_admins.evaluated.results);
+
+    // (b) If that email lookup fails while `approved_workspace_admins` relies on email entries,
+    // the check fails closed to InsufficientEvidence rather than a false Failed.
+    let fake_admin_err = FakeBitbucket::start().await;
+    fake_admin_err.set_email_query_override(Some(Page::status(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({"error": {"message": "temporary failure"}}),
+    )));
+    let mut ctx_admin_err = base_context(now);
+    ctx_admin_err.hr_roster = None;
+    ctx_admin_err.settings.workspace_admins = with_param(
+        Settings::defaults(rules::WORKSPACE_ADMINS_PARAMETERS.parameters),
+        &APPROVED_WORKSPACE_ADMINS,
+        SettingValue::Names {
+            names: vec![
+                "ana@northwind.example".to_owned(),
+                TEST_ACCOUNT_EMAIL.to_owned(),
+            ],
+        },
+    );
+    let run_admin_err = observe(
+        &fake_admin_err.client(),
+        Some(&fake_admin_err.token()),
+        None,
+        ctx_admin_err,
+        Instant::now() + budget(),
+    )
+    .await;
+    let admin_err_check =
+        find_checks(&run_admin_err.evaluated.results, WORKSPACE_ADMINS_APPROVED.id)[0];
+    assert_eq!(admin_err_check.outcome(), Outcome::InsufficientEvidence);
+    run_admin_err.evaluated.receipt.replay().unwrap();
+
+    // (c) `approved_service_accounts` configured by email NOT present in the HR roster MUST be
+    // unioned into the batched email lookup so the service account matches cleanly (325-54).
+    let fake_svc = FakeBitbucket::start().await;
+    let mut ctx_svc = base_context(now);
+    ctx_svc.settings.accounts_linked = with_param(
+        Settings::defaults(rules::ACCOUNTS_LINKED_PARAMETERS.parameters),
+        &APPROVED_SERVICE_ACCOUNTS,
+        SettingValue::Names {
+            names: vec![TEST_ACCOUNT_EMAIL.to_owned()],
+        },
+    );
+    let run_svc = observe(
+        &fake_svc.client(),
+        Some(&fake_svc.token()),
+        None,
+        ctx_svc,
+        Instant::now() + budget(),
+    )
+    .await;
+    let linked_check = find_checks(&run_svc.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(
+        linked_check.outcome(),
+        Outcome::Passed,
+        "service account configured by email must resolve via batched lookup: {}",
+        linked_check.description()
+    );
+    run_svc.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(&run_svc.evaluated.results);
+}
+
+#[tokio::test]
+async fn initial_pr_lookback_branch_filter_and_pagination_dedup() {
+    let fake = FakeBitbucket::start().await;
+    let now = Utc::now();
+    let recent = (now - TimeDelta::hours(2)).to_rfc3339();
+    let ancient = (now - TimeDelta::hours(INITIAL_PR_LOOKBACK_HOURS + 48)).to_rfc3339();
+
+    // Seed PR #101 (recent, main, passing), PR #150 (older than INITIAL_PR_LOOKBACK_HOURS,
+    // unapproved), and PR #151 (recent, develop, unapproved).
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {
+                    "id": 101,
+                    "title": "Add invoice pagination",
+                    "state": "MERGED",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "main"}}
+                },
+                {
+                    "id": 150,
+                    "title": "Ancient unapproved change outside Run 1 lookback",
+                    "state": "MERGED",
+                    "updated_on": ancient,
+                    "destination": {"branch": {"name": "main"}}
+                },
+                {
+                    "id": 151,
+                    "title": "Unapproved merge into develop",
+                    "state": "MERGED",
+                    "updated_on": recent,
+                    "destination": {"branch": {"name": "develop"}}
+                }
+            ]
+        })),
+    );
+    for (id, branch, when) in [(150u64, "main", &ancient), (151, "develop", &recent)] {
+        fake.set(
+            &format!("/2.0/repositories/northwind/core-api/pullrequests/{id}"),
+            Page::ok(json!({
+                "id": id,
+                "title": format!("Excluded PR {id}"),
+                "state": "MERGED",
+                "author": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
+                "destination": {"branch": {"name": branch}, "commit": {"hash": "111111111111"}},
+                "merge_commit": {"hash": "eeeeeeeeeeee"},
+                "created_on": when,
+                "updated_on": when,
+                "participants": []
+            })),
+        );
+        fake.set(
+            &format!("/2.0/repositories/northwind/core-api/pullrequests/{id}/activity?pagelen=50"),
+            Page::ok(json!({"values": []})),
+        );
+    }
+
+    // Run 1 (no checkpoint): bounded to `INITIAL_PR_LOOKBACK_HOURS` and `destination.branch.name="main"`.
+    let run1 = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    assert!(run1.failure.is_none());
+    let reqs = fake.requests();
+    assert!(
+        reqs.iter().any(|r| {
+            r.contains("/core-api/pullrequests?pagelen=50&q=")
+                && r.contains("destination.branch.name%3D%22main%22")
+                && r.contains("updated_on+%3E%3D+")
+        }),
+        "Run 1 must bound updated_on >= and destination.branch.name=\"main\": {reqs:?}"
+    );
+    assert!(
+        !reqs
+            .iter()
+            .any(|r| r.contains("/pullrequests/150") || r.contains("/pullrequests/151")),
+        "PRs outside Run 1 lookback or on other branches must not be fetched: {reqs:?}"
+    );
+    assert_eq!(run1.evaluated.receipt.pull_request_receipts.len(), 1);
+    assert_eq!(run1.evaluated.receipt.pull_request_receipts[0].pull_request_id, 101);
+    run1.evaluated.receipt.replay().unwrap();
+
+    // Pagination drift dedup: PR #101 appearing on both page 1 and page 2 is deduplicated in
+    // `schedule.rs` (only 1 detail fetch, 1 activity fetch, 1 receipt).
+    let fake_dup = FakeBitbucket::start().await;
+    let pr101 = json!({
+        "id": 101,
+        "title": "Add invoice pagination",
+        "state": "MERGED",
+        "updated_on": recent,
+        "destination": {"branch": {"name": "main"}}
+    });
+    fake_dup.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({"values": [pr101.clone()]}))
+            .then("/2.0/repositories/northwind/core-api/pullrequests?pagelen=50&page=2"),
+    );
+    fake_dup.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?pagelen=50&page=2",
+        Page::ok(json!({"values": [pr101]})),
+    );
+    let run_dup = observe(
+        &fake_dup.client(),
+        Some(&fake_dup.token()),
+        None,
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    assert_eq!(
+        fake_dup.hits("/2.0/repositories/northwind/core-api/pullrequests/101"),
+        1,
+        "duplicate PR across pagination pages must only fetch detail once"
+    );
+    assert_eq!(run_dup.evaluated.receipt.pull_request_receipts.len(), 1);
+    run_dup.evaluated.receipt.replay().unwrap();
+
+    // Defensive dedup inside `rules::merged_pr::evaluate_repository`.
+    let dup_repo = RepositoryMergedPrInputs {
+        repository_uuid: REPO_CORE_UUID.to_owned(),
+        repository_full_name: "northwind/core-api".to_owned(),
+        production_branch: Some("main".to_owned()),
+        window_from: None,
+        listing_failure: None,
+        pull_requests: vec![base_pr(101, "Dup A"), base_pr(101, "Dup B")],
+    };
+    let (res, receipts, _) = rules::merged_pr::evaluate_repository(
+        TEST_WORKSPACE_ID,
+        &dup_repo,
+        &northwind_settings().merged_pr,
+        ts("2026-12-03T12:00:00Z"),
+        ts("2026-12-03T12:00:00Z"),
+    );
+    assert_eq!(res.outcome(), Outcome::Passed);
+    assert_eq!(receipts.len(), 1);
+    assert_portable_replays(std::slice::from_ref(&res));
+}
+
+#[tokio::test]
+async fn classify_forbidden_headers_generic_dual_scope_fallback_and_malformed_hr_emails() {
+    // 325-62: `classify_forbidden` checks X-Accepted-OAuth-Scopes against X-OAuth-Scopes even
+    // when `expected_scope` is already present in `X-OAuth-Scopes`.
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        HeaderName::from_static(HEADER_OAUTH_SCOPES),
+        HeaderValue::from_static(SCOPE_WORKSPACE_READ),
+    );
+    headers.insert(
+        HeaderName::from_static(HEADER_ACCEPTED_OAUTH_SCOPES),
+        HeaderValue::from_static("read:workspace:bitbucket, read:repository:bitbucket"),
+    );
+    let failure = classify_forbidden(&headers, b"{}", SCOPE_WORKSPACE_READ, true, true);
+    assert_eq!(failure.error, SourceError::ScopeDenied);
+    assert_eq!(failure.missing_scope.as_deref(), Some(SCOPE_REPOSITORY_READ));
+
+    // When `X-Accepted-OAuth-Scopes` is omitted, `expected_scope` is checked against granted scopes.
+    let mut no_accepted = HeaderMap::new();
+    no_accepted.insert(
+        HeaderName::from_static(HEADER_OAUTH_SCOPES),
+        HeaderValue::from_static(SCOPE_WORKSPACE_READ),
+    );
+    let missing_expected =
+        classify_forbidden(&no_accepted, b"{}", SCOPE_REPOSITORY_READ, true, false);
+    assert_eq!(missing_expected.error, SourceError::ScopeDenied);
+    assert_eq!(
+        missing_expected.missing_scope.as_deref(),
+        Some(SCOPE_REPOSITORY_READ)
+    );
+
+    // 325-63: Generic 403 dual-scope fallback on `/permissions/repositories` (no scope headers,
+    // no `detail.required`, no admin wording).
+    let fake_generic = FakeBitbucket::start().await;
+    fake_generic.set(
+        "/2.0/workspaces/northwind/permissions/repositories?pagelen=100",
+        Page::status(
+            StatusCode::FORBIDDEN,
+            json!({"error": {"message": "Forbidden"}}),
+        ),
+    );
+    let f_ws = fake_generic
+        .client()
+        .repository_permissions(
+            &fake_generic.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            false,
+            false,
+            Instant::now() + budget(),
+        )
+        .await
+        .failure
+        .unwrap();
+    assert_eq!(f_ws.error, SourceError::ScopeDenied);
+    assert_eq!(f_ws.missing_scope.as_deref(), Some(SCOPE_WORKSPACE_READ));
+
+    let f_repo = fake_generic
+        .client()
+        .repository_permissions(
+            &fake_generic.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            true,
+            false,
+            Instant::now() + budget(),
+        )
+        .await
+        .failure
+        .unwrap();
+    assert_eq!(f_repo.error, SourceError::ScopeDenied);
+    assert_eq!(f_repo.missing_scope.as_deref(), Some(SCOPE_REPOSITORY_READ));
+
+    let f_admin = fake_generic
+        .client()
+        .repository_permissions(
+            &fake_generic.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            true,
+            true,
+            Instant::now() + budget(),
+        )
+        .await
+        .failure
+        .unwrap();
+    assert_eq!(f_admin.error, SourceError::WorkspaceAdminRequired);
+
+    // 325-62: HR roster containing ONLY malformed emails produces InsufficientEvidence (not Failed).
+    let fake_hr = FakeBitbucket::start().await;
+    let now = Utc::now();
+    let mut ctx_hr = base_context(now);
+    let mut bad_roster = northwind_hr_roster(now);
+    for person in &mut bad_roster.roster.people {
+        person.work_email = Some("not-an-email".to_owned());
+    }
+    ctx_hr.hr_roster = Some(bad_roster);
+    let run_hr = observe(
+        &fake_hr.client(),
+        Some(&fake_hr.token()),
+        None,
+        ctx_hr,
+        Instant::now() + budget(),
+    )
+    .await;
+    let linked = find_checks(&run_hr.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(
+        linked.outcome(),
+        Outcome::InsufficientEvidence,
+        "malformed-only HR emails must yield InsufficientEvidence, not Failed: {}",
+        linked.description()
+    );
+    run_hr.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(&run_hr.evaluated.results);
 }

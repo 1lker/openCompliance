@@ -10,6 +10,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use axum::{
@@ -17,9 +18,12 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{TimeDelta, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use tower::ServiceExt;
 
 use super::{
@@ -27,7 +31,7 @@ use super::{
     rules::RunReceipt,
     test_support::{
         FakeBitbucket, Page, REPO_CORE_UUID, TEST_BB_WORKSPACE, TEST_TOKEN, USER_ANA_UUID,
-        USER_BEN_UUID,
+        USER_BEN_UUID, USER_BOT_UUID,
     },
 };
 use crate::{
@@ -215,6 +219,7 @@ async fn bitbucket_router_enforces_roles_demo_mode_auth_and_returns_access() {
             Some(json!({
                 "repositoryUuid": REPO_CORE_UUID,
                 "pullRequestId": 101,
+                "approverBitbucketUuid": USER_BEN_UUID,
                 "reason": "Emergency fix"
             })),
         ),
@@ -447,7 +452,6 @@ async fn bitbucket_connect_refuses_body_credentials_bad_slugs_discovery_failures
     assert_eq!(status_missing, StatusCode::NOT_FOUND);
     assert_eq!(bytes_cross, bytes_missing);
 }
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bitbucket_unified_disconnect_inventory_and_due_schedule_gating() {
@@ -624,12 +628,22 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     let config = Config::fixture(&workspace, token_file);
     let app = router(&pool, false, Some(config));
     let op = sign_in(&pool, &app, &workspace, "op-switch", Role::Operator).await;
+    configure_merged_pr_settings(&pool, &workspace, "op-switch").await;
 
     let fake = FakeBitbucket::start().await;
     let contoso_repo = "{66666666-6666-6666-6666-666666666666}";
     fake.seed_workspace("contoso", "Contoso Corp", contoso_repo, "billing");
+    // Seed an open emergency PR #301 so `bitbucket_open_emergency_prs` (and `bitbucket_pr_authors`)
+    // is actually populated before workspace switch (325-63).
+    seed_emergency_pr(
+        &fake,
+        301,
+        "[EMERGENCY] Hotfix before workspace switch",
+        Utc::now() - TimeDelta::hours(2),
+    );
 
-    // Connect northwind, select core-api, record manual evidence & retrospective approval, and run.
+    // Connect northwind, select core-api, run first (populating checkpoints, open emergency PRs,
+    // workspace identities, and PR authors), then record retrospective approval & manual evidence.
     let (status, _) = post_json(
         &app,
         "/api/connectors/bitbucket/connect",
@@ -652,7 +666,10 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = post_json(
+    let (status, _) = post_empty(&app, "/api/connectors/bitbucket/runs", &op).await;
+    assert_eq!(status, StatusCode::OK);
+    // Record retrospective approval on PR #101 (leaving PR #301 open in `bitbucket_open_emergency_prs`).
+    let (status, retro_res) = post_json(
         &app,
         "/api/connectors/bitbucket/retrospective-approvals",
         &op,
@@ -664,7 +681,7 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "{retro_res}");
     let (status, _) = post_json(
         &app,
         "/api/connectors/bitbucket/manual-evidence",
@@ -681,8 +698,28 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = post_empty(&app, "/api/connectors/bitbucket/runs", &op).await;
-    assert_eq!(status, StatusCode::OK);
+
+    let target_tables = [
+        "bitbucket_pr_checkpoints",
+        "bitbucket_open_emergency_prs",
+        "bitbucket_manual_evidence",
+        "bitbucket_retrospective_approvals",
+        "bitbucket_workspace_identities",
+        "bitbucket_pr_authors",
+    ];
+    for table in target_tables {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            count > 0,
+            "{table} must have rows before workspace switch so purge assertion is non-vacuous"
+        );
+    }
 
     let historical_runs_before: i64 =
         sqlx::query_scalar("SELECT count(*) FROM bitbucket_runs WHERE workspace_id = $1")
@@ -711,6 +748,7 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "bitbucket_workspace_already_connected");
     assert_eq!(conflict["currentWorkspace"], "northwind");
     assert_eq!(conflict["requestedWorkspace"], "contoso");
     assert!(conflict.to_string().contains("northwind"));
@@ -734,12 +772,7 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     assert_eq!(switched["repositories"].as_array().unwrap().len(), 1);
     assert_eq!(switched["repositories"][0]["repositoryUuid"], contoso_repo);
 
-    for table in [
-        "bitbucket_pr_checkpoints",
-        "bitbucket_open_emergency_prs",
-        "bitbucket_manual_evidence",
-        "bitbucket_retrospective_approvals",
-    ] {
+    for table in target_tables {
         let count: i64 = sqlx::query_scalar(&format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
         ))
@@ -789,6 +822,7 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
                 {
                     "id": 301,
                     "title": "[EMERGENCY] Hotfix payment webhook",
+                    "state": "MERGED",
                     "updated_on": merged_at,
                     "destination": {"branch": {"name": "main"}}
                 }
@@ -878,15 +912,25 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
     assert_eq!(run1["latestRun"]["complete"], true);
     assert!(!run1.to_string().contains(TEST_TOKEN));
 
-    let checkpoint_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM bitbucket_pr_checkpoints WHERE workspace_id = $1 AND repository_uuid = $2",
+    let (run_started_at, checkpoint_at): (DateTime<Utc>, DateTime<Utc>) = sqlx::query_as(
+        "SELECT r.started_at, c.checkpoint
+         FROM bitbucket_runs r
+         JOIN bitbucket_pr_checkpoints c
+           ON c.workspace_id = r.workspace_id
+         WHERE r.workspace_id = $1 AND c.repository_uuid = $2
+         ORDER BY r.id DESC
+         LIMIT 1",
     )
     .bind(&workspace)
     .bind(REPO_CORE_UUID)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(checkpoint_count, 1);
+    assert_eq!(
+        (run_started_at - checkpoint_at).num_seconds(),
+        180,
+        "checkpoint must include 180s clock-skew margin behind run started_at (325-62)"
+    );
 
     let open_em_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM bitbucket_open_emergency_prs WHERE workspace_id = $1 AND pull_request_id = 301",
@@ -924,7 +968,111 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    // Record valid retrospective approval (stamped server-side) and refuse duplicate overwrite (409).
+    // Retrospective approval refuses omitted, null, malformed, unknown-workspace, and PR-author
+    // approver IDs with HTTP 400 (naming the rejected ID) and stores nothing (325-48).
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "reason": "Missing approver ID"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "approverBitbucketUuid": Value::Null,
+            "reason": "Null approver ID"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, bad_fmt) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "approverBitbucketUuid": "not-a-uuid",
+            "reason": "Malformed approver ID"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_fmt}");
+    assert_eq!(bad_fmt["error"], "invalid_retrospective_approver");
+    assert_eq!(bad_fmt["approverBitbucketUuid"], "not-a-uuid");
+    assert!(bad_fmt["message"].as_str().unwrap().contains("not-a-uuid"));
+
+    let unknown_uuid = "{eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee}";
+    let (status, unknown_err) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "approverBitbucketUuid": unknown_uuid,
+            "reason": "Unknown workspace identity"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{unknown_err}");
+    assert_eq!(unknown_err["error"], "invalid_retrospective_approver");
+    assert_eq!(unknown_err["approverBitbucketUuid"], unknown_uuid);
+    assert!(
+        unknown_err["message"]
+            .as_str()
+            .unwrap()
+            .contains(unknown_uuid)
+    );
+
+    let (status, self_err) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "approverBitbucketUuid": USER_ANA_UUID,
+            "reason": "PR author attempting self-approval"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{self_err}");
+    assert_eq!(self_err["error"], "self_approval_not_allowed");
+    assert_eq!(self_err["approverBitbucketUuid"], USER_ANA_UUID);
+    assert!(
+        self_err["message"]
+            .as_str()
+            .unwrap()
+            .contains(USER_ANA_UUID)
+    );
+
+    let stored_after_refusals: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_retrospective_approvals WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_after_refusals, 0,
+        "refused retrospective approvals must store nothing"
+    );
+
+    // Record valid retrospective approval (stamped server-side), refuse replacing with the PR
+    // author (400, leaving original intact), and allow replacing with another valid identity (200).
     let (status, retro) = post_json(
         &app,
         "/api/connectors/bitbucket/retrospective-approvals",
@@ -940,7 +1088,7 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
     assert_eq!(status, StatusCode::OK, "{retro}");
     assert_eq!(retro["approverBitbucketUuid"], USER_BEN_UUID);
 
-    let (status, dup) = post_json(
+    let (status, self_replace) = post_json(
         &app,
         "/api/connectors/bitbucket/retrospective-approvals",
         &op,
@@ -948,12 +1096,28 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
             "repositoryUuid": REPO_CORE_UUID,
             "pullRequestId": 301,
             "approverBitbucketUuid": USER_ANA_UUID,
-            "reason": "Attempted overwrite"
+            "reason": "Author cannot replace recorded approval"
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{dup}");
-    assert_eq!(dup["error"], "retrospective_approval_already_recorded");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{self_replace}");
+    assert_eq!(self_replace["error"], "self_approval_not_allowed");
+
+    let (status, replaced) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 301,
+            "approverBitbucketUuid": USER_BOT_UUID,
+            "reason": "Replaced with secondary incident reviewer"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert_eq!(replaced["approverBitbucketUuid"], USER_BOT_UUID);
+    assert_eq!(replaced["reason"], "Replaced with secondary incident reviewer");
 
     // Run 2: windowed query uses checkpoint, retained emergency PR #301 passes and is cleared!
     fake.clear_requests();
@@ -1207,4 +1371,877 @@ async fn bitbucket_manual_evidence_validates_digest_pins_version_and_isolates_do
     assert_eq!(status_cross, StatusCode::NOT_FOUND);
     assert_eq!(status_missing, StatusCode::NOT_FOUND);
     assert_eq!(bytes_cross, bytes_missing);
+}
+
+fn seed_emergency_pr(fake: &FakeBitbucket, pr_id: u64, title: &str, merged_at: DateTime<Utc>) {
+    let merged_str = merged_at.to_rfc3339();
+    let opened_str = (merged_at - TimeDelta::hours(1)).to_rfc3339();
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {
+                    "id": pr_id,
+                    "title": title,
+                    "state": "MERGED",
+                    "updated_on": merged_str,
+                    "destination": {"branch": {"name": "main"}}
+                }
+            ]
+        })),
+    );
+    fake.set(
+        &format!("/2.0/repositories/northwind/core-api/pullrequests/{pr_id}"),
+        Page::ok(json!({
+            "id": pr_id,
+            "title": title,
+            "state": "MERGED",
+            "author": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
+            "destination": {"branch": {"name": "main"}, "commit": {"hash": "111111111111"}},
+            "merge_commit": {"hash": "ffffffffffff"},
+            "created_on": opened_str,
+            "updated_on": merged_str,
+            "participants": []
+        })),
+    );
+    fake.set(
+        &format!("/2.0/repositories/northwind/core-api/pullrequests/{pr_id}/activity?pagelen=50"),
+        Page::ok(json!({
+            "values": [
+                {
+                    "update": {
+                        "date": opened_str,
+                        "state": "OPEN",
+                        "title": title,
+                        "author": {"uuid": USER_ANA_UUID},
+                        "source": {"commit": {"hash": "1111aaaa"}, "branch": {"name": "hotfix"}},
+                        "destination": {"commit": {"hash": "111111111111"}, "branch": {"name": "main"}}
+                    }
+                },
+                {
+                    "update": {
+                        "date": merged_str,
+                        "state": "MERGED",
+                        "title": title,
+                        "author": {"uuid": USER_ANA_UUID},
+                        "source": {"commit": {"hash": "1111aaaa"}, "branch": {"name": "hotfix"}},
+                        "destination": {"commit": {"hash": "111111111111"}, "branch": {"name": "main"}}
+                    }
+                }
+            ]
+        })),
+    );
+}
+
+async fn wait_for_blocked_on(pool: &PgPool, holder_pid: i32) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1
+                 FROM pg_stat_activity
+                 WHERE pid <> $1 AND $1 = ANY(pg_blocking_pids(pid))
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for concurrent request to block on holder_pid {holder_pid}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bitbucket_premature_checkpoint_advance_blocked_when_settings_unset_or_pr_incomplete() {
+    let pool = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+
+    // Subcase A: `emergency_title_marker` and `retrospective_approval_window_days` unset ->
+    // Run 1 must NOT advance `bitbucket_pr_checkpoints`; once settings are configured, Run 2
+    // re-fetches unapproved PR #401 and records `failed` (325-51).
+    let ws_unset = access::random_token().unwrap();
+    let cfg_unset = Config::fixture(&ws_unset, token_file.clone());
+    let app_unset = router(&pool, false, Some(cfg_unset));
+    let op_unset = sign_in(&pool, &app_unset, &ws_unset, "op-unset", Role::Operator).await;
+
+    let fake_a = FakeBitbucket::start().await;
+    seed_emergency_pr(
+        &fake_a,
+        401,
+        "Unapproved normal merge before settings configured",
+        Utc::now() - TimeDelta::hours(2),
+    );
+    let (status, _) = post_json(
+        &app_unset,
+        "/api/connectors/bitbucket/connect",
+        &op_unset,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake_a.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app_unset,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op_unset,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, run1) = post_empty(&app_unset, "/api/connectors/bitbucket/runs", &op_unset).await;
+    assert_eq!(status, StatusCode::OK, "{run1}");
+    let check1 = run1["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check1["outcome"], "insufficient_evidence");
+    let ckpt_count_unset: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_pr_checkpoints WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(&ws_unset)
+    .bind(REPO_CORE_UUID)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ckpt_count_unset, 0,
+        "checkpoint must NOT advance while emergency_title_marker / retrospective_approval_window_days are unset"
+    );
+
+    // Configure both settings and run again -> PR #401 is re-fetched and judged `failed`, and
+    // NOW the checkpoint advances.
+    configure_merged_pr_settings(&pool, &ws_unset, "op-unset").await;
+    let (status, run2) = post_empty(&app_unset, "/api/connectors/bitbucket/runs", &op_unset).await;
+    assert_eq!(status, StatusCode::OK, "{run2}");
+    let check2 = run2["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check2["outcome"], "failed");
+    let ckpt_count_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_pr_checkpoints WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(&ws_unset)
+    .bind(REPO_CORE_UUID)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ckpt_count_after, 1);
+
+    // Subcase B: settings configured, existing open emergency PR #400 retained from Run 1; on Run 2
+    // a newly merged PR #402 returns 200 OK omitting `participants` (`participants_complete = false`).
+    // Run 2 must NOT advance `bitbucket_pr_checkpoints` and must NOT clear open emergency PR #400.
+    let ws_inc = access::random_token().unwrap();
+    let cfg_inc = Config::fixture(&ws_inc, token_file);
+    let app_inc = router(&pool, false, Some(cfg_inc));
+    let op_inc = sign_in(&pool, &app_inc, &ws_inc, "op-inc", Role::Operator).await;
+    configure_merged_pr_settings(&pool, &ws_inc, "op-inc").await;
+
+    let fake_b = FakeBitbucket::start().await;
+    seed_emergency_pr(
+        &fake_b,
+        400,
+        "[EMERGENCY] Existing open emergency PR",
+        Utc::now() - TimeDelta::hours(2),
+    );
+    let (status, _) = post_json(
+        &app_inc,
+        "/api/connectors/bitbucket/connect",
+        &op_inc,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake_b.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app_inc,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op_inc,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post_empty(&app_inc, "/api/connectors/bitbucket/runs", &op_inc).await;
+    assert_eq!(status, StatusCode::OK);
+    let ckpt1: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT checkpoint FROM bitbucket_pr_checkpoints WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(&ws_inc)
+    .bind(REPO_CORE_UUID)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Seed PR #402 inside Run 2's window with `participants` field omitted from the 200 OK detail.
+    let merged_402 = Utc::now() - TimeDelta::seconds(30);
+    let merged_402_str = merged_402.to_rfc3339();
+    let opened_402_str = (merged_402 - TimeDelta::minutes(10)).to_rfc3339();
+    fake_b.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {
+                    "id": 402,
+                    "title": "Unapproved PR with missing participants field",
+                    "state": "MERGED",
+                    "updated_on": merged_402_str,
+                    "destination": {"branch": {"name": "main"}}
+                }
+            ]
+        })),
+    );
+    fake_b.set(
+        "/2.0/repositories/northwind/core-api/pullrequests/402",
+        Page::ok(json!({
+            "id": 402,
+            "title": "Unapproved PR with missing participants field",
+            "state": "MERGED",
+            "author": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
+            "destination": {"branch": {"name": "main"}, "commit": {"hash": "111111111111"}},
+            "merge_commit": {"hash": "eeeeeeeeeeee"},
+            "created_on": opened_402_str,
+            "updated_on": merged_402_str
+        })),
+    );
+    fake_b.set(
+        "/2.0/repositories/northwind/core-api/pullrequests/402/activity?pagelen=50",
+        Page::ok(json!({
+            "values": [
+                {
+                    "update": {
+                        "date": opened_402_str,
+                        "state": "OPEN",
+                        "title": "Unapproved PR with missing participants field",
+                        "author": {"uuid": USER_ANA_UUID},
+                        "source": {"commit": {"hash": "2222bbbb"}, "branch": {"name": "feat"}},
+                        "destination": {"commit": {"hash": "111111111111"}, "branch": {"name": "main"}}
+                    }
+                },
+                {
+                    "update": {
+                        "date": merged_402_str,
+                        "state": "MERGED",
+                        "title": "Unapproved PR with missing participants field",
+                        "author": {"uuid": USER_ANA_UUID},
+                        "source": {"commit": {"hash": "2222bbbb"}, "branch": {"name": "feat"}},
+                        "destination": {"commit": {"hash": "111111111111"}, "branch": {"name": "main"}}
+                    }
+                }
+            ]
+        })),
+    );
+
+    let (status, inc_run) = post_empty(&app_inc, "/api/connectors/bitbucket/runs", &op_inc).await;
+    assert_eq!(status, StatusCode::OK, "{inc_run}");
+    let inc_check = inc_run["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(inc_check["outcome"], "insufficient_evidence");
+
+    let ckpt2: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT checkpoint FROM bitbucket_pr_checkpoints WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(&ws_inc)
+    .bind(REPO_CORE_UUID)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ckpt2, ckpt1,
+        "checkpoint must NOT advance when any PR has participants_complete == false"
+    );
+    let open_400: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_open_emergency_prs WHERE workspace_id = $1 AND pull_request_id = 400",
+    )
+    .bind(&ws_inc)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        open_400, 1,
+        "existing open emergency PR must NOT be cleared when repo is unjudgeable"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bitbucket_retrospective_approval_expiry_across_runs_fails_check() {
+    let pool = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+    let workspace = access::random_token().unwrap();
+    let config = Config::fixture(&workspace, token_file);
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-exp", Role::Operator).await;
+    configure_merged_pr_settings(&pool, &workspace, "op-exp").await;
+
+    let fake = FakeBitbucket::start().await;
+    seed_emergency_pr(
+        &fake,
+        501,
+        "[EMERGENCY] Incident bypass awaiting approval",
+        Utc::now() - TimeDelta::hours(2),
+    );
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/connect",
+        &op,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Run 1: inside 7-day SLA -> InsufficientEvidence and retained in bitbucket_open_emergency_prs.
+    let (status, run1) = post_empty(&app, "/api/connectors/bitbucket/runs", &op).await;
+    assert_eq!(status, StatusCode::OK, "{run1}");
+    let check1 = run1["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check1["outcome"], "insufficient_evidence");
+
+    // Simulate 10 days elapsing past the 7-day retrospective approval deadline by aging the stored
+    // open emergency PR's merge timestamps in `bitbucket_open_emergency_prs`.
+    let expired_merge = (Utc::now() - TimeDelta::days(10)).to_rfc3339();
+    let expired_open = (Utc::now() - TimeDelta::days(10) - TimeDelta::hours(1)).to_rfc3339();
+    let mut stored_pr: Value = sqlx::query_scalar(
+        "SELECT observed_pr FROM bitbucket_open_emergency_prs WHERE workspace_id = $1 AND pull_request_id = 501",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    stored_pr["createdOn"] = json!(expired_open);
+    stored_pr["updatedOn"] = json!(expired_merge);
+    if let Some(updates) = stored_pr["updates"].as_array_mut() {
+        for update in updates {
+            if update["state"] == "MERGED" {
+                update["date"] = json!(expired_merge);
+            } else {
+                update["date"] = json!(expired_open);
+            }
+        }
+    }
+    sqlx::query(
+        "UPDATE bitbucket_open_emergency_prs
+         SET observed_pr = $3
+         WHERE workspace_id = $1 AND pull_request_id = $2",
+    )
+    .bind(&workspace)
+    .bind(501i64)
+    .bind(sqlx::types::Json(&stored_pr))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Run 2: carried-forward emergency PR #501 has passed its deadline without approval -> Failed!
+    let (status, run2) = post_empty(&app, "/api/connectors/bitbucket/runs", &op).await;
+    assert_eq!(status, StatusCode::OK, "{run2}");
+    let check2 = run2["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
+        .unwrap();
+    assert_eq!(check2["outcome"], "failed");
+    let open_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_open_emergency_prs WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open_after, 0);
+    let receipt_json: Value = sqlx::query_scalar(
+        "SELECT receipt FROM bitbucket_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: RunReceipt = serde_json::from_value(receipt_json).unwrap();
+    receipt.replay().unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bitbucket_disconnected_mutations_refused_and_paginated_pr_dedup_persists_cleanly() {
+    let pool = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+    let workspace = access::random_token().unwrap();
+    let config = Config::fixture(&workspace, token_file);
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-disc-mut", Role::Operator).await;
+    configure_merged_pr_settings(&pool, &workspace, "op-disc-mut").await;
+
+    let fake = FakeBitbucket::start().await;
+    let recent = (Utc::now() - TimeDelta::hours(2)).to_rfc3339();
+    let pr101 = json!({
+        "id": 101,
+        "title": "Add invoice pagination",
+        "state": "MERGED",
+        "updated_on": recent,
+        "destination": {"branch": {"name": "main"}}
+    });
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
+        Page::ok(json!({"values": [pr101.clone()]}))
+            .then("/2.0/repositories/northwind/core-api/pullrequests?pagelen=50&page=2"),
+    );
+    fake.set(
+        "/2.0/repositories/northwind/core-api/pullrequests?pagelen=50&page=2",
+        Page::ok(json!({"values": [pr101]})),
+    );
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/connect",
+        &op,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 2-page pagination duplicate PR #101 persists cleanly without DB PK conflict (325-55).
+    let (status, run) = post_empty(&app, "/api/connectors/bitbucket/runs", &op).await;
+    assert_eq!(status, StatusCode::OK, "{run}");
+    assert_eq!(
+        fake.hits("/2.0/repositories/northwind/core-api/pullrequests/101"),
+        1
+    );
+
+    // Disconnect Bitbucket, then verify repository decisions, manual evidence, and retrospective
+    // approvals are ALL refused with 404 and write nothing (325-55).
+    let (status, _) = post_empty(&app, "/api/connectors/bitbucket/disconnect", &op).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post_json(
+        &app,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op,
+        json!({"decision": "out_of_scope", "outOfScopeReason": "Should be refused"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let stored_decision: String = sqlx::query_scalar(
+        "SELECT decision FROM bitbucket_repositories WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(&workspace)
+    .bind(REPO_CORE_UUID)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_decision, "selected");
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/manual-evidence",
+        &op,
+        json!({
+            "ruleId": "bitbucket-workspace-2fa-required",
+            "targetId": TEST_BB_WORKSPACE,
+            "title": "Refused after disconnect",
+            "evidenceDate": Utc::now().date_naive().to_string(),
+            "custodianRef": "refused",
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "outcome": "passed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let manual_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_manual_evidence WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(manual_count, 0);
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/retrospective-approvals",
+        &op,
+        json!({
+            "repositoryUuid": REPO_CORE_UUID,
+            "pullRequestId": 101,
+            "approverBitbucketUuid": USER_BEN_UUID,
+            "reason": "Refused after disconnect"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let retro_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_retrospective_approvals WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retro_count, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_aborts_inflight_run() {
+    let pool = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+    let workspace = access::random_token().unwrap();
+    let config = Config::fixture(&workspace, token_file);
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-lock", Role::Operator).await;
+
+    let fake = FakeBitbucket::start().await;
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/connect",
+        &op,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app,
+        &format!(
+            "/api/connectors/bitbucket/repositories/{}",
+            encode_uuid(REPO_CORE_UUID)
+        ),
+        &op,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. Lock order on `POST /api/connectors/bitbucket/disconnect` (325-56):
+    // Hold `connector_inventory FOR UPDATE`, wait until `/disconnect` blocks on it, and prove
+    // `/disconnect` has NOT acquired `bitbucket_connections FOR UPDATE` first (NOWAIT succeeds!).
+    {
+        let mut holder = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM connector_inventory WHERE workspace_id = $1 AND provider = 'bitbucket' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+
+        let req = tokio::spawn({
+            let (app, op) = (app.clone(), op.clone());
+            async move { post_empty(&app, "/api/connectors/bitbucket/disconnect", &op).await }
+        });
+        wait_for_blocked_on(&pool, holder_pid).await;
+        sqlx::query(
+            "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .expect("disconnect must lock connector_inventory BEFORE bitbucket_connections");
+        holder.commit().await.unwrap();
+
+        let (status, body) = req.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // 2. Lock order on `POST /api/connectors/bitbucket/connect` (325-56):
+    // Reconnecting after disconnect must also lock `connector_inventory` BEFORE `bitbucket_connections`.
+    {
+        let mut holder = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM connector_inventory WHERE workspace_id = $1 AND provider = 'bitbucket' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+
+        let req = tokio::spawn({
+            let (app, op, origin) = (app.clone(), op.clone(), fake.origin.to_string());
+            async move {
+                post_json(
+                    &app,
+                    "/api/connectors/bitbucket/connect",
+                    &op,
+                    json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": origin}),
+                )
+                .await
+            }
+        });
+        wait_for_blocked_on(&pool, holder_pid).await;
+        sqlx::query(
+            "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .expect("connect must lock connector_inventory BEFORE bitbucket_connections");
+        holder.commit().await.unwrap();
+
+        let (status, body) = req.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // 3. Lock order on `execute_claimed_run` commit inside `POST /api/connectors/bitbucket/runs` (325-56):
+    // Pause upstream HTTP, acquire `connector_inventory FOR UPDATE`, release HTTP, wait until the
+    // run's commit tx blocks on `connector_inventory`, and prove `bitbucket_connections` is still free!
+    {
+        let (reached, release) = fake.hold_path("/2.0/workspaces/northwind/members");
+        let req = tokio::spawn({
+            let (app, op) = (app.clone(), op.clone());
+            async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
+        });
+        tokio::time::timeout(Duration::from_secs(5), reached.notified())
+            .await
+            .expect("POST /runs did not reach held /members endpoint");
+
+        let mut holder = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM connector_inventory WHERE workspace_id = $1 AND provider = 'bitbucket' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+
+        release.notify_one();
+        wait_for_blocked_on(&pool, holder_pid).await;
+        sqlx::query(
+            "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .expect("execute_claimed_run must lock connector_inventory BEFORE bitbucket_connections");
+        holder.commit().await.unwrap();
+        fake.clear_hold();
+
+        let (status, body) = req.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // 4. Concurrent inventory disconnect during an in-flight `POST /runs` aborts commit with 404
+    // and persists zero new run or check rows (325-63).
+    {
+        let runs_before: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM bitbucket_runs WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let checks_before: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        let (reached, release) = fake.hold_path("/2.0/workspaces/northwind/members");
+        let req = tokio::spawn({
+            let (app, op) = (app.clone(), op.clone());
+            async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
+        });
+        tokio::time::timeout(Duration::from_secs(5), reached.notified())
+            .await
+            .expect("in-flight POST /runs did not reach held /members endpoint");
+
+        let (disc_status, disc_body) = post_empty(
+            &app,
+            "/api/connectors/inventory/bitbucket/disconnect",
+            &op,
+        )
+        .await;
+        assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+
+        release.notify_one();
+        fake.clear_hold();
+
+        let (run_status, _) = req.await.unwrap();
+        assert_eq!(run_status, StatusCode::NOT_FOUND);
+
+        let runs_after: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM bitbucket_runs WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let checks_after: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(runs_after, runs_before);
+        assert_eq!(checks_after, checks_before);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bitbucket_manual_run_refused_session_does_not_bump_claim_fence() {
+    let pool = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(&dir, "token", TEST_TOKEN);
+    let workspace = access::random_token().unwrap();
+    let app_tag = format!("bb-fence-{}", &workspace[..workspace.len().min(16)]);
+    let app_options = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .unwrap()
+        .parse::<PgConnectOptions>()
+        .unwrap()
+        .application_name(&app_tag);
+    let app_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(app_options)
+        .await
+        .unwrap();
+    let config = Config::fixture(&workspace, token_file);
+    let app = router(&app_pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-fence", Role::Operator).await;
+
+    let fake = FakeBitbucket::start().await;
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/bitbucket/connect",
+        &op,
+        json!({"bbWorkspace": TEST_BB_WORKSPACE, "apiBaseUrl": fake.origin.as_str()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    fake.clear_requests();
+
+    let fence_before: i64 = sqlx::query_scalar(
+        "SELECT claim_fence FROM bitbucket_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged connection
+    // passes `session_member` in `access::current_member` and blocks on `oidc_session_policy`,
+    // then delete our workspace's row from `sessions` and commit. `current_member` succeeds, so
+    // `schedule::run_for_workspace` MUST re-verify `access::require_same_member` BEFORE calling
+    // `store::claim_manual`, returning 401 without bumping `claim_fence`, setting `lease_until`,
+    // or calling Bitbucket (325-62).
+    let mut policy_tx = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *policy_tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+        .fetch_one(&mut *policy_tx)
+        .await
+        .unwrap();
+
+    let req = tokio::spawn({
+        let (app, op) = (app.clone(), op.clone());
+        async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
+    });
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1
+                 FROM pg_stat_activity
+                 WHERE application_name = $2 AND $1 = ANY(pg_blocking_pids(pid))
+             )",
+        )
+        .bind(holder_pid)
+        .bind(&app_tag)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if blocked {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for POST /runs ({app_tag}) to block on oidc_session_policy"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    sqlx::query("DELETE FROM sessions WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&mut *policy_tx)
+        .await
+        .unwrap();
+    policy_tx.commit().await.unwrap();
+
+    let (status, _) = req.await.unwrap();
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (fence_after, lease_after): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT claim_fence, lease_until FROM bitbucket_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fence_after, fence_before);
+    assert!(lease_after.is_none());
+    assert!(fake.requests().is_empty());
 }

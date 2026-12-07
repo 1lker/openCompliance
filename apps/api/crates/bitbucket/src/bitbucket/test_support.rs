@@ -20,18 +20,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{DateTime, NaiveDate, Utc};
+#[cfg(test)]
+use chrono::NaiveDate;
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
+#[cfg(test)]
 use super::{
     client::{ApiToken, BitbucketClient},
-    constants::{
-        HEADER_RATELIMIT_LIMIT, HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE,
-        REQUIRED_SCOPES, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
-        WORKSPACE_MEMBERS_EMAIL_BATCH_MAX,
-    },
     rules::{
         ACCOUNTS_LINKED_PARAMETERS, APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE,
         APPROVED_PUBLIC_REPOSITORIES, APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS,
@@ -42,6 +40,12 @@ use super::{
         WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED, WORKSPACE_ADMINS_PARAMETERS,
     },
 };
+use super::constants::{
+    HEADER_RATELIMIT_LIMIT, HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE,
+    REQUIRED_SCOPES, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
+    WORKSPACE_MEMBERS_EMAIL_BATCH_MAX,
+};
+#[cfg(test)]
 use crate::{
     connector_contract::{Outcome, Provider},
     hr_roster,
@@ -124,6 +128,11 @@ struct Inner {
     members_by_workspace: HashMap<String, Vec<FakeMember>>,
     /// Optional forced response for `q=user.email IN (...)` email correlation requests.
     email_query_override: Option<Page>,
+    /// When true, `/pullrequests` returns fixture `values` unfiltered even when `q` is present
+    /// (used to verify client-side defensive filtering of non-MERGED PRs).
+    bypass_pr_q_filter: bool,
+    /// Optional path hold `(path, reached, release)` for concurrency/disconnect tests.
+    hold: Option<(String, Arc<Notify>, Arc<Notify>)>,
     hits: HashMap<String, usize>,
     requests: Vec<String>,
     methods: Vec<String>,
@@ -141,6 +150,8 @@ impl Default for Inner {
             pages: HashMap::new(),
             members_by_workspace: HashMap::new(),
             email_query_override: None,
+            bypass_pr_q_filter: false,
+            hold: None,
             hits: HashMap::new(),
             requests: Vec::new(),
             methods: Vec::new(),
@@ -172,11 +183,13 @@ impl FakeBitbucket {
         fake
     }
 
-    pub fn client(&self) -> BitbucketClient {
+    #[cfg(test)]
+    pub(crate) fn client(&self) -> BitbucketClient {
         BitbucketClient::new(self.origin.clone()).unwrap()
     }
 
-    pub fn token(&self) -> ApiToken {
+    #[cfg(test)]
+    pub(crate) fn token(&self) -> ApiToken {
         ApiToken::parse(TEST_TOKEN).unwrap()
     }
 
@@ -220,6 +233,23 @@ impl FakeBitbucket {
 
     pub fn set_email_query_override(&self, page: Option<Page>) {
         self.inner.lock().unwrap().email_query_override = page;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bypass_pr_q_filter(&self, enabled: bool) {
+        self.inner.lock().unwrap().bypass_pr_q_filter = enabled;
+    }
+
+    /// Holds the next request whose path equals `path` until the returned `release` notify fires.
+    pub fn hold_path(&self, path: &str) -> (Arc<Notify>, Arc<Notify>) {
+        let reached = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        self.inner.lock().unwrap().hold = Some((path.to_owned(), reached.clone(), release.clone()));
+        (reached, release)
+    }
+
+    pub fn clear_hold(&self) {
+        self.inner.lock().unwrap().hold = None;
     }
 
     pub fn set_string_scope_detail(&self, enabled: bool) {
@@ -404,8 +434,14 @@ impl FakeBitbucket {
             })),
         );
 
-        // Default passing PR #101 on core-api (dated safely in the past so window_until <= Utc::now()
-        // always matches regardless of test runner wall-clock), and 0 merged PRs on public-docs.
+        // Default passing PR #101 on core-api dated within the initial lookback window
+        // (`INITIAL_PR_LOOKBACK_HOURS` = 168h) and before `Utc::now()`, plus 0 merged PRs on
+        // public-docs.
+        let now = Utc::now();
+        let t_open = (now - TimeDelta::hours(6)).to_rfc3339();
+        let t_push = (now - TimeDelta::hours(5)).to_rfc3339();
+        let t_approve = (now - TimeDelta::hours(4)).to_rfc3339();
+        let t_merge = (now - TimeDelta::hours(3)).to_rfc3339();
         self.set(
             "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
             Page::ok(json!({
@@ -413,7 +449,8 @@ impl FakeBitbucket {
                     {
                         "id": 101,
                         "title": "Add invoice pagination",
-                        "updated_on": "2024-12-01T12:00:00Z",
+                        "state": "MERGED",
+                        "updated_on": t_merge,
                         "destination": {"branch": {"name": "main"}}
                     }
                 ]
@@ -432,15 +469,15 @@ impl FakeBitbucket {
                 },
                 "merge_commit": {"hash": "999999999999"},
                 "closed_by": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
-                "created_on": "2024-12-01T09:00:00Z",
-                "updated_on": "2024-12-01T12:00:00Z",
+                "created_on": t_open,
+                "updated_on": t_merge,
                 "participants": [
                     {
                         "user": {"uuid": USER_BEN_UUID, "display_name": "Ben Park"},
                         "role": "REVIEWER",
                         "approved": true,
                         "state": "approved",
-                        "participated_on": "2024-12-01T11:00:00Z"
+                        "participated_on": t_approve
                     }
                 ]
             })),
@@ -451,7 +488,7 @@ impl FakeBitbucket {
                 "values": [
                     {
                         "update": {
-                            "date": "2024-12-01T09:00:00Z",
+                            "date": t_open,
                             "state": "OPEN",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -461,7 +498,7 @@ impl FakeBitbucket {
                     },
                     {
                         "update": {
-                            "date": "2024-12-01T10:00:00Z",
+                            "date": t_push,
                             "state": "OPEN",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -471,13 +508,13 @@ impl FakeBitbucket {
                     },
                     {
                         "approval": {
-                            "date": "2024-12-01T11:00:00Z",
+                            "date": t_approve,
                             "user": {"uuid": USER_BEN_UUID, "display_name": "Ben Park"}
                         }
                     },
                     {
                         "update": {
-                            "date": "2024-12-01T12:00:00Z",
+                            "date": t_merge,
                             "state": "MERGED",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -679,21 +716,48 @@ fn parse_email_in_filter(q: &str) -> Option<Vec<String>> {
     Some(emails)
 }
 
-type PrTimeBounds = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
+struct PrFilter {
+    state: Option<String>,
+    destination_branch: Option<String>,
+    from: Option<DateTime<Utc>>,
+    until: Option<DateTime<Utc>>,
+}
 
-fn parse_pr_time_filter(q: &str) -> Option<PrTimeBounds> {
-    let mut from: Option<DateTime<Utc>> = None;
-    let mut until: Option<DateTime<Utc>> = None;
+fn parse_quoted_bbql_string(raw: &str) -> Option<String> {
+    let inner = raw.trim().strip_prefix('"')?.strip_suffix('"')?;
+    if inner.contains('"') || inner.contains('\\') {
+        return None;
+    }
+    Some(inner.to_owned())
+}
+
+fn parse_pr_filter(q: &str) -> Option<PrFilter> {
+    let mut filter = PrFilter {
+        state: None,
+        destination_branch: None,
+        from: None,
+        until: None,
+    };
     for clause in q.split(" AND ") {
         let clause = clause.trim();
-        if let Some(raw) = clause.strip_prefix("updated_on >= ") {
+        if let Some(raw) = clause
+            .strip_prefix("state=")
+            .or_else(|| clause.strip_prefix("state = "))
+        {
+            filter.state = Some(parse_quoted_bbql_string(raw)?);
+        } else if let Some(raw) = clause
+            .strip_prefix("destination.branch.name=")
+            .or_else(|| clause.strip_prefix("destination.branch.name = "))
+        {
+            filter.destination_branch = Some(parse_quoted_bbql_string(raw)?);
+        } else if let Some(raw) = clause.strip_prefix("updated_on >= ") {
             if raw.starts_with('"') || raw.ends_with('"') {
                 return None;
             }
             let parsed = DateTime::parse_from_rfc3339(raw.trim())
                 .ok()?
                 .with_timezone(&Utc);
-            from = Some(parsed);
+            filter.from = Some(parsed);
         } else if let Some(raw) = clause.strip_prefix("updated_on <= ") {
             if raw.starts_with('"') || raw.ends_with('"') {
                 return None;
@@ -701,12 +765,12 @@ fn parse_pr_time_filter(q: &str) -> Option<PrTimeBounds> {
             let parsed = DateTime::parse_from_rfc3339(raw.trim())
                 .ok()?
                 .with_timezone(&Utc);
-            until = Some(parsed);
+            filter.until = Some(parsed);
         } else {
             return None;
         }
     }
-    Some((from, until))
+    Some(filter)
 }
 
 fn workspace_slug_from_members_path(path: &str) -> Option<&str> {
@@ -720,14 +784,31 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    let mut guard = inner.lock().unwrap();
-    guard.methods.push(method.as_str().to_owned());
+    let hold_notify = {
+        let mut guard = inner.lock().unwrap();
+        guard.methods.push(method.as_str().to_owned());
+        let key = uri
+            .path_and_query()
+            .map(|pq| pq.as_str().to_owned())
+            .unwrap_or_default();
+        guard.requests.push(key.clone());
+        *guard.hits.entry(key).or_default() += 1;
+        guard
+            .hold
+            .as_ref()
+            .filter(|(target, _, _)| target == uri.path())
+            .map(|(_, reached, release)| (reached.clone(), release.clone()))
+    };
+    if let Some((reached, release)) = hold_notify {
+        reached.notify_one();
+        release.notified().await;
+    }
+
+    let guard = inner.lock().unwrap();
     let key = uri
         .path_and_query()
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_default();
-    guard.requests.push(key.clone());
-    *guard.hits.entry(key.clone()).or_default() += 1;
 
     if method != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -884,24 +965,60 @@ async fn handle(
         return finish_response(page, &headers);
     }
 
-    // Dynamic BBQL `updated_on` window filtering on `/pullrequests?state=MERGED&pagelen=50&q=...`.
-    if path.ends_with("/pullrequests")
-        && params.get("state").map(String::as_str) == Some("MERGED")
-        && let Some(raw_q) = params.get("q")
-    {
-        let Some((from, until)) = parse_pr_time_filter(raw_q) else {
-            return (
-                StatusCode::BAD_REQUEST,
-                axum::Json(json!({"type": "error", "error": {"message": "Invalid q filter"}})),
-            )
-                .into_response();
+    // Dynamic BBQL filtering on `/2.0/repositories/{ws}/{repo}/pullrequests`.
+    // Per Bitbucket Cloud REST 2.0 docs, the `state` query parameter is ignored whenever `q`
+    // is present: callers must put `state="MERGED"` inside `q` to filter by state alongside `q`.
+    if path.ends_with("/pullrequests") && !params.contains_key("page") {
+        let filter = if let Some(raw_q) = params.get("q") {
+            let Some(parsed) = parse_pr_filter(raw_q) else {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    axum::Json(json!({"type": "error", "error": {"message": "Invalid q filter"}})),
+                )
+                    .into_response();
+            };
+            parsed
+        } else {
+            PrFilter {
+                state: Some(
+                    params
+                        .get("state")
+                        .cloned()
+                        .unwrap_or_else(|| "OPEN".to_owned()),
+                ),
+                destination_branch: None,
+                from: None,
+                until: None,
+            }
         };
-        let base_key = format!("{path}?state=MERGED&pagelen=50");
-        if let Some(mut page) = guard.pages.get(&base_key).cloned() {
-            if page.status == StatusCode::OK
+        let legacy_base_key = format!("{path}?state=MERGED&pagelen=50");
+        let base_page = guard
+            .pages
+            .get(path)
+            .or_else(|| guard.pages.get(&legacy_base_key))
+            .cloned();
+        if let Some(mut page) = base_page {
+            if !guard.bypass_pr_q_filter
+                && page.status == StatusCode::OK
                 && let Some(values) = page.body.get_mut("values").and_then(Value::as_array_mut)
             {
                 values.retain(|pr| {
+                    if let Some(expected_state) = &filter.state {
+                        let actual = pr.get("state").and_then(Value::as_str).unwrap_or("OPEN");
+                        if !actual.eq_ignore_ascii_case(expected_state) {
+                            return false;
+                        }
+                    }
+                    if let Some(expected_branch) = &filter.destination_branch {
+                        let actual = pr
+                            .get("destination")
+                            .and_then(|d| d.get("branch"))
+                            .and_then(|b| b.get("name"))
+                            .and_then(Value::as_str);
+                        if actual != Some(expected_branch.as_str()) {
+                            return false;
+                        }
+                    }
                     let Some(updated_raw) = pr.get("updated_on").and_then(Value::as_str) else {
                         return true;
                     };
@@ -910,8 +1027,8 @@ async fn handle(
                     else {
                         return true;
                     };
-                    let after_from = from.is_none_or(|f| updated >= f);
-                    let before_until = until.is_none_or(|u| updated <= u);
+                    let after_from = filter.from.is_none_or(|f| updated >= f);
+                    let before_until = filter.until.is_none_or(|u| updated <= u);
                     after_from && before_until
                 });
             }
@@ -954,12 +1071,14 @@ fn finish_response(page: Page, headers: &HeaderMap) -> Response {
 
 /// Applies `param.normalized(value)` onto `settings` so fixture settings always satisfy
 /// `Settings::conforms`.
-pub fn with_param(settings: Settings, param: &Parameter, value: SettingValue) -> Settings {
+#[cfg(test)]
+pub(crate) fn with_param(settings: Settings, param: &Parameter, value: SettingValue) -> Settings {
     settings.with(param.key, param.normalized(value))
 }
 
 /// Fully configured Bitbucket rule settings for Northwind's passing baseline.
-pub fn northwind_settings() -> RuleSettings {
+#[cfg(test)]
+pub(crate) fn northwind_settings() -> RuleSettings {
     let merged_pr = with_param(
         with_param(
             Settings::defaults(MERGED_PR_PARAMETERS.parameters),
@@ -1019,7 +1138,8 @@ pub fn northwind_settings() -> RuleSettings {
 }
 
 /// Stored repository selections matching Northwind's baseline (2 selected, 1 out of scope).
-pub fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
+#[cfg(test)]
+pub(crate) fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
     vec![
         StoredRepositoryDecision {
             repository_uuid: REPO_CORE_UUID.to_owned(),
@@ -1061,7 +1181,8 @@ pub fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
 }
 
 /// Complete HR roster containing active employees Ana and Ben, plus leaver Cleo.
-pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
+#[cfg(test)]
+pub(crate) fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
     hr_roster::Recorded {
         provider: Provider::Rippling,
         roster: hr_roster::Roster {
@@ -1107,7 +1228,8 @@ pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
 }
 
 /// Current manual evidence records covering all 3 admin-only Bitbucket tests for Northwind.
-pub fn northwind_manual_evidence(
+#[cfg(test)]
+pub(crate) fn northwind_manual_evidence(
     today: NaiveDate,
     now: DateTime<Utc>,
 ) -> Vec<ManualEvidenceRecord> {
@@ -1206,7 +1328,8 @@ pub fn northwind_manual_evidence(
 }
 
 /// Helper to construct a synthetic retrospective approval record.
-pub fn retro_approval(
+#[cfg(test)]
+pub(crate) fn retro_approval(
     repository_uuid: &str,
     pull_request_id: u64,
     approver_member_id: &str,

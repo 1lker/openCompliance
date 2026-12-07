@@ -12,7 +12,7 @@
 //! changes are matched by an operator-configured title marker and the title as read at run time is
 //! stored in the receipt.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,9 @@ use crate::{
         client::{
             AccountRef, ApprovalEvent, CallFailure, ParticipantRecord, SourceError, UpdateEvent,
         },
-        constants::{SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, normalize_id},
+        constants::{
+            SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, normalize_id, valid_braced_uuid,
+        },
     },
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -366,6 +368,12 @@ fn unset_setting_labels(settings: &Settings) -> Vec<&'static str> {
     unset
 }
 
+/// Returns true only when both `emergency_title_marker` and `retrospective_approval_window_days`
+/// are configured so pull requests in the window can actually be judged.
+pub(crate) fn settings_configured(settings: &Settings) -> bool {
+    unset_setting_labels(settings).is_empty()
+}
+
 fn evaluate_pull_request(
     pr: &PullRequestObserved,
     settings: &Settings,
@@ -666,21 +674,35 @@ fn evaluate_complete_pull_request(
             );
         };
         if let Some(retro) = &pr.retrospective_approval {
-            // Fail closed whenever the retrospective approver's Bitbucket provider UUID is
-            // absent, because independence from the pull request author cannot be verified.
+            // Require a well-formed Bitbucket braced UUID; if missing or malformed, keep the
+            // emergency open while inside its deadline and fail closed to `Outcome::Failed` once
+            // the deadline passes (325-48).
             let Some(approver_uuid) = retro
                 .approver_bitbucket_uuid
                 .as_deref()
+                .map(str::trim)
+                .filter(|uuid| valid_braced_uuid(uuid))
                 .map(normalize_id)
-                .filter(|uuid| !uuid.is_empty())
             else {
-                return (
-                    Outcome::InsufficientEvidence,
-                    format!(
-                        "Emergency pull request #{} (title marker `{marker}`) retrospective approval omits approverBitbucketUuid, so approver independence from the pull request author cannot be verified.",
-                        pr.pull_request_id
-                    ),
-                );
+                return if evaluated_at <= deadline {
+                    (
+                        Outcome::InsufficientEvidence,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) retrospective approval omits or has a malformed approverBitbucketUuid before deadline {}.",
+                            pr.pull_request_id,
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                } else {
+                    (
+                        Outcome::Failed,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) passed its retrospective approval deadline {} without a valid independent retrospective approval (approverBitbucketUuid missing or malformed).",
+                            pr.pull_request_id,
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                };
             };
             let matches_author_account = pr
                 .author
@@ -918,14 +940,23 @@ pub(crate) fn evaluate_repository(
         );
     }
 
-    let mut evaluated_prs = Vec::with_capacity(repo.pull_requests.len());
-    let mut receipts = Vec::with_capacity(repo.pull_requests.len());
+    // Defensively deduplicate pull requests by `pull_request_id` (325-55) so shifted pagination
+    // pages or replayed receipts never emit duplicate `pr-{id}` observation keys.
+    let mut seen_pr_ids = BTreeSet::new();
+    let unique_prs: Vec<&PullRequestObserved> = repo
+        .pull_requests
+        .iter()
+        .filter(|pr| seen_pr_ids.insert(pr.pull_request_id))
+        .collect();
+
+    let mut evaluated_prs = Vec::with_capacity(unique_prs.len());
+    let mut receipts = Vec::with_capacity(unique_prs.len());
     let mut open_emergencies = Vec::new();
     let mut passed_count: u64 = 0;
     let mut failed_count: u64 = 0;
     let mut insufficient_count: u64 = 0;
 
-    for pr in &repo.pull_requests {
+    for pr in &unique_prs {
         let eval = evaluate_pull_request(pr, settings, finished_at);
         if eval.coverage.state() != CoverageState::Complete {
             for reason in eval.coverage.reasons() {
@@ -940,10 +971,10 @@ pub(crate) fn evaluate_repository(
             }
         }
         if eval.open_emergency {
-            open_emergencies.push(pr.clone());
+            open_emergencies.push((*pr).clone());
         }
         receipts.push(eval.receipt.clone());
-        evaluated_prs.push((pr, eval));
+        evaluated_prs.push((*pr, eval));
     }
 
     let payload = MergedPrJudged {
@@ -951,7 +982,7 @@ pub(crate) fn evaluate_repository(
         repository_full_name: repo.repository_full_name.clone(),
         production_branch: Some(production_branch.to_owned()),
         listing_complete: repo.listing_failure.is_none(),
-        total_prs: repo.pull_requests.len() as u64,
+        total_prs: unique_prs.len() as u64,
         passed_count,
         failed_count,
         insufficient_count,

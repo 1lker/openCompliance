@@ -156,9 +156,9 @@ pub async fn disconnect(
 }
 
 /// Purges target-scoped Bitbucket Cloud state when reconnecting after disconnect to a different
-/// Bitbucket Cloud workspace: repositories, PR checkpoints, cached open emergency PRs, manual
-/// evidence, and retrospective approvals. Preserves historical runs (`bitbucket_runs`) and
-/// recorded checks (`connector_check_records`).
+/// Bitbucket Cloud workspace: repositories, PR checkpoints, cached open emergency PRs, read
+/// workspace identities, observed PR authors, manual evidence, and retrospective approvals.
+/// Preserves historical runs (`bitbucket_runs`) and recorded checks (`connector_check_records`).
 pub async fn purge_target_data(
     conn: &mut PgConnection,
     workspace: &str,
@@ -166,6 +166,8 @@ pub async fn purge_target_data(
     for table in [
         "bitbucket_open_emergency_prs",
         "bitbucket_pr_checkpoints",
+        "bitbucket_pr_authors",
+        "bitbucket_workspace_identities",
         "bitbucket_retrospective_approvals",
         "bitbucket_manual_evidence",
         "bitbucket_repositories",
@@ -271,6 +273,9 @@ pub async fn claim_due(
     workspace: &str,
 ) -> Result<Option<LeaseClaim>, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused_held(&mut *conn).await? {
+        return Ok(None);
+    }
+    if connector_inventory::disconnected_held(&mut *conn, workspace, Provider::Bitbucket).await? {
         return Ok(None);
     }
     let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
@@ -531,6 +536,8 @@ pub async fn sync_repositories(
 
 /// Records an operator decision (`selected` or `out_of_scope`) on a known Bitbucket repository.
 /// Returns `Ok(false)` when the repository UUID is unknown in this workspace.
+/// Clears any stale PR checkpoint / open emergency PRs when the production branch changes or the
+/// repository is marked out of scope.
 pub async fn decide_repository(
     conn: &mut PgConnection,
     member: &Member,
@@ -539,9 +546,23 @@ pub async fn decide_repository(
     production_branch: Option<&str>,
     out_of_scope_reason: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    let result = match decision {
+    let previous = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT production_branch
+         FROM bitbucket_repositories
+         WHERE workspace_id = $1 AND repository_uuid = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(repository_uuid)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(previous_branch) = previous else {
+        return Ok(false);
+    };
+
+    let (result, clear_pr_state) = match decision {
         RepositoryDecision::Selected => {
-            sqlx::query(
+            let result = sqlx::query(
                 "UPDATE bitbucket_repositories
                  SET decision = 'selected',
                      decided_name = full_name,
@@ -555,11 +576,15 @@ pub async fn decide_repository(
             .bind(repository_uuid)
             .bind(production_branch)
             .bind(&member.member_id)
-            .execute(conn)
-            .await?
+            .execute(&mut *conn)
+            .await?;
+            let branch_changed = production_branch.is_some_and(|new_branch| {
+                previous_branch.as_deref().map(str::trim) != Some(new_branch.trim())
+            });
+            (result, branch_changed)
         }
         RepositoryDecision::OutOfScope => {
-            sqlx::query(
+            let result = sqlx::query(
                 "UPDATE bitbucket_repositories
                  SET decision = 'out_of_scope',
                      decided_name = full_name,
@@ -572,10 +597,29 @@ pub async fn decide_repository(
             .bind(repository_uuid)
             .bind(out_of_scope_reason)
             .bind(&member.member_id)
-            .execute(conn)
-            .await?
+            .execute(&mut *conn)
+            .await?;
+            (result, true)
         }
     };
+    if clear_pr_state {
+        sqlx::query(
+            "DELETE FROM bitbucket_pr_checkpoints
+             WHERE workspace_id = $1 AND repository_uuid = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(repository_uuid)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "DELETE FROM bitbucket_open_emergency_prs
+             WHERE workspace_id = $1 AND repository_uuid = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(repository_uuid)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(result.rows_affected() == 1)
 }
 
@@ -672,18 +716,24 @@ pub async fn list_open_emergency_prs(
     Ok(rows.into_iter().map(|Json(pr)| pr).collect())
 }
 
-/// Replaces the retained open emergency PR set for `workspace` after a complete run: upserts
-/// every PR still awaiting retrospective approval inside its SLA window, and removes any that
-/// were approved, expired, or belong to repositories no longer in scope.
-pub async fn sync_open_emergency_prs(
+/// Replaces the retained open emergency PR set for ONE judgeable repository: upserts every PR
+/// still awaiting retrospective approval inside its SLA window, and removes any for that
+/// repository that were approved or expired. Never touches other repositories so an incomplete
+/// repository cannot lose its retained open emergencies (325-51).
+pub async fn sync_open_emergency_prs_for_repo(
     conn: &mut PgConnection,
     workspace: &str,
-    open_prs: &[PullRequestObserved],
+    repository_uuid: &str,
+    open_prs: &[&PullRequestObserved],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM bitbucket_open_emergency_prs WHERE workspace_id = $1")
-        .bind(workspace)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "DELETE FROM bitbucket_open_emergency_prs
+         WHERE workspace_id = $1 AND repository_uuid = $2",
+    )
+    .bind(workspace)
+    .bind(repository_uuid)
+    .execute(&mut *conn)
+    .await?;
     for pr in open_prs {
         let Ok(pr_id) = i64::try_from(pr.pull_request_id) else {
             continue;
@@ -705,11 +755,157 @@ pub async fn sync_open_emergency_prs(
         .bind(&pr.repository_uuid)
         .bind(pr_id)
         .bind(&pr.production_branch)
-        .bind(Json(pr))
+        .bind(Json(*pr))
         .execute(&mut *conn)
         .await?;
     }
     Ok(())
+}
+
+/// Prunes retained open emergency PRs belonging to repositories that are no longer selected.
+pub async fn prune_unselected_open_emergency_prs(
+    conn: &mut PgConnection,
+    workspace: &str,
+    selected_repository_uuids: &[&str],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM bitbucket_open_emergency_prs
+         WHERE workspace_id = $1 AND NOT (repository_uuid = ANY($2))",
+    )
+    .bind(workspace)
+    .bind(selected_repository_uuids)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+// ============================================================================
+// Known workspace identities & observed PR authors (325-48)
+// ============================================================================
+
+/// Persists Bitbucket workspace user UUIDs read for `workspace` so retrospective approvals can
+/// verify that `approverBitbucketUuid` names a known identity read for this workspace.
+/// When `complete` is true (members listing completed without failure), prunes stale identities
+/// no longer present in the workspace.
+pub async fn sync_workspace_identities(
+    conn: &mut PgConnection,
+    workspace: &str,
+    identities: &[(String, Option<String>, Option<String>)],
+    complete: bool,
+) -> Result<(), sqlx::Error> {
+    for (user_uuid, account_id, display_name) in identities {
+        sqlx::query(
+            "INSERT INTO bitbucket_workspace_identities
+                 (workspace_id, user_uuid, account_id, display_name, last_seen_at)
+             VALUES ($1, $2, $3, $4, statement_timestamp())
+             ON CONFLICT (workspace_id, user_uuid) DO UPDATE SET
+                 account_id = COALESCE(EXCLUDED.account_id, bitbucket_workspace_identities.account_id),
+                 display_name = COALESCE(EXCLUDED.display_name, bitbucket_workspace_identities.display_name),
+                 last_seen_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(user_uuid)
+        .bind(account_id.as_deref())
+        .bind(display_name.as_deref())
+        .execute(&mut *conn)
+        .await?;
+    }
+    if complete {
+        let uuids: Vec<&str> = identities.iter().map(|(uuid, _, _)| uuid.as_str()).collect();
+        sqlx::query(
+            "DELETE FROM bitbucket_workspace_identities
+             WHERE workspace_id = $1 AND NOT (user_uuid = ANY($2))",
+        )
+        .bind(workspace)
+        .bind(&uuids)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Returns whether `normalized_user_uuid` matches an identity previously read for this workspace.
+pub async fn is_known_workspace_identity(
+    conn: &mut PgConnection,
+    workspace: &str,
+    normalized_user_uuid: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM bitbucket_workspace_identities
+             WHERE workspace_id = $1 AND user_uuid = $2
+         )",
+    )
+    .bind(workspace)
+    .bind(normalized_user_uuid)
+    .fetch_one(conn)
+    .await
+}
+
+/// Records observed PR authors so `POST /retrospective-approvals` refuses self-approvals with 400.
+pub async fn upsert_pr_authors(
+    conn: &mut PgConnection,
+    workspace: &str,
+    authors: &[(&str, i64, String)],
+) -> Result<(), sqlx::Error> {
+    for (repository_uuid, pull_request_id, author_uuid) in authors {
+        if *pull_request_id <= 0 || author_uuid.trim().is_empty() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO bitbucket_pr_authors
+                 (workspace_id, repository_uuid, pull_request_id, author_uuid, updated_at)
+             VALUES ($1, $2, $3, $4, statement_timestamp())
+             ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO UPDATE SET
+                 author_uuid = EXCLUDED.author_uuid,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(*repository_uuid)
+        .bind(*pull_request_id)
+        .bind(author_uuid)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Returns the observed author UUID for `(repository_uuid, pull_request_id)` if the connector has
+/// read that pull request (checking `bitbucket_pr_authors` and `bitbucket_open_emergency_prs`).
+pub async fn observed_pr_author(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_uuid: &str,
+    pull_request_id: i64,
+) -> Result<Option<String>, sqlx::Error> {
+    if let Some(author) = sqlx::query_scalar::<_, String>(
+        "SELECT author_uuid
+         FROM bitbucket_pr_authors
+         WHERE workspace_id = $1
+           AND LOWER(repository_uuid) = LOWER($2)
+           AND pull_request_id = $3",
+    )
+    .bind(workspace)
+    .bind(repository_uuid)
+    .bind(pull_request_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    {
+        return Ok(Some(author));
+    }
+    let from_open = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT observed_pr->'author'->>'uuid'
+         FROM bitbucket_open_emergency_prs
+         WHERE workspace_id = $1
+           AND LOWER(repository_uuid) = LOWER($2)
+           AND pull_request_id = $3",
+    )
+    .bind(workspace)
+    .bind(repository_uuid)
+    .bind(pull_request_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(from_open.flatten().filter(|u| !u.trim().is_empty()))
 }
 
 // ============================================================================
@@ -721,28 +917,33 @@ struct RetrospectiveRow {
     repository_uuid: String,
     pull_request_id: i64,
     approver_member_id: String,
-    approver_bitbucket_uuid: Option<String>,
+    approver_bitbucket_uuid: String,
     approved_at: DateTime<Utc>,
     reason: String,
 }
 
-/// Records an immutable retrospective approval for `(workspace, repository_uuid, pull_request_id)`
-/// using the database's current server timestamp (`statement_timestamp()`). Returns `Ok(None)` if
-/// an approval was already recorded so existing approvals are never silently overwritten.
-pub async fn insert_retrospective_approval(
+/// Records or replaces a validated retrospective approval for
+/// `(workspace, repository_uuid, pull_request_id)` using the database's current server timestamp
+/// (`statement_timestamp()`). A later valid approval replaces an earlier one (`ON CONFLICT DO
+/// UPDATE`) and never locks the record (325-48).
+pub async fn upsert_retrospective_approval(
     conn: &mut PgConnection,
     member: &Member,
     repository_uuid: &str,
     pull_request_id: i64,
-    approver_bitbucket_uuid: Option<&str>,
+    approver_bitbucket_uuid: &str,
     reason: &str,
-) -> Result<Option<RetrospectiveApprovalRecord>, sqlx::Error> {
+) -> Result<RetrospectiveApprovalRecord, sqlx::Error> {
     let row = sqlx::query_as::<_, RetrospectiveRow>(
         "INSERT INTO bitbucket_retrospective_approvals
              (workspace_id, repository_uuid, pull_request_id, approver_member_id,
               approver_bitbucket_uuid, approved_at, reason)
          VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6)
-         ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO NOTHING
+         ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO UPDATE SET
+             approver_member_id = EXCLUDED.approver_member_id,
+             approver_bitbucket_uuid = EXCLUDED.approver_bitbucket_uuid,
+             approved_at = statement_timestamp(),
+             reason = EXCLUDED.reason
          RETURNING repository_uuid, pull_request_id, approver_member_id,
                    approver_bitbucket_uuid, approved_at, reason",
     )
@@ -752,16 +953,16 @@ pub async fn insert_retrospective_approval(
     .bind(&member.member_id)
     .bind(approver_bitbucket_uuid)
     .bind(reason)
-    .fetch_optional(conn)
+    .fetch_one(conn)
     .await?;
-    Ok(row.map(|row| RetrospectiveApprovalRecord {
+    Ok(RetrospectiveApprovalRecord {
         repository_uuid: row.repository_uuid,
         pull_request_id: row.pull_request_id as u64,
         approver_member_id: row.approver_member_id,
-        approver_bitbucket_uuid: row.approver_bitbucket_uuid,
+        approver_bitbucket_uuid: Some(row.approver_bitbucket_uuid),
         approved_at: row.approved_at,
         reason: row.reason,
-    }))
+    })
 }
 
 pub async fn list_retrospective_approvals(
@@ -787,7 +988,7 @@ pub async fn list_retrospective_approvals(
                     repository_uuid: row.repository_uuid,
                     pull_request_id: pr_id,
                     approver_member_id: row.approver_member_id,
-                    approver_bitbucket_uuid: row.approver_bitbucket_uuid,
+                    approver_bitbucket_uuid: Some(row.approver_bitbucket_uuid),
                     approved_at: row.approved_at,
                     reason: row.reason,
                 })

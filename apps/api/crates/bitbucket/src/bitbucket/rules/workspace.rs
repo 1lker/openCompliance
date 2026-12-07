@@ -19,7 +19,7 @@ use crate::{
             WorkspacePermission,
         },
         constants::{
-            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id,
+            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id, valid_email,
             valid_immutable_principal_id, valid_repo_name_or_uuid,
         },
     },
@@ -353,6 +353,7 @@ fn empty_judged(collection: &Collection) -> serde_json::Value {
             owner_count: 0,
             approved_owner_count: 0,
             unapproved_owner_count: 0,
+            unverified_email_owner_count: 0,
             unknown_permission_count: 0,
             listing_complete: false,
         })
@@ -829,6 +830,8 @@ struct WorkspaceAdminsJudged {
     owner_count: u64,
     approved_owner_count: u64,
     unapproved_owner_count: u64,
+    #[serde(default)]
+    unverified_email_owner_count: u64,
     unknown_permission_count: u64,
     listing_complete: bool,
 }
@@ -852,21 +855,28 @@ fn evaluate_workspace_admins_judged(
         return None;
     }
     if settings.names(APPROVED_WORKSPACE_ADMINS.key).is_none() {
-        if payload.approved_owner_count != 0 || payload.unapproved_owner_count != 0 {
+        if payload.approved_owner_count != 0
+            || payload.unapproved_owner_count != 0
+            || payload.unverified_email_owner_count != 0
+        {
             return None;
         }
         return Some(Outcome::InsufficientEvidence);
     }
     let accounted_owners = payload
         .approved_owner_count
-        .checked_add(payload.unapproved_owner_count)?;
+        .checked_add(payload.unapproved_owner_count)?
+        .checked_add(payload.unverified_email_owner_count)?;
     if accounted_owners != payload.owner_count {
         return None;
     }
     if payload.unapproved_owner_count > 0 {
         return Some(Outcome::Failed);
     }
-    if !payload.listing_complete || payload.unknown_permission_count > 0 {
+    if !payload.listing_complete
+        || payload.unknown_permission_count > 0
+        || payload.unverified_email_owner_count > 0
+    {
         return Some(Outcome::InsufficientEvidence);
     }
     Some(Outcome::Passed)
@@ -890,16 +900,28 @@ pub(crate) fn evaluate_workspace_admins(
     bb_workspace_name: &str,
     permissions: &[WorkspacePermission],
     permissions_failure: Option<&CallFailure>,
+    member_emails_failure: Option<&CallFailure>,
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let coverage = match permissions_failure {
+    let approved_setting = settings.names(APPROVED_WORKSPACE_ADMINS.key);
+    let approved_uses_email = approved_setting
+        .as_deref()
+        .is_some_and(|list| list.iter().any(|entry| valid_email(entry)));
+    let email_failure_for_admins = approved_uses_email
+        .then_some(member_emails_failure)
+        .flatten();
+
+    let mut coverage = match permissions_failure {
         Some(failure) => {
             Coverage::interrupted(!permissions.is_empty(), failure.error.coverage_reason())
         }
         None => Coverage::complete(),
     };
+    if let Some(failure) = email_failure_for_admins {
+        coverage = coverage.and(!permissions.is_empty(), failure.error.coverage_reason());
+    }
 
     let mut owners: Vec<&WorkspacePermission> = Vec::new();
     let mut seen_owners: BTreeSet<String> = BTreeSet::new();
@@ -921,8 +943,8 @@ pub(crate) fn evaluate_workspace_admins(
     }
     owners.sort_by(|a, b| a.user_uuid.cmp(&b.user_uuid));
 
-    let approved_setting = settings.names(APPROVED_WORKSPACE_ADMINS.key);
     let mut approved_owner_count: u64 = 0;
+    let mut unverified_email_owner_count: u64 = 0;
     let mut unapproved: Vec<&WorkspacePermission> = Vec::new();
     if let Some(approved) = &approved_setting {
         for owner in &owners {
@@ -937,6 +959,8 @@ pub(crate) fn evaluate_workspace_admins(
                 ],
             ) {
                 approved_owner_count = approved_owner_count.saturating_add(1);
+            } else if owner.email.is_none() && email_failure_for_admins.is_some() {
+                unverified_email_owner_count = unverified_email_owner_count.saturating_add(1);
             } else {
                 unapproved.push(*owner);
             }
@@ -949,8 +973,9 @@ pub(crate) fn evaluate_workspace_admins(
         owner_count: owners.len() as u64,
         approved_owner_count,
         unapproved_owner_count,
+        unverified_email_owner_count,
         unknown_permission_count,
-        listing_complete: permissions_failure.is_none(),
+        listing_complete: permissions_failure.is_none() && email_failure_for_admins.is_none(),
     };
 
     let evaluated = evaluate_workspace_admins_judged(&payload, settings)
@@ -969,6 +994,15 @@ pub(crate) fn evaluate_workspace_admins(
             label: "Workspace permissions listing".to_owned(),
             detail,
             source: SOURCE_WS_PERMISSIONS.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+    if let Some(failure) = email_failure_for_admins {
+        summary.push(Observation {
+            key: "workspace-admin-emails-error".to_owned(),
+            label: "Workspace administrator email correlation".to_owned(),
+            detail: describe_failure(failure),
+            source: SOURCE_MEMBERS.to_owned(),
             observed_at: finished_at,
         });
     }
@@ -1027,7 +1061,7 @@ pub(crate) fn evaluate_workspace_admins(
                     "Cannot verify workspace administrators for {}: the Bitbucket service account must be a workspace administrator to read /permissions.",
                     bb_workspace
                 )
-            } else if let Some(failure) = permissions_failure {
+            } else if let Some(failure) = permissions_failure.or(email_failure_for_admins) {
                 format!(
                     "Cannot verify workspace administrators for {}: {}",
                     bb_workspace,
@@ -1224,11 +1258,11 @@ pub(crate) fn evaluate_accounts_linked(
     }
 
     let hr_has_any_email = hr_roster.is_some_and(|recorded| {
-        recorded
-            .roster
-            .people
-            .iter()
-            .any(|person| person.key(MatchKey::WorkEmail).is_some())
+        recorded.roster.people.iter().any(|person| {
+            person
+                .key(MatchKey::WorkEmail)
+                .is_some_and(|email| valid_email(&email))
+        })
     });
     let email_lookup_complete = member_emails_failure.is_none()
         && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
