@@ -269,15 +269,14 @@ pub(crate) struct Collected {
 /// `connector_check_records.coverage` without degrading overall connection health or failing
 /// `heroku_runs.complete`.
 fn unexpected_run_errors(inputs: &Inputs) -> Vec<SourceError> {
-    let mut errors = Vec::new();
-    let mut push_core = |err: Option<SourceError>| {
+    fn push_core(errors: &mut Vec<SourceError>, err: Option<SourceError>) {
         if let Some(err) = err
             && err != SourceError::PlanNotIncluded
         {
             errors.push(err);
         }
-    };
-    let mut push_optional = |err: Option<SourceError>| {
+    }
+    fn push_optional(errors: &mut Vec<SourceError>, err: Option<SourceError>) {
         if let Some(err) = err
             && !matches!(
                 err,
@@ -286,15 +285,17 @@ fn unexpected_run_errors(inputs: &Inputs) -> Vec<SourceError> {
         {
             errors.push(err);
         }
-    };
+    }
+
+    let mut errors = Vec::new();
 
     // Core endpoints expected under minimal Team `viewer` + Enterprise `view` + `identity`/`read`.
-    push_core(inputs.account_error);
-    push_core(inputs.enterprise_accounts_error);
-    push_core(inputs.teams_error);
-    push_core(inputs.apps_error);
-    push_core(inputs.spaces_error);
-    push_core(inputs.stacks_error);
+    push_core(&mut errors, inputs.account_error);
+    push_core(&mut errors, inputs.enterprise_accounts_error);
+    push_core(&mut errors, inputs.teams_error);
+    push_core(&mut errors, inputs.apps_error);
+    push_core(&mut errors, inputs.spaces_error);
+    push_core(&mut errors, inputs.stacks_error);
     for map in [
         &inputs.enterprise_members_errors,
         &inputs.team_members_errors,
@@ -306,13 +307,13 @@ fn unexpected_run_errors(inputs: &Inputs) -> Vec<SourceError> {
         &inputs.app_features_errors,
     ] {
         for &err in map.values() {
-            push_core(Some(err));
+            push_core(&mut errors, Some(err));
         }
     }
 
     // Elevated-role or calling-account endpoints whose 403 is documented under the minimal preset.
-    push_optional(inputs.oauth_authorizations_error);
-    push_optional(inputs.ssh_keys_error);
+    push_optional(&mut errors, inputs.oauth_authorizations_error);
+    push_optional(&mut errors, inputs.ssh_keys_error);
     for map in [
         &inputs.enterprise_teams_errors,
         &inputs.enterprise_archives_errors,
@@ -328,7 +329,7 @@ fn unexpected_run_errors(inputs: &Inputs) -> Vec<SourceError> {
         &inputs.space_telemetry_drains_errors,
     ] {
         for &err in map.values() {
-            push_optional(Some(err));
+            push_optional(&mut errors, Some(err));
         }
     }
     errors

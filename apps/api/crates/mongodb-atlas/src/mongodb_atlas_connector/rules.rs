@@ -324,6 +324,7 @@ impl Parameters {
     /// - `DiskBackupSnapshotSchedule20240805.restoreWindowDays`: positive non-zero `int32` (`1..=i32::MAX`)
     /// - `ClusterDescriptionProcessArgs20240805.minimumEnabledTlsProtocol`: `TLS1_2` or `TLS1_3`
     /// - IPv4/IPv6 CIDR prefix length (RFC 4632 / RFC 4291): `0..=128`
+    ///
     /// Calendar day/hour offset parameters are bounded by [`max_calendar_offset_days`] /
     /// [`max_calendar_offset_hours`] so `chrono` date arithmetic cannot overflow.
     pub(crate) fn validate(&self) -> Result<(), &'static str> {

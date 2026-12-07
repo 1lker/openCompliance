@@ -1504,7 +1504,8 @@ async fn connect_request_refuses_raw_client_secret_and_exchange_refuses_colon_cl
 async fn parameters_validate_bounds_and_u32_max_never_panics_on_save_or_replay() {
     // 319-3: Every bounded numeric parameter rejects u32::MAX / out-of-range values with an
     // error code naming the parameter.
-    let cases: Vec<(&str, Box<dyn Fn(&mut Parameters)>)> = vec![
+    type ParamCase = (&'static str, Box<dyn Fn(&mut Parameters)>);
+    let cases: Vec<ParamCase> = vec![
         (
             "invalid_leaver_grace_days",
             Box::new(|p| p.leaver_grace_days = Some(u32::MAX)),
@@ -1709,7 +1710,8 @@ async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
     assert!(has_reason(&res, CoverageReason::SourceUnavailable));
 
     // Rule 25 (319-12): every one of the 5 GenAI / Data Explorer flags being None -> InsufficientEvidence.
-    let setters: Vec<Box<dyn Fn(&mut rules::GroupSettings)>> = vec![
+    type GroupSettingsMut = Box<dyn Fn(&mut rules::GroupSettings)>;
+    let setters: Vec<GroupSettingsMut> = vec![
         Box::new(|s| s.is_data_explorer_gen_ai_sample_document_passing_enabled = None),
         Box::new(|s| s.is_data_explorer_gen_ai_features_enabled = None),
         Box::new(|s| s.is_cluster_ai_assistant_enabled = None),

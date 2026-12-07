@@ -1978,7 +1978,7 @@ async fn vendor_schema_allowed_addon_services_archives_and_nullable_arrays_decod
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
 
     let allowed = heroku
-        .team_allowed_addon_services(&token, "northwind-prod", deadline)
+        .team_allowed_addon_services("northwind-prod", &token, deadline)
         .await;
     assert_eq!(allowed.error, None);
     assert_eq!(allowed.items.len(), 2);
@@ -1986,7 +1986,7 @@ async fn vendor_schema_allowed_addon_services_archives_and_nullable_arrays_decod
     assert_eq!(allowed.items[0].name, "heroku-postgresql");
 
     let archives = heroku
-        .enterprise_account_archives(&token, "ent-nw-1", deadline)
+        .enterprise_account_archives("ent-nw-1", &token, deadline)
         .await;
     assert_eq!(archives.error, None);
     assert_eq!(archives.items.len(), 4);
@@ -1995,12 +1995,12 @@ async fn vendor_schema_allowed_addon_services_archives_and_nullable_arrays_decod
         format!("{:04}-{:02}", archives.items[0].year, archives.items[0].month)
     );
 
-    let snis = heroku.app_sni_endpoints(&token, "app-prod-1", deadline).await;
+    let snis = heroku.app_sni_endpoints("app-prod-1", &token, deadline).await;
     assert_eq!(snis.error, None);
     assert!(snis.items[0].domains.is_empty());
     assert!(snis.items[0].ssl_cert.as_ref().unwrap().cert_domains.is_empty());
 
-    let addons = heroku.app_addons(&token, "app-prod-1", deadline).await;
+    let addons = heroku.app_addons("app-prod-1", &token, deadline).await;
     assert_eq!(addons.error, None);
     assert!(addons.items[0].config_vars.is_empty());
 
@@ -2609,12 +2609,12 @@ async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_t
     // 2. Empty, ".", and ".." path segments rejected before any HTTP call.
     for bad_seg in ["", ".", ".."] {
         assert_eq!(
-            heroku.team_members(&token, bad_seg, deadline).await.error,
+            heroku.team_members(bad_seg, &token, deadline).await.error,
             Some(SourceError::InvalidResponse)
         );
         assert_eq!(
             heroku
-                .space_inbound_ruleset(&token, bad_seg, deadline)
+                .space_inbound_ruleset(bad_seg, &token, deadline)
                 .await,
             Err(SourceError::InvalidResponse)
         );

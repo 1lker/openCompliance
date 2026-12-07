@@ -1868,10 +1868,12 @@ async fn rate_limit_retry_after_u64_max_and_zero_storm_do_not_panic_or_spin() {
 
 #[test]
 fn numeric_parameter_bounds_reject_u32_max_and_replay_never_panics() {
+    type ParamCase = (&'static str, fn(&mut Parameters));
+
     let now = Utc::now();
     assert!(full_parameters().validate(now).is_ok());
 
-    let cases: &[(&str, fn(&mut Parameters))] = &[
+    let cases: &[ParamCase] = &[
         ("invalid_maxSpacesKeyAgeDays", |p| {
             p.max_spaces_key_age_days = Some(u32::MAX);
         }),

@@ -791,7 +791,7 @@ impl Render {
         &self,
         token: &ApiKey,
         owner_id: &str,
-        project_ids: &[String],
+        project_ids: &[&str],
         deadline: Instant,
     ) -> Listing<Environment> {
         let mut unique_ids: Vec<&str> = Vec::new();
