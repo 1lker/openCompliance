@@ -7998,7 +7998,7 @@
             }
           },
           "409": {
-            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read",
+            "description": "Token file unreadable, DigitalOcean refused the token, lacks account:read, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8140,7 +8140,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, run already in progress, connection changed during run, or token target changed",
+            "description": "Connector disconnected, run already in progress, connection changed during run, token target changed, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8302,7 +8302,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed",
+            "description": "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, token target changed, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10568,7 +10568,7 @@
             }
           },
           "409": {
-            "description": "Heroku refused the token or token file is unreadable",
+            "description": "Heroku refused the token, token file is unreadable, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10710,7 +10710,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected or another run is already in progress",
+            "description": "Connector disconnected, another run is already in progress, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10872,7 +10872,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, or Heroku refused the token or required scope",
+            "description": "Connector disconnected, Heroku refused the token or required scope, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11495,7 +11495,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11637,7 +11637,7 @@
             }
           },
           "409": {
-            "description": "Connector is disconnected, a run is already in progress, or the connection changed during the run",
+            "description": "Connector is disconnected, collection is paused (collection_paused), a run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11799,7 +11799,7 @@
             }
           },
           "409": {
-            "description": "Connector is disconnected or MongoDB Atlas refused the stored credentials or permissions",
+            "description": "Connector is disconnected, collection is paused (collection_paused), or MongoDB Atlas refused the stored credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12296,7 +12296,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope",
+            "description": "Render refused the API key or required scope, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12448,7 +12448,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress, connector is disconnected, or connection changed during collection",
+            "description": "A run is already in progress, connector is disconnected, connection changed during collection, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12610,7 +12610,7 @@
             }
           },
           "409": {
-            "description": "Render refused the stored API key, required scope, or connector was disconnected",
+            "description": "Render refused the stored API key, required scope, connector was disconnected, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {

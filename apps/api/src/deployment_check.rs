@@ -608,7 +608,10 @@ mod tests {
                 mongodb_atlas: OptionalConfiguration::Configured,
             };
             mutate(&mut report);
-            assert!(!report.ready(), "{label} invalid must make report not ready");
+            assert!(
+                !report.ready(),
+                "{label} invalid must make report not ready"
+            );
             assert_eq!(serde_json::to_value(&report).unwrap()[key], "invalid");
         }
     }
