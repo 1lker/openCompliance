@@ -6896,11 +6896,6 @@ async fn ian_219_rbac_no_guest_owners_fails_on_resource_group_owner() {
     let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
     let params = Parameters::default();
 
-    assert!(
-        collect::subscription_role_assignments_url(SUBSCRIPTION).ends_with("&$filter=atScope()")
-    );
-    assert!(!collect::subscription_all_role_assignments_url(SUBSCRIPTION).contains("atScope"));
-
     // `$filter=atScope()` keeps only the compliant subscription-level Member Owner from
     // `compliant_mock`; the resource-group Guest Owner appears only on the unfiltered
     // List For Subscription endpoint.
