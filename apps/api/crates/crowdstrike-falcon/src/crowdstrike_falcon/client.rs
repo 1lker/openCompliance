@@ -30,7 +30,7 @@ const TOKEN_PATH: &str = "/oauth2/token";
 /// Combined hosts endpoint path (`Hosts: READ`).
 const HOSTS_PATH: &str = "/devices/combined/devices/v1";
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
-const PAGE_LIMIT: &str = "10000";
+pub(crate) const PAGE_LIMIT: usize = 10_000;
 /// Documented lifetime of a Falcon OAuth2 bearer token, in minutes (CrowdStrike reference).
 pub const TOKEN_LIFETIME_MINUTES: u32 = 30;
 
@@ -175,6 +175,8 @@ struct Pagination {
     next: Option<String>,
     #[serde(default, deserialize_with = "deserialize_cursor")]
     offset: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
     #[serde(default)]
     total: Option<usize>,
 }
@@ -436,7 +438,8 @@ impl Falcon {
         url.set_query(None);
         {
             let mut pairs = url.query_pairs_mut();
-            pairs.append_pair("limit", PAGE_LIMIT);
+            let limit = PAGE_LIMIT.to_string();
+            pairs.append_pair("limit", &limit);
             if let Some(cursor) = offset {
                 pairs.append_pair("offset", cursor);
             }
@@ -642,6 +645,15 @@ impl Falcon {
                 };
             };
 
+            let Some(pagination) = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref())
+            else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            };
+
+            let page_len = resources.len();
             let page_empty = resources.is_empty();
             for host in resources {
                 if host.device_id.trim().is_empty() {
@@ -668,29 +680,28 @@ impl Falcon {
                 });
             }
 
-            let pagination = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref());
-            if let Some(total) = pagination.and_then(|meta| meta.total) {
+            if let Some(total) = pagination.total {
                 expected_total = Some(total);
             }
-            let next_cursor = pagination.and_then(|meta| {
-                if let Some(next) = meta.next.clone() {
-                    return Some(next);
-                }
-                let offset = meta.offset.as_deref()?;
+            let next_cursor = if let Some(next) = pagination.next.clone() {
+                Some(next)
+            } else if let Some(offset) = pagination.offset.as_deref() {
                 if page_empty && offset == "0" && expected_total.is_none_or(|total| total == 0) {
-                    return None;
-                }
-                if page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total) {
-                    return None;
-                }
-                if let Some(total) = expected_total
+                    None
+                } else if page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total)
+                {
+                    None
+                } else if let Some(total) = expected_total
                     && seen_ids.len() >= total
                     && ((first && offset == "0") || offset.parse::<usize>().ok() == Some(total))
                 {
-                    return None;
+                    None
+                } else {
+                    Some(offset.to_owned())
                 }
-                Some(offset.to_owned())
-            });
+            } else {
+                None
+            };
             match next_cursor {
                 Some(cursor) => {
                     if !seen_cursors.insert(cursor.clone()) {
@@ -702,7 +713,13 @@ impl Falcon {
                     offset = Some(cursor);
                 }
                 None => {
-                    if expected_total.is_some_and(|total| seen_ids.len() < total) {
+                    let effective_limit = pagination
+                        .limit
+                        .filter(|&limit| limit > 0)
+                        .map_or(PAGE_LIMIT, |limit| limit.min(PAGE_LIMIT));
+                    if expected_total.is_some_and(|total| seen_ids.len() < total)
+                        || (pagination.total.is_none() && page_len >= effective_limit)
+                    {
                         return Listing {
                             items,
                             error: Some(SourceError::PaginationGap),

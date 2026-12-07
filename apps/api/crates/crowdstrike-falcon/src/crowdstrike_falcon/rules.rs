@@ -130,7 +130,8 @@ pub enum SourceError {
     ScopeDenied,
     /// HTTP 429 persisted beyond the retry budget or run deadline.
     RateLimited,
-    /// A later page failed, a cursor repeated, or the listing ended below `meta.pagination.total`.
+    /// A later page failed, `meta.pagination` was absent or null, a cursor repeated, a full page
+    /// stopped without a cursor or `total`, or the listing ended below `meta.pagination.total`.
     PaginationGap,
     /// Network error, timeout or 5xx from CrowdStrike.
     Unavailable,

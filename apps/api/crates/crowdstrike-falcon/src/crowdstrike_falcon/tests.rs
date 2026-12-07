@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::{
     Config, Failure,
-    client::{ClientSecret, retry_after},
+    client::{ClientSecret, PAGE_LIMIT, retry_after},
     observe,
     rules::{
         self, EXCLUDED_SERIAL_NUMBERS, EXCLUDED_SERIALS_PARAMETER, HOSTS_SCOPE, Inputs,
@@ -2480,4 +2480,291 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     let past_zero_receipt = verify_inputs_portable(past_zero, &zero_days_settings);
     assert_eq!(past_zero_receipt.assessment.outcome, Outcome::Failed);
     assert_eq!(past_zero_receipt.assessment.stale, 1);
+}
+
+#[tokio::test]
+async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_closed() {
+    let now = Utc::now();
+    let recent = Some(now - ChronoDuration::hours(1));
+    let recent_rfc3339 = recent.unwrap().to_rfc3339();
+    let settings = settings_with(Some(7), None, Some(vec![]));
+    let one_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
+    );
+    let two_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            roster_device("d1", Some("SN-1"), None, Platform::Macos),
+            roster_device("d2", Some("SN-2"), None, Platform::Windows),
+        ],
+    );
+    let h1 = || host("aid-1", Some("SN-1"), None, recent);
+    let h2 = || host("aid-2", Some("SN-2"), None, recent);
+    let filler_host = |index: usize| {
+        json!({
+            "device_id": format!("aid-filler-{index:05}"),
+            "serial_number": format!("SN-FILLER-{index:05}"),
+            "hostname": format!("filler-{index:05}.northwind.example"),
+            "platform_name": "Mac",
+            "os_version": "macOS 15.1",
+            "agent_version": "7.18.18804.0",
+            "last_seen": recent_rfc3339,
+            "status": "normal",
+            "reduced_functionality_mode": "no"
+        })
+    };
+
+    // 1. Page 1 with `meta` absent, `meta: null`, `meta.pagination` absent, or
+    //    `meta.pagination: null` fails closed as PaginationGap (never falsely Failed on empty
+    //    resources or falsely Passed on matching resources).
+    for (label, body) in [
+        ("meta_absent_empty", json!({ "resources": [], "errors": [] })),
+        (
+            "meta_absent_nonempty",
+            json!({ "resources": [h1()], "errors": [] }),
+        ),
+        (
+            "meta_null",
+            json!({ "meta": null, "resources": [h1()], "errors": [] }),
+        ),
+        (
+            "pagination_absent",
+            json!({ "meta": {}, "resources": [h1()], "errors": [] }),
+        ),
+        (
+            "pagination_null",
+            json!({ "meta": { "pagination": null }, "resources": [h1()], "errors": [] }),
+        ),
+    ] {
+        let fake = FakeFalcon::start().await;
+        fake.set(HOSTS_FIRST_PAGE, vec![Page::ok(body)]);
+        let collected = run_fixture(&fake, Some(one_roster.clone()), &settings).await;
+        assert_eq!(
+            collected.receipt.inputs.hosts_error,
+            Some(SourceError::PaginationGap),
+            "{label}"
+        );
+        assert!(collected.receipt.inputs.hosts.is_empty(), "{label}");
+        assert_eq!(
+            collected.receipt.assessment.coverage,
+            CoverageState::Unknown,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.coverage_reasons,
+            [CoverageReason::PaginationGap],
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
+        assert_eq!(collected.health.state, HealthState::Degraded, "{label}");
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::PaginationGap),
+            "{label}"
+        );
+    }
+
+    // 2. Page 2 with `meta` absent/null or `meta.pagination` absent/null fails closed as
+    //    PaginationGap with Partial coverage preserving page 1's hosts.
+    for (label, page2_body) in [
+        (
+            "p2_meta_absent",
+            json!({ "resources": [h2()], "errors": [] }),
+        ),
+        (
+            "p2_meta_null",
+            json!({ "meta": null, "resources": [h2()], "errors": [] }),
+        ),
+        (
+            "p2_pagination_absent",
+            json!({ "meta": {}, "resources": [h2()], "errors": [] }),
+        ),
+        (
+            "p2_pagination_null",
+            json!({ "meta": { "pagination": null }, "resources": [h2()], "errors": [] }),
+        ),
+    ] {
+        let fake = FakeFalcon::start().await;
+        fake.set(
+            HOSTS_FIRST_PAGE,
+            vec![Page::ok(hosts_page(
+                vec![h1()],
+                Some(json!("p2")),
+                None,
+                None,
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            "/devices/combined/devices/v1?limit=10000&offset=p2",
+            vec![Page::ok(page2_body)],
+        );
+        let collected = run_fixture(&fake, Some(two_roster.clone()), &settings).await;
+        assert_eq!(
+            collected.receipt.inputs.hosts_error,
+            Some(SourceError::PaginationGap),
+            "{label}"
+        );
+        assert_eq!(collected.receipt.inputs.hosts.len(), 1, "{label}");
+        assert_eq!(
+            collected.receipt.assessment.coverage,
+            CoverageState::Partial,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
+    }
+
+    // 3. Full page (PAGE_LIMIT = 10,000 hosts) with no cursor and no `total` fails closed as
+    //    PaginationGap on page 1 and on page 2.
+    let mut full_page = Vec::with_capacity(PAGE_LIMIT);
+    full_page.push(h1());
+    for index in 1..PAGE_LIMIT {
+        full_page.push(filler_host(index));
+    }
+    assert_eq!(full_page.len(), PAGE_LIMIT);
+
+    let full_no_total_p1 = FakeFalcon::start().await;
+    full_no_total_p1.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            full_page.clone(),
+            None,
+            None,
+            None,
+            Vec::new(),
+        ))],
+    );
+    let collected = run_fixture(&full_no_total_p1, Some(one_roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.inputs.hosts_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(collected.receipt.inputs.hosts.len(), PAGE_LIMIT);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        [CoverageReason::PaginationGap]
+    );
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(collected.health.reason, Some(CoverageReason::PaginationGap));
+
+    let full_no_total_p2 = FakeFalcon::start().await;
+    full_no_total_p2.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![h1()],
+            Some(json!("p2-full")),
+            None,
+            None,
+            Vec::new(),
+        ))],
+    );
+    let mut full_page_2 = Vec::with_capacity(PAGE_LIMIT);
+    full_page_2.push(h2());
+    for index in 1..PAGE_LIMIT {
+        full_page_2.push(filler_host(PAGE_LIMIT + index));
+    }
+    full_no_total_p2.set(
+        "/devices/combined/devices/v1?limit=10000&offset=p2-full",
+        vec![Page::ok(hosts_page(
+            full_page_2,
+            None,
+            None,
+            None,
+            Vec::new(),
+        ))],
+    );
+    let collected = run_fixture(&full_no_total_p2, Some(two_roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.inputs.hosts_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. Normal last pages complete cleanly:
+    //    (a) Full page 1 with cursor followed by short last page 2 (no cursor, no `total`) -> Complete + Passed.
+    let normal_last = FakeFalcon::start().await;
+    normal_last.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            full_page.clone(),
+            Some(json!("last-page")),
+            None,
+            None,
+            Vec::new(),
+        ))],
+    );
+    normal_last.set(
+        "/devices/combined/devices/v1?limit=10000&offset=last-page",
+        vec![Page::ok(json!({
+            "meta": { "pagination": { "limit": PAGE_LIMIT } },
+            "resources": [h2()],
+            "errors": []
+        }))],
+    );
+    let (_dir, file) = secret_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        normal_last.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
+    let collected = observe(&config, Some(two_roster), &settings, super::deadline()).await;
+    assert_eq!(collected.receipt.inputs.hosts_error, None);
+    assert_eq!(collected.receipt.inputs.hosts.len(), PAGE_LIMIT + 1);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    verify_portable(&config, &collected);
+
+    //    (b) Exact full single page whose `total` confirms all hosts were read -> Complete + Passed.
+    let exact_total = FakeFalcon::start().await;
+    exact_total.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            full_page,
+            None,
+            None,
+            Some(PAGE_LIMIT),
+            Vec::new(),
+        ))],
+    );
+    let collected = run_fixture(&exact_total, Some(one_roster), &settings).await;
+    assert_eq!(collected.receipt.inputs.hosts_error, None);
+    assert_eq!(collected.receipt.inputs.hosts.len(), PAGE_LIMIT);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.health.state, HealthState::Verified);
 }
