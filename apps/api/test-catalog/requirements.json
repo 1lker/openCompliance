@@ -3752,7 +3752,7 @@
         "file": "tests-azure.json",
         "test": "azure-rbac-no-disabled-accounts"
       },
-      "review": "Evidences that no sign-in-blocked (disabled) user account retains an Azure RBAC role assignment at or above subscription scope, so access rights are revoked when accounts are disabled; asset return and post-termination duties are not read. For the EU packs, removing role assignments from disabled accounts directly evidences NIS2 access-rights management (CIR-11.2.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no sign-in-blocked (disabled) user account retains an Azure RBAC role assignment on a subscription, management group above it, resource group, or individual resource, so access rights are revoked when accounts are disabled; asset return and post-termination duties are not read. For the EU packs, removing role assignments from disabled accounts directly evidences NIS2 access-rights management (CIR-11.2.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3792,7 +3792,7 @@
         "file": "tests-azure.json",
         "test": "azure-rbac-no-guest-owners"
       },
-      "review": "Evidences that no guest or external user account holds the privileged Owner role on a subscription, management group above it, resource group, or individual resource. For the EU packs, restricting privileged Owner access to internal accounts directly evidences NIS2 access-rights and privileged-account restriction (CIR-11.2.2, CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no guest or external user account (including external B2B accounts with userType Member) holds the privileged Owner role on a subscription, management group above it, resource group, or individual resource. For the EU packs, restricting privileged Owner access to internal accounts directly evidences NIS2 access-rights and privileged-account restriction (CIR-11.2.2, CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
