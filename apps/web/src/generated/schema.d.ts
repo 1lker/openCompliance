@@ -1156,6 +1156,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/azure-devops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAzureDevopsConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectAzureDevops"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectAzureDevops"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/repositories/{repositoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideAzureDevopsRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/retrospective-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAzureDevopsRetrospectiveApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runAzureDevopsNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure-devops/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureAzureDevopsSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/azure/runs": {
         parameters: {
             query?: never;
@@ -1198,6 +1310,134 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["verifyAzureConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBitbucketConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBitbucket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBitbucket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/manual-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordBitbucketManualEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/repositories/{repositoryUuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideBitbucketRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/retrospective-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordBitbucketRetrospectiveApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runBitbucketTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bitbucket/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureBitbucketSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1454,6 +1694,118 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["capture_window"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readGitlabConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectGitlab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectGitlab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideGitlabProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/retrospective-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordGitlabRetrospectiveApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runGitlabCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/gitlab/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureGitlabSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6805,6 +7157,203 @@ export interface components {
         AzureCredentialSource: "client_secret" | "client_certificate" | "azure_cli";
         /** @enum {string} */
         AzureCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
+        /**
+         * @description Supported non-OAuth authentication kinds for Azure DevOps Services.
+         * @enum {string}
+         */
+        AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
+        AzureDevopsConnectRequest: {
+            /** @description Loopback test override only (refused in production HTTPS mode). */
+            apiBaseUrl?: string | null;
+            /** @description Optional operator confirmation of organisation auditing policy (`"on"` or `"off"`). */
+            auditingPolicyConfirmed?: string | null;
+            authKind: components["schemas"]["AzureDevopsAuthKind"];
+            clientId?: string | null;
+            /** Format: int32 */
+            intervalHours?: number | null;
+            organization: string;
+            scheduleEnabled?: boolean;
+            /**
+             * @description Client secret, PEM certificate+private key, PAT, or delegated bearer token.
+             *     Omit for `entra_managed_identity`. Sealed at rest via `server_secret`.
+             */
+            secret?: string | null;
+            tenantId?: string | null;
+            /** @description Loopback test override only (refused in production HTTPS mode). */
+            tokenEndpointUrl?: string | null;
+        };
+        AzureDevopsConnectionDetails: {
+            auditingPolicyConfirmed: string | null;
+            authKind: components["schemas"]["AzureDevopsAuthKind"];
+            clientId: string | null;
+            /** Format: date-time */
+            connectedAt: string;
+            connectedBy: components["schemas"]["PersonRef"];
+            disconnected: boolean;
+            /** Format: date-time */
+            disconnectedAt: string | null;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            organization: string;
+            running: boolean;
+            schedule: null | components["schemas"]["AzureDevopsSchedule"];
+            tenantId: string | null;
+        };
+        AzureDevopsConnectionView: {
+            connection: null | components["schemas"]["AzureDevopsConnectionDetails"];
+            encryptionConfigured: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["AzureDevopsRun"];
+            notCovered: components["schemas"]["AzureDevopsNotCoveredRepository"][];
+            repositories: components["schemas"]["AzureDevopsRepository"][];
+            scopes: components["schemas"]["AzureDevopsScopePurpose"][];
+        };
+        /** @enum {string} */
+        AzureDevopsNotCoveredReason: "undecided" | "no_longer_accessible" | "disabled" | "in_maintenance" | "renamed" | "no_production_branch";
+        AzureDevopsNotCoveredRepository: {
+            fullName: string;
+            reasons: components["schemas"]["AzureDevopsNotCoveredReason"][];
+            repositoryId: string;
+        };
+        /** @description Receipt recorded per completed pull request. Replays offline deterministically. */
+        AzureDevopsPrReceipt: {
+            bypassPolicy?: boolean | null;
+            bypassReason?: string | null;
+            closedById?: string | null;
+            /** Format: date-time */
+            closedDate?: string | null;
+            createdById?: string | null;
+            createdByUniqueName?: string | null;
+            emergencyLabelMatched?: string | null;
+            labels: string[];
+            labelsRead: boolean;
+            lastMergeCommit?: string | null;
+            lastMergeSourceCommit?: string | null;
+            outcome: string;
+            /** Format: int64 */
+            pullRequestId: number;
+            repositoryId: string;
+            repositoryName: string;
+            retrospectiveApproval?: null | components["schemas"]["AzureDevopsRetrospectiveApproval"];
+            /** Format: int32 */
+            retrospectiveApprovalDays?: number | null;
+            /** Format: date-time */
+            retrospectiveDeadline?: string | null;
+            reviewers: components["schemas"]["AzureDevopsPrReviewerReceipt"][];
+            targetRefName?: string | null;
+            verdict: components["schemas"]["AzureDevopsPrVerdict"];
+        };
+        AzureDevopsPrReviewerReceipt: {
+            hasDeclined?: boolean | null;
+            id?: string | null;
+            isContainer?: boolean | null;
+            isRequired?: boolean | null;
+            uniqueName?: string | null;
+            /** Format: int32 */
+            vote?: number | null;
+            votedFor: string[];
+        };
+        /**
+         * @description Exact verdict for one completed pull request.
+         * @enum {string}
+         */
+        AzureDevopsPrVerdict: "approved" | "emergency_retro_approved" | "creator_only_approval" | "group_only_approval" | "unapproved" | "rejected_by_reviewer" | "emergency_past_deadline" | "emergency_inside_window" | "missing_emergency_label_setting" | "missing_retro_approval_time_setting" | "labels_unreadable" | "missing_required_fields";
+        AzureDevopsRepository: {
+            accessible: boolean;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedName: string | null;
+            decision: string | null;
+            defaultBranch: string | null;
+            isDisabled: boolean | null;
+            isFork: boolean | null;
+            isInMaintenance: boolean | null;
+            /** Format: date-time */
+            lastSeenAt: string;
+            name: string;
+            outOfScopeReason: string | null;
+            productionBranch: string | null;
+            projectId: string;
+            projectName: string;
+            repositoryId: string;
+            webUrl: string | null;
+        };
+        /** @enum {string} */
+        AzureDevopsRepositoryDecision: "selected" | "out_of_scope";
+        AzureDevopsRepositoryDecisionRequest: {
+            decision: components["schemas"]["AzureDevopsRepositoryDecision"];
+            /** @description Production branch ref or short branch name (e.g. `"main"` or `"refs/heads/main"`). */
+            productionBranch?: string | null;
+            /** @description Required when `decision` is `out_of_scope`. */
+            reason?: string | null;
+        };
+        /** @description Retrospective approval recorded in Open Compliance for one emergency pull request. */
+        AzureDevopsRetrospectiveApproval: {
+            /** Format: date-time */
+            approvedAt: string;
+            approverAdoId?: string | null;
+            approverMemberId: string;
+            reason: string;
+        };
+        AzureDevopsRetrospectiveApprovalRequest: {
+            /** Format: date-time */
+            approvedAt?: string | null;
+            /** @description Optional Azure DevOps user ID or uniqueName of the approver for creator-exclusion checks. */
+            approverAdoId?: string | null;
+            /** Format: int64 */
+            pullRequestId: number;
+            reason: string;
+            repositoryId: string;
+        };
+        AzureDevopsRun: {
+            checks: components["schemas"]["AzureDevopsRunCheck"][];
+            complete: boolean;
+            failure: string | null;
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: int64 */
+            id: number;
+            organization: string;
+            receipt: components["schemas"]["AzureDevopsRunReceipt"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: string;
+        };
+        /** @description Summary of one check stored in `azure_devops_runs.checks`. */
+        AzureDevopsRunCheck: {
+            checkId: string;
+            coverage: string;
+            outcome: string;
+            ruleId: string;
+            targetId: string;
+            targetName: string;
+        };
+        /** @description Offline-replayable receipt stored in `azure_devops_runs.receipt`. Never holds secrets. */
+        AzureDevopsRunReceipt: {
+            entries: Record<string, never>[];
+            /** Format: date-time */
+            finishedAt: string;
+            organization: string;
+            prReceipts: components["schemas"]["AzureDevopsPrReceipt"][];
+            /** Format: date-time */
+            startedAt: string;
+        };
+        AzureDevopsSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        AzureDevopsScheduleRequest: {
+            /** @description Optional update to operator confirmation of organisation auditing (`"on"`, `"off"`, or null). */
+            auditingPolicyConfirmed?: string | null;
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        AzureDevopsScopePurpose: {
+            purpose: string;
+            scope: string;
+        };
         AzureRun: {
             /** @description Whether every subscription and every test read its full scope. Empty while running. */
             complete: boolean | null;
@@ -6886,6 +7435,211 @@ export interface components {
             /** @description Reuse this token only when retrying the same action. */
             requestId: string;
             workspaceId: string;
+        };
+        /** @description Request to connect a Bitbucket Cloud workspace with a scoped read-only API token. */
+        BitbucketConnectRequest: {
+            /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
+            accountEmail?: string | null;
+            /** @description Optional API origin override; production only accepts `https://api.bitbucket.org`. */
+            apiBaseUrl?: string | null;
+            /** @description Scoped API token of a dedicated read-only service account (never an app password). */
+            apiToken: string;
+            /** @description Bitbucket Cloud workspace slug. */
+            bbWorkspace: string;
+            /**
+             * Format: int32
+             * @description Optional scheduled collection cadence in hours (1..=168).
+             */
+            intervalHours?: number | null;
+            /** @description Whether scheduled collection starts immediately. */
+            scheduleEnabled?: boolean;
+        };
+        /** @description Active or disconnected Bitbucket Cloud connection summary (never includes the token). */
+        BitbucketConnectionDetails: {
+            accountEmail: string | null;
+            apiBaseUrl: string;
+            bbWorkspace: string;
+            connected: boolean;
+            /** Format: date-time */
+            connectedAt: string;
+            connectedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            disconnectedAt: string | null;
+            disconnectedBy: null | components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            intervalHours: number | null;
+            /** Format: date-time */
+            nextDueAt: string | null;
+            scheduleEnabled: boolean;
+        };
+        /** @description Full Bitbucket Cloud connector state returned to operators. */
+        BitbucketConnectionView: {
+            connection: null | components["schemas"]["BitbucketConnectionDetails"];
+            encryptionConfigured: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["BitbucketRunSummary"];
+            manualEvidence: components["schemas"]["BitbucketManualEvidenceRecord"][];
+            notCovered: components["schemas"]["BitbucketRepositoryNotCovered"][];
+            repositories: components["schemas"]["BitbucketRepositoryView"][];
+            requiredScopes: components["schemas"]["BitbucketScopePurpose"][];
+            retrospectiveApprovals: components["schemas"]["BitbucketRetrospectiveApprovalRecord"][];
+        };
+        /** @description Request to mark a Bitbucket Cloud repository selected (in scope) or out of scope. */
+        BitbucketDecideRepositoryRequest: {
+            decision: components["schemas"]["BitbucketRepositoryDecision"];
+            /** @description Required explanation when `decision` is `out_of_scope`. */
+            outOfScopeReason?: string | null;
+            /** @description Confirmed production branch name when `decision` is `selected`. */
+            productionBranch?: string | null;
+        };
+        /**
+         * @description Allowed manual evidence outcomes for the three admin-only Bitbucket Cloud checks.
+         * @enum {string}
+         */
+        BitbucketManualEvidenceOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description A manual evidence record stored for one of the three admin-only Bitbucket Cloud checks. */
+        BitbucketManualEvidenceRecord: {
+            custodianRef: string;
+            digest: string;
+            /** Format: date */
+            evidenceDate: string;
+            /** Format: int64 */
+            evidenceDocumentId: number | null;
+            /** Format: int64 */
+            id: number;
+            notes: string | null;
+            outcome: string;
+            productionBranch: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+            ruleId: string;
+            targetId: string;
+            targetName: string;
+            title: string;
+        };
+        /** @description Request to record manual evidence for one of the three admin-only Bitbucket Cloud tests. */
+        BitbucketManualEvidenceRequest: {
+            custodianRef: string;
+            digest: string;
+            /** Format: date */
+            evidenceDate: string;
+            /**
+             * Format: int64
+             * @description Optional ID of an uploaded PNG/JPEG/PDF screenshot in Open Compliance Evidence documents.
+             */
+            evidenceDocumentId?: number | null;
+            notes?: string | null;
+            outcome: components["schemas"]["BitbucketManualEvidenceOutcome"];
+            /** @description Production branch covered (required for the two repository rules; omitted for workspace 2SV). */
+            productionBranch?: string | null;
+            ruleId: string;
+            /**
+             * @description Repository UUID (for branch restriction / required approval rules) or Bitbucket workspace
+             *     slug (for `bitbucket-workspace-2fa-required`).
+             */
+            targetId: string;
+            title: string;
+        };
+        /**
+         * @description Why a repository appears in the Bitbucket "not covered" list (following GitHub IAN-89).
+         * @enum {string}
+         */
+        BitbucketNotCoveredChange: "undecided" | "not_listed_for_token" | "renamed";
+        /**
+         * @description Operator decision on a Bitbucket Cloud repository.
+         * @enum {string}
+         */
+        BitbucketRepositoryDecision: "selected" | "out_of_scope";
+        /** @description One repository requiring operator attention in the "not covered" list. */
+        BitbucketRepositoryNotCovered: {
+            change: components["schemas"]["BitbucketNotCoveredChange"];
+            detail: string;
+            fullName: string;
+            previousName: string | null;
+            repositoryUuid: string;
+        };
+        /** @description Repository view returned on `GET /api/connectors/bitbucket`. */
+        BitbucketRepositoryView: {
+            accessible: boolean;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedName: string | null;
+            decision: null | components["schemas"]["BitbucketRepositoryDecision"];
+            fullName: string;
+            isPrivate: boolean;
+            /** Format: date-time */
+            lastSeenAt: string;
+            mainBranch: string | null;
+            outOfScopeReason: string | null;
+            productionBranch: string | null;
+            repositoryUuid: string;
+            slug: string;
+        };
+        /** @description A retrospective approval recorded in Open Compliance for an emergency pull request. */
+        BitbucketRetrospectiveApprovalRecord: {
+            /** Format: date-time */
+            approvedAt: string;
+            approverBitbucketUuid: string | null;
+            approverMemberId: string;
+            /** Format: int64 */
+            pullRequestId: number;
+            reason: string;
+            repositoryUuid: string;
+        };
+        /** @description Request to record an independent retrospective approval for an emergency pull request. */
+        BitbucketRetrospectiveApprovalRequest: {
+            /**
+             * Format: date-time
+             * @description When the retrospective approval was granted (defaults to current UTC time).
+             */
+            approvedAt?: string | null;
+            /** @description Optional Bitbucket user UUID of the retrospective approver (checked against PR author). */
+            approverBitbucketUuid?: string | null;
+            /** Format: int64 */
+            pullRequestId: number;
+            reason: string;
+            repositoryUuid: string;
+        };
+        /**
+         * @description Top-level failure category recorded on `bitbucket_runs`.
+         * @enum {string}
+         */
+        BitbucketRunFailure: "token_unreadable" | "token_refused" | "scope_denied" | "rate_limited" | "unavailable";
+        /** @description Summary of the latest Bitbucket Cloud collection run. */
+        BitbucketRunSummary: {
+            bbWorkspace: string;
+            checks: components["schemas"]["BitbucketTestResult"][];
+            complete: boolean;
+            failure: null | components["schemas"]["BitbucketRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            startedAt: string;
+            trigger: string;
+        };
+        /** @description Request to configure the Bitbucket Cloud scheduled collection cadence. */
+        BitbucketScheduleRequest: {
+            /** Format: int32 */
+            intervalHours?: number | null;
+            scheduleEnabled: boolean;
+        };
+        /** @description One required read-only Bitbucket Cloud API scope and why the connector needs it. */
+        BitbucketScopePurpose: {
+            reason: string;
+            scope: string;
+        };
+        /** @description One check recorded inside a Bitbucket Cloud run. */
+        BitbucketTestResult: {
+            checkId: string;
+            description: string;
+            outcome: string;
+            ruleId: string;
+            targetId: string;
+            targetName: string;
         };
         BreachAssessment: {
             /** Format: int64 */
@@ -7770,7 +8524,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "azure_devops" | "bitbucket" | "gitlab";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -10917,6 +11671,168 @@ export interface components {
         GitHubWindowSampleResponse: {
             access: components["schemas"]["Member"];
             githubWindowSample: components["schemas"]["GitHubWindowSample"];
+        };
+        /** @description Request body for `POST /api/connectors/gitlab/connect`. Custom `Debug` redacts secret fields. */
+        GitlabConnectRequest: {
+            /** @description GitLab base URL (`https://gitlab.com` when omitted, or self-managed HTTPS origin). */
+            baseUrl?: string | null;
+            /** @description Optional PEM-encoded private CA certificate bundle for self-managed GitLab TLS trust. */
+            caCertPem?: string | null;
+            /**
+             * Format: int32
+             * @description Optional schedule interval in hours (1..=168). Required when `scheduleEnabled` is true.
+             */
+            intervalHours?: number | null;
+            scheduleEnabled?: boolean;
+            /** @description Project or group access token holding exclusively the `read_api` scope. */
+            token: string;
+            /**
+             * Format: int32
+             * @description Optional days before token expiry to surface a health warning without affecting checks.
+             */
+            tokenExpiryWarningDays?: number | null;
+        };
+        /**
+         * @description Public connection metadata returned by `GET /api/connectors/gitlab`. Never includes secret bytes
+         *     or raw private CA PEM contents.
+         */
+        GitlabConnectionDetails: {
+            baseUrl: string;
+            /** Format: date-time */
+            connectedAt: string;
+            connectedByMemberId: string;
+            /** Format: date-time */
+            disconnectedAt: string | null;
+            hasPrivateCa: boolean;
+            /** Format: int32 */
+            intervalHours: number | null;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            scheduleEnabled: boolean;
+            /** Format: date-time */
+            tokenExpiresAt: string | null;
+            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            /** Format: int32 */
+            tokenExpiryWarningDays: number | null;
+            tokenName: string | null;
+            tokenScopes: string[];
+        };
+        /** @description Top-level status payload for the GitLab connector. */
+        GitlabConnectionStatus: {
+            configured: boolean;
+            connected: boolean;
+            connection: null | components["schemas"]["GitlabConnectionDetails"];
+            health: components["schemas"]["ConnectorHealth"];
+            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
+            latestRun: null | components["schemas"]["GitlabRunSummary"];
+            projects: components["schemas"]["GitlabProjectRecord"][];
+            requiredScopes: string[];
+        };
+        /** @description Request body for `POST /api/connectors/gitlab/projects/{projectId}`. */
+        GitlabDecideProjectRequest: {
+            /** @description Either `"selected"` or `"out_of_scope"`. */
+            decision: string;
+            /** @description Required when `decision` is `"out_of_scope"`. */
+            outOfScopeReason?: string | null;
+            /** @description Optional override for the production branch name (defaults to GitLab `default_branch`). */
+            productionBranch?: string | null;
+        };
+        /** @description Response body for `POST /api/connectors/gitlab/projects/{projectId}`. */
+        GitlabProjectDecisionResponse: {
+            project: components["schemas"]["GitlabProjectRecord"];
+            reachable: boolean;
+            unreachableReason: string | null;
+        };
+        /** @description Stored GitLab project decision row. */
+        GitlabProjectRecord: {
+            accessible: boolean;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedByMemberId: string | null;
+            decision: string;
+            defaultBranch: string | null;
+            /** Format: date-time */
+            lastSeenAt: string;
+            outOfScopeReason: string | null;
+            pathWithNamespace: string;
+            productionBranch: string | null;
+            /** Format: int64 */
+            projectId: number;
+        };
+        /** @description Summary of one recorded check inside a GitLab collection run. */
+        GitlabRecordedCheck: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            outcome: string;
+            /** Format: int64 */
+            projectId: number;
+            projectPath: string;
+            reusedWindow: boolean;
+            ruleId: string;
+        };
+        /** @description Retrospective approval recorded in Open Compliance for an emergency-labeled merge request. */
+        GitlabRetrospectiveApprovalReceipt: {
+            /** Format: date-time */
+            approvedAt: string;
+            approverEmail: string | null;
+            approverGitlabUsername: string | null;
+            approverMemberId: string;
+            reason: string;
+        };
+        /** @description Request body for `POST /api/connectors/gitlab/retrospective-approvals`. */
+        GitlabRetrospectiveApprovalRequest: {
+            /** Format: date-time */
+            approvedAt?: string | null;
+            approverGitlabUsername?: string | null;
+            /** Format: int64 */
+            mergeRequestIid: number;
+            /** Format: int64 */
+            projectId: number;
+            reason: string;
+        };
+        /** @description Optional request body for `POST /api/connectors/gitlab/runs`. */
+        GitlabRunRequest: {
+            /** Format: date-time */
+            windowFrom?: string | null;
+            /** Format: date-time */
+            windowUntil?: string | null;
+        };
+        /** @description Stored GitLab run summary returned by API endpoints. */
+        GitlabRunSummary: {
+            baseUrl: string;
+            checks: components["schemas"]["GitlabRecordedCheck"][];
+            complete: boolean;
+            failure: string | null;
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: int64 */
+            id: number;
+            requestedByMemberId: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            trigger: string;
+        };
+        /** @description Request body for `POST /api/connectors/gitlab/schedule`. */
+        GitlabScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours?: number | null;
+            /** Format: int32 */
+            tokenExpiryWarningDays?: number | null;
+        };
+        /**
+         * @description Health warning surfaced when the GitLab access token approaches or passes expiry.
+         *     Never alters any check result or outcome.
+         */
+        GitlabTokenExpiryWarning: {
+            /** Format: int64 */
+            daysRemaining: number;
+            /** Format: date-time */
+            expiresAt: string;
+            message: string;
+            /** Format: int32 */
+            warningThresholdDays: number;
         };
         /** @description The receipt of one administrator collection. */
         GoogleAdminReceipt: {
@@ -23782,6 +24698,435 @@ export interface operations {
             };
         };
     };
+    readAzureDevopsConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Azure DevOps connection, repositories, not-covered list, latest run and health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    connectAzureDevops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureDevopsConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Azure DevOps connected and verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsConnectionView"];
+                };
+            };
+            /** @description Invalid request or credential refused */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access, origin, or Azure DevOps permission refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Server encryption secret required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Azure DevOps rate limited the verification request */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Azure DevOps could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectAzureDevops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Azure DevOps disconnected; sealed credential wiped and schedule stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No active Azure DevOps connection for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideAzureDevopsRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Azure DevOps repository GUID */
+                repositoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureDevopsRepositoryDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Repository scope decision recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsRepository"];
+                };
+            };
+            /** @description Invalid decision, branch, or missing out-of-scope reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Repository not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAzureDevopsRetrospectiveApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureDevopsRetrospectiveApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Retrospective approval recorded for an emergency pull request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsRetrospectiveApproval"];
+                };
+            };
+            /** @description Invalid pull request ID or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Repository not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runAzureDevopsNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Azure DevOps collection run started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Azure DevOps connection for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Run already in progress, connector disconnected, or encryption secret missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureAzureDevopsSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureDevopsScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Azure DevOps schedule updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureDevopsConnectionView"];
+                };
+            };
+            /** @description Invalid schedule interval or auditing confirmation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No active Azure DevOps connection for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     runAzureTests: {
         parameters: {
             query?: never;
@@ -23954,6 +25299,477 @@ export interface operations {
             };
             /** @description The connector is disconnected, or was disconnected while it was verified */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readBitbucketConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bitbucket Cloud connection state, repositories, manual evidence, retrospective approvals, latest run, and health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    connectBitbucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Connected Bitbucket Cloud workspace and synced initial repository listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Invalid Bitbucket workspace, token, email, API origin, or schedule */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Encryption secret missing, token refused (401), scope denied (403), or workspace not found */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bitbucket Cloud rate limited or unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectBitbucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected Bitbucket Cloud, wiped sealed token, and stopped scheduled collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No active Bitbucket Cloud connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordBitbucketManualEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketManualEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded manual evidence for an admin-only Bitbucket Cloud rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketManualEvidenceRecord"];
+                };
+            };
+            /** @description Invalid rule ID, branch, date, title, custodian reference, digest, or notes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target repository, Bitbucket workspace, or evidence document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideBitbucketRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Immutable Bitbucket repository UUID */
+                repositoryUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketDecideRepositoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded repository scope decision and production branch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Invalid repository UUID, production branch, or out-of-scope reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Repository not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordBitbucketRetrospectiveApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketRetrospectiveApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded retrospective approval for an emergency pull request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketRetrospectiveApprovalRecord"];
+                };
+            };
+            /** @description Invalid repository UUID, pull request ID, approver UUID, or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Repository not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runBitbucketTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed on-demand Bitbucket Cloud collection run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No active Bitbucket Cloud connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Encryption secret missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Run could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureBitbucketSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated Bitbucket Cloud schedule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnectionView"];
+                };
+            };
+            /** @description Invalid interval or schedule state */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No active Bitbucket Cloud connection in this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25152,6 +26968,379 @@ export interface operations {
             };
         };
     };
+    readGitlabConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GitLab connection status, selected projects, latest run and health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabConnectionStatus"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectGitlab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitlabConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description GitLab connection verified and saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabConnectionStatus"];
+                };
+            };
+            /** @description Invalid GitLab URL, private CA PEM, token, or scope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required or GitLab refused token; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required or missing read_api scope; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Server encryption secret required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab rate limited requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab unreachable or TLS verification failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectGitlab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GitLab disconnected and collection stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabConnectionStatus"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab is not connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideGitlabProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Immutable numeric GitLab project ID */
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitlabDecideProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description GitLab project selection updated with live reachability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabProjectDecisionResponse"];
+                };
+            };
+            /** @description Invalid project ID or decision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab is not connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Server encryption secret required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recordGitlabRetrospectiveApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitlabRetrospectiveApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Retrospective approval recorded for emergency merge request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabRetrospectiveApprovalReceipt"];
+                };
+            };
+            /** @description Invalid project ID, merge request IID, or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab is not connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runGitlabCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitlabRunRequest"];
+            };
+        };
+        responses: {
+            /** @description GitLab collection run completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabRunSummary"];
+                };
+            };
+            /** @description Invalid collection window */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab is not connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Server encryption secret required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    configureGitlabSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitlabScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description GitLab schedule updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabConnectionStatus"];
+                };
+            };
+            /** @description Invalid schedule interval or expiry warning days */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitLab is not connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getGoogleCloudConnection: {
         parameters: {
             query?: never;
@@ -25903,7 +28092,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab */
                 provider: string;
             };
             cookie?: never;
@@ -25953,7 +28142,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab */
                 provider: string;
             };
             cookie?: never;
@@ -26003,7 +28192,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab */
                 provider: string;
             };
             cookie?: never;
@@ -26075,7 +28264,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab */
                 provider: string;
             };
             cookie?: never;
@@ -26156,7 +28345,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab */
                 provider: string;
             };
             cookie?: never;

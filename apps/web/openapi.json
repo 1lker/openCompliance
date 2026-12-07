@@ -7666,6 +7666,504 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/azure-devops": {
+      "get": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "readAzureDevopsConnection",
+        "responses": {
+          "200": {
+            "description": "Azure DevOps connection, repositories, not-covered list, latest run and health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/connect": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "connectAzureDevops",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureDevopsConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Azure DevOps connected and verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access, origin, or Azure DevOps permission refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Server encryption secret required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Azure DevOps rate limited the verification request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Azure DevOps could not be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/disconnect": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "disconnectAzureDevops",
+        "responses": {
+          "200": {
+            "description": "Azure DevOps disconnected; sealed credential wiped and schedule stopped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active Azure DevOps connection for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/repositories/{repositoryId}": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "decideAzureDevopsRepository",
+        "parameters": [
+          {
+            "name": "repositoryId",
+            "in": "path",
+            "description": "Azure DevOps repository GUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureDevopsRepositoryDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Repository scope decision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsRepository"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, branch, or missing out-of-scope reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/retrospective-approvals": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "recordAzureDevopsRetrospectiveApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureDevopsRetrospectiveApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Retrospective approval recorded for an emergency pull request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsRetrospectiveApproval"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pull request ID or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/runs": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "runAzureDevopsNow",
+        "responses": {
+          "202": {
+            "description": "Azure DevOps collection run started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Azure DevOps connection for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Run already in progress, connector disconnected, or encryption secret missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure-devops/schedule": {
+      "post": {
+        "tags": [
+          "azure_devops::routes"
+        ],
+        "operationId": "configureAzureDevopsSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureDevopsScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Azure DevOps schedule updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureDevopsConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule interval or auditing confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active Azure DevOps connection for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/azure/runs": {
       "post": {
         "tags": [
@@ -7857,6 +8355,555 @@
           },
           "409": {
             "description": "The connector is disconnected, or was disconnected while it was verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket": {
+      "get": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "readBitbucketConnection",
+        "responses": {
+          "200": {
+            "description": "Bitbucket Cloud connection state, repositories, manual evidence, retrospective approvals, latest run, and health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/connect": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "connectBitbucket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BitbucketConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Connected Bitbucket Cloud workspace and synced initial repository listing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Bitbucket workspace, token, email, API origin, or schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Encryption secret missing, token refused (401), scope denied (403), or workspace not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bitbucket Cloud rate limited or unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/disconnect": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "disconnectBitbucket",
+        "responses": {
+          "200": {
+            "description": "Disconnected Bitbucket Cloud, wiped sealed token, and stopped scheduled collection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active Bitbucket Cloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/manual-evidence": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "recordBitbucketManualEvidence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BitbucketManualEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded manual evidence for an admin-only Bitbucket Cloud rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketManualEvidenceRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid rule ID, branch, date, title, custodian reference, digest, or notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target repository, Bitbucket workspace, or evidence document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/repositories/{repositoryUuid}": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "decideBitbucketRepository",
+        "parameters": [
+          {
+            "name": "repositoryUuid",
+            "in": "path",
+            "description": "Immutable Bitbucket repository UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BitbucketDecideRepositoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded repository scope decision and production branch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid repository UUID, production branch, or out-of-scope reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/retrospective-approvals": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "recordBitbucketRetrospectiveApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BitbucketRetrospectiveApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded retrospective approval for an emergency pull request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketRetrospectiveApprovalRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid repository UUID, pull request ID, approver UUID, or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/runs": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "runBitbucketTests",
+        "responses": {
+          "200": {
+            "description": "Completed on-demand Bitbucket Cloud collection run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active Bitbucket Cloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Encryption secret missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Run could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bitbucket/schedule": {
+      "post": {
+        "tags": [
+          "bitbucket::routes"
+        ],
+        "operationId": "configureBitbucketSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BitbucketScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated Bitbucket Cloud schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BitbucketConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval or schedule state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active Bitbucket Cloud connection in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -9225,6 +10272,305 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/gitlab": {
+      "get": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "readGitlabConnection",
+        "responses": {
+          "200": {
+            "description": "GitLab connection status, selected projects, latest run and health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabConnectionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "Unavailable in the public demo"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/connect": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "connectGitlab",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitlabConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "GitLab connection verified and saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabConnectionStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid GitLab URL, private CA PEM, token, or scope"
+          },
+          "401": {
+            "description": "Sign-in required or GitLab refused token; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required or missing read_api scope; or the route does not admit the member's role"
+          },
+          "409": {
+            "description": "Server encryption secret required"
+          },
+          "429": {
+            "description": "GitLab rate limited requests"
+          },
+          "502": {
+            "description": "GitLab unreachable or TLS verification failed"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/disconnect": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "disconnectGitlab",
+        "responses": {
+          "200": {
+            "description": "GitLab disconnected and collection stopped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabConnectionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "GitLab is not connected"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/projects/{projectId}": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "decideGitlabProject",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Immutable numeric GitLab project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitlabDecideProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "GitLab project selection updated with live reachability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabProjectDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid project ID or decision"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "GitLab is not connected"
+          },
+          "409": {
+            "description": "Server encryption secret required"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/retrospective-approvals": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "recordGitlabRetrospectiveApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitlabRetrospectiveApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retrospective approval recorded for emergency merge request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabRetrospectiveApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid project ID, merge request IID, or reason"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "GitLab is not connected"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/runs": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "runGitlabCollection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitlabRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "GitLab collection run completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabRunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid collection window"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "GitLab is not connected"
+          },
+          "409": {
+            "description": "Server encryption secret required"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/gitlab/schedule": {
+      "post": {
+        "tags": [
+          "gitlab::routes"
+        ],
+        "operationId": "configureGitlabSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitlabScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "GitLab schedule updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabConnectionStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule interval or expiry warning days"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "GitLab is not connected"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/google-cloud": {
       "get": {
         "tags": [
@@ -10014,7 +11360,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab",
             "required": true,
             "schema": {
               "type": "string"
@@ -10076,7 +11422,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab",
             "required": true,
             "schema": {
               "type": "string"
@@ -10138,7 +11484,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab",
             "required": true,
             "schema": {
               "type": "string"
@@ -10230,7 +11576,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab",
             "required": true,
             "schema": {
               "type": "string"
@@ -10332,7 +11678,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab",
             "required": true,
             "schema": {
               "type": "string"
@@ -44207,6 +45553,829 @@
           "unavailable"
         ]
       },
+      "AzureDevopsAuthKind": {
+        "type": "string",
+        "description": "Supported non-OAuth authentication kinds for Azure DevOps Services.",
+        "enum": [
+          "entra_client_secret",
+          "entra_client_certificate",
+          "entra_managed_identity",
+          "pat",
+          "delegated_token"
+        ]
+      },
+      "AzureDevopsConnectRequest": {
+        "type": "object",
+        "required": [
+          "organization",
+          "authKind"
+        ],
+        "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loopback test override only (refused in production HTTPS mode)."
+          },
+          "auditingPolicyConfirmed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional operator confirmation of organisation auditing policy (`\"on\"` or `\"off\"`)."
+          },
+          "authKind": {
+            "$ref": "#/components/schemas/AzureDevopsAuthKind"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "scheduleEnabled": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Client secret, PEM certificate+private key, PAT, or delegated bearer token.\nOmit for `entra_managed_identity`. Sealed at rest via `server_secret`."
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loopback test override only (refused in production HTTPS mode)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AzureDevopsConnectionDetails": {
+        "type": "object",
+        "required": [
+          "organization",
+          "authKind",
+          "tenantId",
+          "clientId",
+          "auditingPolicyConfirmed",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "disconnected",
+          "disconnectedAt",
+          "connectedAt",
+          "connectedBy"
+        ],
+        "properties": {
+          "auditingPolicyConfirmed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authKind": {
+            "$ref": "#/components/schemas/AzureDevopsAuthKind"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "disconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureDevopsSchedule"
+              }
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AzureDevopsConnectionView": {
+        "type": "object",
+        "required": [
+          "encryptionConfigured",
+          "connection",
+          "health",
+          "scopes",
+          "repositories",
+          "notCovered",
+          "latestRun"
+        ],
+        "properties": {
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureDevopsConnectionDetails"
+              }
+            ]
+          },
+          "encryptionConfigured": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureDevopsRun"
+              }
+            ]
+          },
+          "notCovered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsNotCoveredRepository"
+            }
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsRepository"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsScopePurpose"
+            }
+          }
+        }
+      },
+      "AzureDevopsNotCoveredReason": {
+        "type": "string",
+        "enum": [
+          "undecided",
+          "no_longer_accessible",
+          "disabled",
+          "in_maintenance",
+          "renamed",
+          "no_production_branch"
+        ]
+      },
+      "AzureDevopsNotCoveredRepository": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "fullName",
+          "reasons"
+        ],
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsNotCoveredReason"
+            }
+          },
+          "repositoryId": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureDevopsPrReceipt": {
+        "type": "object",
+        "description": "Receipt recorded per completed pull request. Replays offline deterministically.",
+        "required": [
+          "pullRequestId",
+          "repositoryId",
+          "repositoryName",
+          "reviewers",
+          "labelsRead",
+          "labels",
+          "verdict",
+          "outcome"
+        ],
+        "properties": {
+          "bypassPolicy": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "bypassReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdByUniqueName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emergencyLabelMatched": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labelsRead": {
+            "type": "boolean"
+          },
+          "lastMergeCommit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastMergeSourceCommit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "pullRequestId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repositoryId": {
+            "type": "string"
+          },
+          "repositoryName": {
+            "type": "string"
+          },
+          "retrospectiveApproval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureDevopsRetrospectiveApproval"
+              }
+            ]
+          },
+          "retrospectiveApprovalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "retrospectiveDeadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsPrReviewerReceipt"
+            }
+          },
+          "targetRefName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/AzureDevopsPrVerdict"
+          }
+        }
+      },
+      "AzureDevopsPrReviewerReceipt": {
+        "type": "object",
+        "required": [
+          "votedFor"
+        ],
+        "properties": {
+          "hasDeclined": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isContainer": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "uniqueName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vote": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "votedFor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AzureDevopsPrVerdict": {
+        "type": "string",
+        "description": "Exact verdict for one completed pull request.",
+        "enum": [
+          "approved",
+          "emergency_retro_approved",
+          "creator_only_approval",
+          "group_only_approval",
+          "unapproved",
+          "rejected_by_reviewer",
+          "emergency_past_deadline",
+          "emergency_inside_window",
+          "missing_emergency_label_setting",
+          "missing_retro_approval_time_setting",
+          "labels_unreadable",
+          "missing_required_fields"
+        ]
+      },
+      "AzureDevopsRepository": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "projectId",
+          "projectName",
+          "name",
+          "defaultBranch",
+          "productionBranch",
+          "isDisabled",
+          "isFork",
+          "isInMaintenance",
+          "webUrl",
+          "accessible",
+          "decision",
+          "decidedName",
+          "outOfScopeReason",
+          "decidedAt",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "accessible": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDisabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isFork": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isInMaintenance": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outOfScopeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "string"
+          },
+          "webUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AzureDevopsRepositoryDecision": {
+        "type": "string",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "AzureDevopsRepositoryDecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AzureDevopsRepositoryDecision"
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Production branch ref or short branch name (e.g. `\"main\"` or `\"refs/heads/main\"`)."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when `decision` is `out_of_scope`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AzureDevopsRetrospectiveApproval": {
+        "type": "object",
+        "description": "Retrospective approval recorded in Open Compliance for one emergency pull request.",
+        "required": [
+          "approverMemberId",
+          "approvedAt",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approverAdoId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureDevopsRetrospectiveApprovalRequest": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "pullRequestId",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approverAdoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional Azure DevOps user ID or uniqueName of the approver for creator-exclusion checks."
+          },
+          "pullRequestId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AzureDevopsRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization",
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "checks",
+          "receipt"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsRunCheck"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/AzureDevopsRunReceipt"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureDevopsRunCheck": {
+        "type": "object",
+        "description": "Summary of one check stored in `azure_devops_runs.checks`.",
+        "required": [
+          "checkId",
+          "ruleId",
+          "targetId",
+          "targetName",
+          "outcome",
+          "coverage"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureDevopsRunReceipt": {
+        "type": "object",
+        "description": "Offline-replayable receipt stored in `azure_devops_runs.receipt`. Never holds secrets.",
+        "required": [
+          "organization",
+          "startedAt",
+          "finishedAt",
+          "prReceipts",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "prReceipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsPrReceipt"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AzureDevopsSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AzureDevopsScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "auditingPolicyConfirmed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional update to operator confirmation of organisation auditing (`\"on\"`, `\"off\"`, or null)."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AzureDevopsScopePurpose": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "AzureRun": {
         "type": "object",
         "required": [
@@ -44483,6 +46652,721 @@
             "description": "Reuse this token only when retrying the same action."
           },
           "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "BitbucketConnectRequest": {
+        "type": "object",
+        "description": "Request to connect a Bitbucket Cloud workspace with a scoped read-only API token.",
+        "required": [
+          "bbWorkspace",
+          "apiToken"
+        ],
+        "properties": {
+          "accountEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional API origin override; production only accepts `https://api.bitbucket.org`."
+          },
+          "apiToken": {
+            "type": "string",
+            "description": "Scoped API token of a dedicated read-only service account (never an app password)."
+          },
+          "bbWorkspace": {
+            "type": "string",
+            "description": "Bitbucket Cloud workspace slug."
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional scheduled collection cadence in hours (1..=168)."
+          },
+          "scheduleEnabled": {
+            "type": "boolean",
+            "description": "Whether scheduled collection starts immediately."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketConnectionDetails": {
+        "type": "object",
+        "description": "Active or disconnected Bitbucket Cloud connection summary (never includes the token).",
+        "required": [
+          "bbWorkspace",
+          "accountEmail",
+          "apiBaseUrl",
+          "intervalHours",
+          "scheduleEnabled",
+          "nextDueAt",
+          "connected",
+          "connectedAt",
+          "connectedBy",
+          "disconnectedAt",
+          "disconnectedBy"
+        ],
+        "properties": {
+          "accountEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apiBaseUrl": {
+            "type": "string"
+          },
+          "bbWorkspace": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "disconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "disconnectedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "nextDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "scheduleEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BitbucketConnectionView": {
+        "type": "object",
+        "description": "Full Bitbucket Cloud connector state returned to operators.",
+        "required": [
+          "encryptionConfigured",
+          "requiredScopes",
+          "connection",
+          "repositories",
+          "notCovered",
+          "retrospectiveApprovals",
+          "manualEvidence",
+          "latestRun",
+          "health"
+        ],
+        "properties": {
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BitbucketConnectionDetails"
+              }
+            ]
+          },
+          "encryptionConfigured": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BitbucketRunSummary"
+              }
+            ]
+          },
+          "manualEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketManualEvidenceRecord"
+            }
+          },
+          "notCovered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketRepositoryNotCovered"
+            }
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketRepositoryView"
+            }
+          },
+          "requiredScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketScopePurpose"
+            }
+          },
+          "retrospectiveApprovals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketRetrospectiveApprovalRecord"
+            }
+          }
+        }
+      },
+      "BitbucketDecideRepositoryRequest": {
+        "type": "object",
+        "description": "Request to mark a Bitbucket Cloud repository selected (in scope) or out of scope.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/BitbucketRepositoryDecision"
+          },
+          "outOfScopeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required explanation when `decision` is `out_of_scope`."
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Confirmed production branch name when `decision` is `selected`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketManualEvidenceOutcome": {
+        "type": "string",
+        "description": "Allowed manual evidence outcomes for the three admin-only Bitbucket Cloud checks.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "BitbucketManualEvidenceRecord": {
+        "type": "object",
+        "description": "A manual evidence record stored for one of the three admin-only Bitbucket Cloud checks.",
+        "required": [
+          "id",
+          "ruleId",
+          "targetId",
+          "targetName",
+          "productionBranch",
+          "evidenceDocumentId",
+          "title",
+          "evidenceDate",
+          "custodianRef",
+          "digest",
+          "outcome",
+          "notes",
+          "recordedByMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "custodianRef": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "evidenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "evidenceDocumentId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketManualEvidenceRequest": {
+        "type": "object",
+        "description": "Request to record manual evidence for one of the three admin-only Bitbucket Cloud tests.",
+        "required": [
+          "ruleId",
+          "targetId",
+          "title",
+          "evidenceDate",
+          "custodianRef",
+          "digest",
+          "outcome"
+        ],
+        "properties": {
+          "custodianRef": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "evidenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "evidenceDocumentId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Optional ID of an uploaded PNG/JPEG/PDF screenshot in Open Compliance Evidence documents."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BitbucketManualEvidenceOutcome"
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Production branch covered (required for the two repository rules; omitted for workspace 2SV)."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Repository UUID (for branch restriction / required approval rules) or Bitbucket workspace\nslug (for `bitbucket-workspace-2fa-required`)."
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketNotCoveredChange": {
+        "type": "string",
+        "description": "Why a repository appears in the Bitbucket \"not covered\" list (following GitHub IAN-89).",
+        "enum": [
+          "undecided",
+          "not_listed_for_token",
+          "renamed"
+        ]
+      },
+      "BitbucketRepositoryDecision": {
+        "type": "string",
+        "description": "Operator decision on a Bitbucket Cloud repository.",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "BitbucketRepositoryNotCovered": {
+        "type": "object",
+        "description": "One repository requiring operator attention in the \"not covered\" list.",
+        "required": [
+          "repositoryUuid",
+          "fullName",
+          "change",
+          "previousName",
+          "detail"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/BitbucketNotCoveredChange"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryUuid": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketRepositoryView": {
+        "type": "object",
+        "description": "Repository view returned on `GET /api/connectors/bitbucket`.",
+        "required": [
+          "repositoryUuid",
+          "slug",
+          "fullName",
+          "mainBranch",
+          "productionBranch",
+          "isPrivate",
+          "accessible",
+          "decision",
+          "decidedName",
+          "outOfScopeReason",
+          "decidedBy",
+          "decidedAt",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "accessible": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decidedName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BitbucketRepositoryDecision"
+              }
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "isPrivate": {
+            "type": "boolean"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mainBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outOfScopeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryUuid": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "BitbucketRetrospectiveApprovalRecord": {
+        "type": "object",
+        "description": "A retrospective approval recorded in Open Compliance for an emergency pull request.",
+        "required": [
+          "repositoryUuid",
+          "pullRequestId",
+          "approverMemberId",
+          "approverBitbucketUuid",
+          "approvedAt",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approverBitbucketUuid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverMemberId": {
+            "type": "string"
+          },
+          "pullRequestId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "repositoryUuid": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketRetrospectiveApprovalRequest": {
+        "type": "object",
+        "description": "Request to record an independent retrospective approval for an emergency pull request.",
+        "required": [
+          "repositoryUuid",
+          "pullRequestId",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the retrospective approval was granted (defaults to current UTC time)."
+          },
+          "approverBitbucketUuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional Bitbucket user UUID of the retrospective approver (checked against PR author)."
+          },
+          "pullRequestId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "repositoryUuid": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketRunFailure": {
+        "type": "string",
+        "description": "Top-level failure category recorded on `bitbucket_runs`.",
+        "enum": [
+          "token_unreadable",
+          "token_refused",
+          "scope_denied",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "BitbucketRunSummary": {
+        "type": "object",
+        "description": "Summary of the latest Bitbucket Cloud collection run.",
+        "required": [
+          "id",
+          "bbWorkspace",
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "checks"
+        ],
+        "properties": {
+          "bbWorkspace": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BitbucketTestResult"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BitbucketRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "BitbucketScheduleRequest": {
+        "type": "object",
+        "description": "Request to configure the Bitbucket Cloud scheduled collection cadence.",
+        "required": [
+          "scheduleEnabled"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scheduleEnabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BitbucketScopePurpose": {
+        "type": "object",
+        "description": "One required read-only Bitbucket Cloud API scope and why the connector needs it.",
+        "required": [
+          "scope",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "BitbucketTestResult": {
+        "type": "object",
+        "description": "One check recorded inside a Bitbucket Cloud run.",
+        "required": [
+          "ruleId",
+          "checkId",
+          "targetId",
+          "targetName",
+          "outcome",
+          "description"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
             "type": "string"
           }
         }
@@ -47873,7 +50757,10 @@
           "aws",
           "entra",
           "okta",
-          "rippling"
+          "rippling",
+          "azure_devops",
+          "bitbucket",
+          "gitlab"
         ]
       },
       "ConnectorResourceCheck": {
@@ -58611,6 +61498,582 @@
           },
           "githubWindowSample": {
             "$ref": "#/components/schemas/GitHubWindowSample"
+          }
+        }
+      },
+      "GitlabConnectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/gitlab/connect`. Custom `Debug` redacts secret fields.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitLab base URL (`https://gitlab.com` when omitted, or self-managed HTTPS origin)."
+          },
+          "caCertPem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional PEM-encoded private CA certificate bundle for self-managed GitLab TLS trust."
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional schedule interval in hours (1..=168). Required when `scheduleEnabled` is true."
+          },
+          "scheduleEnabled": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "Project or group access token holding exclusively the `read_api` scope."
+          },
+          "tokenExpiryWarningDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional days before token expiry to surface a health warning without affecting checks."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabConnectionDetails": {
+        "type": "object",
+        "description": "Public connection metadata returned by `GET /api/connectors/gitlab`. Never includes secret bytes\nor raw private CA PEM contents.",
+        "required": [
+          "baseUrl",
+          "hasPrivateCa",
+          "tokenName",
+          "tokenScopes",
+          "tokenExpiresAt",
+          "tokenExpiryWarningDays",
+          "tokenExpiryWarning",
+          "intervalHours",
+          "scheduleEnabled",
+          "nextRunAt",
+          "connectedAt",
+          "disconnectedAt",
+          "connectedByMemberId"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedByMemberId": {
+            "type": "string"
+          },
+          "disconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "hasPrivateCa": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "scheduleEnabled": {
+            "type": "boolean"
+          },
+          "tokenExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "tokenExpiryWarning": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitlabTokenExpiryWarning"
+              }
+            ]
+          },
+          "tokenExpiryWarningDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "tokenName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokenScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GitlabConnectionStatus": {
+        "type": "object",
+        "description": "Top-level status payload for the GitLab connector.",
+        "required": [
+          "configured",
+          "connected",
+          "requiredScopes",
+          "connection",
+          "projects",
+          "latestRun",
+          "health",
+          "healthReason"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitlabConnectionDetails"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              }
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitlabRunSummary"
+              }
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitlabProjectRecord"
+            }
+          },
+          "requiredScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GitlabDecideProjectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/gitlab/projects/{projectId}`.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "Either `\"selected\"` or `\"out_of_scope\"`."
+          },
+          "outOfScopeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when `decision` is `\"out_of_scope\"`."
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional override for the production branch name (defaults to GitLab `default_branch`)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabProjectDecisionResponse": {
+        "type": "object",
+        "description": "Response body for `POST /api/connectors/gitlab/projects/{projectId}`.",
+        "required": [
+          "project",
+          "reachable",
+          "unreachableReason"
+        ],
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/GitlabProjectRecord"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "unreachableReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GitlabProjectRecord": {
+        "type": "object",
+        "description": "Stored GitLab project decision row.",
+        "required": [
+          "projectId",
+          "pathWithNamespace",
+          "defaultBranch",
+          "productionBranch",
+          "accessible",
+          "decision",
+          "outOfScopeReason",
+          "decidedByMemberId",
+          "decidedAt",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "accessible": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "type": "string"
+          },
+          "defaultBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outOfScopeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pathWithNamespace": {
+            "type": "string"
+          },
+          "productionBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GitlabRecordedCheck": {
+        "type": "object",
+        "description": "Summary of one recorded check inside a GitLab collection run.",
+        "required": [
+          "checkId",
+          "ruleId",
+          "projectId",
+          "projectPath",
+          "outcome",
+          "coverage",
+          "reusedWindow"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectPath": {
+            "type": "string"
+          },
+          "reusedWindow": {
+            "type": "boolean"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      },
+      "GitlabRetrospectiveApprovalReceipt": {
+        "type": "object",
+        "description": "Retrospective approval recorded in Open Compliance for an emergency-labeled merge request.",
+        "required": [
+          "approverMemberId",
+          "approverGitlabUsername",
+          "approverEmail",
+          "approvedAt",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approverEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverGitlabUsername": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approverMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabRetrospectiveApprovalRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/gitlab/retrospective-approvals`.",
+        "required": [
+          "projectId",
+          "mergeRequestIid",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approverGitlabUsername": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mergeRequestIid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabRunRequest": {
+        "type": "object",
+        "description": "Optional request body for `POST /api/connectors/gitlab/runs`.",
+        "properties": {
+          "windowFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "windowUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabRunSummary": {
+        "type": "object",
+        "description": "Stored GitLab run summary returned by API endpoints.",
+        "required": [
+          "id",
+          "baseUrl",
+          "trigger",
+          "requestedByMemberId",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "checks",
+          "tokenExpiryWarning"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitlabRecordedCheck"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tokenExpiryWarning": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitlabTokenExpiryWarning"
+              }
+            ]
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "GitlabScheduleRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/gitlab/schedule`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "tokenExpiryWarningDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitlabTokenExpiryWarning": {
+        "type": "object",
+        "description": "Health warning surfaced when the GitLab access token approaches or passes expiry.\nNever alters any check result or outcome.",
+        "required": [
+          "expiresAt",
+          "daysRemaining",
+          "warningThresholdDays",
+          "message"
+        ],
+        "properties": {
+          "daysRemaining": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          },
+          "warningThresholdDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
