@@ -534,16 +534,10 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
-/// How a queue read scopes GitHub organization checks: HTTP routes bind the workspace's current
-/// GitHub App installation, while background digests (`due_work`, which has no connector state)
-/// skip the installation filter so current-installation items are never silently dropped.
-enum OrganizationScope {
-    Current(Option<NonZeroU64>),
-    Any,
-}
-
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
 /// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
+/// `github_installation` scopes GitHub organization checks to the workspace's current GitHub App
+/// installation; `None` excludes all GitHub organization work.
 async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
@@ -551,16 +545,11 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
-    organization_scope: OrganizationScope,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    let (organization_rules, github_installation) = match organization_scope {
-        OrganizationScope::Current(installation) => (
-            github_inventory::organization_rule_ids(),
-            installation.map(|id| id.to_string()),
-        ),
-        OrganizationScope::Any => (Vec::new(), None),
-    };
+    let organization_rules = github_inventory::organization_rule_ids();
+    let github_installation = github_installation.map(|id| id.to_string());
     sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -612,10 +601,12 @@ impl DueWork {
 
 /// The member's overdue and due soon work, by the same rule as My work. Exception decisions and
 /// checks have no deadline, so a reminder never lists one and has no proposals to leave out.
+/// `github_installation` scopes GitHub organization work to the workspace's current installation.
 pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<DueWork, sqlx::Error> {
     let snapshot = read_queue(
         connection,
@@ -624,7 +615,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &[],
-        OrganizationScope::Any,
+        github_installation,
     )
     .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
@@ -692,7 +683,7 @@ pub async fn list(
         Rows::Grouped,
         None,
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
     .map_err(errors::database_unavailable)?;
@@ -752,7 +743,7 @@ pub async fn list_group(
         Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
     .map_err(errors::database_unavailable)?;
