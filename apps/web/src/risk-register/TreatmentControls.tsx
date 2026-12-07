@@ -1,27 +1,21 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { ControlApiError, type Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/Region";
+import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -41,7 +35,6 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
 }) {
   const id = risk.id;
   const queryClient = useQueryClient();
-  const narrow = useIsNarrow();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
   const queryKey = riskRegisterKeys.treatmentControls(access, id);
   const read = useCallback((before: string | null, signal: AbortSignal) => listTreatmentControls(access, id, before, signal), [access, id]);
@@ -143,8 +136,8 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   }
 
   return (
-    <VStack gap={6}>
-      <ActionRegion
+    <>
+      <Region
         title="Treatment controls"
         meta={links.page ? String(active.length) : undefined}
         actions={canManage && !needsReload && links.page ? (
@@ -152,7 +145,6 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             ref={addButton}
             label="Add treatment control"
             variant="secondary"
-            width={narrow ? "100%" : undefined}
             isDisabled={loading || busy || formOpen}
             onClick={() => { setError(""); setFormOpen(true); }}
           />
@@ -167,7 +159,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             )} />
         )}
         {active.length > 0 ? (
-          <List aria-label="Linked treatment controls" hasDividers edge="flush">
+          <Rows aria-label="Linked treatment controls">
             {active.map((link) => (
               <ListItem
                 key={link.id}
@@ -177,14 +169,14 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
                   </Link>
                 )}
                 description={(
-                  <Text type="supporting" color="secondary" className="oc-facts-line">
-                    <Fact>Control revision {link.controlRevision}</Fact>
-                    <Fact>Risk revision {link.riskRevision}</Fact>
-                    <Fact>
+                  <InlineFacts>
+                    <InlineFact>Control revision {link.controlRevision}</InlineFact>
+                    <InlineFact>Risk revision {link.riskRevision}</InlineFact>
+                    <InlineFact>
                       Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
                       <DateText value={link.linkedAt} withTime />
-                    </Fact>
-                  </Text>
+                    </InlineFact>
+                  </InlineFacts>
                 )}
                 endContent={canManage ? (
                   <MoreMenu
@@ -199,74 +191,67 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
                 ) : undefined}
               />
             ))}
-          </List>
+          </Rows>
         ) : links.page && (
           <EmptyState isCompact headingLevel={3} title="No treatment controls linked"
             description="Link a control that mitigates or monitors this risk." />
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-      </ActionRegion>
+        {!needsReload && formOpen && (
+          <TreatmentControlForm
+            access={access}
+            riskRevision={risk.revision}
+            busy={busy}
+            error={error}
+            onAccessError={onAccessError}
+            save={save}
+            cancel={() => setFormOpen(false)}
+          />
+        )}
+        {unlinking && (
+          <ConfirmDialog
+            isOpen
+            onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
+            title={`Unlink ${unlinking.controlTitle}?`}
+            description="The control is removed from this risk's active treatment controls. The link history stays recorded."
+            error={unlinkError || undefined}
+            actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
+            cancelLabel="Cancel"
+            isBusy={busy}
+            onConfirm={() => confirmUnlink(unlinking)}
+          />
+        )}
+      </Region>
 
       {ended.length > 0 && (
-        <>
-          <Divider />
-          <Region title="Earlier links" level={3} meta={String(ended.length)}>
-            <List aria-label="Unlinked treatment controls" hasDividers edge="flush">
-              {ended.map((link) => (
-                <ListItem
-                  key={link.id}
-                  label={(
-                    <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
-                      {link.controlTitle}
-                    </Link>
-                  )}
-                  description={(
-                    <Text type="supporting" color="secondary" className="oc-facts-line">
-                      <Fact>
-                        Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
-                        <DateText value={link.linkedAt} withTime />
-                      </Fact>
-                      <Fact>
-                        Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
-                        {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
-                      </Fact>
-                    </Text>
-                  )}
-                />
-              ))}
-            </List>
-          </Region>
-        </>
+        <Region title="Earlier links" level={3} meta={String(ended.length)}>
+          <Rows aria-label="Unlinked treatment controls">
+            {ended.map((link) => (
+              <ListItem
+                key={link.id}
+                label={(
+                  <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
+                    {link.controlTitle}
+                  </Link>
+                )}
+                description={(
+                  <InlineFacts>
+                    <InlineFact>
+                      Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                      <DateText value={link.linkedAt} withTime />
+                    </InlineFact>
+                    <InlineFact>
+                      Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
+                      {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
+                    </InlineFact>
+                  </InlineFacts>
+                )}
+              />
+            ))}
+          </Rows>
+        </Region>
       )}
-
-      {!needsReload && formOpen && (
-        <TreatmentControlForm
-          access={access}
-          riskRevision={risk.revision}
-          busy={busy}
-          error={error}
-          onAccessError={onAccessError}
-          save={save}
-          cancel={() => setFormOpen(false)}
-        />
-      )}
-
-      {unlinking && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !busy) { setUnlinking(undefined); setUnlinkError(""); } }}
-          title={`Unlink ${unlinking.controlTitle}?`}
-          description={[
-            unlinkError,
-            "The control is removed from this risk's active treatment controls. The link history stays recorded.",
-          ].filter(Boolean).join(" ")}
-          actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
-          cancelLabel="Cancel"
-          isActionLoading={busy}
-          onAction={() => confirmUnlink(unlinking)}
-        />
-      )}
-    </VStack>
+    </>
   );
 }

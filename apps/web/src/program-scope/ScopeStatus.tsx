@@ -37,9 +37,9 @@ export function heldPeriods<T extends { inScopeFrom: string; retiredOn: string |
  */
 export function NeverInScope({ retiredOn }: { retiredOn: string }) {
   return (
-    <span>
+    <>
       Never in scope (retired <ScopeDay value={retiredOn} />)
-    </span>
+    </>
   );
 }
 
@@ -48,15 +48,15 @@ export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: strin
   const never = neverInScopeRetiredOn(from, retiredOn);
   if (never) {
     return (
-      <span>
+      <>
         0 days in scope (retired <ScopeDay value={never} />)
-      </span>
+      </>
     );
   }
   return (
-    <span>
+    <>
       <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
-    </span>
+    </>
   );
 }
 

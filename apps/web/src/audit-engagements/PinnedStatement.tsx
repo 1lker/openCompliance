@@ -1,14 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import StatementControlList from "../applicability-statements/StatementControlList";
 import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { ContentStack, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { isAuthError, isNotFoundError } from "./helpers";
 import { readAuditStatement } from "./transport";
@@ -47,25 +46,23 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
     );
   }
   return (
-    <VStack as="section" aria-label="Pinned statement details" gap={3}>
+    <ContentStack as="section" aria-label="Pinned statement details">
       {controls.page && <StatementControlList entries={controls.page.items} total={statement.entryCount} />}
       <ScopePageActions label="statement controls" status={controls.status} hasOlder={cursor !== null}
         load={() => void controls.load(cursor)} />
-    </VStack>
+    </ContentStack>
   );
 }
 
 export default function PinnedStatement(props: Props) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const narrow = useIsNarrow();
   const { statement, headingLevel = 2 } = props;
 
   const toggleButton = (
     <Button
       label={open ? "Hide pinned statement" : "View pinned statement"}
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       aria-expanded={open}
       aria-controls={open ? "pinned-applicability-statement" : undefined}
       onClick={() => setOpen((visible) => !visible)}
@@ -77,18 +74,19 @@ export default function PinnedStatement(props: Props) {
       title="Pinned applicability statement"
       headingId="pinned-applicability-statement-heading"
       level={headingLevel}
-      actions={!narrow ? toggleButton : undefined}
+      actions={toggleButton}
     >
-      <VStack gap={2}>
-        <Text as="p">{statement.title}</Text>
-        <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
-        {narrow && toggleButton}
+      <ContentStack>
+        <TightStack>
+          <Text as="p">{statement.title}</Text>
+          <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+        </TightStack>
         {open && (
-          <VStack id="pinned-applicability-statement">
+          <ContentStack id="pinned-applicability-statement">
             <StatementReader {...props} key={attempt} retry={() => setAttempt((value) => value + 1)} />
-          </VStack>
+          </ContentStack>
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

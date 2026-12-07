@@ -4,23 +4,27 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useId, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { reasonText, testHref } from "../test-catalog/display";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  DividerRows,
+  Facts,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -33,6 +37,8 @@ import type {
   GoogleCloudVerification,
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
+
+const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
 const CONSEQUENCE = "Google Cloud tests cannot run until the server administrator connects a read-only service account for this workspace.";
 const SCHEDULE_SUBTITLE = "Each scheduled run reads every project with the read-only service account.";
@@ -100,10 +106,10 @@ function LastRun({ connection }: { connection: Connection }) {
   if (!run) return <Text color="secondary">No run yet</Text>;
   if (!run.finishedAt) {
     return (
-      <VStack gap={0.5}>
+      <TightStack>
         <LifecycleText kind="connector_run" state="running" />
         <Text type="supporting" color="secondary">Started <DateText value={run.startedAt} withTime /></Text>
-      </VStack>
+      </TightStack>
     );
   }
   return <DateText value={run.finishedAt} withTime />;
@@ -173,80 +179,75 @@ function PageNotice({
 function ResultCell({ result }: { result: GoogleCloudTestResult | undefined }) {
   if (!result) return <CheckResultBadge result="not_run" />;
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <CheckResultBadge result={result.result} />
       {result.coverageReasons.length > 0 && (
         <Text type="supporting" color="secondary">{reasonText(result.coverageReasons)}</Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
 function TestsSummaryTable({
   tests,
   projects,
-  narrow,
 }: {
   tests: Connection["tests"];
   projects: readonly GoogleCloudProject[];
-  narrow: boolean;
 }) {
   const rows = tests.map((test) => summarizeTest(test.ruleId, test.title, projects));
-  const columns: TableColumn<SummaryRow>[] = narrow
-    ? [{
+  const narrowColumns: TableColumn<SummaryRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => (
+      <TightStack>
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TightStack>
+          <CheckResultBadge result={row.outcome} />
+          {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
+        </TightStack>
+        {row.checkedAt && (
+          <Text type="supporting" color="secondary"><DateText value={row.checkedAt} withTime /></Text>
+        )}
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<SummaryRow>[] = [
+    {
       key: "test",
       header: "Test",
-      width: proportional(1),
+      width: proportional(2.2, { minWidth: 0 }),
+      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+    },
+    {
+      key: "result",
+      header: "Result",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => (
-        <VStack gap={1}>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          <VStack gap={0.5}>
-            <CheckResultBadge result={row.outcome} />
-            {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
-          </VStack>
-          {row.checkedAt && (
-            <Text type="supporting" color="secondary"><DateText value={row.checkedAt} withTime /></Text>
-          )}
-        </VStack>
+        <TightStack>
+          <CheckResultBadge result={row.outcome} />
+          {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
+        </TightStack>
       ),
-    }]
-    : [
-      {
-        key: "test",
-        header: "Test",
-        width: proportional(2.2, { minWidth: 0 }),
-        renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
-      },
-      {
-        key: "result",
-        header: "Result",
-        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-        renderCell: (row) => (
-          <VStack gap={0.5}>
-            <CheckResultBadge result={row.outcome} />
-            {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
-          </VStack>
-        ),
-      },
-      {
-        key: "checked",
-        header: "Checked",
-        width: proportional(1, { minWidth: 0 }),
-        renderCell: (row) => (
-          row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
-        ),
-      },
-    ];
+    },
+    {
+      key: "checked",
+      header: "Checked",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (row) => (
+        row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
+      ),
+    },
+  ];
   return (
-    <Table
+    <RegisterTable
+      kind="log"
       aria-label="Google Cloud tests"
       columns={columns}
+      narrowColumns={narrowColumns}
       data={rows}
       idKey="ruleId"
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
     />
   );
 }
@@ -254,69 +255,64 @@ function TestsSummaryTable({
 function ProjectResults({
   project,
   tests,
-  narrow,
 }: {
   project: GoogleCloudProject;
   tests: Connection["tests"];
-  narrow: boolean;
 }) {
   const rows: ProjectRow[] = tests.map((test) => ({
     ruleId: test.ruleId,
     title: test.title,
     result: project.tests.find((result) => result.ruleId === test.ruleId),
   }));
-  const columns: TableColumn<ProjectRow>[] = narrow
-    ? [{
+  const narrowColumns: TableColumn<ProjectRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => (
+      <TightStack>
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <ResultCell result={row.result} />
+        {row.result && (
+          <Text type="supporting" color="secondary"><DateText value={row.result.checkedAt} withTime /></Text>
+        )}
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<ProjectRow>[] = [
+    {
       key: "test",
       header: "Test",
-      width: proportional(1),
+      width: proportional(2.2, { minWidth: 0 }),
+      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+    },
+    {
+      key: "result",
+      header: "Result",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (row) => <ResultCell result={row.result} />,
+    },
+    {
+      key: "checked",
+      header: "Checked",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
-        <VStack gap={1}>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          <ResultCell result={row.result} />
-          {row.result && (
-            <Text type="supporting" color="secondary"><DateText value={row.result.checkedAt} withTime /></Text>
-          )}
-        </VStack>
+        row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
       ),
-    }]
-    : [
-      {
-        key: "test",
-        header: "Test",
-        width: proportional(2.2, { minWidth: 0 }),
-        renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
-      },
-      {
-        key: "result",
-        header: "Result",
-        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-        renderCell: (row) => <ResultCell result={row.result} />,
-      },
-      {
-        key: "checked",
-        header: "Checked",
-        width: proportional(1, { minWidth: 0 }),
-        renderCell: (row) => (
-          row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">Not run yet</Text>
-        ),
-      },
-    ];
+    },
+  ];
   return (
     <Region
       level={3}
       title={project.projectName}
-      meta={<Text className="oc-machine-text">{project.projectId}</Text>}
+      meta={<MachineText>{project.projectId}</MachineText>}
     >
-      <Table
+      <RegisterTable
+        kind="log"
         aria-label={`Google Cloud tests for ${project.projectName}`}
         columns={columns}
+        narrowColumns={narrowColumns}
         data={rows}
         idKey="ruleId"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
       />
     </Region>
   );
@@ -329,35 +325,31 @@ function VerificationAccess({ verification }: { verification: GoogleCloudVerific
     return <Text color="secondary">Every project grants each permission the tests need.</Text>;
   }
   return (
-    <Panel as="ul" layout="rows" aria-label="Projects with missing access">
+    <DividerRows aria-label="Projects with missing access">
       {missing.map((project) => (
-        <li key={project.projectId}>
-          <VStack gap={1}>
-            <Text weight="semibold">{project.projectName}</Text>
-            <Text type="supporting" color="secondary">
-              {project.reachable
-                ? `Missing: ${project.missingPermissions.join(", ")}`
-                : "Google did not answer the permission check for this project."}
-            </Text>
-          </VStack>
-        </li>
+        <TightStack key={project.projectId}>
+          <Text weight="semibold">{project.projectName}</Text>
+          <Text type="supporting" color="secondary">
+            {project.reachable
+              ? `Missing: ${project.missingPermissions.join(", ")}`
+              : "Google did not answer the permission check for this project."}
+          </Text>
+        </TightStack>
       ))}
       {!verification.projectsComplete && (
-        <li><Text type="supporting" color="secondary">Not every project in the organization could be listed.</Text></li>
+        <Text type="supporting" color="secondary">Not every project in the organization could be listed.</Text>
       )}
-    </Panel>
+    </DividerRows>
   );
 }
 
-export default function GoogleCloudConnection({ access, onAccessChange, onHeaderAction }: {
+export default function GoogleCloudConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onHeaderAction: (action: ReactNode) => void;
 }) {
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
     useGoogleCloudConnection(access, onAccessChange);
-  const headingId = usePageHeadingId();
-  const narrow = useIsNarrow();
+  const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
 
@@ -366,108 +358,123 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
     setEditingSchedule(true);
   }, [toast]);
 
-  const configured = state.kind === "ready" && state.connection.configured;
-  const schedule = state.kind === "ready" ? state.connection.schedule : null;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const busy = action !== "idle";
-  const runLabel = state.kind === "ready" && state.connection.lastRun ? "Run again" : "Run now";
-
-  useEffect(() => {
-    if (!configured) {
-      onHeaderAction(null);
-      return;
-    }
-    onHeaderAction(
-      <>
-        {!scheduleOn && (
-          <Button label="Enable schedule" variant="secondary" isDisabled={busy} onClick={openSchedule} />
-        )}
-        <Button
-          label={runLabel}
-          variant="secondary"
-          isLoading={action === "running"}
-          isDisabled={busy}
-          onClick={() => void run()}
-        />
-        <PageHeaderMenu
-          label="Google Cloud actions"
-          items={[
-            ...(scheduleOn ? [
-              { label: "Edit schedule", isDisabled: busy, onClick: openSchedule },
-              {
-                label: "Disable schedule",
-                isDisabled: busy,
-                onClick: () => void changeSchedule({ intervalHours, enabled: false }, false),
-              },
-              { type: "divider" as const },
-            ] : []),
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-          ]}
-        />
-      </>,
-    );
-  }, [configured, scheduleOn, busy, action, runLabel, intervalHours, openSchedule, run, changeSchedule, onHeaderAction]);
-
-  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
-
   if (state.kind === "loading") return <WorkspacePending view="google-cloud" />;
   if (state.kind === "error") {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load Google Cloud</Heading>}
-        description="The connection could not be read. Try again."
-        endContent={<Button label="Retry" onClick={() => void refresh()} />}
-      />
+      <Page type="connection" mark={GCP_MARK} actions={null}>
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load Google Cloud</Heading>}
+          description="The connection could not be read. Try again."
+          endContent={<Button label="Retry" onClick={() => void refresh()} />}
+        />
+      </Page>
     );
   }
   const { connection } = state;
   if (!connection.configured) {
     return (
-      <NotSetUp
-        capability="Google Cloud"
-        labelledBy={headingId}
-        consequence={CONSEQUENCE}
-        access={access}
-      />
+      <Page type="connection" mark={GCP_MARK} headingId={headingId} actions={null}>
+        <NotSetUp
+          capability="Google Cloud"
+          labelledBy={headingId}
+          consequence={CONSEQUENCE}
+          access={access}
+        />
+      </Page>
     );
   }
 
-  return (
-    <VStack gap={6}>
-      <PageHeaderStatus><ConnectorHealthText state={connection.health} /></PageHeaderStatus>
-      <PageNotice
-        refreshFailed={state.refreshFailed}
-        loadedAt={state.loadedAt}
-        verification={verification}
-        lastRun={connection.lastRun}
-        onRetry={() => void refresh()}
-      />
-      <Panel>
-        <ConnectionFacts>
-          <MetadataListItem label="Projects">
-            <VStack gap={0.5}>
-              <Text>{scopeText(connection)}</Text>
-              {connection.scopeKind === "organization" && connection.scope[0] && (
-                <Text type="supporting" className="oc-machine-text">{connection.scope[0]}</Text>
-              )}
-            </VStack>
-          </MetadataListItem>
-          <MetadataListItem label="Schedule">
-            {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
-          </MetadataListItem>
-          <MetadataListItem label="Latest run"><LastRun connection={connection} /></MetadataListItem>
-          <MetadataListItem label="Next run">
-            {schedule?.enabled && schedule.nextRunAt
-              ? <DateText value={schedule.nextRunAt} withTime />
-              : "Not scheduled"}
-          </MetadataListItem>
-        </ConnectionFacts>
-      </Panel>
+  const schedule = connection.schedule;
+  const scheduleOn = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  const busy = action !== "idle";
+  const runLabel = connection.lastRun ? "Run again" : "Run now";
 
+  const headerActions = (
+    <>
+      {!scheduleOn && (
+        <Button label="Enable schedule" variant="secondary" isDisabled={busy} onClick={openSchedule} />
+      )}
+      <Button
+        label={runLabel}
+        variant="secondary"
+        isLoading={action === "running"}
+        isDisabled={busy}
+        onClick={() => void run()}
+      />
+      <PageHeaderMenu
+        label="Google Cloud actions"
+        items={[
+          ...(scheduleOn ? [
+            { label: "Edit schedule", isDisabled: busy, onClick: openSchedule },
+            {
+              label: "Disable schedule",
+              isDisabled: busy,
+              onClick: () => void changeSchedule({ intervalHours, enabled: false }, false),
+            },
+            { type: "divider" as const },
+          ] : []),
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+        ]}
+      />
+    </>
+  );
+
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Projects">
+        <TightStack>
+          <Text>{scopeText(connection)}</Text>
+          {connection.scopeKind === "organization" && connection.scope[0] && (
+            <MachineText type="supporting">{connection.scope[0]}</MachineText>
+          )}
+        </TightStack>
+      </MetadataListItem>
+      <MetadataListItem label="Schedule">
+        {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+      </MetadataListItem>
+      <MetadataListItem label="Latest run"><LastRun connection={connection} /></MetadataListItem>
+      <MetadataListItem label="Next run">
+        {schedule?.enabled && schedule.nextRunAt
+          ? <DateText value={schedule.nextRunAt} withTime />
+          : "Not scheduled"}
+      </MetadataListItem>
+    </Facts>
+  );
+
+  const overlays = editingSchedule ? (
+    <ScheduleDialog
+      enabled={scheduleOn}
+      intervalHours={intervalHours}
+      busy={action === "schedule"}
+      error={scheduleError}
+      subtitle={SCHEDULE_SUBTITLE}
+      onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
+      onClose={() => setEditingSchedule(false)}
+    />
+  ) : undefined;
+
+  return (
+    <Page
+      type="connection"
+      mark={GCP_MARK}
+      status={<ConnectorHealthText state={connection.health} />}
+      actions={headerActions}
+      notice={(
+        <PageNotice
+          refreshFailed={state.refreshFailed}
+          loadedAt={state.loadedAt}
+          verification={verification}
+          lastRun={connection.lastRun}
+          onRetry={() => void refresh()}
+        />
+      )}
+      facts={facts}
+      overlays={overlays}
+    >
       <Region
         title="Tests"
         meta={connection.lastRun && !connection.lastRun.finishedAt
@@ -475,7 +482,7 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
           : undefined}
         description="Each test also appears in Tests, with its controls and requirements."
       >
-        <TestsSummaryTable tests={connection.tests} projects={connection.projects} narrow={narrow} />
+        <TestsSummaryTable tests={connection.tests} projects={connection.projects} />
       </Region>
 
       <Region
@@ -490,15 +497,15 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
             description="Choose Run now to read every project."
           />
         ) : (
-          <VStack gap={5}>
+          <ContentStack>
             {connection.projects.map((project) => (
-              <ProjectResults key={project.projectId} project={project} tests={connection.tests} narrow={narrow} />
+              <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
             ))}
-          </VStack>
+          </ContentStack>
         )}
       </Region>
 
-      <ActionRegion
+      <Region
         title="Access"
         description="A read-only service account reads each project. Verify connection checks that every project grants the permissions the tests need."
         actions={(
@@ -511,34 +518,20 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
           />
         )}
       >
-        <Panel>
-          <ConnectionFacts>
-            <MetadataListItem label="Service account">
-              {connection.serviceAccount
-                ? <Text className="oc-machine-text">{connection.serviceAccount}</Text>
-                : "Key file on the server"}
+        <Facts placement="page">
+          <MetadataListItem label="Service account">
+            {connection.serviceAccount
+              ? <MachineText>{connection.serviceAccount}</MachineText>
+              : "Key file on the server"}
+          </MetadataListItem>
+          {connection.credentialSource && (
+            <MetadataListItem label="Credential">
+              {CREDENTIAL_LABELS[connection.credentialSource]}
             </MetadataListItem>
-            {connection.credentialSource && (
-              <MetadataListItem label="Credential">
-                {CREDENTIAL_LABELS[connection.credentialSource]}
-              </MetadataListItem>
-            )}
-          </ConnectionFacts>
-        </Panel>
+          )}
+        </Facts>
         {verification && <VerificationAccess verification={verification} />}
-      </ActionRegion>
-
-      {editingSchedule && (
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={action === "schedule"}
-          error={scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
-          onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
-          onClose={() => setEditingSchedule(false)}
-        />
-      )}
-    </VStack>
+      </Region>
+    </Page>
   );
 }

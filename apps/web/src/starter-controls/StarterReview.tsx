@@ -1,16 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent } from "react";
 import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { packHref } from "../framework-packs/pack-display";
 import type { PackSummary } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
+import { ContentStack, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { PersonRecord } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 
 /**
  * The last step of the starter controls flow: what was added, who owns it, and for each framework
@@ -28,33 +28,30 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
   onRetry: () => void;
 }) {
   return (
-    <VStack gap={4}>
+    <ContentStack>
       {created && (
-        <VStack gap={1}>
+        <TightStack>
           <Text as="p" weight="semibold">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
           <Text type="supporting">Owner</Text>
           <MemberPerson person={owner} />
           <Text type="supporting">You can change the owner on each control.</Text>
-        </VStack>
+        </TightStack>
       )}
-      <VStack gap={3} as="section" aria-label="Requirements with a control">
+      <ContentStack as="section" aria-label="Requirements with a control">
         <Text weight="semibold">Requirements with a control</Text>
         {hasFailed ? (
           <Banner status="error" role="alert" title="Could not load the frameworks."
             endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
         ) : isLoading ? (
-          <VStack gap={2} role="status" aria-label="Loading the frameworks">
-            <Skeleton height={20} width="60%" />
-            <Skeleton height={20} width="40%" />
-          </VStack>
+          <RegionSkeleton label="Loading the frameworks" rows={2} />
         ) : packs.map((pack) => (
-          <VStack key={pack.framework + pack.edition} gap={1}>
+          <TightStack key={pack.framework + pack.edition}>
             <Mark kind="framework" id={pack.framework}><Text weight="semibold">{pack.name}</Text></Mark>
             <FrameworkCoverage pack={pack} />
             <Link href={packHref(pack)} hasUnderline onClick={onLeave}>See the requirements</Link>
-          </VStack>
+          </TightStack>
         ))}
-      </VStack>
-    </VStack>
+      </ContentStack>
+    </ContentStack>
   );
 }

@@ -1,20 +1,17 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { ApiError, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { DividerRows, InlineRow, Region, RowWithAction, Tile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -29,7 +26,7 @@ function plural(count: number, one: string, many: string) {
 
 /** One count with its total. */
 function CountText({ count, total, noun }: { count: number; total: number; noun: string }) {
-  return <Text type="body" hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
+  return <Text hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
 }
 
 type ResultCount = { result: CheckResult; count: number };
@@ -37,7 +34,7 @@ type ResultCount = { result: CheckResult; count: number };
 /** A result worth stopping for is a badge only while its count is above zero; every other result is its word. */
 function ResultLabel({ result, count }: ResultCount) {
   if (count > 0 && (result === "failed" || result === "insufficient_evidence")) return <CheckResultBadge result={result} />;
-  return <Text type="body" color="secondary">{resultWords[result]}</Text>;
+  return <Text color="secondary">{resultWords[result]}</Text>;
 }
 
 const resultWords: Record<CheckResult, string> = {
@@ -49,7 +46,7 @@ const resultWords: Record<CheckResult, string> = {
 };
 
 /**
- * One line of check results as counts, each with the total it is part of. The checks are listed by
+ * Check results as count tiles, each with the total it is part of. The checks are listed by
  * Recent checks below, which links to all of them; no list filters them by result yet.
  */
 function CheckCounts({ overview }: { overview: Overview }) {
@@ -62,24 +59,15 @@ function CheckCounts({ overview }: { overview: Overview }) {
     ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
   ];
   const noun = plural(total, "check", "checks");
-  const narrow = useIsNarrow();
-  const items = counts.map(({ result, count }) => (
-    <HStack as="span" key={result} gap={1.5} vAlign="center">
-      <ResultLabel result={result} count={count} />
-      <CountText count={count} total={total} noun={noun} />
-    </HStack>
-  ));
-  // Below 640 px the counts stack, one per line, rather than wrapping around their separators.
-  if (narrow) return <VStack as="p" gap={1} aria-label="Check results">{items}</VStack>;
   return (
-    <HStack as="p" gap={3} vAlign="center" wrap="wrap" aria-label="Check results">
-      {items.map((item, index) => (
-        <Fragment key={item.key}>
-          {index > 0 && <Text type="body" color="secondary" aria-hidden>·</Text>}
-          {item}
-        </Fragment>
+    <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
+      {counts.map(({ result, count }) => (
+        <Tile key={result}>
+          <ResultLabel result={result} count={count} />
+          <CountText count={count} total={total} noun={noun} />
+        </Tile>
       ))}
-    </HStack>
+    </TileGrid>
   );
 }
 
@@ -99,14 +87,13 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
 }
 
 /**
- * One line per active framework: how ready it is, the percentage always with its count, linked to the framework.
+ * One row per active framework: how ready it is, the percentage always with its count, linked to the framework.
  * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
  * earlier result, or say they have none.
  */
 function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
-  const narrow = useIsNarrow();
   if (!loaded) {
-    return failed ? <Text type="body" color="secondary">Framework counts not available</Text> : null;
+    return failed ? <Text color="secondary">Framework counts not available</Text> : null;
   }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;
@@ -121,30 +108,30 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
     );
   }
   return (
-    <VStack as="ul" gap={1} aria-label="Active frameworks">
+    <DividerRows aria-label="Active frameworks">
       {active.map((pack) => {
-        const mark = <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>;
         const figure = pack.readiness;
         const ready = figure && (
-          <HStack as="span" gap={1.5} vAlign="center" wrap="wrap">
-            <Text type="body" color="secondary">Ready:</Text>
-            <Link href={workspaceHref("frameworks", { pack: packKey(pack) })} hasUnderline
-              label={`${pack.name} readiness: ${readinessWords(figure, "long")}`}>
-              <Text type="body" hasTabularNumbers>{readinessWords(figure, "short")}</Text>
+          <InlineRow>
+            <Text color="secondary">Ready:</Text>
+            <Link
+              href={workspaceHref("frameworks", { pack: packKey(pack) })}
+              hasUnderline
+              label={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
+            >
+              <Text hasTabularNumbers>{readinessWords(figure, "short")}</Text>
             </Link>
-          </HStack>
+          </InlineRow>
         );
-        return narrow ? (
-          <VStack as="li" key={packKey(pack)} gap={0.5}>{mark}{ready}</VStack>
-        ) : (
-          <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
-            {mark}
-            {ready && <Text type="body" color="secondary" aria-hidden>·</Text>}
-            {ready}
-          </HStack>
+        return (
+          <RowWithAction
+            key={packKey(pack)}
+            summary={<Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>}
+            action={ready}
+          />
         );
       })}
-    </VStack>
+    </DividerRows>
   );
 }
 
@@ -194,11 +181,9 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
         failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />,
       ])}
     >
-      <VStack gap={2}>
-        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks access={access} />}
-        {reachesSection(access, "frameworkCounts") && !withdrawn
-          && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
-      </VStack>
+      {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks access={access} />}
+      {reachesSection(access, "frameworkCounts") && !withdrawn
+        && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
     </Region>
   );
 }

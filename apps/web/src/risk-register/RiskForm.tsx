@@ -5,10 +5,10 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { focusFirstInvalid } from "./AcceptanceProposalForm";
@@ -155,7 +155,7 @@ export default function RiskForm({
         disabled={locked}
       />
       {problem?.field === "scope" && <FieldStatus type="error" variant="detached" message={problem.message} />}
-      <VStack as="section" aria-labelledby="risk-assessment-heading" gap={3}>
+      <ContentStack as="section" aria-labelledby="risk-assessment-heading">
         <Heading id="risk-assessment-heading" level={3} accessibilityLevel={2}>Assessment</Heading>
         <Selector
           label="Likelihood"
@@ -165,7 +165,6 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          width="100%"
           status={fieldStatus(problem, "likelihood")}
         />
         <Selector
@@ -176,11 +175,10 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          width="100%"
           status={fieldStatus(problem, "impact")}
         />
-      </VStack>
-      <VStack as="section" aria-labelledby="risk-treatment-heading" gap={3}>
+      </ContentStack>
+      <ContentStack as="section" aria-labelledby="risk-treatment-heading">
         <Heading id="risk-treatment-heading" level={3} accessibilityLevel={2}>Treatment plan</Heading>
         <Selector
           label="Treatment strategy"
@@ -194,7 +192,6 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          width="100%"
         />
         {strategy !== null && (
           <TextArea
@@ -214,7 +211,7 @@ export default function RiskForm({
             status={fieldStatus(problem, "rationale")}
           />
         )}
-      </VStack>
+      </ContentStack>
     </FormDrawer>
   );
 }

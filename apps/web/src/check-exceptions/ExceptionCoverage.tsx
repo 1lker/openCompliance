@@ -1,17 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -24,35 +22,34 @@ import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringExcept
  */
 export function CoveredBy({ covering, linked = true }: { covering: CoveringException; linked?: boolean }) {
   const headingId = useId();
-  const narrow = useIsNarrow();
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <Text type="label" id={headingId}>Covered by an exception</Text>
       <Text as="p">
         {covering.state === "approved"
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
+      <Facts placement="page">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
         <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
-      </MetadataList>
+      </Facts>
       {covering.singleOperator && <Text as="p" type="supporting">{NO_INDEPENDENT_APPROVER}</Text>}
       {covering.reasonCode && (
-        <VStack gap={0.5}>
+        <TightStack>
           <Text type="label">Reason</Text>
           <Text as="p">{exceptionReasons[covering.reasonCode].label}</Text>
-        </VStack>
+        </TightStack>
       )}
-      <VStack gap={0.5}>
+      <TightStack>
         <Text type="label">Proposal rationale</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
-      </VStack>
+      </TightStack>
       {linked && <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>}
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -96,28 +93,30 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
   }
   if (runs.length === 0) return null;
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={3} accessibilityLevel={4} id={headingId}>Later runs it covered</Heading>
-      <Text as="p" type="supporting" color="secondary">
-        Each later failed run of the same rule and target, recorded when it arrived.
-      </Text>
-      <List aria-labelledby={headingId} hasDividers edge="flush">
+    <ContentStack as="section" aria-labelledby={headingId}>
+      <TightStack>
+        <Heading level={3} accessibilityLevel={4} id={headingId}>Later runs it covered</Heading>
+        <Text as="p" type="supporting" color="secondary">
+          Each later failed run of the same rule and target, recorded when it arrived.
+        </Text>
+      </TightStack>
+      <Rows aria-labelledby={headingId}>
         {runs.map((run) => (
           <ListItem key={run.checkId}
             label={<Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>}
             description={(
-              <HStack gap={2} wrap="wrap" vAlign="center">
+              <InlineRow>
                 <Text type="supporting" color="secondary">Rule version {run.ruleVersion}</Text>
                 <Identifier value={run.evidenceRevisionDigest} label="run fingerprint" />
-              </HStack>
+              </InlineRow>
             )} />
         ))}
-      </List>
+      </Rows>
       {next && (
-        <HStack>
+        <Actions>
           <Button label="Show older runs" variant="secondary" isLoading={loading} onClick={() => void load(next)} />
-        </HStack>
+        </Actions>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

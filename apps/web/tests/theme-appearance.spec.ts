@@ -1232,7 +1232,10 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   const recordDispositionButton = page.getByRole("button", { name: "Record disposition", exact: true });
   await expect(recordDispositionButton).toBeVisible();
   await recordDispositionButton.click();
-  const radioCircle = page.locator(".auditor-form-surface .astryx-radio-indicator:not([data-checked])").first();
+  const radioCircle = page
+    .getByRole("radiogroup", { name: "Independent disposition" })
+    .locator(".astryx-radio-indicator:not([data-checked])")
+    .first();
   await expect(radioCircle).toBeVisible();
   const dispositionRationale = page.getByLabel("Disposition rationale");
   const dispositionBox = dispositionRationale.locator("xpath=ancestor::div[1]");
@@ -1404,12 +1407,13 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.goto("/?view=evidence&check=check-44");
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
-    const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
+    const checksTable = page.getByRole("table", { name: "Checks", exact: true });
+    const selectedRow = checksTable.locator('button[aria-controls="check-detail"][aria-current="true"]').first();
     const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
-    const selectedRepo = selectedRow.locator(".check-trigger-repo");
-    const unselectedRow = page.locator(".check-trigger:not([aria-current='true'])").first();
+    const selectedRepo = selectedRow.getByText("example/infra", { exact: true });
+    const unselectedRow = checksTable.locator('button[aria-controls="check-detail"]:not([aria-current="true"])').first();
     const unselectedTitle = unselectedRow.getByText("Production change approval", { exact: true });
-    const unselectedRepo = unselectedRow.locator(".check-trigger-repo");
+    const unselectedRepo = unselectedRow.getByText("example/dispatch", { exact: true });
 
     const readSemanticBadges = () =>
       page.evaluate(() => {

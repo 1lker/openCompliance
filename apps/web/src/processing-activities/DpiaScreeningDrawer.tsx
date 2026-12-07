@@ -4,15 +4,15 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { useActionToast } from "../ui/feedback";
+import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DpiaApproverPicker, type DpiaApproverEligibility } from "./ProcessingActivityLinksPicker";
 import { useCreateDpiaScreeningMutation, useProcessingActivityDetailQuery } from "./queries";
 import {
@@ -362,12 +362,7 @@ export function DpiaScreeningDrawer({
             )}
           />
         ) : (
-          <VStack gap={4} role="status" aria-busy="true" aria-label="Loading DPIA screening">
-            <Skeleton width="85%" height="var(--spacing-5)" />
-            <Skeleton width="100%" height="var(--spacing-12)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-          </VStack>
+          <RegionSkeleton label="Loading DPIA screening" rows={4} />
         )
       ) : (
         <>
@@ -396,7 +391,7 @@ export function DpiaScreeningDrawer({
               : ""}
           </Text>
 
-          <VStack as="section" gap={3} aria-labelledby="dpia-screening-criteria-heading">
+          <ContentStack as="section" aria-labelledby="dpia-screening-criteria-heading">
             <Heading id="dpia-screening-criteria-heading" level={3} accessibilityLevel={2}>
               Screening criteria
             </Heading>
@@ -414,13 +409,12 @@ export function DpiaScreeningDrawer({
                 }}
               />
             ))}
-          </VStack>
+          </ContentStack>
 
           <RadioList
             label="Screening outcome"
             value={draft.outcome}
             isDisabled={busy}
-            width="100%"
             status={errorStatus(errors.outcome)}
             onChange={(value) => {
               const nextOutcome = value as DpiaScreeningOutcome;

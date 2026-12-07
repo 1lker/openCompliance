@@ -1,19 +1,26 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { formatDate } from "../ui/format";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  Region,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { Person, personName } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { dsrKeys, listDataSubjectRequestEvents } from "./api";
@@ -51,13 +58,13 @@ function AuditEventRow({ event }: { event: DsrAuditEvent }) {
     <ListItem
       label={<Text>{eventTitle(event.kind)}</Text>}
       description={(
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{event.actor ? personName(event.actor) : "Workspace"}</Fact>
-            <Fact><DateText value={event.occurredAt} withTime /></Fact>
-          </Text>
+        <ItemLines>
+          <InlineFacts>
+            <InlineFact>{event.actor ? personName(event.actor) : "Workspace"}</InlineFact>
+            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
+          </InlineFacts>
           {event.detail && <WrittenText>{formatEventDetail(event.detail)}</WrittenText>}
-        </VStack>
+        </ItemLines>
       )}
     />
   );
@@ -67,7 +74,6 @@ export type DsrDetailRetentionSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   settings: DsrSettings;
-  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -80,7 +86,6 @@ export function DsrDetailRetentionSection({
   access,
   request,
   settings,
-  narrow,
   onAccessChange,
 }: DsrDetailRetentionSectionProps) {
   const closed = isDsrClosed(request);
@@ -126,12 +131,8 @@ export function DsrDetailRetentionSection({
 
   return (
     <Region title="Retention and audit trail" meta={meta}>
-      <VStack gap={4}>
-        <MetadataList
-          columns="multi"
-          orientation={narrow ? "vertical" : "horizontal"}
-          label={{ position: "top" }}
-        >
+      <ContentStack>
+        <Facts placement="page">
           <MetadataListItem label="Retention rule">
             {retentionText}
           </MetadataListItem>
@@ -154,9 +155,9 @@ export function DsrDetailRetentionSection({
           <MetadataListItem label={request.anonymisedAt ? "Anonymised by" : "Logged by"}>
             <Person person={request.anonymisedAt ? request.anonymisedBy : request.createdBy} />
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
 
-        <VStack gap={2}>
+        <TightStack>
           <Heading level={3}>Audit timeline</Heading>
           {currentCursor !== null && eventsQuery.isError && (
             <Banner
@@ -170,12 +171,12 @@ export function DsrDetailRetentionSection({
           {events.length === 0 ? (
             <Text color="secondary">No audit events recorded yet.</Text>
           ) : (
-            <VStack gap={3}>
-              <List aria-label="Request audit trail" hasDividers edge="flush">
+            <ContentStack>
+              <Rows aria-label="Request audit trail">
                 {events.map((event) => (
                   <AuditEventRow key={event.id} event={event} />
                 ))}
-              </List>
+              </Rows>
               {(pageNumber > 1 || nextBefore !== null) && (
                 <Pagination
                   variant="none"
@@ -185,10 +186,10 @@ export function DsrDetailRetentionSection({
                   onChange={handlePageChange}
                 />
               )}
-            </VStack>
+            </ContentStack>
           )}
-        </VStack>
-      </VStack>
+        </TightStack>
+      </ContentStack>
     </Region>
   );
 }

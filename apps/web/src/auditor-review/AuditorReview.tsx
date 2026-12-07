@@ -4,24 +4,22 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { sessionScopeKey } from "../data/queryClient";
+import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { DispositionText } from "../ui/status/DispositionText";
+import { reachesSection } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
-import { DispositionText } from "../ui/status/DispositionText";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
 import { useAuditorReview } from "./useAuditorReview";
-import { reachesSection } from "../workspace-session/capabilities";
-import { sessionScopeKey } from "../data/queryClient";
-import "./auditor-review.css";
 
 export type { ConfirmedReview404, ReviewNotFoundScope };
 
@@ -81,200 +79,196 @@ export default function AuditorReview({
     && access.workspaceId !== "demo" ? snapshot.receipt.evidenceRevisionDigest : undefined;
 
   return (
-    <VStack as="section" gap={3} aria-labelledby="independent-review-heading" className="auditor-review-section">
-      <div className="auditor-review-card">
-        <div className="auditor-review-card-header">
-          <HStack gap={3} justify="between" vAlign="start" wrap="wrap">
-            <VStack gap={1} className="auditor-review-header-title">
-              <Text as="span" className="auditor-review-eyebrow">Reviewer's decision</Text>
-              <Heading level={3} id="independent-review-heading">Independent review</Heading>
-              <Text as="p" type="supporting" color="secondary">
-                Tracked separately from the automated check outcome and bound to this evidence revision.
-              </Text>
-            </VStack>
-            {state.kind === "ready" && (
-              <DispositionText disposition={state.review.disposition} />
+    <ContentStack as="section" aria-labelledby="independent-review-heading">
+      <InlineRow justify="between" vAlign="start">
+        <TightStack>
+          <Text as="span" type="supporting" color="secondary" weight="semibold">Reviewer's decision</Text>
+          <Heading level={3} id="independent-review-heading">Independent review</Heading>
+          <Text as="p" type="supporting" color="secondary">
+            Tracked separately from the automated check outcome and bound to this evidence revision.
+          </Text>
+        </TightStack>
+        {state.kind === "ready" && (
+          <DispositionText disposition={state.review.disposition} />
+        )}
+      </InlineRow>
+
+      <ContentStack>
+        {state.kind === "loading" && (
+          <Spinner label="Loading independent review" />
+        )}
+
+        {state.kind === "unavailable" && (
+          <Banner
+            status="warning"
+            title="Independent review unavailable"
+            description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
+            endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+          />
+        )}
+
+        {state.kind === "forbidden" && (
+          <Banner
+            status="warning"
+            role="alert"
+            title="Independent review access unavailable"
+            description="Your current session does not have permission to view independent review records for this check."
+          />
+        )}
+
+        {state.kind === "error" && (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load independent review"
+            description={
+              state.acknowledgedBeforeError
+                ? "Your submission was already acknowledged and retired so it will not be sent again. Reload independent review records before taking another review action."
+                : "Independent review records could not be retrieved. Reload the current review before taking another review action."
+            }
+            endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+          />
+        )}
+
+        {state.kind === "ready" && (
+          <>
+            {state.refreshError && (
+              <Banner
+                status="warning"
+                role="status"
+                title={state.refreshError}
+                description={<>Showing review state loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+                endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+              />
             )}
-          </HStack>
-        </div>
 
-        <VStack gap={4} className="auditor-review-card-body">
-          {state.kind === "loading" && (
-            <Spinner label="Loading independent review" />
-          )}
+            {feedback?.kind === "conflict" && (
+              <Banner
+                status="warning"
+                role="alert"
+                title="Review state conflict"
+                description={
+                  <>
+                    {feedback.message}
+                  </>
+                }
+                endContent={
+                  <Button
+                    label={feedback.refreshEvidence ? "Reload latest revision" : "Reload review"}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => reloadReview(false)}
+                  />
+                }
+              />
+            )}
 
-          {state.kind === "unavailable" && (
-            <Banner
-              status="warning"
-              title="Independent review unavailable"
-              description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
-              endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+            {feedback?.kind === "error" && (
+              <Banner
+                status="error"
+                role="alert"
+                title="Review update could not be saved"
+                description={feedback.message}
+              />
+            )}
+
+            {feedback?.kind === "info" && (
+              <Banner
+                status="info"
+                isDismissable
+                role="status"
+                title="Current evidence revision reloaded"
+                description={feedback.message}
+              />
+            )}
+
+            <DispositionSection
+              viewer={access}
+              review={state.review}
+              role={access.role}
+              busy={busy}
+              inspectedDigest={inspectedDigest}
+              reloadGeneration={reloadGeneration}
+              resetGeneration={resetGeneration}
+              onToggleSnapshot={toggleSnapshot}
+              onSubmitDisposition={submitDisposition}
             />
-          )}
 
-          {state.kind === "forbidden" && (
-            <Banner
-              status="warning"
-              role="alert"
-              title="Independent review access unavailable"
-              description="Your current session does not have permission to view independent review records for this check."
+            <RevisionHistorySection
+              viewer={access}
+              history={state.review.dispositionHistory}
+              snapshot={snapshot}
+              snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
+                <Banner status="warning" title="Historical exception unavailable"
+                  endContent={<Button label="Retry" variant="secondary" size="sm"
+                    onClick={() => setMissingHistoricalException(undefined)} />} />
+              ) : (
+                <ExceptionGovernance
+                  key={JSON.stringify([...sessionScopeKey(access), checkId, historicalFailure])}
+                  access={access}
+                  checkId={checkId}
+                  digest={historicalFailure}
+                  historical
+                  revalidateSession={revalidateSession}
+                  onCheckUnavailable={() => {
+                    setMissingHistoricalException(historicalFailure);
+                    retrySnapshot(historicalFailure, true);
+                  }}
+                  reloadEvidence={() => retrySnapshot(historicalFailure, true)}
+                />
+              ))}
+              inspectedDigest={inspectedDigest}
+              onToggleSnapshot={toggleSnapshot}
+              onCloseSnapshot={closeSnapshot}
+              onRetrySnapshot={retrySnapshot}
             />
-          )}
 
-          {state.kind === "error" && (
-            <Banner
-              status="error"
-              role="alert"
-              title="Could not load independent review"
-              description={
-                state.acknowledgedBeforeError
-                  ? "Your submission was already acknowledged and retired so it will not be sent again. Reload independent review records before taking another review action."
-                  : "Independent review records could not be retrieved. Reload the current review before taking another review action."
-              }
-              endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
-            />
-          )}
+            <Divider />
 
-          {state.kind === "ready" && (
-            <>
-              {state.refreshError && (
-                <Banner
-                  status="warning"
-                  role="status"
-                  title={state.refreshError}
-                  description={<>Showing review state loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-                  endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+            {state.review.evidence.status === "failed" && access.workspaceId !== "demo" && (
+              <>
+                <ExceptionGovernance
+                  key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
+                  access={access}
+                  checkId={checkId}
+                  digest={state.review.evidenceRevisionDigest}
+                  revalidateSession={revalidateSession}
+                  onCheckUnavailable={onAccessChange}
+                  reloadEvidence={() => reloadReview(false)}
                 />
-              )}
+                <Divider />
+              </>
+            )}
 
-              {feedback?.kind === "conflict" && (
-                <Banner
-                  status="warning"
-                  role="alert"
-                  title="Review state conflict"
-                  description={
-                    <>
-                      {feedback.message}
-                    </>
-                  }
-                  endContent={
-                    <Button
-                      label={feedback.refreshEvidence ? "Reload latest revision" : "Reload review"}
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => reloadReview(false)}
-                    />
-                  }
-                />
-              )}
-
-              {feedback?.kind === "error" && (
-                <Banner
-                  status="error"
-                  role="alert"
-                  title="Review update could not be saved"
-                  description={feedback.message}
-                />
-              )}
-
-              {feedback?.kind === "info" && (
-                <Banner
-                  status="info"
-                  isDismissable
-                  role="status"
-                  title="Current evidence revision reloaded"
-                  description={feedback.message}
-                />
-              )}
-
-              <DispositionSection
-                viewer={access}
-                review={state.review}
+            <ContentStack as="section" aria-labelledby="follow-ups-heading">
+              <FollowUpComposer
+                followUps={state.review.followUps}
+                observations={reviewedObservations}
                 role={access.role}
                 busy={busy}
-                inspectedDigest={inspectedDigest}
                 reloadGeneration={reloadGeneration}
                 resetGeneration={resetGeneration}
-                onToggleSnapshot={toggleSnapshot}
-                onSubmitDisposition={submitDisposition}
+                onSubmitFollowUp={submitFollowUp}
               />
 
-              <RevisionHistorySection
+              <FollowUpThreadList
                 viewer={access}
-                history={state.review.dispositionHistory}
-                snapshot={snapshot}
-                snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
-                  <Banner status="warning" title="Historical exception unavailable"
-                    endContent={<Button label="Retry" variant="secondary" size="sm"
-                      onClick={() => setMissingHistoricalException(undefined)} />} />
-                ) : (
-                  <ExceptionGovernance
-                    key={JSON.stringify([...sessionScopeKey(access), checkId, historicalFailure])}
-                    access={access}
-                    checkId={checkId}
-                    digest={historicalFailure}
-                    historical
-                    revalidateSession={revalidateSession}
-                    onCheckUnavailable={() => {
-                      setMissingHistoricalException(historicalFailure);
-                      retrySnapshot(historicalFailure, true);
-                    }}
-                    reloadEvidence={() => retrySnapshot(historicalFailure, true)}
-                  />
-                ))}
+                followUps={state.review.followUps}
+                currentDigest={state.review.evidenceRevisionDigest}
+                observations={reviewedObservations}
+                loadedReceipts={loadedReceipts}
+                role={access.role}
+                responds={reachesSection(access, "respondToFollowUp")}
+                busy={busy}
                 inspectedDigest={inspectedDigest}
-                onToggleSnapshot={toggleSnapshot}
-                onCloseSnapshot={closeSnapshot}
-                onRetrySnapshot={retrySnapshot}
+                onInspectSnapshot={toggleSnapshot}
+                onRespond={respondToFollowUp}
+                onResolve={resolveFollowUp}
               />
-
-              <Divider />
-
-              {state.review.evidence.status === "failed" && access.workspaceId !== "demo" && (
-                <>
-                  <ExceptionGovernance
-                    key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
-                    access={access}
-                    checkId={checkId}
-                    digest={state.review.evidenceRevisionDigest}
-                    revalidateSession={revalidateSession}
-                    onCheckUnavailable={onAccessChange}
-                    reloadEvidence={() => reloadReview(false)}
-                  />
-                  <Divider />
-                </>
-              )}
-
-              <VStack as="section" gap={3} aria-labelledby="follow-ups-heading">
-                <FollowUpComposer
-                  followUps={state.review.followUps}
-                  observations={reviewedObservations}
-                  role={access.role}
-                  busy={busy}
-                  reloadGeneration={reloadGeneration}
-                  resetGeneration={resetGeneration}
-                  onSubmitFollowUp={submitFollowUp}
-                />
-
-                <FollowUpThreadList
-                  viewer={access}
-                  followUps={state.review.followUps}
-                  currentDigest={state.review.evidenceRevisionDigest}
-                  observations={reviewedObservations}
-                  loadedReceipts={loadedReceipts}
-                  role={access.role}
-                  responds={reachesSection(access, "respondToFollowUp")}
-                  busy={busy}
-                  inspectedDigest={inspectedDigest}
-                  onInspectSnapshot={toggleSnapshot}
-                  onRespond={respondToFollowUp}
-                  onResolve={resolveFollowUp}
-                />
-              </VStack>
-            </>
-          )}
-        </VStack>
-      </div>
-    </VStack>
+            </ContentStack>
+          </>
+        )}
+      </ContentStack>
+    </ContentStack>
   );
 }

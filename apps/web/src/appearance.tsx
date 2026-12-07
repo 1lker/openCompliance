@@ -9,6 +9,8 @@ import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { AccentSwatch } from "./ui/layout";
+import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
@@ -224,25 +226,6 @@ export function useAppearance() {
   };
 }
 
-function AppearanceGlyph() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
 const defaultMenuMaxHeight = 520;
 
 function measureMenuMaxHeight(
@@ -334,13 +317,7 @@ export function AppearanceMenuItems({
                 key={value}
                 value={value}
                 label={label}
-                icon={
-                  <span
-                    aria-hidden="true"
-                    className="accent-swatch"
-                    style={{ backgroundColor: `light-dark(${lightColor}, ${darkColor})` }}
-                  />
-                }
+                icon={<AccentSwatch color={`light-dark(${lightColor}, ${darkColor})`} />}
               />
             );
           })}
@@ -355,8 +332,7 @@ export function AppearanceMenu({
   onChange,
   alignment = "end",
   placement,
-  className,
-  width,
+  dockAction = false,
   showIcon = false,
   isIconOnly = false,
 }: {
@@ -364,8 +340,7 @@ export function AppearanceMenu({
   onChange: (appearance: Appearance) => void;
   alignment?: "start" | "center" | "end";
   placement?: "above" | "below" | "start" | "end";
-  className?: string;
-  width?: string;
+  dockAction?: boolean;
   showIcon?: boolean;
   isIconOnly?: boolean;
 }) {
@@ -405,8 +380,8 @@ export function AppearanceMenu({
         label: "Appearance",
         variant: "ghost",
         size: "sm",
-        width,
-        className,
+        width: dockAction ? "100%" : undefined,
+        className: dockAction ? "workspace-public-dock-action" : undefined,
         isIconOnly,
         icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
         tooltip: isIconOnly ? "Appearance" : undefined,

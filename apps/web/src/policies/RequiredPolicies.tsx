@@ -2,16 +2,11 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Fact } from "../ui/Fact";
+import { Actions, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
@@ -19,7 +14,6 @@ import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type RequiredPolicy, type RequiredPolicyList,
   type RequiredPolicyNeed, type UnadoptedRequiredPolicy,
 } from "./linksTransport";
-import { useNarrowViewport } from "./useNarrowViewport";
 
 /** A control created from a row's starter entry: once the list shows it, its row is the row that was opened. */
 export type CreatedFromRow = { controlId: string; entryId: string };
@@ -39,9 +33,7 @@ export function RequirementCodes({ requirements }: { requirements: LinkedRequire
   if (requirements.length === 0) return <Text as="span" type="supporting" color="secondary">No active framework</Text>;
   return (
     <Text as="span" type="supporting" color="secondary">
-      {requirementGroups(requirements).map((group, index) => (
-        <span key={group.key}>{index > 0 && " · "}{group.packName}: {group.identifiers.join(", ")}</span>
-      ))}
+      {requirementGroups(requirements).map((group) => `${group.packName}: ${group.identifiers.join(", ")}`).join(" · ")}
     </Text>
   );
 }
@@ -88,18 +80,20 @@ function RequiredFor({ title, needs, requirements }: {
 }) {
   const lines = frameworkLines(needs, requirements);
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Text as="span" weight="semibold" dir="auto">{title}</Text>
       {lines.map((line) => (
         <Mark key={line.key} kind="framework" id={line.framework}>
-          <Text as="span" type="supporting" color="secondary" className="oc-facts-line">
-            <Fact><Text as="span" type="supporting" color="primary">{line.packName}</Text></Fact>
-            {line.need && <Fact>{needLabels[line.need]}</Fact>}
-            {line.identifiers.length > 0 && <Fact>{line.identifiers.join(", ")}</Fact>}
-          </Text>
+          <InlineFacts
+            items={[
+              <Text key="pack" as="span" type="supporting" color="primary">{line.packName}</Text>,
+              line.need ? needLabels[line.need] : false,
+              line.identifiers.length > 0 ? line.identifiers.join(", ") : false,
+            ]}
+          />
         </Mark>
       ))}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -115,7 +109,7 @@ function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
   if (!first) return <Text as="span" color="secondary">No policy linked</Text>;
   const { acknowledgements, policy } = first;
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Text as="span" weight="semibold" dir="auto">{policy.title}</Text>
       {policy.state !== "in_force" && <PolicyStatus state={policy.state} revision={policy.currentRevision} />}
       {acknowledgements && (
@@ -127,7 +121,7 @@ function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
       {others.length > 0 && (
         <Text as="span" type="supporting" color="secondary">and {others.length} more linked {others.length === 1 ? "policy" : "policies"}</Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -166,7 +160,6 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   onUseTemplate: (templateId: string, opener: HTMLButtonElement) => void;
   onRetry: () => void;
 }) {
-  const narrow = useNarrowViewport();
   const listed: ListedRow[] = state.status === "ready" ? [
     ...state.rows.map((row): ListedRow => ({
       id: row.controlId === createdFromRow?.controlId ? `entry:${createdFromRow.entryId}` : `control:${row.controlId}`, kind: "adopted", row,
@@ -179,20 +172,20 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct}
+      ? <Button label="Add control" variant="ghost" size="sm" isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
     return (
-      <HStack gap={narrow ? 4 : 3} wrap="wrap" vAlign="center" className="policy-row-actions">
+      <Actions>
         {main}
         {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct}
+          <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
-      </HStack>
+      </Actions>
     );
   };
   const control = (item: ListedRow) => (item.kind === "adopted"
@@ -210,7 +203,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),
     renderCell: (item) => (
-      <VStack gap={2} hAlign="start">
+      <TightStack>
         {control(item)}
         <LinkedPolicy row={adopted(item)} />
         <RowStatus row={adopted(item)} />
@@ -218,7 +211,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
           <NextReview row={adopted(item)} prefix="Next review" />
         )}
         {action(item)}
-      </VStack>
+      </TightStack>
     ),
   }];
 
@@ -229,10 +222,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
       meta={listed.length > 0 ? `${listed.length} listed · ${missing} missing` : undefined}
       description="Policies the active frameworks ask for. A policy counts once a revision is in force and it is linked to the control.">
       {state.status === "loading" && (
-        <VStack gap={2} aria-busy="true">
-          <VisuallyHidden role="status">Loading required policies</VisuallyHidden>
-          <Skeleton width="100%" height="var(--spacing-12)" radius={1} />
-        </VStack>
+        <RegionSkeleton label="Loading required policies" rows={2} />
       )}
       {state.status === "error" && (
         <Banner status="error" role="alert" title={<Heading level={3}>Could not load the required policies.</Heading>}
@@ -243,10 +233,15 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
           description="Policies appear here once a framework that lists policies is active." />
       )}
       {listed.length > 0 && (
-        <Panel layout="flush" className="oc-whole-times">
-          <Table aria-label="Required by the active frameworks" data={listed} idKey="id" density="compact" dividers="rows"
-            hasHover verticalAlign="middle" emptyState={false} columns={narrow ? stacked : wide} />
-        </Panel>
+        <RegisterTable
+          kind="records"
+          aria-label="Required by the active frameworks"
+          data={listed}
+          idKey="id"
+          emptyState={false}
+          columns={wide}
+          narrowColumns={stacked}
+        />
       )}
     </Region>
   );

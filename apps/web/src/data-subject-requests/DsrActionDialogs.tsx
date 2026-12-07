@@ -1,23 +1,18 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -213,7 +208,6 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
           }
         }}
         isDisabled={mutation.busy}
-        width="100%"
       />
       <TextInput
         label="Verification method"
@@ -222,7 +216,6 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
         value={method}
         onChange={(value) => { setMethod(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy}
-        width="100%"
       />
       {status === "verified" && (
         <DateField
@@ -268,12 +261,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
         ? dsrErrorMessage(new DsrApiError(400, mutation.reasonCode), "Enter a valid pause date.")
         : "";
 
-  const close = () => {
-    if (!mutation.busy) onClose();
-  };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (dateError) {
       focusFirstInvalid(formRef.current);
@@ -293,63 +281,41 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form" width={480}>
-      <form ref={formRef} noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Pause clock for identity verification"
-              subtitle={`${request.requesterRef} · Permitted only while waiting to verify identity (EDPB Guidelines 01/2022).`}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {mutation.error && <Banner status="error" role="alert" title={mutation.error} />}
-                <Text color="secondary">
-                  Verified wait days are added to the statutory deadline once the clock is resumed, and the pause stays in the audit trail.
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <DateField
-                    label="Paused on (UTC)"
-                    presentation="native"
-                    value={asIsoDate(pausedOn)}
-                    onChange={(value) => { setPausedOn(value ?? ""); mutation.clearErrors(); }}
-                    status={(submitted || mutation.reasonCode) && dateError ? { type: "error", message: dateError } : undefined}
-                    isDisabled={mutation.busy}
-                  />
-                  <TextArea
-                    label="Wait note"
-                    isOptional
-                    description="Record what verification proof was requested without storing government IDs."
-                    value={note}
-                    onChange={(value) => { setNote(value); mutation.clearErrors(); }}
-                    rows={3}
-                    maxLength={DSR_TEXT_MAX}
-                    isDisabled={mutation.busy}
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={mutation.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Pause clock"
-                  variant="primary"
-                  isLoading={mutation.busy}
-                  isDisabled={mutation.busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title="Pause clock for identity verification"
+      subtitle={`${request.requesterRef} · Permitted only while waiting to verify identity (EDPB Guidelines 01/2022).`}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Pause clock"
+      isSubmitting={mutation.busy}
+      error={mutation.error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Text color="secondary">
+        Verified wait days are added to the statutory deadline once the clock is resumed, and the pause stays in the audit trail.
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <DateField
+          label="Paused on (UTC)"
+          presentation="native"
+          value={asIsoDate(pausedOn)}
+          onChange={(value) => { setPausedOn(value ?? ""); mutation.clearErrors(); }}
+          status={(submitted || mutation.reasonCode) && dateError ? { type: "error", message: dateError } : undefined}
+          isDisabled={mutation.busy}
         />
-      </form>
-    </Dialog>
+        <TextArea
+          label="Wait note"
+          isOptional
+          description="Record what verification proof was requested without storing government IDs."
+          value={note}
+          onChange={(value) => { setNote(value); mutation.clearErrors(); }}
+          rows={3}
+          maxLength={DSR_TEXT_MAX}
+          isDisabled={mutation.busy}
+        />
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -383,12 +349,7 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
         ? dsrErrorMessage(new DsrApiError(400, "invalid_resume_date"), "Enter a valid resume date.")
         : "";
 
-  const close = () => {
-    if (!mutation.busy) onClose();
-  };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (dateError) {
       focusFirstInvalid(formRef.current);
@@ -403,53 +364,31 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form" width={480}>
-      <form ref={formRef} noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Resume statutory clock"
-              subtitle={request.requesterRef}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {mutation.error && <Banner status="error" role="alert" title={mutation.error} />}
-                <Text color="secondary">
-                  Paused for identity verification since <DateText value={pausedOn} />. Resuming recalculates the statutory deadline with the exact wait days.
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <DateField
-                    label="Resumed on (UTC)"
-                    presentation="native"
-                    value={asIsoDate(resumedOn)}
-                    onChange={(value) => { setResumedOn(value ?? ""); mutation.clearErrors(); }}
-                    status={(submitted || mutation.reasonCode) && dateError ? { type: "error", message: dateError } : undefined}
-                    isDisabled={mutation.busy}
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={mutation.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Resume clock"
-                  variant="primary"
-                  isLoading={mutation.busy}
-                  isDisabled={mutation.busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title="Resume statutory clock"
+      subtitle={request.requesterRef}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Resume clock"
+      isSubmitting={mutation.busy}
+      error={mutation.error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Text color="secondary">
+        Paused for identity verification since <DateText value={pausedOn} />. Resuming recalculates the statutory deadline with the exact wait days.
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <DateField
+          label="Resumed on (UTC)"
+          presentation="native"
+          value={asIsoDate(resumedOn)}
+          onChange={(value) => { setResumedOn(value ?? ""); mutation.clearErrors(); }}
+          status={(submitted || mutation.reasonCode) && dateError ? { type: "error", message: dateError } : undefined}
+          isDisabled={mutation.busy}
         />
-      </form>
-    </Dialog>
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -787,7 +726,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             value={refusalLegalBasis}
             onChange={(value) => { setRefusalLegalBasis(value); mutation.clearErrors(); }}
             isDisabled={mutation.busy || request.clockPaused}
-            width="100%"
           />
         </>
       )}
@@ -798,7 +736,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         value={evidenceRef}
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || request.clockPaused}
-        width="100%"
       />
       {request.art19Applicable && (
         <>
@@ -816,7 +753,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
               }
             }}
             isDisabled={mutation.busy || request.clockPaused}
-            width="100%"
           />
           {art19Status === "sent" && (
             <DateField
@@ -875,12 +811,7 @@ function ChangeOwnerDialogBody({ access, request, onClose, onSaved, onAccessChan
   const ownerError = !ownerMemberId ? "Choose an owner." : "";
   const unchanged = ownerMemberId === (request.ownerMemberId ?? "");
 
-  const close = () => {
-    if (!mutation.busy) onClose();
-  };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (ownerError) return;
     void mutation.run(
@@ -891,57 +822,30 @@ function ChangeOwnerDialogBody({ access, request, onClose, onSaved, onAccessChan
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form" width={480}>
-      <form noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Change owner"
-              subtitle={request.requesterRef}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {mutation.error && <Banner status="error" role="alert" title={mutation.error} />}
-                <PersonPicker
-                  access={access}
-                  role="operator"
-                  label="Owner"
-                  value={ownerMemberId}
-                  onChange={(value) => { setOwnerMemberId(value); mutation.clearErrors(); }}
-                  onAuthFailure={onAccessChange}
-                  isRequired
-                  isDisabled={mutation.busy}
-                  knownPeople={request.owner ? [request.owner] : undefined}
-                  status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <VStack gap={2}>
-                {unchanged && ownerMemberId !== "" && (
-                  <Text type="supporting" role="status">Choose a different operator to reassign this request.</Text>
-                )}
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  <Button type="button" label="Cancel" variant="ghost" isDisabled={mutation.busy} onClick={close} />
-                  <Button
-                    type="submit"
-                    label="Save owner"
-                    variant="primary"
-                    isLoading={mutation.busy}
-                    isDisabled={mutation.busy || unchanged}
-                  />
-                </HStack>
-              </VStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Change owner"
+      subtitle={request.requesterRef}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save owner"
+      isSubmitting={mutation.busy}
+      isSubmitDisabled={unchanged}
+      disabledReason={unchanged && ownerMemberId !== "" ? "Choose a different operator to reassign this request." : undefined}
+      error={mutation.error || undefined}
+    >
+      <PersonPicker
+        access={access}
+        role="operator"
+        label="Owner"
+        value={ownerMemberId}
+        onChange={(value) => { setOwnerMemberId(value); mutation.clearErrors(); }}
+        onAuthFailure={onAccessChange}
+        isRequired
+        isDisabled={mutation.busy}
+        knownPeople={request.owner ? [request.owner] : undefined}
+        status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
+      />
+    </FormDialog>
   );
 }
 
@@ -954,7 +858,7 @@ export type AnonymiseRequestDialogProps = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-/** Destructive AlertDialog opened only from MoreMenu to permanently strip identifying details (Pattern 11). */
+/** Destructive ConfirmDialog opened only from MoreMenu to permanently strip identifying details (Pattern 11). */
 export function AnonymiseRequestDialog(props: AnonymiseRequestDialogProps) {
   if (!props.isOpen) return null;
   return <AnonymiseRequestDialogBody {...props} />;
@@ -963,21 +867,16 @@ export function AnonymiseRequestDialog(props: AnonymiseRequestDialogProps) {
 function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAccessChange }: AnonymiseRequestDialogProps) {
   const mutation = useDialogMutation(onAccessChange);
 
-  const description = [
-    mutation.error,
-    "Identifying requester details will be permanently removed. The pseudonymous reference, statutory deadline, response date, and compliance audit trail stay recorded.",
-  ].filter(Boolean).join(" ");
-
   return (
-    <AlertDialog
-      isOpen
-      onOpenChange={(open) => { if (!open && !mutation.busy) onClose(); }}
+    <ConfirmDialog
+      onClose={onClose}
       title={`Anonymise ${request.requesterRef}?`}
-      description={description}
+      description="Identifying requester details will be permanently removed. The pseudonymous reference, statutory deadline, response date, and compliance audit trail stay recorded."
+      error={mutation.error || undefined}
       actionLabel={mutation.error ? "Retry anonymisation" : "Anonymise request"}
       cancelLabel="Cancel"
-      isActionLoading={mutation.busy}
-      onAction={() => {
+      isBusy={mutation.busy}
+      onConfirm={() => {
         void mutation.run(
           (signal) => anonymiseDataSubjectRequest(access, request.id, signal),
           "This request could not be anonymised. Try again.",
@@ -1025,12 +924,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
     ? `Leave blank for no retention period, or enter a whole number from ${DSR_MIN_RETENTION_DAYS} to ${DSR_MAX_RETENTION_DAYS.toLocaleString("en")} days.`
     : "";
 
-  const close = () => {
-    if (!mutation.busy) onClose();
-  };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (retentionError) {
       focusFirstInvalid(formRef.current);
@@ -1049,60 +943,37 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form" width={480}>
-      <form ref={formRef} noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Retention settings"
-              subtitle="Workspace retention period before closed requests can be anonymised."
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {mutation.error && <Banner status="error" role="alert" title={mutation.error} />}
-                <Text color="secondary">
-                  {settings.retentionDays === null
-                    ? "The retention period is currently not set. No closed requests are anonymised until a period is configured."
-                    : `Closed requests older than ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"} become eligible for anonymisation while keeping the statutory deadline audit trail.`}
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <TextInput
-                    label="Closed-request retention (days)"
-                    isOptional
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="Not set"
-                    description={`Enter ${DSR_MIN_RETENTION_DAYS} to ${DSR_MAX_RETENTION_DAYS.toLocaleString("en")} days after closure, or leave blank to keep unset.`}
-                    value={retentionText}
-                    onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
-                    status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
-                    isDisabled={mutation.busy}
-                    width="100%"
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={mutation.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Save settings"
-                  variant="primary"
-                  isLoading={mutation.busy}
-                  isDisabled={mutation.busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title="Retention settings"
+      subtitle="Workspace retention period before closed requests can be anonymised."
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save settings"
+      isSubmitting={mutation.busy}
+      error={mutation.error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Text color="secondary">
+        {settings.retentionDays === null
+          ? "The retention period is currently not set. No closed requests are anonymised until a period is configured."
+          : `Closed requests older than ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"} become eligible for anonymisation while keeping the statutory deadline audit trail.`}
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <TextInput
+          label="Closed-request retention (days)"
+          isOptional
+          type="text"
+          inputMode="numeric"
+          placeholder="Not set"
+          description={`Enter ${DSR_MIN_RETENTION_DAYS} to ${DSR_MAX_RETENTION_DAYS.toLocaleString("en")} days after closure, or leave blank to keep unset.`}
+          value={retentionText}
+          onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
+          status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
+          isDisabled={mutation.busy}
         />
-      </form>
-    </Dialog>
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -1116,7 +987,7 @@ export type RunRetentionDialogProps = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-/** Destructive AlertDialog to run workspace-wide retention anonymisation on eligible closed requests (Pattern 11). */
+/** Destructive ConfirmDialog to run workspace-wide retention anonymisation on eligible closed requests (Pattern 11). */
 export function RunRetentionDialog(props: RunRetentionDialogProps) {
   if (!props.isOpen) return null;
   return <RunRetentionDialogBody {...props} />;
@@ -1138,21 +1009,16 @@ function RunRetentionDialogBody({
       ? `1 closed request is past the ${retentionDays}-day retention period.`
       : `${eligibleCount} closed requests are past the ${retentionDays}-day retention period.`;
 
-  const description = [
-    mutation.error,
-    `${countText} Identifying requester details will be permanently removed while keeping pseudonymous references, statutory deadlines, and the compliance audit trail.`,
-  ].filter(Boolean).join(" ");
-
   return (
-    <AlertDialog
-      isOpen
-      onOpenChange={(open) => { if (!open && !mutation.busy) onClose(); }}
+    <ConfirmDialog
+      onClose={onClose}
       title="Apply retention anonymisation?"
-      description={description}
+      description={`${countText} Identifying requester details will be permanently removed while keeping pseudonymous references, statutory deadlines, and the compliance audit trail.`}
+      error={mutation.error || undefined}
       actionLabel={mutation.error ? "Retry retention run" : "Anonymise eligible requests"}
       cancelLabel="Cancel"
-      isActionLoading={mutation.busy}
-      onAction={() => {
+      isBusy={mutation.busy}
+      onConfirm={() => {
         void mutation.run(
           (signal) => runDataSubjectRequestRetention(access, signal),
           "Retention anonymisation could not run. Try again.",

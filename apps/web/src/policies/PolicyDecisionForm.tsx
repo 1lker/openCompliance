@@ -1,10 +1,10 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { dateInputFormat } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
@@ -81,7 +81,7 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
             description="It cannot be approved until each one is replaced in a new draft revision. A request for changes can still be recorded." />
         )}
-        <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
+        <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
           onChange={(value) => {
             const next = value as PolicyReview["decision"];
@@ -118,18 +118,15 @@ export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCan
         )}
       </FormDrawer>
       {confirming && approving && own && (
-        <AlertDialog
+        <ConfirmDialog
           isOpen
-          onOpenChange={(open) => { if (!open && !busy) { setConfirming(false); setConfirmFailed(false); } }}
+          onClose={() => { setConfirming(false); setConfirmFailed(false); }}
           title={`Approve your own revision of ${revision.title}?`}
-          description={[
-            confirmFailed ? error : undefined,
-            `You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`,
-          ].filter(Boolean).join(" ")}
+          description={`You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`}
+          error={confirmFailed ? error : undefined}
           actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
-          actionVariant="destructive"
-          isActionLoading={busy}
-          onAction={() => {
+          isBusy={busy}
+          onConfirm={() => {
             if (!normalized || !effectiveFrom || busy) return;
             setConfirmFailed(false);
             onSave({ decision: "approved", reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator: true });

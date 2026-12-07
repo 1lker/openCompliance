@@ -1,23 +1,19 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
+import { FormDialog } from "../../ui/overlay/Dialogs";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, INCIDENT_STATE_LABELS } from "../display";
 import { useIncidentCacheSync } from "../queries";
 import {
@@ -121,12 +117,7 @@ function ChangeOwnerDialog({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  function close() {
-    if (!write.busy) onClose();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (write.busy) return;
     if (!ownerMemberId.trim()) {
       setProblem({ field: "owner", message: "Choose an active operator as the owner." });
@@ -144,47 +135,29 @@ function ChangeOwnerDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit} onChange={write.clearError}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Change owner"
-              subtitle={`${incident.reference} · ${incident.title}`}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {write.error && <Banner status="error" role="alert" title={write.error} />}
-                <PersonPicker
-                  access={access}
-                  role="operator"
-                  label="Owner"
-                  value={ownerMemberId}
-                  onChange={(value) => { setOwnerMemberId(value); setProblem(null); }}
-                  onAuthFailure={onAccessChange}
-                  knownPeople={[incident.owner]}
-                  isRequired
-                  isDisabled={write.busy}
-                  width="100%"
-                  status={fieldStatus(problem, "owner")}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={write.busy} onClick={close} />
-                <Button type="submit" label="Save owner" variant="primary" isLoading={write.busy} isDisabled={write.busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Change owner"
+      subtitle={`${incident.reference} · ${incident.title}`}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save owner"
+      isSubmitting={write.busy}
+      error={write.error || undefined}
+      formRef={formRef}
+    >
+      <PersonPicker
+        access={access}
+        role="operator"
+        label="Owner"
+        value={ownerMemberId}
+        onChange={(value) => { setOwnerMemberId(value); setProblem(null); write.clearError(); }}
+        onAuthFailure={onAccessChange}
+        knownPeople={[incident.owner]}
+        isRequired
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "owner")}
+      />
+    </FormDialog>
   );
 }
 
@@ -216,12 +189,7 @@ function ChangeSeverityDialog({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  function close() {
-    if (!write.busy) onClose();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (write.busy) return;
     if (!isValidOptionalText(reason, MAX_TEXT_CHARS)) {
       setProblem({ field: "reason", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` });
@@ -245,53 +213,35 @@ function ChangeSeverityDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit} onChange={write.clearError}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Change severity"
-              subtitle={`${incident.reference} · ${incident.title}`}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {write.error && <Banner status="error" role="alert" title={write.error} />}
-                <Selector
-                  label="Severity"
-                  options={options}
-                  value={severity}
-                  onChange={(value) => { if (isSeverity(value)) setSeverity(value); }}
-                  isDisabled={write.busy}
-                  width="100%"
-                />
-                <TextArea
-                  label="Reason"
-                  description="Optional note recorded in the timeline."
-                  value={reason}
-                  onChange={(value) => { setReason(value); setProblem(null); }}
-                  rows={2}
-                  maxLength={MAX_TEXT_CHARS}
-                  isOptional
-                  isDisabled={write.busy}
-                  status={fieldStatus(problem, "reason")}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={write.busy} onClick={close} />
-                <Button type="submit" label="Save severity" variant="primary" isLoading={write.busy} isDisabled={write.busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Change severity"
+      subtitle={`${incident.reference} · ${incident.title}`}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save severity"
+      isSubmitting={write.busy}
+      error={write.error || undefined}
+      formRef={formRef}
+    >
+      <Selector
+        label="Severity"
+        options={options}
+        value={severity}
+        onChange={(value) => { if (isSeverity(value)) setSeverity(value); write.clearError(); }}
+        isDisabled={write.busy}
+      />
+      <TextArea
+        label="Reason"
+        description="Optional note recorded in the timeline."
+        value={reason}
+        onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
+        rows={2}
+        maxLength={MAX_TEXT_CHARS}
+        isOptional
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "reason")}
+      />
+    </FormDialog>
   );
 }
 
@@ -324,10 +274,6 @@ function ChangeStateDialog({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  function close() {
-    if (!write.busy) onClose();
-  }
-
   function validateReason(): FieldProblem<"reason"> | null {
     if (reopening) {
       return isValidText(reason, MAX_TEXT_CHARS)
@@ -339,8 +285,7 @@ function ChangeStateDialog({
       : { field: "reason", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (write.busy) return;
     const next = validateReason();
     setProblem(next);
@@ -364,79 +309,54 @@ function ChangeStateDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit} onChange={write.clearError}>
-        <Layout
-          header={(
-            <DialogHeader
-              title={reopening ? "Reopen incident" : "Change status"}
-              subtitle={`${incident.reference} · ${incident.title}`}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {write.error && <Banner status="error" role="alert" title={write.error} />}
-                <Selector
-                  label="Status"
-                  description={
-                    reopening
-                      ? "Reopening returns a closed incident to Open or Investigating."
-                      : "To close an incident with root cause and corrective actions, use Close incident."
-                  }
-                  options={reopening ? reopenStateOptions : stateOptions}
-                  value={state}
-                  onChange={(value) => { if (isNonClosedState(value)) setState(value); }}
-                  isDisabled={write.busy}
-                  width="100%"
-                />
-                <Selector
-                  label="NIST CSF 2.0 function"
-                  options={csfOptions}
-                  value={csfFunction}
-                  onChange={(value) => setCsfFunction(isCsfFunction(value) ? value : null)}
-                  hasClear
-                  isOptional
-                  isDisabled={write.busy}
-                  width="100%"
-                />
-                <TextArea
-                  label="Reason"
-                  description={
-                    reopening
-                      ? "Required when reopening a closed incident; recorded in the timeline."
-                      : "Optional note recorded in the timeline."
-                  }
-                  value={reason}
-                  onChange={(value) => { setReason(value); setProblem(null); }}
-                  onBlur={() => { if (reopening || reason.trim()) setProblem(validateReason()); }}
-                  rows={2}
-                  maxLength={MAX_TEXT_CHARS}
-                  isOptional={!reopening}
-                  isDisabled={write.busy}
-                  status={fieldStatus(problem, "reason")}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={write.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label={reopening ? "Reopen incident" : "Save status"}
-                  variant="primary"
-                  isLoading={write.busy}
-                  isDisabled={write.busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title={reopening ? "Reopen incident" : "Change status"}
+      subtitle={`${incident.reference} · ${incident.title}`}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel={reopening ? "Reopen incident" : "Save status"}
+      isSubmitting={write.busy}
+      error={write.error || undefined}
+      formRef={formRef}
+    >
+      <Selector
+        label="Status"
+        description={
+          reopening
+            ? "Reopening returns a closed incident to Open or Investigating."
+            : "To close an incident with root cause and corrective actions, use Close incident."
+        }
+        options={reopening ? reopenStateOptions : stateOptions}
+        value={state}
+        onChange={(value) => { if (isNonClosedState(value)) setState(value); write.clearError(); }}
+        isDisabled={write.busy}
+      />
+      <Selector
+        label="NIST CSF 2.0 function"
+        options={csfOptions}
+        value={csfFunction}
+        onChange={(value) => { setCsfFunction(isCsfFunction(value) ? value : null); write.clearError(); }}
+        hasClear
+        isOptional
+        isDisabled={write.busy}
+      />
+      <TextArea
+        label="Reason"
+        description={
+          reopening
+            ? "Required when reopening a closed incident; recorded in the timeline."
+            : "Optional note recorded in the timeline."
+        }
+        value={reason}
+        onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
+        onBlur={() => { if (reopening || reason.trim()) setProblem(validateReason()); }}
+        rows={2}
+        maxLength={MAX_TEXT_CHARS}
+        isOptional={!reopening}
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "reason")}
+      />
+    </FormDialog>
   );
 }
 
@@ -546,12 +466,7 @@ function PinEngagementDialog({
     [availableEngagements],
   );
 
-  function close() {
-    if (!write.busy) onClose();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (write.busy) return;
     if (!engagementId) {
       setProblem({ field: "engagement", message: "Choose an audit engagement." });
@@ -575,102 +490,78 @@ function PinEngagementDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={submit} onChange={write.clearError}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Pin to audit engagement"
-              subtitle={`${incident.reference} · ${incident.title}`}
-              onOpenChange={(open) => { if (!open) close(); }}
+    <FormDialog
+      title="Pin to audit engagement"
+      subtitle={`${incident.reference} · ${incident.title}`}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Pin to engagement"
+      isSubmitting={write.busy}
+      isSubmitDisabled={loading || availableOptions.length === 0}
+      error={write.error || undefined}
+      formRef={formRef}
+    >
+      {loadError && (
+        <Banner
+          status="error"
+          role="alert"
+          title={loadError}
+          endContent={(
+            <Button
+              type="button"
+              label="Retry"
+              variant="secondary"
+              isDisabled={write.busy}
+              onClick={() => void loadPage(activeCursor)}
             />
           )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {write.error && <Banner status="error" role="alert" title={write.error} />}
-                {loadError && (
-                  <Banner
-                    status="error"
-                    role="alert"
-                    title={loadError}
-                    endContent={(
-                      <Button
-                        type="button"
-                        label="Retry"
-                        variant="secondary"
-                        isDisabled={write.busy}
-                        onClick={() => void loadPage(activeCursor)}
-                      />
-                    )}
-                  />
-                )}
-                {loading ? (
-                  <VStack gap={2} role="status" aria-label="Loading audit engagements">
-                    <Skeleton width="100%" height="var(--spacing-10)" />
-                  </VStack>
-                ) : availableOptions.length === 0 ? (
-                  !loadError && (
-                    <Text type="supporting" color="secondary">
-                      {pageNumber > 1
-                        ? "No unpinned audit engagements on this page."
-                        : "No unpinned audit engagements are available in this workspace."}
-                    </Text>
-                  )
-                ) : (
-                  <Selector
-                    label="Audit engagement"
-                    placeholder="Choose an engagement"
-                    options={availableOptions}
-                    value={engagementId || undefined}
-                    onChange={(value) => {
-                      const nextId = value ?? "";
-                      setEngagementId(nextId);
-                      setSelectedEngagement(availableEngagements.find((item) => item.id === nextId) ?? null);
-                      setProblem(null);
-                    }}
-                    isDisabled={write.busy}
-                    width="100%"
-                    status={fieldStatus(problem, "engagement")}
-                  />
-                )}
-                {(pageNumber > 1 || nextAfter !== null) && (
-                  <Pagination
-                    variant="none"
-                    label="Audit engagement pages"
-                    page={pageNumber}
-                    hasMore={nextAfter !== null}
-                    isDisabled={write.busy || loading}
-                    onChange={goToPage}
-                  />
-                )}
-                <CheckboxInput
-                  label="Redact restricted breach fields for reviewers"
-                  description="Enabled by default. Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details."
-                  value={redactRestrictedFields}
-                  onChange={setRedactRestrictedFields}
-                  isDisabled={write.busy}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={write.busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Pin to engagement"
-                  variant="primary"
-                  isLoading={write.busy}
-                  isDisabled={write.busy || loading || availableOptions.length === 0}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
         />
-      </form>
-    </Dialog>
+      )}
+      {loading ? (
+        <RegionSkeleton label="Loading audit engagements" rows={1} />
+      ) : availableOptions.length === 0 ? (
+        !loadError && (
+          <Text type="supporting" color="secondary">
+            {pageNumber > 1
+              ? "No unpinned audit engagements on this page."
+              : "No unpinned audit engagements are available in this workspace."}
+          </Text>
+        )
+      ) : (
+        <Selector
+          label="Audit engagement"
+          placeholder="Choose an engagement"
+          options={availableOptions}
+          value={engagementId || undefined}
+          onChange={(value) => {
+            const nextId = value ?? "";
+            setEngagementId(nextId);
+            setSelectedEngagement(availableEngagements.find((item) => item.id === nextId) ?? null);
+            setProblem(null);
+            write.clearError();
+          }}
+          isDisabled={write.busy}
+          status={fieldStatus(problem, "engagement")}
+        />
+      )}
+      {(pageNumber > 1 || nextAfter !== null) && (
+        <Pagination
+          variant="none"
+          label="Audit engagement pages"
+          page={pageNumber}
+          hasMore={nextAfter !== null}
+          isDisabled={write.busy || loading}
+          onChange={goToPage}
+        />
+      )}
+      <CheckboxInput
+        label="Redact restricted breach fields for reviewers"
+        description="Enabled by default. Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details."
+        value={redactRestrictedFields}
+        onChange={(checked) => { setRedactRestrictedFields(checked); write.clearError(); }}
+        isDisabled={write.busy}
+      />
+    </FormDialog>
   );
 }
 

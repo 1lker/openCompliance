@@ -1,18 +1,14 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
-import { Region } from "../ui/Region";
+import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import AcceptanceDecisionForm from "./AcceptanceDecisionForm";
@@ -31,55 +27,47 @@ function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
   const { decision } = acceptance;
   const dateLabel = riskReviewDateLabel(acceptance.state);
   return (
-    <VStack gap={4}>
-      <MetadataList
-        columns="multi"
-        orientation="vertical"
-        label={{ position: "top" }}
-      >
+    <ContentStack>
+      <Facts placement="page">
         <MetadataListItem label="Reason">{riskAcceptanceReasons[acceptance.reasonCode].label}</MetadataListItem>
         {dateLabel && (
           <MetadataListItem label={dateLabel}><DateText value={acceptance.reviewOn} /></MetadataListItem>
         )}
         <MetadataListItem label="Proposed by">
-          <VStack gap={0.5}>
+          <TightStack>
             <MemberPerson person={acceptance.proposedBy} inline />
             <Text type="supporting" color="secondary"><DateText value={acceptance.proposedAt} withTime /></Text>
-          </VStack>
+          </TightStack>
         </MetadataListItem>
         {decision && (
           <MetadataListItem label={decision.decision === "approved" ? "Approved by" : "Rejected by"}>
-            <VStack gap={0.5}>
+            <TightStack>
               <MemberPerson person={decision.decidedBy} inline
                 secondary={decision.singleOperator ? NO_INDEPENDENT_APPROVER : INDEPENDENT_APPROVER} />
               <Text type="supporting" color="secondary"><DateText value={decision.decidedAt} withTime /></Text>
-            </VStack>
+            </TightStack>
           </MetadataListItem>
         )}
-      </MetadataList>
+      </Facts>
       {decision?.singleOperator && <Text as="p" type="supporting">{riskSingleOperatorText(acceptance)}</Text>}
-      <VStack gap={1}>
+      <TightStack>
         <Text type="label">Proposal rationale</Text>
         <WrittenText as="p">{acceptance.reason}</WrittenText>
-      </VStack>
+      </TightStack>
       {decision && (
-        <VStack gap={1}>
+        <TightStack>
           <Text type="label">Decision rationale</Text>
           <WrittenText as="p">{decision.reason}</WrittenText>
-        </VStack>
+        </TightStack>
       )}
-    </VStack>
+    </ContentStack>
   );
 }
 
 /** Recorded risk-owner sign-off on the residual risk for the current revision. */
 function OwnerAcceptanceRecord({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAcceptance }) {
   return (
-    <MetadataList
-      columns="multi"
-      orientation="vertical"
-      label={{ position: "top" }}
-    >
+    <Facts placement="page">
       <MetadataListItem label="Accepted by">
         <MemberPerson person={ownerAcceptance.acceptedBy} inline />
       </MetadataListItem>
@@ -89,7 +77,7 @@ function OwnerAcceptanceRecord({ ownerAcceptance }: { ownerAcceptance: RiskOwner
       <MetadataListItem label="Revision">
         <Text hasTabularNumbers>Revision {ownerAcceptance.riskRevision}</Text>
       </MetadataListItem>
-    </MetadataList>
+    </Facts>
   );
 }
 
@@ -105,7 +93,6 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   /** Another form of the register is open, or the list is loading. */
   disabled: boolean;
 }) {
-  const narrow = useIsNarrow();
   const vm = useRiskAcceptance(access, risk, host);
   const { acceptance } = risk;
   if (risk.treatment?.strategy !== "accept") {
@@ -119,18 +106,18 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   const action = vm.canDecide ? { kind: "decide" as const, label: "Decide acceptance" }
     : vm.canPropose ? { kind: "propose" as const, label: "Propose acceptance" } : undefined;
   const actionButton = action && (
-    <Button label={action.label} variant="secondary" width={narrow ? "100%" : undefined}
+    <Button label={action.label} variant="secondary"
       isDisabled={disabled || vm.drawer !== undefined || vm.ownerBusy} onClick={() => vm.openDrawer(action.kind)} />
   );
   const ownerActionButton = vm.canAcceptResidual && (
-    <Button label="Accept residual risk" variant="secondary" width={narrow ? "100%" : undefined}
+    <Button label="Accept residual risk" variant="secondary"
       isDisabled={disabled || vm.drawer !== undefined || vm.ownerBusy} onClick={vm.openOwnerConfirm} />
   );
   const ownerName = personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive);
 
   return (
-    <VStack gap={6}>
-      <ActionRegion
+    <>
+      <Region
         title="Residual risk acceptance"
         description="Owner sign-off on the residual risk for this revision."
         actions={ownerActionButton || undefined}
@@ -146,11 +133,24 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
             Only the risk owner ({ownerName}) can accept the residual risk for revision {risk.revision}.
           </Text>
         )}
-      </ActionRegion>
+        {vm.ownerConfirmOpen && (
+          <ConfirmDialog
+            isOpen
+            onClose={() => { if (!vm.ownerBusy) vm.closeOwnerConfirm(); }}
+            title="Accept residual risk?"
+            description={vm.ownerConflict
+              ? vm.ownerConflict
+              : `Records your acceptance as risk owner on revision ${risk.revision} of ${risk.title}.`}
+            error={vm.ownerError || undefined}
+            actionLabel={vm.ownerConflict ? "Reload risk" : vm.ownerError ? "Retry" : "Accept residual risk"}
+            cancelLabel="Cancel"
+            isBusy={vm.ownerBusy}
+            onConfirm={vm.ownerConflict ? vm.reloadOwner : vm.acceptResidual}
+          />
+        )}
+      </Region>
 
-      <Divider />
-
-      <ActionRegion
+      <Region
         title="Acceptance"
         description="Independent governance approval with a review date."
         actions={actionButton}
@@ -160,34 +160,16 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
           <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
         )}
         {acceptance && <AcceptanceRecord acceptance={acceptance} />}
-      </ActionRegion>
-
-      {vm.drawer === "propose" && (
-        <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
-          conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
-      )}
-      {vm.drawer === "decide" && (
-        <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
-          approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
-          onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
-      )}
-      {vm.ownerConfirmOpen && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !vm.ownerBusy) vm.closeOwnerConfirm(); }}
-          title="Accept residual risk?"
-          description={vm.ownerConflict
-            ? [vm.ownerError, vm.ownerConflict].filter(Boolean).join(" ")
-            : [
-              vm.ownerError,
-              `Records your acceptance as risk owner on revision ${risk.revision} of ${risk.title}.`,
-            ].filter(Boolean).join(" ")}
-          actionLabel={vm.ownerConflict ? "Reload risk" : vm.ownerError ? "Retry" : "Accept residual risk"}
-          cancelLabel="Cancel"
-          isActionLoading={vm.ownerBusy}
-          onAction={vm.ownerConflict ? vm.reloadOwner : vm.acceptResidual}
-        />
-      )}
-    </VStack>
+        {vm.drawer === "propose" && (
+          <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
+            conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
+        )}
+        {vm.drawer === "decide" && (
+          <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
+            approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
+            onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
+        )}
+      </Region>
+    </>
   );
 }

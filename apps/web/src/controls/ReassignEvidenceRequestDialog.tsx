@@ -1,15 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
 
@@ -46,45 +41,30 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
     ? several ? "Enter the reason for reassigning these requests." : "Enter the reason for reassigning this request."
     : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (!busy && !assigneeError && !reasonError) onConfirm({ assigneeMemberId, reason: trimmed });
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} purpose="form">
-      <form noValidate onSubmit={submit}>
-        <Layout
-          header={<DialogHeader title={several ? "Reassign evidence requests" : "Reassign evidence request"}
-            subtitle={request.controlTitle} />}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                <RadioList label="Ask" value={role} isDisabled={busy} orientation="horizontal"
-                  onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
-                  {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
-                </RadioList>
-                <PersonPicker key={role} access={access} role={role} label="New assignee" value={assigneeMemberId}
-                  onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy} width="100%"
-                  status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
-                <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
-                  status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-                <Button type="submit" label={several ? `Reassign ${current.length} requests` : "Reassign request"}
-                  variant="primary" isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title={several ? "Reassign evidence requests" : "Reassign evidence request"}
+      subtitle={request.controlTitle}
+      onClose={onCancel}
+      onSubmit={submit}
+      submitLabel={several ? `Reassign ${current.length} requests` : "Reassign request"}
+      isSubmitting={busy}
+      error={error || undefined}
+    >
+      <RadioList label="Ask" value={role} isDisabled={busy} orientation="horizontal"
+        onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
+        {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
+      </RadioList>
+      <PersonPicker key={role} access={access} role={role} label="New assignee" value={assigneeMemberId}
+        onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy}
+        status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
+      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+        status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+    </FormDialog>
   );
 }

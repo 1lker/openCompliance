@@ -2,13 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Code } from "@astryxdesign/core/Code";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import { DateText } from "../ui/DateText";
+import { SecretCard } from "../ui/layout";
 import { OneTimeValueField } from "../ui/OneTimeValueField";
+import { InfoDialog } from "../ui/overlay/Dialogs";
 import type { ApiTokenRow } from "./transport";
 
 const COPY_FAILED_MESSAGE = "Could not copy the API token. Select it and copy it manually.";
@@ -28,11 +27,20 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
   useEffect(() => { copyButton.current?.focus(); }, []);
 
   return (
-    <Dialog isOpen onOpenChange={() => undefined} purpose="required" width="min(40rem, 100%)">
-      <DialogHeader title="New API token" subtitle={<bdi>{token.name}</bdi>} />
-      <VStack gap={4} padding={4}>
-        <Banner status="warning" title="This API token is shown only once"
-          description="It cannot be shown again. If it is lost, revoke it and create a new one." />
+    <InfoDialog
+      title="New API token"
+      subtitle={token.name}
+      purpose="required"
+      hasHeaderClose={false}
+      onClose={() => undefined}
+      footer={<Button label="Done" isDisabled={!stored} onClick={onClose} />}
+    >
+      <Banner
+        status="warning"
+        title="This API token is shown only once"
+        description="It cannot be shown again. If it is lost, revoke it and create a new one."
+      />
+      <SecretCard>
         <OneTimeValueField
           value={value}
           label="API token"
@@ -41,15 +49,12 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
           copyFailedMessage={COPY_FAILED_MESSAGE}
           copyButtonRef={copyButton}
         />
-        <Text as="p" type="supporting">
-          Send it as <Code size="inherit">Authorization: Bearer</Code>. It stops working at the start
-          of <DateText value={token.expiresAt} /> (UTC). Keep it where the script reads its secrets, never in its code.
-        </Text>
-        <CheckboxInput label="I stored this API token" value={stored} onChange={setStored} />
-        <HStack justify="end">
-          <Button label="Done" isDisabled={!stored} onClick={onClose} />
-        </HStack>
-      </VStack>
-    </Dialog>
+      </SecretCard>
+      <Text as="p" type="supporting">
+        Send it as <Code size="inherit">Authorization: Bearer</Code>. It stops working at the start
+        of <DateText value={token.expiresAt} /> (UTC). Keep it where the script reads its secrets, never in its code.
+      </Text>
+      <CheckboxInput label="I stored this API token" value={stored} onChange={setStored} />
+    </InfoDialog>
   );
 }

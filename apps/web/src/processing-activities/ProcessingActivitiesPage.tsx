@@ -1,25 +1,28 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderActions } from "../ui/PageHeader";
+import {
+  FilterBar,
+  InlineRow,
+  ItemLines,
+  Page,
+  RegisterTable,
+} from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import {
   ChangeOwnerDialog,
   ChangeReviewIntervalDialog,
@@ -110,16 +113,6 @@ function activitySupportingLine(activity: ProcessingActivity): string {
   return parts.join(" · ");
 }
 
-function RegisterSkeleton() {
-  return (
-    <VStack gap={3} role="status" aria-busy="true" aria-label="Loading processing activities">
-      {[0, 1, 2, 3].map((row) => (
-        <Skeleton key={row} width="100%" height="var(--spacing-10)" />
-      ))}
-    </VStack>
-  );
-}
-
 /**
  * Pattern 1 register screen for GDPR Article 30 records of processing activities.
  * Filters (`q`, `role`, `reviewState`, `dpiaStatus`, `status`), page cursor, and open peek
@@ -136,7 +129,6 @@ export default function ProcessingActivitiesPage({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
   const filters = useMemo(() => filtersFromRoute(route), [route]);
@@ -271,277 +263,188 @@ export default function ProcessingActivitiesPage({
     ];
   }
 
-  const columns: TableColumn<ProcessingActivity>[] = narrow
-    ? [
-        {
-          key: "activity",
-          header: "Activity",
-          width: proportional(1, { minWidth: 0 }),
-          renderCell: (activity) => (
-            <VStack gap={1}>
-              <Link href={buildRecordHref(activity.id, { from: returnQuery || undefined })}>
-                {activity.name}
-              </Link>
-              <Text type="supporting" color="secondary">
-                {[
-                  processingRoleLabels[activity.role],
-                  activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
-                  ...(activity.status === "retired" ? ["Retired"] : []),
-                ].join(" · ")}
-              </Text>
-              <HStack gap={3} wrap="wrap" vAlign="center">
-                <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
-                <ActivityReviewText activity={activity} />
-              </HStack>
-            </VStack>
-          ),
-        },
-      ]
-    : [
-        {
-          key: "activity",
-          header: "Activity",
-          width: proportional(2.8, { minWidth: 0 }),
-          renderCell: (activity) => {
-            const href = processingActivitiesHref({ ...route, peekId: activity.id });
-            const supporting = activitySupportingLine(activity);
-            return (
-              <VStack gap={0.5}>
-                <Link
-                  href={href}
-                  aria-current={route.peekId === activity.id ? "true" : undefined}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                    event.preventDefault();
-                    openPeek(activity.id, false);
-                  }}
-                >
-                  {activity.name}
-                </Link>
-                {supporting && (
-                  <Text type="supporting" color="secondary">
-                    {supporting}
-                  </Text>
-                )}
-              </VStack>
-            );
-          },
-        },
-        {
-          key: "role",
-          header: "Role",
-          width: proportional(1, { minWidth: 0 }),
-          renderCell: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
-        },
-        {
-          key: "owner",
-          header: "Owner",
-          width: proportional(1.4, { minWidth: 0 }),
-          renderCell: (activity) => <Person person={activity.ownerActive ? activity.owner : null} />,
-        },
-        {
-          key: "dpia",
-          header: "DPIA",
-          width: proportional(1.5, { minWidth: 0 }),
-          renderCell: (activity) => (
+  const narrowColumns: TableColumn<ProcessingActivity>[] = [
+    {
+      key: "activity",
+      header: "Activity",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (activity) => (
+        <ItemLines>
+          <Link href={buildRecordHref(activity.id, { from: returnQuery || undefined })}>
+            {activity.name}
+          </Link>
+          <Text type="supporting" color="secondary">
+            {[
+              processingRoleLabels[activity.role],
+              activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
+              ...(activity.status === "retired" ? ["Retired"] : []),
+            ].join(" · ")}
+          </Text>
+          <InlineRow>
             <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
-          ),
-        },
-        {
-          key: "review",
-          header: "Next review",
-          width: proportional(1.7, { minWidth: 0 }),
-          renderCell: (activity) => <ActivityReviewText activity={activity} />,
-        },
-        {
-          key: "actions",
-          header: "",
-          width: pixel(48),
-          renderCell: (activity) => (
-            <MoreMenu
-              label={`More actions for ${activity.name}`}
-              size="sm"
-              alignment="end"
-              items={rowMenuItems(activity)}
-            />
-          ),
-        },
-      ];
+            <ActivityReviewText activity={activity} />
+          </InlineRow>
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const desktopColumns: TableColumn<ProcessingActivity>[] = [
+    {
+      key: "activity",
+      header: "Activity",
+      width: proportional(2.8, { minWidth: 0 }),
+      renderCell: (activity) => {
+        const href = processingActivitiesHref({ ...route, peekId: activity.id });
+        const supporting = activitySupportingLine(activity);
+        return (
+          <ItemLines>
+            <Link
+              href={href}
+              aria-current={route.peekId === activity.id ? "true" : undefined}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                openPeek(activity.id, false);
+              }}
+            >
+              {activity.name}
+            </Link>
+            {supporting && (
+              <Text type="supporting" color="secondary">
+                {supporting}
+              </Text>
+            )}
+          </ItemLines>
+        );
+      },
+    },
+    {
+      key: "role",
+      header: "Role",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.4, { minWidth: 0 }),
+      renderCell: (activity) => <Person person={activity.ownerActive ? activity.owner : null} />,
+    },
+    {
+      key: "dpia",
+      header: "DPIA",
+      width: proportional(1.5, { minWidth: 0 }),
+      renderCell: (activity) => (
+        <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
+      ),
+    },
+    {
+      key: "review",
+      header: "Next review",
+      width: proportional(1.7, { minWidth: 0 }),
+      renderCell: (activity) => <ActivityReviewText activity={activity} />,
+    },
+    {
+      key: "actions",
+      header: "",
+      width: pixel(48),
+      renderCell: (activity) => (
+        <MoreMenu
+          label={`More actions for ${activity.name}`}
+          size="sm"
+          alignment="end"
+          items={rowMenuItems(activity)}
+        />
+      ),
+    },
+  ];
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
+  const countStatus = hasLoaded
+    ? activityCountText(activities.length, query.summary, isFiltered)
+    : query.status === "error"
+      ? "Processing activities unavailable"
+      : "Loading processing activities";
 
-  return (
-    <VStack gap={4}>
-      <PageHeaderActions>
-        <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
-        <Button
-          label="New processing activity"
-          variant="primary"
-          onClick={() => setOverlay({ kind: "create" })}
-        />
-      </PageHeaderActions>
+  const toolbar = (
+    <FilterBar label="Filter processing activities" count={countStatus}>
+      <TextInput
+        label="Search processing activities"
+        isLabelHidden
+        placeholder="Search activities"
+        type="search"
+        startIcon="search"
+        hasClear
+        value={route.q}
+        onChange={(value) => navigateRoute({ q: value, before: null, page: 1 })}
+      />
 
-      <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <TextInput
-            label="Search processing activities"
-            isLabelHidden
-            placeholder="Search activities"
-            type="search"
-            startIcon="search"
-            hasClear
-            value={route.q}
-            onChange={(value) => navigateRoute({ q: value, before: null, page: 1 })}
-          />
+      <SegmentedControl
+        label="Role"
+        value={route.role ?? "all"}
+        onChange={(value) => {
+          const nextRole: ProcessingRole | undefined =
+            value === "controller" || value === "processor" ? value : undefined;
+          navigateRoute({ role: nextRole, before: null, page: 1 });
+        }}
+      >
+        <SegmentedControlItem value="all" label="All" />
+        <SegmentedControlItem value="controller" label="Controller" />
+        <SegmentedControlItem value="processor" label="Processor" />
+      </SegmentedControl>
 
-          <SegmentedControl
-            label="Role"
-            value={route.role ?? "all"}
-            onChange={(value) => {
-              const nextRole: ProcessingRole | undefined =
-                value === "controller" || value === "processor" ? value : undefined;
-              navigateRoute({ role: nextRole, before: null, page: 1 });
-            }}
-          >
-            <SegmentedControlItem value="all" label="All" />
-            <SegmentedControlItem value="controller" label="Controller" />
-            <SegmentedControlItem value="processor" label="Processor" />
-          </SegmentedControl>
+      <Selector
+        label="Review status"
+        isLabelHidden
+        placeholder="Review state"
+        hasClear
+        value={route.reviewState ?? null}
+        options={REVIEW_STATES.map((state) => ({ value: state, label: reviewStateLabels[state] }))}
+        onChange={(value) =>
+          navigateRoute({
+            reviewState: value ? (value as ReviewState) : undefined,
+            before: null,
+            page: 1,
+          })}
+      />
 
-          <Selector
-            label="Review status"
-            isLabelHidden
-            placeholder="Review state"
-            hasClear
-            value={route.reviewState ?? null}
-            options={REVIEW_STATES.map((state) => ({ value: state, label: reviewStateLabels[state] }))}
-            onChange={(value) =>
-              navigateRoute({
-                reviewState: value ? (value as ReviewState) : undefined,
-                before: null,
-                page: 1,
-              })}
-          />
+      <Selector
+        label="DPIA status"
+        isLabelHidden
+        placeholder="DPIA status"
+        hasClear
+        value={route.dpiaStatus ?? null}
+        options={DPIA_STATUSES.map((status) => ({ value: status, label: dpiaStatusLabels[status] }))}
+        onChange={(value) =>
+          navigateRoute({
+            dpiaStatus: value ? (value as DpiaStatus) : undefined,
+            before: null,
+            page: 1,
+          })}
+      />
 
-          <Selector
-            label="DPIA status"
-            isLabelHidden
-            placeholder="DPIA status"
-            hasClear
-            value={route.dpiaStatus ?? null}
-            options={DPIA_STATUSES.map((status) => ({ value: status, label: dpiaStatusLabels[status] }))}
-            onChange={(value) =>
-              navigateRoute({
-                dpiaStatus: value ? (value as DpiaStatus) : undefined,
-                before: null,
-                page: 1,
-              })}
-          />
+      <Selector
+        label="Lifecycle status"
+        isLabelHidden
+        value={route.status}
+        options={[
+          { value: "active", label: "Active" },
+          { value: "retired", label: "Retired" },
+          { value: "all", label: "All statuses" },
+        ]}
+        onChange={(value) =>
+          navigateRoute({
+            status: (value as ProcessingActivityStatusFilter | null) ?? "active",
+            before: null,
+            page: 1,
+          })}
+      />
+    </FilterBar>
+  );
 
-          <Selector
-            label="Lifecycle status"
-            isLabelHidden
-            value={route.status}
-            options={[
-              { value: "active", label: "Active" },
-              { value: "retired", label: "Retired" },
-              { value: "all", label: "All statuses" },
-            ]}
-            onChange={(value) =>
-              navigateRoute({
-                status: (value as ProcessingActivityStatusFilter | null) ?? "active",
-                before: null,
-                page: 1,
-              })}
-          />
-        </HStack>
-
-        <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
-          {hasLoaded
-            ? activityCountText(activities.length, query.summary, isFiltered)
-            : query.status === "error"
-              ? "Processing activities unavailable"
-              : "Loading processing activities"}
-        </Text>
-      </HStack>
-
-      {query.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
-          title={hasLoaded ? "Processing activities could not be refreshed." : "Processing activities could not be loaded."}
-          description={hasLoaded ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={query.reload} />}
-        />
-      )}
-
-      {!hasLoaded && query.status === "loading" ? (
-        <RegisterSkeleton />
-      ) : hasLoaded && activities.length > 0 ? (
-        <VStack gap={3} className="oc-whole-times">
-          <Table
-            aria-label="Processing activities"
-            aria-busy={query.busy}
-            data={activities}
-            idKey="id"
-            columns={columns}
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-          />
-
-          {(route.before || query.nextBefore) && (
-            <Pagination
-              variant="none"
-              label="Processing activity pages"
-              page={route.page}
-              hasMore={query.nextBefore !== null}
-              onChange={() => undefined}
-              getPageHref={(target) =>
-                processingActivitiesHref({
-                  ...route,
-                  peekId: null,
-                  before: target < route.page || !query.nextBefore ? null : query.nextBefore,
-                  page: target < route.page ? 1 : target,
-                })}
-            />
-          )}
-        </VStack>
-      ) : hasLoaded && route.before ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities on this page"
-          description="The register changed since this page was loaded. Start again from the first page."
-          actions={(
-            <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
-              Go to the first page
-            </Link>
-          )}
-        />
-      ) : hasLoaded && isFiltered ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities match"
-          description="Change or clear the filters to see more processing activities."
-          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-        />
-      ) : hasLoaded ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities yet"
-          description="Add the first processing activity to start your GDPR Article 30 register."
-          actions={(
-            <Button
-              label="New processing activity"
-              variant="secondary"
-              onClick={() => setOverlay({ kind: "create" })}
-            />
-          )}
-        />
-      ) : null}
-
+  const overlays = (
+    <>
       {showPeek && route.peekId && (
         <ProcessingActivityPeek
           access={access}
@@ -638,29 +541,28 @@ export default function ProcessingActivitiesPage({
       )}
 
       {overlay?.kind === "retire" && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !statusMutation.isPending) setOverlay(null); }}
+        <ConfirmDialog
+          onClose={() => setOverlay(null)}
           title={`Retire ${overlay.activity.name}?`}
-          description={statusError || "The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."}
+          description="The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."
+          error={statusError || undefined}
           actionLabel="Retire activity"
           cancelLabel="Cancel"
-          actionVariant="destructive"
-          isActionLoading={statusMutation.isPending}
-          onAction={() => void confirmStatusChange(overlay.activity, "retired")}
+          isBusy={statusMutation.isPending}
+          onConfirm={() => void confirmStatusChange(overlay.activity, "retired")}
         />
       )}
 
       {overlay?.kind === "reactivate" && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !statusMutation.isPending) setOverlay(null); }}
+        <ConfirmDialog
+          onClose={() => setOverlay(null)}
           title={`Reactivate ${overlay.activity.name}?`}
-          description={statusError || "The activity returns to Active status and is included in current Article 30 exports."}
+          description="The activity returns to Active status and is included in current Article 30 exports."
+          error={statusError || undefined}
           actionLabel="Reactivate activity"
           cancelLabel="Cancel"
-          isActionLoading={statusMutation.isPending}
-          onAction={() => void confirmStatusChange(overlay.activity, "active")}
+          isBusy={statusMutation.isPending}
+          onConfirm={() => void confirmStatusChange(overlay.activity, "active")}
         />
       )}
 
@@ -672,6 +574,96 @@ export default function ProcessingActivitiesPage({
           onAccessChange={onAccessChange}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      actions={(
+        <>
+          <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+          <Button
+            label="New processing activity"
+            variant="primary"
+            onClick={() => setOverlay({ kind: "create" })}
+          />
+        </>
+      )}
+      toolbar={toolbar}
+      notice={query.status === "error" ? (
+        <Banner
+          status="error"
+          role="alert"
+          collapsible={false}
+          title={hasLoaded ? "Processing activities could not be refreshed." : "Processing activities could not be loaded."}
+          description={hasLoaded ? "Showing the last loaded list." : undefined}
+          endContent={<Button label="Retry" variant="secondary" onClick={query.reload} />}
+        />
+      ) : undefined}
+      overlays={overlays}
+    >
+      {!hasLoaded && query.status === "loading" ? (
+        <PageSkeleton kind="register" label="Loading processing activities" />
+      ) : hasLoaded && activities.length > 0 ? (
+        <RegisterTable
+          kind="records"
+          aria-label="Processing activities"
+          aria-busy={query.busy}
+          data={activities}
+          idKey="id"
+          columns={desktopColumns}
+          narrowColumns={narrowColumns}
+          verticalAlign="middle"
+          pagination={(route.before || query.nextBefore) ? (
+            <Pagination
+              variant="none"
+              label="Processing activity pages"
+              page={route.page}
+              hasMore={query.nextBefore !== null}
+              onChange={() => undefined}
+              getPageHref={(target) =>
+                processingActivitiesHref({
+                  ...route,
+                  peekId: null,
+                  before: target < route.page || !query.nextBefore ? null : query.nextBefore,
+                  page: target < route.page ? 1 : target,
+                })}
+            />
+          ) : undefined}
+        />
+      ) : hasLoaded && route.before ? (
+        <EmptyState
+          headingLevel={2}
+          title="No processing activities on this page"
+          description="The register changed since this page was loaded. Start again from the first page."
+          actions={(
+            <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
+              Go to the first page
+            </Link>
+          )}
+        />
+      ) : hasLoaded && isFiltered ? (
+        <EmptyState
+          headingLevel={2}
+          title="No processing activities match"
+          description="Change or clear the filters to see more processing activities."
+          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+        />
+      ) : hasLoaded ? (
+        <EmptyState
+          headingLevel={2}
+          title="No processing activities yet"
+          description="Add the first processing activity to start your GDPR Article 30 register."
+          actions={(
+            <Button
+              label="New processing activity"
+              variant="secondary"
+              onClick={() => setOverlay({ kind: "create" })}
+            />
+          )}
+        />
+      ) : null}
+    </Page>
   );
 }

@@ -1,10 +1,9 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import type { Observation } from "../api";
 import { Identifier } from "../ui/Identifier";
+import { Facts, InlineRow, TightStack } from "../ui/layout";
 
 /**
  * What a copy control says it copies: the label as written, with a plain capitalised first word
@@ -26,14 +25,14 @@ export function observationIdentifierItems(observations: readonly Observation[])
       key={observation.id}
       label={named.length > 1 ? `${observation.label} ${index + 1}` : observation.label}
     >
-      <VStack gap={1}>
+      <TightStack>
         {observation.identifiers?.map(({ label, value }) => (
-          <HStack key={label} gap={2} vAlign="center">
+          <InlineRow key={label}>
             <Text type="supporting">{label}</Text>
             <Identifier value={value} label={copiedName(label)} />
-          </HStack>
+          </InlineRow>
         ))}
-      </VStack>
+      </TightStack>
     </MetadataListItem>
   ));
 }
@@ -49,9 +48,9 @@ export function ObservationIdentifiers({ observations, title }: {
   const items = observationIdentifierItems(observations);
   if (items.length === 0) return null;
   return (
-    <VStack gap={1.5}>
+    <TightStack>
       {title}
-      <MetadataList label={{ position: "top" }}>{items}</MetadataList>
-    </VStack>
+      <Facts>{items}</Facts>
+    </TightStack>
   );
 }

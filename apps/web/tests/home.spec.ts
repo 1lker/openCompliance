@@ -199,7 +199,18 @@ function queue(page: Page) {
 
 /** The queue's rows in order, by the title each row shows. */
 async function rowTitles(rows: Locator) {
-  return rows.locator(".my-work-title").allInnerTexts();
+  return rows.evaluateAll((elements) => elements.map((row) => {
+    const described = row.querySelector<HTMLElement>("[aria-describedby]");
+    const describedId = described?.getAttribute("aria-describedby");
+    if (describedId) {
+      const title = row.querySelector<HTMLElement>(`[id="${CSS.escape(describedId)}"]`);
+      if (title) return title.innerText.trim();
+    }
+    const cell = row.querySelector("td") as HTMLElement | null;
+    const link = cell?.querySelector<HTMLElement>("a[href]");
+    if (link) return link.innerText.trim();
+    return (cell?.innerText ?? "").split("\n").map((line) => line.trim()).find(Boolean) ?? "";
+  }));
 }
 
 test("Home opens with a one-line description under its heading", async ({ page }) => {
@@ -207,11 +218,17 @@ test("Home opens with a one-line description under its heading", async ({ page }
   await page.goto("/");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
   await expect(header).toBeVisible();
-  const readDescription = async () => {
-    const text = (await header.locator(".oc-page-header-text").textContent()) ?? "";
-    const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
-    return text.replace(title, "").trim();
-  };
+  const readDescription = async () => header.evaluate((element) => {
+    const h1 = element.querySelector("h1");
+    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
+    if (!titleRow) return "";
+    const lines: string[] = [];
+    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
+      if (text) lines.push(text);
+    }
+    return lines.join("\n");
+  });
   await expect.poll(readDescription).toMatch(/^[^\n]+\.$/);
   const description = await readDescription();
   expect(description.length).toBeLessThanOrEqual(90);

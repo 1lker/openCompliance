@@ -2,17 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { PageHeaderActions } from "../ui/PageHeader";
+import { ContentStack, FilterBar, Page } from "../ui/layout";
+import { WorkspacePending } from "../WorkspaceFeedback";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
@@ -199,8 +196,12 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }
 
   if (records.status === "unavailable") {
-    return <EmptyState title="Program scope unavailable" headingLevel={2}
-      actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
+    return (
+      <Page type="register">
+        <EmptyState title="Program scope unavailable" headingLevel={2}
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      </Page>
+    );
   }
   if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
   const cursor = records.page?.nextBefore ?? null;
@@ -210,41 +211,32 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     ? { status: "loading" }
     : detail;
 
-  return (
-    <VStack gap={4} className="oc-whole-times">
-      <PageHeaderActions>
-        <Button label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
-          onClick={() => { setError(""); setForm("create"); }} />
-      </PageHeaderActions>
-      <HStack gap={3} wrap="wrap" vAlign="end" justify="between">
-        <Selector label="Show" options={filterOptions} value={filter}
-          onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })} />
-        {items.length > 0 && (
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            Showing {items.length} {items.length === 1 ? "entry" : "entries"}
-          </Text>
-        )}
-      </HStack>
-      {records.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>{cursor ? "Could not load older scope entries." : "Could not load scope entries."}</Heading>}
-          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void records.load(cursor)} />}
-        />
-      )}
-      {items.length > 0 && <ScopeTable entries={items} filter={filter} selectedId={selectedId} />}
-      {records.page && items.length === 0 && (
-        <EmptyState headingLevel={2}
-          title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
-          description={filter === "active"
-            ? "Add the systems, organizational entities and environments the program covers."
-            : "Entries you retire appear here with their in-scope dates."} />
-      )}
-      {records.status !== "error" && (
-        <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
-          load={() => void records.load(cursor)} />
-      )}
+  const toolbar = (
+    <FilterBar
+      label="Filter scope entries"
+      count={items.length > 0 ? `Showing ${items.length} ${items.length === 1 ? "entry" : "entries"}` : undefined}
+    >
+      <Selector label="Show" options={filterOptions} value={filter}
+        onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })} />
+    </FilterBar>
+  );
+
+  const notice = records.status === "error" ? (
+    <Banner
+      status="error"
+      role="alert"
+      title={<Heading level={2}>{cursor ? "Could not load older scope entries." : "Could not load scope entries."}</Heading>}
+      endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void records.load(cursor)} />}
+    />
+  ) : undefined;
+
+  const pageActions = records.status !== "error" ? (
+    <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
+      load={() => void records.load(cursor)} />
+  ) : undefined;
+
+  const overlays = (
+    <>
       {!form && (
         <ScopeEntryDetail
           isOpen={Boolean(selectedId)}
@@ -265,6 +257,34 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         <RetireScopeDialog key={selected.id} isOpen={retiring} entry={selected} openWork={openWork} busy={busy} error={error}
           confirm={retire} close={closeRetire} />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      primaryAction={(
+        <Button label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
+          onClick={() => { setError(""); setForm("create"); }} />
+      )}
+      toolbar={toolbar}
+      notice={notice}
+      overlays={overlays}
+    >
+      {items.length > 0 ? (
+        <ScopeTable entries={items} filter={filter} selectedId={selectedId} pagination={pageActions} />
+      ) : (
+        <ContentStack>
+          {records.page && (
+            <EmptyState headingLevel={2}
+              title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
+              description={filter === "active"
+                ? "Add the systems, organizational entities and environments the program covers."
+                : "Entries you retire appear here with their in-scope dates."} />
+          )}
+          {pageActions}
+        </ContentStack>
+      )}
+    </Page>
   );
 }

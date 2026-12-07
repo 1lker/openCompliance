@@ -3,29 +3,35 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Table } from "@astryxdesign/core/Table";
+import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { controlHref } from "../controls/links";
-import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
+import { controlHref } from "../controls/links";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Panel } from "../ui/Panel";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  Page,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportStateText, ResultCounts } from "./CustomRules";
 import { useCustomRule } from "./queries";
@@ -33,14 +39,14 @@ import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transpor
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
-    <HStack gap={2} vAlign="center" wrap="wrap">
+    <InlineRow>
       <CheckResultBadge result={result.result} />
       {result.coverage !== "complete" && (
         <Text type="supporting" color="secondary">
           Coverage {COVERAGE_LABELS[result.coverage].toLowerCase()}{result.coverageReason ? `: ${result.coverageReason}` : ""}
         </Text>
       )}
-    </HStack>
+    </InlineRow>
   );
 }
 
@@ -51,11 +57,11 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
 function SourceLine({ result, href }: { result: CustomRuleResult; href?: string }) {
   const time = <DateText value={result.checkedAt} withTime />;
   return (
-    <Text type="supporting" color="secondary" className="oc-facts-line">
-      <Fact>{href ? <Link href={href} hasUnderline>{time}</Link> : time}</Fact>
-      <Fact>Self-reported</Fact>
-      <Fact><bdi>{result.tokenName}</bdi></Fact>
-    </Text>
+    <InlineFacts>
+      <InlineFact>{href ? <Link href={href} hasUnderline>{time}</Link> : time}</InlineFact>
+      <InlineFact>Self-reported</InlineFact>
+      <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
+    </InlineFacts>
   );
 }
 
@@ -66,8 +72,6 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const detail = useCustomRule(access, ruleId, onAccessChange);
-  const narrow = useIsNarrow();
-  const stacked = useNarrowViewport();
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
@@ -87,60 +91,59 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   // Out of scope (the rule is gone or hidden, or the session changed): nothing read before stays shown.
   if (detail.unavailable) {
     return (
-      <VStack gap={4} className="test-catalog">
-        {crumbs("Custom rule")}
+      <Page type="record" breadcrumbs={crumbs("Custom rule")}>
         <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
           actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
-      </VStack>
+      </Page>
     );
   }
   const retry = <Button label="Retry" variant="secondary" onClick={detail.retry} />;
   if (!loaded) {
-    return (
-      <VStack gap={4} className="test-catalog">
-        {crumbs("Custom rule")}
-        {detail.failure
-          ? <Banner status="error" role="alert" title="Could not load this rule." endContent={retry} />
-          : <WorkspacePending view="tests" />}
-      </VStack>
-    );
+    if (detail.failure) {
+      return (
+        <Page type="record" breadcrumbs={crumbs("Custom rule")}>
+          <Banner status="error" role="alert" title="Could not load this rule." endContent={retry} />
+        </Page>
+      );
+    }
+    return <PageSkeleton kind="record" label="Loading custom rule" />;
   }
 
   const { entry, results } = loaded;
   const { rule } = entry;
   const { page } = detail;
-  const columns = narrow
-    ? [{
-      key: "subject", header: "Result",
-      renderCell: (result: CustomRuleResult) => (
-        <VStack gap={1}>
-          <Text type="body" className="test-catalog-mono">{result.subject}</Text>
-          <ResultCell result={result} />
-          <SourceLine result={result} href={runHref(result.checkId)} />
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "subject", header: "Subject", renderCell: (result: CustomRuleResult) => <Text type="body" className="test-catalog-mono">{result.subject}</Text> },
-      { key: "result", header: "Result", renderCell: (result: CustomRuleResult) => <ResultCell result={result} /> },
-      { key: "observed", header: "Observed", renderCell: (result: CustomRuleResult) => <SourceLine result={result} href={runHref(result.checkId)} /> },
-    ];
+  const narrowColumns: TableColumn<CustomRuleResult>[] = [{
+    key: "subject",
+    header: "Result",
+    renderCell: (result) => (
+      <ItemLines lead={<MachineText>{result.subject}</MachineText>}>
+        <ResultCell result={result} />
+        <SourceLine result={result} href={runHref(result.checkId)} />
+      </ItemLines>
+    ),
+  }];
+  const columns: TableColumn<CustomRuleResult>[] = [
+    { key: "subject", header: "Subject", renderCell: (result) => <MachineText>{result.subject}</MachineText> },
+    { key: "result", header: "Result", renderCell: (result) => <ResultCell result={result} /> },
+    { key: "observed", header: "Observed", renderCell: (result) => <SourceLine result={result} href={runHref(result.checkId)} /> },
+  ];
 
   return (
-    <VStack gap={4} className="test-catalog">
-      {crumbs(rule.title)}
-      <VStack gap={1}>
-        <Heading level={2} ref={heading} tabIndex={-1}>{rule.title}</Heading>
-        <Text type="body" color="secondary">{rule.description}</Text>
-      </VStack>
-      {detail.failure && (
+    <Page
+      type="record"
+      breadcrumbs={crumbs(rule.title)}
+      notice={detail.failure ? (
         <Banner status="warning" role="status" title="Could not refresh this rule."
           description={<>Showing results loaded <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} />.</>}
           endContent={retry} />
-      )}
-      <Panel>
-        <MetadataList orientation={stacked ? "vertical" : "horizontal"} columns={stacked ? undefined : "multi"}
-          label={stacked ? { position: "top" } : undefined}>
+      ) : undefined}
+    >
+      <ContentStack>
+        <TightStack>
+          <Heading level={2} ref={heading} tabIndex={-1}>{rule.title}</Heading>
+          <Text color="secondary">{rule.description}</Text>
+        </TightStack>
+        <Facts placement="page">
           <MetadataListItem label="State"><ReportStateText entry={entry} /></MetadataListItem>
           <MetadataListItem label="Latest results"><ResultCounts results={entry.results} /></MetadataListItem>
           <MetadataListItem label="Last reported">
@@ -148,24 +151,28 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           </MetadataListItem>
           <MetadataListItem label="Expected">{cadenceLabel(rule.cadenceHours)}</MetadataListItem>
           <MetadataListItem label="Source">Self-reported through an API token</MetadataListItem>
-        </MetadataList>
-      </Panel>
+        </Facts>
+      </ContentStack>
       <Region title="Results" level={3} meta={results.length > 0 ? "Newest first" : undefined}>
         {results.length === 0 && page === 1 ? (
           <EmptyState isCompact headingLevel={4} title="No result yet"
             description="A script reports one with an API token that holds the push scope for this rule." />
         ) : (
-          <VStack gap={3}>
-            <Table data={results} idKey="checkId" columns={columns} />
-            {(page > 1 || detail.hasMore) && (
+          <RegisterTable
+            kind="log"
+            data={results}
+            idKey="checkId"
+            columns={columns}
+            narrowColumns={narrowColumns}
+            pagination={(page > 1 || detail.hasMore) ? (
               <Pagination variant="none" page={page} hasMore={detail.hasMore} onChange={detail.goTo}
                 isDisabled={!detail.settled} label="Result pages" />
-            )}
-          </VStack>
+            ) : undefined}
+          />
         )}
       </Region>
       <Region title="Definition" level={3}>
-        <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+        <Facts placement="peek">
           <MetadataListItem label="Identifier"><Identifier value={rule.id} label="rule identifier" isWhole /></MetadataListItem>
           <MetadataListItem label="Passes when">{rule.passesWhen}</MetadataListItem>
           <MetadataListItem label="Fails when">{rule.failsWhen}</MetadataListItem>
@@ -175,7 +182,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <MetadataListItem label="Defined">
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
       </Region>
       {access.role === "operator" && (
         <Region title="Pinned to controls" level={3}>
@@ -183,14 +190,14 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             <EmptyState isCompact headingLevel={4} title="Not pinned yet"
               description="Pin one of this rule's results from a control's evidence." />
           ) : (
-            <VStack gap={1}>
+            <TightStack>
               {loaded.controls.map((control) => (
                 <Link key={control.controlId} href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
               ))}
-            </VStack>
+            </TightStack>
           )}
         </Region>
       )}
-    </VStack>
+    </Page>
   );
 }

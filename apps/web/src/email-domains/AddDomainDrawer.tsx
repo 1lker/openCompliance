@@ -89,14 +89,14 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
       onClose={onClose} onSubmit={submit} submitLabel="Add domain" isSubmitting={busy}
       isDirty={name !== "" || selectors !== "" || parked} disabledReason={reason} error={error || undefined}>
       <TextInput label="Domain" description={DOMAIN_RULE} value={name} onChange={setName} isDisabled={busy}
-        width="100%" autoComplete="off" hasSpellCheck={false}
+        autoComplete="off" hasSpellCheck={false}
         status={international ? { type: "error", message: international } : undefined} />
       <CheckboxInput label="This domain never sends mail"
         description="A parked domain is checked for an SPF record that allows no sender and a DMARC policy of reject."
         value={parked} onChange={setParked} isDisabled={busy} />
       {!parked && (
         <TextArea label="DKIM selectors" isOptional description={SELECTOR_RULE} value={selectors}
-          onChange={setSelectors} isDisabled={busy} width="100%" />
+          onChange={setSelectors} isDisabled={busy} />
       )}
     </FormDrawer>
   );

@@ -1,14 +1,12 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import { type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { packHref } from "../framework-packs/pack-display";
 import { packKey } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE, NO_AUTOMATED_TEST } from "./counting";
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
@@ -28,10 +26,10 @@ function WithTest({ framework }: { framework: CoverageFramework }) {
 
 function frameworkName(framework: CoverageFramework) {
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Mark kind="framework" id={framework.framework}><Link href={packHref(framework)} hasUnderline>{framework.name}</Link></Mark>
       <Text type="supporting" color="secondary">{framework.edition} edition</Text>
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -40,34 +38,34 @@ function frameworkName(framework: CoverageFramework) {
  * to the requirement directly), only manual evidence, or a connected connector's test whose latest
  * run read its whole scope. Counts only, each with its total.
  */
-export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: CoverageFramework[]; isNarrow: boolean }) {
+export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFramework[] }) {
   const rows = frameworks.map((framework) => ({ ...framework, key: packKey(framework) }));
-  const columns: TableColumn<CoverageFramework & { key: string }>[] = isNarrow
-    ? [{
-      key: "framework", header: "Framework",
-      renderCell: (framework) => (
-        <VStack gap={0.5}>
-          <Mark kind="framework" id={framework.framework}>
-            <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
-          </Mark>
-          <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-            <Fact>
-              {framework.withTest === 0
-                ? NO_AUTOMATED_TEST
-                : <>{countOf(framework.withTest, framework.requirementCount)} with a test</>}
-            </Fact>
-            <Fact>{countOf(framework.manualOnly, framework.requirementCount)} manual</Fact>
-            <Fact>{COMPLETE_RUN_COUNT_LABEL}: {countOf(framework.covered, framework.requirementCount)}</Fact>
-          </Text>
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "framework", header: "Framework", renderCell: frameworkName },
-      { key: "withTest", header: "With an automated test", renderCell: (framework) => <WithTest framework={framework} /> },
-      { key: "manualOnly", header: "Manual evidence only", renderCell: (framework) => <Count framework={framework} count={framework.manualOnly} /> },
-      { key: "covered", header: COMPLETE_RUN_COUNT_LABEL, renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },
-    ];
+  const narrowColumns: TableColumn<CoverageFramework & { key: string }>[] = [{
+    key: "framework",
+    header: "Framework",
+    renderCell: (framework) => (
+      <TightStack>
+        <Mark kind="framework" id={framework.framework}>
+          <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
+        </Mark>
+        <InlineFacts
+          items={[
+            framework.withTest === 0
+              ? NO_AUTOMATED_TEST
+              : <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{countOf(framework.withTest, framework.requirementCount)} with a test</Text>,
+            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{countOf(framework.manualOnly, framework.requirementCount)} manual</Text>,
+            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{COMPLETE_RUN_COUNT_LABEL}: {countOf(framework.covered, framework.requirementCount)}</Text>,
+          ]}
+        />
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<CoverageFramework & { key: string }>[] = [
+    { key: "framework", header: "Framework", renderCell: frameworkName },
+    { key: "withTest", header: "With an automated test", renderCell: (framework) => <WithTest framework={framework} /> },
+    { key: "manualOnly", header: "Manual evidence only", renderCell: (framework) => <Count framework={framework} count={framework.manualOnly} /> },
+    { key: "covered", header: COMPLETE_RUN_COUNT_LABEL, renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },
+  ];
   return (
     <Region title="Frameworks" headingId={FRAMEWORKS_HEADING_ID}
       meta={frameworks.length > 0 ? `${frameworks.length} active` : undefined}
@@ -82,8 +80,14 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
           description="Activate a framework to see which of its requirements the connectors can test."
           actions={<Link href={workspaceHref("frameworks")} hasUnderline>Open Frameworks</Link>} />
       ) : (
-        <Table aria-label="Requirements by framework" data={rows} idKey="key" density="compact" dividers="rows" hasHover
-          verticalAlign="middle" columns={columns} />
+        <RegisterTable
+          kind="log"
+          aria-label="Requirements by framework"
+          data={rows}
+          idKey="key"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
       )}
     </Region>
   );
