@@ -819,6 +819,37 @@ async fn members_2fa_and_workspace_admins_fail_and_non_admin_403_keeps_run_healt
         Outcome::InsufficientEvidence
     );
     collected_missing.evaluated.receipt.replay().unwrap();
+
+    // Case D: Unapproved owner spoofing an approved admin's immutable UUID via `display_name`
+    // must still fail (325-31: immutable identifiers only, never display_name).
+    let fake_spoof = FakeBitbucket::start().await;
+    fake_spoof.set(
+        "/2.0/workspaces/northwind/permissions?pagelen=100",
+        Page::ok(json!({
+            "values": [
+                {"user": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"}, "permission": "owner"},
+                {"user": {"uuid": USER_BEN_UUID, "display_name": USER_ANA_UUID}, "permission": "owner"},
+                {"user": {"uuid": USER_BOT_UUID, "display_name": "Compliance Bot"}, "permission": "owner"}
+            ]
+        })),
+    );
+    let collected_spoof = observe(
+        &fake_spoof.client(),
+        Some(&fake_spoof.token()),
+        None,
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    assert_eq!(
+        find_checks(
+            &collected_spoof.evaluated.results,
+            WORKSPACE_ADMINS_APPROVED.id
+        )[0]
+        .outcome(),
+        Outcome::Failed
+    );
+    collected_spoof.evaluated.receipt.replay().unwrap();
 }
 
 #[tokio::test]
@@ -906,6 +937,44 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
         Outcome::Failed
     );
     unmatched_run.evaluated.receipt.replay().unwrap();
+
+    // 3b. Unlinked member spoofing an approved service account UUID via `display_name` still fails
+    //     (325-31: immutable identifiers only, never display_name).
+    let fake_spoof_svc = FakeBitbucket::start().await;
+    fake_spoof_svc.set_members(
+        TEST_BB_WORKSPACE,
+        vec![
+            FakeMember {
+                uuid: USER_ANA_UUID.to_owned(),
+                account_id: "acct-ana".to_owned(),
+                display_name: "Ana Silva".to_owned(),
+                email: Some("ana@northwind.example".to_owned()),
+            },
+            FakeMember {
+                uuid: "{eeee0005-0000-0000-0000-000000000005}".to_owned(),
+                account_id: "acct-rogue".to_owned(),
+                display_name: USER_BOT_UUID.to_owned(),
+                email: Some("rogue@external.example".to_owned()),
+            },
+        ],
+    );
+    let spoof_svc_run = observe(
+        &fake_spoof_svc.client(),
+        Some(&fake_spoof_svc.token()),
+        None,
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    assert_eq!(
+        find_checks(
+            &spoof_svc_run.evaluated.results,
+            ACCOUNTS_LINKED_TO_PEOPLE.id
+        )[0]
+        .outcome(),
+        Outcome::Failed
+    );
+    spoof_svc_run.evaluated.receipt.replay().unwrap();
 
     // 4. Incomplete HR roster -> InsufficientEvidence
     let mut ctx_incomplete = base_context(now);
