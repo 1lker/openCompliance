@@ -509,6 +509,18 @@ test("an Okta connection that needs attention is named Okta and opens the Okta s
   await expect(rowLink(page, row, "Okta", "Open connection")).toHaveAttribute("href", "/okta");
 });
 
+test("a JumpCloud connection that needs attention opens the JumpCloud screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([item({ kind: "connector_attention", id: "jumpcloud", title: "JumpCloud", waitingSince: "2026-12-02" })]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "JumpCloud" });
+  await expect(rowLink(page, row, "JumpCloud", "Open connection")).toHaveAttribute("href", "/jumpcloud");
+});
+
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,

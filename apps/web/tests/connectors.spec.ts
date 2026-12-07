@@ -103,6 +103,26 @@ const rippling: Connector = {
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
+/** JumpCloud reads one organization with an API key file sealed at rest; the inventory reports the key file reference. */
+const jumpcloud: Connector = {
+  provider: "jumpcloud",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["jumpcloud"],
+  secretReference: { source: "file", reference: "/run/secrets/jumpcloud_api_key" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
 const googleCloudOff: GoogleCloud = {
   access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
   credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
@@ -516,6 +536,36 @@ test("Rippling disconnects and reconnects through the inventory from its actions
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
 });
 
+test("JumpCloud disconnects and reconnects through the inventory from its actions menu", async ({ page }) => {
+  await openInventory(page, [github, jumpcloud]);
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...jumpcloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : jumpcloud;
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect JumpCloud?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/jumpcloud/disconnect"]);
+
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/jumpcloud/disconnect", "/api/connectors/inventory/jumpcloud/reconnect",
+  ]);
+  await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "on");
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });
@@ -558,6 +608,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
+    ["/jumpcloud", "JumpCloud"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);
