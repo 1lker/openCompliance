@@ -524,7 +524,7 @@ pub(crate) fn resolve_finding_region(element: &RawOcsfElement) -> Result<&str, S
         }
     };
 
-    if !valid_aws_region(resolved) && resolved != "global" {
+    if !valid_aws_region(resolved) && !is_documented_aws_region(resolved) && resolved != "global" {
         let bounded = bound_region_detail(resolved);
         return Err(SchemaViolation::new(
             "resources[0].region",

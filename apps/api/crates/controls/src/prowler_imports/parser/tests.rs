@@ -1411,4 +1411,18 @@ fn rejects_float_or_i64_max_time_null_resource_and_accepts_12_digit_s3_bucket_ar
     assert!(is_documented_aws_region("eusc-de-east-1"));
     assert!(!is_documented_aws_region("zz-fake-99"));
     assert!(!is_documented_aws_region("global"));
+
+    let eusc_finding = sample_finding(
+        "5.54.0",
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "eusc-de-east-1",
+        &format!("arn:aws-eusc:ec2:eusc-de-east-1:{ACCOUNT}:account"),
+        "PASS",
+        SAMPLE_EPOCH,
+    );
+    let bytes = encode_report(&[eusc_finding]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("documented European Sovereign Cloud region must parse");
+    assert_eq!(parsed.findings[0].region, "eusc-de-east-1");
 }
