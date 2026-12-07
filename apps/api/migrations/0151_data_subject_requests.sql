@@ -390,4 +390,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'sign_in_throttled', 'oidc_policy_invalidated',
     'dsr_created', 'dsr_updated', 'dsr_identity_updated', 'dsr_clock_paused',
     'dsr_clock_resumed', 'dsr_deadline_extended', 'dsr_closed', 'dsr_anonymised',
-    'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read'));
+    'dsr_retention_run', 'dsr_exported', 'dsr_settings_updated', 'audit_dsr_read',
+    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_settings_updated'));
