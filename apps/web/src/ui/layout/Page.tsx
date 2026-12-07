@@ -104,7 +104,7 @@ export function Page({
   const isNarrow = useIsNarrow();
   const isAutoHeight = isNarrow && contentRole !== "main";
   const isRecord = type === "record";
-  const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
+  const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const scrollEl = bodyEl?.closest<HTMLElement>(".astryx-layout-content") ?? null;
