@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CoverageReason, Provider, health::HealthState, portable},
+    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState, portable},
     hr_roster::{Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
@@ -1678,6 +1678,10 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
         .unwrap();
     assert_eq!(
+        check.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
         check.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
     );
@@ -1687,6 +1691,153 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
             .iter()
             .any(|obs| obs.key == "evidence-gap-members-without-email"
                 && obs.detail.contains("mem-no-email"))
+    );
+    let summary = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .expect("summary observation must exist");
+    assert!(
+        summary.detail.contains("Removed: 0.") && summary.detail.contains("Undecided: 1."),
+        "summary must count unmatched leavers as undecided when email-less members exist: {}",
+        summary.detail
+    );
+    let cleo_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "who-left-1-p-cleo")
+        .expect("unmatched leaver must use order-1 undecided key");
+    assert_eq!(cleo_obs.label, "Undecided");
+    assert!(
+        cleo_obs.detail.contains("cleo@northwind.example")
+            && cleo_obs.detail.contains("no email address"),
+        "unexpected per-leaver detail: {}",
+        cleo_obs.detail
+    );
+    assert!(
+        !check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-p-cleo")
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 1b. Unmatched leaver with email-less member (`order == 1`, Undecided) sorts ahead of a
+    //     `NotDue` leaver (`order == 2`) and summary tallies both accurately.
+    let undecided_and_not_due = sample_roster(
+        vec![
+            person(
+                "p-ana-notdue",
+                Status::Leaver,
+                Some(today),
+                Some("ana@northwind.example"),
+            ),
+            person(
+                "p-cleo",
+                Status::Leaver,
+                Some(today - Duration::days(10)),
+                Some("cleo@northwind.example"),
+            ),
+        ],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&undecided_and_not_due)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::InsufficientEvidence
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    let summary = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .expect("summary observation must exist");
+    assert!(
+        summary.detail.contains("Removed: 0.")
+            && summary.detail.contains("Not due yet: 1.")
+            && summary.detail.contains("Undecided: 1."),
+        "unexpected summary detail: {}",
+        summary.detail
+    );
+    let undecided_pos = check
+        .observations()
+        .iter()
+        .position(|obs| obs.key == "who-left-1-p-cleo" && obs.label == "Undecided")
+        .expect("undecided leaver observation missing");
+    let not_due_pos = check
+        .observations()
+        .iter()
+        .position(|obs| obs.key == "who-left-2-p-ana-notdue" && obs.label == "Not due yet")
+        .expect("not-due leaver observation missing");
+    assert!(
+        undecided_pos < not_due_pos,
+        "undecided leaver must sort ahead of not-due leaver"
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 1c. Zero HR leavers with an email-less Cloudflare member stays `NotApplicable` and
+    //     `Complete` (no coverage degradation when nobody left to judge).
+    let zero_leavers = sample_roster(
+        vec![person(
+            "p-ana",
+            Status::Active,
+            None,
+            Some("ana@northwind.example"),
+        )],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&zero_leavers)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::NotApplicable
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(check.collection().coverage.reasons().is_empty());
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 1d. When every active/pending Cloudflare member lacks an email (`by_email.is_empty()`),
+    //     coverage degrades to `Unknown` (`SourceUnavailable`) rather than `Partial`.
+    let fake_all_missing = FakeCloudflare::start().await;
+    fake_all_missing.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![json!({
+                "id": "mem-only-no-email",
+                "status": "accepted",
+                "email": null,
+                "user": {
+                    "id": "usr-only-no-email",
+                    "email": "   ",
+                    "two_factor_authentication_enabled": true
+                },
+                "roles": [],
+                "policies": []
+            })],
+            1,
+            50,
+            1,
+        ))],
+    );
+    let collected = collect_with(&fake_all_missing, &settings, Some(&cleo_roster)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::InsufficientEvidence
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert_eq!(check.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
     );
     verify_all_portable(&collected.receipt.inputs);
 

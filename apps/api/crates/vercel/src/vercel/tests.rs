@@ -1411,6 +1411,7 @@ async fn leavers_removed_degrades_on_email_less_members_or_invites_while_preserv
     );
     let check = result_for(&results, LEAVERS_REMOVED.id);
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
     assert_eq!(
         check.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
@@ -1420,6 +1421,22 @@ async fn leavers_removed_degrades_on_email_less_members_or_invites_while_preserv
             .observations()
             .iter()
             .any(|obs| obs.key == "evidence-gap-missing-email")
+    );
+    let summary = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .expect("summary observation must exist");
+    assert!(
+        summary.detail.contains("Removed: 0.") && summary.detail.contains("Undecided: 1."),
+        "unexpected summary detail: {}",
+        summary.detail
+    );
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "leaver-1-wkr-cleo" && obs.label == "Undecided")
     );
     verify_all_portable(&results);
 
@@ -1499,6 +1516,91 @@ async fn leavers_removed_degrades_on_email_less_members_or_invites_while_preserv
             .observations()
             .iter()
             .any(|obs| obs.key == "evidence-gap-missing-email")
+    );
+    verify_all_portable(&results);
+
+    // 316-40(a): Zero-leaver complete HR roster with email-less member and unexpired email-less
+    // invite keeps `vercel-leavers-removed` `NotApplicable` and `Complete` so the healthy run
+    // remains complete.
+    let mut zero_leavers = hr_roster_removed_leaver();
+    zero_leavers
+        .roster
+        .people
+        .retain(|person| person.status != crate::hr_roster::Status::Leaver);
+    fake.set(
+        &format!("/v3/teams/{TEAM_ID}/members?limit=100"),
+        vec![Page::ok(json!({
+            "members": [
+                member_json("usr_ana", "ana@northwind.example", "OWNER", true),
+                member_json("usr_ben", "ben@northwind.example", "OWNER", true),
+                {
+                    "uid": "usr_no_email",
+                    "email": null,
+                    "username": "ghost",
+                    "role": "DEVELOPER",
+                    "confirmed": true
+                }
+            ],
+            "emailInviteCodes": [
+                {
+                    "id": "inv_no_email",
+                    "role": "VIEWER",
+                    "expired": false
+                }
+            ],
+            "pagination": { "hasNext": false, "next": null }
+        }))],
+    );
+    let collected = observe(&config, &settings, Some(&zero_leavers), super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let check = result_for(&results, LEAVERS_REMOVED.id);
+    assert_eq!(check.outcome(), Outcome::NotApplicable.contract());
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(check.collection().coverage.reasons().is_empty());
+    assert!(
+        results
+            .iter()
+            .all(|result| result.collection().coverage.state() == CoverageState::Complete),
+        "all checks in a healthy zero-leaver run with email-less members must stay Complete"
+    );
+    verify_all_portable(&results);
+
+    // 316-40(b): When every Vercel member/invite lacks an email (`by_email.is_empty()`),
+    // coverage degrades to `Unknown` (`SourceUnavailable`) rather than `Partial`.
+    fake.set(
+        &format!("/v3/teams/{TEAM_ID}/members?limit=100"),
+        vec![Page::ok(json!({
+            "members": [
+                {
+                    "uid": "usr_only_no_email",
+                    "email": null,
+                    "username": "ghost",
+                    "role": "OWNER",
+                    "confirmed": true
+                }
+            ],
+            "emailInviteCodes": [],
+            "pagination": { "hasNext": false, "next": null }
+        }))],
+    );
+    let collected = observe(&config, &settings, Some(&removed), super::deadline()).await;
+    let results = rules::evaluate_all(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.settings,
+        collected.started_at,
+    );
+    let check = result_for(&results, LEAVERS_REMOVED.id);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(check.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
     );
     verify_all_portable(&results);
 }

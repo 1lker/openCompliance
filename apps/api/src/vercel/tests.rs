@@ -23,7 +23,7 @@ use super::{
     run,
     test_support::{
         FakeVercel, PROJECT_API, PROJECT_WEB, Page, TEAM_ID, TOKEN, TRAP_SECRET,
-        hr_roster_removed_leaver, project_json, token_file,
+        hr_roster_removed_leaver, member_json, project_json, token_file,
     },
 };
 use crate::{
@@ -781,4 +781,82 @@ async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
     wait_for_run(&pool, &workspace, 1).await;
     assert!(fake.hits(&format!("/v2/teams/{TEAM_ID}")) >= 1);
     assert_eq!(Provider::Vercel.as_str(), "vercel");
+}
+
+/// 316-40: A healthy run with zero HR leavers stays `complete = true` even when a Vercel team
+/// member and an unexpired invite omit `email`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn zero_leaver_run_with_email_less_member_stays_complete() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeVercel::start().await;
+    fake.set(
+        &format!("/v3/teams/{TEAM_ID}/members?limit=100"),
+        vec![Page::ok(json!({
+            "members": [
+                member_json("usr_ana", "ana@northwind.example", "OWNER", true),
+                member_json("usr_ben", "ben@northwind.example", "OWNER", true),
+                {
+                    "uid": "usr_no_email",
+                    "email": null,
+                    "username": "ghost",
+                    "role": "DEVELOPER",
+                    "confirmed": true
+                }
+            ],
+            "emailInviteCodes": [
+                {
+                    "id": "inv_no_email",
+                    "role": "VIEWER",
+                    "expired": false
+                }
+            ],
+            "pagination": { "hasNext": false, "next": null }
+        }))],
+    );
+    let (_dir, file) = token_file();
+    seed_vercel_settings(&pool, &workspace, "priya").await;
+    let mut zero_leavers = hr_roster_removed_leaver();
+    zero_leavers
+        .roster
+        .people
+        .retain(|person| person.status != hr_roster::Status::Leaver);
+    let mut tx = pool.begin().await.unwrap();
+    hr_roster::record(
+        &mut tx,
+        &workspace,
+        zero_leavers.provider,
+        &zero_leavers.roster,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let vercel = Some(Config::fixture(
+        &workspace,
+        TEAM_ID,
+        fake.origin.clone(),
+        file,
+    ));
+
+    let (status, _) = started(&state, &vercel, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::ACCEPTED);
+    wait_for_run(&pool, &workspace, 1).await;
+
+    let (_, connection) = shown(&state, &vercel, &operator).await.unwrap();
+    let latest = &connection["latestRun"];
+    assert_eq!(latest["complete"], true);
+    let leavers = latest["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["ruleId"] == LEAVERS_REMOVED.id)
+        .expect("vercel-leavers-removed summary missing");
+    assert_eq!(leavers["outcome"], "not_applicable");
+    assert_eq!(leavers["coverage"], "complete");
+    assert_eq!(leavers["coverageReasons"], json!([]));
 }

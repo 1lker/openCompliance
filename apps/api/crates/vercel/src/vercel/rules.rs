@@ -1870,8 +1870,8 @@ fn eval_leavers_removed(
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
-    if has_missing_email {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    if !evaluated.is_empty() && has_missing_email {
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
     let outcome = leaver_verdict(evaluated.iter().map(|leaver| leaver.standing));
     let source_hr = hr_source_name(snapshot.provider);

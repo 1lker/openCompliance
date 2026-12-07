@@ -1176,18 +1176,138 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
     verify_all_portable(&results);
     let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
     assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
-    assert!(
-        leavers
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::SourceUnavailable)
+    assert_eq!(
+        leavers.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        leavers.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
     );
     assert!(
         leavers
             .observations()
             .iter()
             .any(|o| o.key == "evidence-gap-emailless-members")
+    );
+    let summary = leavers
+        .observations()
+        .iter()
+        .find(|o| o.key == "summary")
+        .expect("summary observation must exist");
+    assert!(
+        summary.detail.contains("Removed: 0.") && summary.detail.contains("Undecided: 1."),
+        "summary must count unmatched leavers as undecided when email-less members exist: {}",
+        summary.detail
+    );
+    let cleo_obs = leavers
+        .observations()
+        .iter()
+        .find(|o| o.key == "leaver-1-wkr-cleo")
+        .expect("unmatched leaver must use order-1 undecided key");
+    assert_eq!(cleo_obs.label, "Undecided");
+    assert!(
+        cleo_obs.detail.contains("cleo@northwind.example")
+            && cleo_obs.detail.contains("no email address"),
+        "unexpected per-leaver detail: {}",
+        cleo_obs.detail
+    );
+    assert!(
+        !leavers
+            .observations()
+            .iter()
+            .any(|o| o.key == "leaver-3-wkr-cleo")
+    );
+
+    // 316-39: Unmatched leaver with email-less member (`order == 1`, Undecided) sorts ahead of
+    // a `NotDue` leaver (`order == 2`) and summary counts both accurately.
+    let mut mixed_not_due = sample_hr_roster();
+    mixed_not_due.roster.people[0].status = Status::Leaver;
+    mixed_not_due.roster.people[0].end_date = Some(Utc::now().date_naive());
+    let collected = run_fixture(&fake, &settings, Some(mixed_not_due)).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
+    assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
+    let summary = leavers
+        .observations()
+        .iter()
+        .find(|o| o.key == "summary")
+        .expect("summary observation must exist");
+    assert!(
+        summary.detail.contains("Removed: 0.")
+            && summary.detail.contains("Not due yet: 1.")
+            && summary.detail.contains("Undecided: 1."),
+        "unexpected summary detail: {}",
+        summary.detail
+    );
+    let undecided_pos = leavers
+        .observations()
+        .iter()
+        .position(|o| o.key == "leaver-1-wkr-cleo" && o.label == "Undecided")
+        .expect("undecided leaver observation missing");
+    let not_due_pos = leavers
+        .observations()
+        .iter()
+        .position(|o| o.key == "leaver-2-wkr-ana" && o.label == "Not due yet")
+        .expect("not-due leaver observation missing");
+    assert!(
+        undecided_pos < not_due_pos,
+        "undecided leaver must sort ahead of not-due leaver"
+    );
+
+    // 316-40(a): Zero-leaver HR roster with an email-less Netlify member keeps leavers
+    // `NotApplicable` and `Complete` so the whole healthy run stays complete.
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-ben", "Ben Park", "ben@northwind.example", "Owner"),
+            { "id": "mem-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" }
+        ]))],
+    );
+    let mut zero_leavers = sample_hr_roster();
+    zero_leavers
+        .roster
+        .people
+        .retain(|person| person.status != Status::Leaver);
+    let collected = run_fixture(&fake, &settings, Some(zero_leavers)).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
+    assert_eq!(leavers.outcome(), Outcome::NotApplicable);
+    assert_eq!(
+        leavers.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(leavers.collection().coverage.reasons().is_empty());
+    assert!(
+        results
+            .iter()
+            .all(|result| result.collection().coverage.state() == CoverageState::Complete),
+        "all checks in a healthy zero-leaver run with an email-less member must stay Complete"
+    );
+
+    // 316-40(b): When every Netlify member lacks an email (`by_email.is_empty()`), coverage
+    // reports `Unknown` (`SourceUnavailable`) rather than `Partial`.
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            { "id": "mem-only-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" }
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
+    assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        leavers.collection().coverage.state(),
+        CoverageState::Unknown
+    );
+    assert_eq!(
+        leavers.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
     );
 
     // 316-8(b): Confirmed matched leaver failure STILL fails even when email-less members exist.

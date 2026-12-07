@@ -2118,6 +2118,9 @@ enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+    /// No email-bearing Cloudflare member matched, but one or more active or pending Cloudflare
+    /// members lacked a non-empty email so removal cannot be confirmed.
+    MissingMemberEmail,
 }
 
 impl LeaverStanding {
@@ -2128,7 +2131,11 @@ impl LeaverStanding {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
+            Self::GraceNotSet
+                | Self::NoEndDate
+                | Self::NoWorkEmail
+                | Self::Ambiguous
+                | Self::MissingMemberEmail
         )
     }
 
@@ -2196,10 +2203,6 @@ struct LeaverInputs {
     passed: usize,
     undecided: usize,
     still_member: BTreeMap<NaiveDate, usize>,
-    /// Active or pending Cloudflare members lacking a non-empty email address; when non-zero,
-    /// unmatched leavers cannot settle the check to `Passed`.
-    #[serde(default)]
-    members_without_email: usize,
 }
 
 impl LeaverInputs {
@@ -2214,10 +2217,8 @@ impl LeaverInputs {
     }
 
     fn outcome(&self, grace: Option<u32>, today: NaiveDate) -> ContractOutcome {
-        let passed = (self.passed > 0 && self.members_without_email == 0)
-            .then_some(LeaverStanding::NoAccount);
-        let undecided = (self.undecided > 0 || (self.passed > 0 && self.members_without_email > 0))
-            .then_some(LeaverStanding::NoEndDate);
+        let passed = (self.passed > 0).then_some(LeaverStanding::NoAccount);
+        let undecided = (self.undecided > 0).then_some(LeaverStanding::NoEndDate);
         leaver_verdict(
             passed.into_iter().chain(undecided).chain(
                 self.still_member
@@ -2442,7 +2443,11 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 };
             }
             let standing = if matched.is_empty() {
-                LeaverStanding::NoAccount
+                if members_without_email.is_empty() {
+                    LeaverStanding::NoAccount
+                } else {
+                    LeaverStanding::MissingMemberEmail
+                }
             } else {
                 still_member_standing(person.end_date, grace, today)
             };
@@ -2469,14 +2474,14 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             ))
     });
 
-    let mut judged_inputs = LeaverInputs {
-        members_without_email: members_without_email.len(),
-        ..LeaverInputs::default()
-    };
+    let mut judged_inputs = LeaverInputs::default();
     for leaver in &leavers {
         match leaver.standing {
             LeaverStanding::NoAccount => judged_inputs.passed += 1,
-            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
+            LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::NoEndDate
+            | LeaverStanding::MissingMemberEmail => {
                 judged_inputs.undecided += 1;
             }
             LeaverStanding::StillMemberAfterGrace
@@ -2502,8 +2507,8 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
-    if !members_without_email.is_empty() && judged_inputs.passed > 0 {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    if total > 0 && !members_without_email.is_empty() {
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
 
     let mut facts = vec![
@@ -2612,15 +2617,21 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 ),
                 LeaverStanding::NoAccount => (
                     "No membership",
-                    if members_without_email.is_empty() {
-                        format!(
-                            "{email} left {left}. No Cloudflare account membership matches this email."
-                        )
-                    } else {
-                        format!(
-                            "{email} left {left}. No Cloudflare account membership with an email matches this address, but email-less Cloudflare members prevent confirming removal."
-                        )
-                    },
+                    format!(
+                        "{email} left {left}. No Cloudflare account membership matches this email."
+                    ),
+                ),
+                LeaverStanding::MissingMemberEmail => (
+                    "Undecided",
+                    format!(
+                        "{email} left {left}. No Cloudflare account membership with an email matches this address, but {} active or pending Cloudflare {} no email address so removal cannot be confirmed.",
+                        members_without_email.len(),
+                        if members_without_email.len() == 1 {
+                            "member has"
+                        } else {
+                            "members have"
+                        },
+                    ),
                 ),
                 LeaverStanding::NotDue => (
                     "Not due yet",

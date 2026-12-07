@@ -25,7 +25,7 @@ use super::{
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
-        SITE_APP_ID, TOKEN, env_var_json, sample_hr_roster, site_json, token_file,
+        SITE_APP_ID, TOKEN, env_var_json, member_json, sample_hr_roster, site_json, token_file,
     },
 };
 use crate::{
@@ -966,4 +966,66 @@ async fn disconnect_stops_manual_and_scheduled_runs_and_reconnect_resumes() {
     .await
     .unwrap();
     assert_eq!(recorded_checks, i64::try_from(ALL.len()).unwrap());
+}
+
+/// 316-40: A healthy Netlify run with zero HR leavers stays `complete = true` even when a team
+/// member omits `email`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn zero_leaver_run_with_email_less_member_stays_complete() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeNetlify::start().await;
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-ben", "Ben Park", "ben@northwind.example", "Owner"),
+            { "id": "mem-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" }
+        ]))],
+    );
+    let (_dir, file) = token_file();
+    seed_settings_and_roster(&pool, &workspace, "priya").await;
+    let mut zero_leavers = sample_hr_roster();
+    zero_leavers
+        .roster
+        .people
+        .retain(|person| person.status != hr_roster::Status::Leaver);
+    let mut tx = pool.begin().await.unwrap();
+    hr_roster::record(
+        &mut tx,
+        &workspace,
+        zero_leavers.provider,
+        &zero_leavers.roster,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let netlify = Some(Config::fixture(
+        &workspace,
+        ACCOUNT_SLUG,
+        fake.origin.clone(),
+        file,
+    ));
+
+    let (status, _) = started(&state, &netlify, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 1).await;
+
+    let (_, after) = shown(&state, &netlify, &operator).await.unwrap();
+    let run = &after["latestRun"];
+    assert_eq!(run["complete"], true);
+    let leavers = run["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["ruleId"] == LEAVERS_REMOVED.id)
+        .expect("netlify-leavers-removed summary missing");
+    assert_eq!(leavers["outcome"], "not_applicable");
+    assert_eq!(leavers["coverage"], "complete");
+    assert_eq!(leavers["coverageReasons"], json!([]));
 }

@@ -2048,6 +2048,9 @@ enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+    /// No email-bearing Netlify member matched, but one or more Netlify team members lacked a
+    /// non-empty email so removal cannot be confirmed.
+    MissingMemberEmail,
 }
 
 impl LeaverStanding {
@@ -2058,7 +2061,11 @@ impl LeaverStanding {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
+            Self::GraceNotSet
+                | Self::NoEndDate
+                | Self::NoWorkEmail
+                | Self::Ambiguous
+                | Self::MissingMemberEmail
         )
     }
 
@@ -2119,8 +2126,6 @@ struct LeaverJudged {
     passed: usize,
     undecided: usize,
     still_active: BTreeMap<NaiveDate, usize>,
-    #[serde(default)]
-    emailless_members: usize,
 }
 
 impl LeaverJudged {
@@ -2140,18 +2145,13 @@ impl LeaverJudged {
         }
         let passed = (self.passed > 0).then_some(LeaverStanding::NoAccount);
         let undecided = (self.undecided > 0).then_some(LeaverStanding::NoEndDate);
-        let verdict = leaver_verdict(
+        leaver_verdict(
             passed.into_iter().chain(undecided).chain(
                 self.still_active
                     .keys()
                     .map(|&end| leaver_still_active(Some(end), grace, today)),
             ),
-        );
-        if self.emailless_members > 0 && verdict == ContractOutcome::Passed {
-            ContractOutcome::InsufficientEvidence
-        } else {
-            verdict
-        }
+        )
     }
 }
 
@@ -2348,11 +2348,20 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                     standing: LeaverStanding::NoWorkEmail,
                 };
             };
+            if hr_email_counts.get(&key).copied().unwrap_or_default() > 1 {
+                return EvaluatedLeaver {
+                    person,
+                    members: Vec::new(),
+                    standing: LeaverStanding::Ambiguous,
+                };
+            }
             let matched = by_email.get(&key).cloned().unwrap_or_default();
             let standing = if matched.is_empty() {
-                LeaverStanding::NoAccount
-            } else if hr_email_counts.get(&key).copied().unwrap_or_default() > 1 {
-                LeaverStanding::Ambiguous
+                if emailless_members.is_empty() {
+                    LeaverStanding::NoAccount
+                } else {
+                    LeaverStanding::MissingMemberEmail
+                }
             } else {
                 leaver_still_active(person.end_date, grace, today)
             };
@@ -2381,7 +2390,6 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
 
     let mut judged = LeaverJudged {
         readable: true,
-        emailless_members: emailless_members.len(),
         ..LeaverJudged::default()
     };
     let mut no_account = 0usize;
@@ -2414,22 +2422,25 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                     *judged.still_active.entry(end).or_default() += 1;
                 }
             }
-            LeaverStanding::NoEndDate | LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous => {
+            LeaverStanding::NoEndDate
+            | LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::MissingMemberEmail => {
                 undecided_total += 1;
                 judged.undecided += 1;
             }
         }
     }
 
+    let total = evaluated_leavers.len();
     let outcome = judged.outcome(grace, today);
     let mut coverage = Coverage::complete();
     if waiting_grace > 0 {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
-    if !emailless_members.is_empty() {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    if total > 0 && !emailless_members.is_empty() {
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
-    let total = evaluated_leavers.len();
     let mut facts = vec![
         obs(
             "roster",
@@ -2534,6 +2545,18 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 LeaverStanding::NoAccount => (
                     "Removed",
                     format!("{email} left {left}. No Netlify team member has this email."),
+                ),
+                LeaverStanding::MissingMemberEmail => (
+                    "Undecided",
+                    format!(
+                        "{email} left {left}. No Netlify team member with an email matches this address, but {} Netlify team {} no email address so removal cannot be confirmed.",
+                        emailless_members.len(),
+                        if emailless_members.len() == 1 {
+                            "member has"
+                        } else {
+                            "members have"
+                        },
+                    ),
                 ),
                 LeaverStanding::NotDue => (
                     "Not due yet",
