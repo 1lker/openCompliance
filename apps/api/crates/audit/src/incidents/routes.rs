@@ -1480,10 +1480,8 @@ pub async fn upsert_breach(
         optional_text(input.authority_notification_ref.as_deref(), TITLE_MAX)?;
     input.phased_update_refs = normalize_string_list(&input.phased_update_refs, TITLE_MAX)?;
     input.delay_reason = optional_text(input.delay_reason.as_deref(), TEXT_MAX)?;
-    input.data_subjects_decision_reasoning = optional_text(
-        input.data_subjects_decision_reasoning.as_deref(),
-        TEXT_MAX,
-    )?;
+    input.data_subjects_decision_reasoning =
+        optional_text(input.data_subjects_decision_reasoning.as_deref(), TEXT_MAX)?;
     input.art33_checklist = normalize_art33_checklist(&input.art33_checklist)?;
     input.art34_checklist = normalize_art34_checklist(&input.art34_checklist)?;
 

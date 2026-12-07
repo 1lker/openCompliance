@@ -1869,7 +1869,9 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
     let reviewer = f
         .add_member("alex", "Alex Auditor", Role::Reviewer, &[])
         .await;
-    let control_id = f.create_control("ctrl-308-1", "Incident evidence control").await;
+    let control_id = f
+        .create_control("ctrl-308-1", "Incident evidence control")
+        .await;
     let eng_id = f.create_released_engagement("eng-308-1", "alex").await;
 
     let doc_unpinned_id = f
@@ -1882,14 +1884,8 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
         .seed_restricted_evidence_document("Restricted pinned withdrawn report")
         .await;
 
-    f.pin_document_to_engagement(
-        &eng_id,
-        &control_id,
-        &doc_pinned_id,
-        &"a".repeat(64),
-        false,
-    )
-    .await;
+    f.pin_document_to_engagement(&eng_id, &control_id, &doc_pinned_id, &"a".repeat(64), false)
+        .await;
     f.pin_document_to_engagement(
         &eng_id,
         &control_id,
@@ -1899,8 +1895,12 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
     )
     .await;
 
-    let risk_unpinned_id = f.create_risk("risk-unpinned-308-1", "Unpinned internal risk").await;
-    let risk_pinned_id = f.create_risk("risk-pinned-308-1", "Pinned audit risk").await;
+    let risk_unpinned_id = f
+        .create_risk("risk-unpinned-308-1", "Unpinned internal risk")
+        .await;
+    let risk_pinned_id = f
+        .create_risk("risk-pinned-308-1", "Pinned audit risk")
+        .await;
     f.pin_risk_to_engagement(&eng_id, &risk_pinned_id).await;
 
     let (st, created) = send_json(
@@ -2122,7 +2122,10 @@ async fn reviewer_redacts_breach_notification_and_correction_timeline_summaries_
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{corr_breach_1_res}");
-    let corr_breach_1_id = corr_breach_1_res["entry"]["id"].as_str().unwrap().to_owned();
+    let corr_breach_1_id = corr_breach_1_res["entry"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, corr_breach_2_res) = send_json(
         &f.app,
@@ -2139,7 +2142,10 @@ async fn reviewer_redacts_breach_notification_and_correction_timeline_summaries_
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{corr_breach_2_res}");
-    let corr_breach_2_id = corr_breach_2_res["entry"]["id"].as_str().unwrap().to_owned();
+    let corr_breach_2_id = corr_breach_2_res["entry"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, corr_notif_res) = send_json(
         &f.app,
@@ -2214,7 +2220,10 @@ async fn reviewer_redacts_breach_notification_and_correction_timeline_summaries_
             (corr_notif_id.as_str(), "Notification correction redacted"),
         ] {
             let entry = find(id);
-            assert_eq!(entry["redacted"], true, "{label}: entry {id} should be redacted");
+            assert_eq!(
+                entry["redacted"], true,
+                "{label}: entry {id} should be redacted"
+            );
             assert!(
                 entry["body"].is_null(),
                 "{label}: entry {id} body should be null, got {}",
