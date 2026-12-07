@@ -391,7 +391,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
              ($1, 'constraint-check', 'Constraint check', 'Fixture', 'example/repo',
               '2026-03-01T00:00:00Z', 'failed', 'Constraint rule'),
              ($1, 'remediation-check', 'Remediation check', 'Fixture', 'example/repo',
-              '2026-03-01T00:00:00Z', 'failed', 'Constraint rule')",
+              statement_timestamp(), 'failed', 'Constraint rule')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -737,8 +737,8 @@ async fn input_constraint_violations_return_4xx_across_modules() {
                 "reviewerMemberId": "auditor",
                 "periodFrom": "2026-01-01",
                 "periodUntil": "2026-04-01",
-                "accessStartsOn": "2026-04-01",
-                "accessEndsOn": "2026-05-01",
+                "accessStartsOn": "2027-01-01",
+                "accessEndsOn": "2027-02-01",
                 "selections": [{
                     "kind": "check",
                     "checkId": "constraint-check",
@@ -793,7 +793,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
                 "title": "Q1 internal audit",
                 "scope": "Core controls",
                 "criteria": "ISO 27001",
-                "plannedDate": "2026-06-01",
+                "plannedDate": "2027-06-01",
                 "auditorName": "External Assessor",
                 "independenceNote": "Independent third party"
             }),
