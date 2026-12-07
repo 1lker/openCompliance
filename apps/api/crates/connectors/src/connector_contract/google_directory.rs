@@ -436,15 +436,17 @@ fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Option<
     )
     .count()
     .checked_add(inputs.not_enrolled_omitted)?;
-    Some(if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
-        Outcome::InsufficientEvidence
-    } else if failing > 0 {
-        Outcome::Failed
-    } else if inputs.enrolled == 0 {
-        Outcome::InsufficientEvidence
-    } else {
-        Outcome::Passed
-    })
+    Some(
+        if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
+            Outcome::InsufficientEvidence
+        } else if failing > 0 {
+            Outcome::Failed
+        } else if inputs.enrolled == 0 {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        },
+    )
 }
 
 /// The super admin verdict over its inputs and settings. With the break-glass accounts unset,

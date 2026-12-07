@@ -353,7 +353,12 @@ fn unset_grace_days_leave_only_an_active_account_after_end_date_undecided() {
 fn email_matching_ignores_case_and_whitespace_and_ignores_bots_and_duplicate_pages() {
     let mut bot = member("U0BOT", "Bot", Some("ana@northwind.example"), false);
     bot.is_bot = true;
-    let slackbot = member("USLACKBOT", "Slackbot", Some("ana@northwind.example"), false);
+    let slackbot = member(
+        "USLACKBOT",
+        "Slackbot",
+        Some("ana@northwind.example"),
+        false,
+    );
     // Same human user appearing twice across pages is deduplicated by Slack user ID.
     let ana = member("U0ANA", "Ana Silva", Some("Ana@Northwind.example"), false);
     let result = check(
@@ -503,7 +508,12 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
     // One active Slack member has no email while another does: cannot pass, but a confirmed active
     // leaver past grace days still fails.
     let partial_emails = vec![
-        member("U0PRIYA", "Priya Shah", Some("priya@northwind.example"), false),
+        member(
+            "U0PRIYA",
+            "Priya Shah",
+            Some("priya@northwind.example"),
+            false,
+        ),
         member("U0MYSTERY", "No Email", None, false),
         member("U0ANA", "Ana Silva", Some("ana@northwind.example"), false),
     ];
@@ -610,7 +620,12 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     let granted = scopes(ENTERPRISE_SCOPES);
     let listing = Listing {
         members: vec![
-            member("U0PRIYA", "Priya Shah", Some("priya@northwind.example"), false),
+            member(
+                "U0PRIYA",
+                "Priya Shah",
+                Some("priya@northwind.example"),
+                false,
+            ),
             member("U0CLEO", "Cleo Patel", Some("cleo@northwind.example"), true),
             // Removed from one workspace (`deleted: true`), still active in the Enterprise org.
             member("U0DEV", "Dev Rao", Some("dev@northwind.example"), true),
@@ -844,7 +859,12 @@ fn a_roster_with_many_leavers_records_a_result_that_still_exports() {
 #[test]
 fn the_summary_comes_before_the_people_and_failures_before_passes() {
     let members = vec![
-        member("U0AARON", "Aaron Cole", Some("aaron@northwind.example"), true),
+        member(
+            "U0AARON",
+            "Aaron Cole",
+            Some("aaron@northwind.example"),
+            true,
+        ),
         member("U0ZED", "Zed Park", Some("zed@northwind.example"), false),
     ];
     let result = check(

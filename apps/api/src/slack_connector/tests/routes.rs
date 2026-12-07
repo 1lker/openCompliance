@@ -1213,14 +1213,8 @@ async fn export_and_replay(
 }
 
 async fn slack_leavers_cover(app: &Router, headers: &HeaderMap) -> bool {
-    let (status, view) = send_json(
-        app,
-        Method::GET,
-        "/api/connector-coverage",
-        headers,
-        None,
-    )
-    .await;
+    let (status, view) =
+        send_json(app, Method::GET, "/api/connector-coverage", headers, None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     view["connectors"]
         .as_array()

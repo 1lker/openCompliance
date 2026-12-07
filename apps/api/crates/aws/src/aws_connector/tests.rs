@@ -2415,10 +2415,8 @@ async fn ec2_volume_snapshot_and_ami_listings_are_read_to_their_last_page() {
             next: Some("page-3".to_owned()),
         }),
     );
-    fake.snapshots.insert(
-        (US.to_owned(), Some("page-3".to_owned())),
-        page(Vec::new()),
-    );
+    fake.snapshots
+        .insert((US.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
     assert_eq!(
         outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
         Outcome::Passed
@@ -2487,10 +2485,8 @@ async fn ec2_volume_snapshot_and_ami_listings_are_read_to_their_last_page() {
             next: Some("page-3".to_owned()),
         }),
     );
-    fake.images.insert(
-        (EU.to_owned(), Some("page-3".to_owned())),
-        page(Vec::new()),
-    );
+    fake.images
+        .insert((EU.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
     assert_eq!(outcome(&fake, rules::PUBLIC_IMAGES).await, Outcome::Passed);
 
     fake.images.insert(

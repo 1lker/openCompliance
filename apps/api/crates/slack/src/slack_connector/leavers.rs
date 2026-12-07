@@ -461,7 +461,9 @@ fn leaver_fact(
         Some(account) => format!("Their Slack account ({})", account.user_id),
         None => "Their Slack account".to_owned(),
     };
-    let status = leaver.account.map_or("deleted: false", SlackAccount::status_text);
+    let status = leaver
+        .account
+        .map_or("deleted: false", SlackAccount::status_text);
     let (label, detail) = match leaver.standing {
         Standing::ActiveAfterGrace => (
             "Account still active",

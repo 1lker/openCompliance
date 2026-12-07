@@ -110,26 +110,22 @@ pub(crate) async fn run_tests(
                             != Some(identity.team_id.as_str()))
                         .then_some(identity.team_id.as_str());
                         let listing = config.slack.members(&token, team, deadline).await;
-                        let (admin, deactivated_admin, admins_and_owners) =
-                            if stored.enterprise_install {
-                                (
-                                    Some(config.slack.admin_users(&token, team, deadline).await),
-                                    Some(
-                                        config
-                                            .slack
-                                            .deactivated_admin_users(&token, team, deadline)
-                                            .await,
-                                    ),
-                                    Some(
-                                        config
-                                            .slack
-                                            .admins_and_owners(&token, team, deadline)
-                                            .await,
-                                    ),
-                                )
-                            } else {
-                                (None, None, None)
-                            };
+                        let (admin, deactivated_admin, admins_and_owners) = if stored
+                            .enterprise_install
+                        {
+                            (
+                                Some(config.slack.admin_users(&token, team, deadline).await),
+                                Some(
+                                    config
+                                        .slack
+                                        .deactivated_admin_users(&token, team, deadline)
+                                        .await,
+                                ),
+                                Some(config.slack.admins_and_owners(&token, team, deadline).await),
+                            )
+                        } else {
+                            (None, None, None)
+                        };
                         (
                             Some(identity),
                             listing,
