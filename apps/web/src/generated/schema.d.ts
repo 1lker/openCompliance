@@ -24785,7 +24785,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access, origin, or Azure DevOps permission refused; or the route does not admit the member's role */
+            /** @description Operator access or origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24803,7 +24803,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Server encryption secret required */
+            /** @description Server encryption secret required or Azure DevOps permission missing */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27038,21 +27038,21 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required or GitLab refused token; or a current session is required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access required or missing read_api scope; or the route does not admit the member's role */
+            /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Server encryption secret required */
+            /** @description Server encryption secret required, or GitLab refused the token, scope, project, or plan */
             409: {
                 headers: {
                     [name: string]: unknown;

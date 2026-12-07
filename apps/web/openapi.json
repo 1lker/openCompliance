@@ -7765,7 +7765,7 @@
             }
           },
           "403": {
-            "description": "Operator access, origin, or Azure DevOps permission refused; or the route does not admit the member's role",
+            "description": "Operator access or origin refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7785,7 +7785,7 @@
             }
           },
           "409": {
-            "description": "Server encryption secret required",
+            "description": "Server encryption secret required or Azure DevOps permission missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -10333,13 +10333,13 @@
             "description": "Invalid GitLab URL, private CA PEM, token, or scope"
           },
           "401": {
-            "description": "Sign-in required or GitLab refused token; or a current session is required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access required or missing read_api scope; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role"
           },
           "409": {
-            "description": "Server encryption secret required"
+            "description": "Server encryption secret required, or GitLab refused the token, scope, project, or plan"
           },
           "429": {
             "description": "GitLab rate limited requests"
