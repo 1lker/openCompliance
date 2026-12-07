@@ -36,25 +36,6 @@
       "starterControl": "acceptable-use"
     },
     {
-      "policy": "change-management-policy",
-      "title": "Change management policy",
-      "need": "required",
-      "requirements": [
-        "03.04.03"
-      ],
-      "starterControl": "change-management-policy"
-    },
-    {
-      "policy": "logging-and-monitoring-policy",
-      "title": "Logging and monitoring policy",
-      "need": "required",
-      "requirements": [
-        "03.03.01",
-        "03.12.03"
-      ],
-      "starterControl": "logging-and-monitoring-policy"
-    },
-    {
       "policy": "incident-response-policy",
       "title": "Incident response policy",
       "need": "required",

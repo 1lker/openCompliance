@@ -17,16 +17,6 @@
       "starterControl": "security-policy"
     },
     {
-      "policy": "access-control-policy",
-      "title": "Access control policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "KSI-IAM-ELP",
-        "KSI-IAM-JIT"
-      ],
-      "starterControl": "access-control-rules"
-    },
-    {
       "policy": "change-management-policy",
       "title": "Change management policy",
       "need": "required_when_applicable",
@@ -34,16 +24,6 @@
         "KSI-CMT-RVP"
       ],
       "starterControl": "change-management-policy"
-    },
-    {
-      "policy": "logging-and-monitoring-policy",
-      "title": "Logging and monitoring policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "KSI-MLA-LET",
-        "KSI-MLA-RVL"
-      ],
-      "starterControl": "logging-and-monitoring-policy"
     },
     {
       "policy": "business-continuity-policy",
@@ -56,43 +36,13 @@
       "starterControl": "business-continuity-policy"
     },
     {
-      "policy": "backup-policy",
-      "title": "Backup policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "KSI-RPL-ABO"
-      ],
-      "starterControl": "backup-policy"
-    },
-    {
       "policy": "incident-response-policy",
       "title": "Incident response policy",
       "need": "required_when_applicable",
       "requirements": [
-        "KSI-INR-RIR",
-        "IEC-CSO-EFR"
+        "KSI-INR-RIR"
       ],
       "starterControl": "incident-response"
-    },
-    {
-      "policy": "supplier-security-policy",
-      "title": "Supplier security policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "KSI-SCR-MIT",
-        "KSI-SCR-MON"
-      ],
-      "starterControl": "supplier-security-policy"
-    },
-    {
-      "policy": "cryptography-and-key-management-policy",
-      "title": "Cryptography and key management policy",
-      "need": "required_when_applicable",
-      "requirements": [
-        "KSI-SVC-ASM",
-        "KSI-SVC-SIN"
-      ],
-      "starterControl": "encryption"
     }
   ],
   "requirements": [

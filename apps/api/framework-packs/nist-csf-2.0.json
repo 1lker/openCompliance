@@ -10,7 +10,7 @@
     {
       "policy": "information-security-policy",
       "title": "Information security policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "GV.PO-01",
         "GV.PO-02"
@@ -20,7 +20,7 @@
     {
       "policy": "risk-management-policy",
       "title": "Risk management policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "GV.RM-01",
         "GV.RM-02",
@@ -32,7 +32,7 @@
     {
       "policy": "supplier-security-policy",
       "title": "Supplier security policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "GV.SC-01",
         "GV.SC-05"
@@ -42,7 +42,7 @@
     {
       "policy": "incident-response-policy",
       "title": "Incident response policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "ID.IM-04",
         "RS.MA-01"
@@ -52,7 +52,7 @@
     {
       "policy": "business-continuity-policy",
       "title": "Business continuity policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "ID.IM-04",
         "RC.RP-01"
@@ -62,7 +62,7 @@
     {
       "policy": "access-control-policy",
       "title": "Access control policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "PR.AA-05"
       ],

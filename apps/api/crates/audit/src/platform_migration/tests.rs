@@ -353,7 +353,7 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
 }
 
 #[test]
-fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_substrings() {
+fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substrings() {
     // UK GDPR must match uk-gdpr and NEVER eu-gdpr.
     assert_eq!(
         match_shipped_framework(

@@ -58,7 +58,7 @@
     {
       "policy": "logging-and-monitoring-policy",
       "title": "Logging and monitoring policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "500.14(a)(1)"
       ],
@@ -67,7 +67,7 @@
     {
       "policy": "cryptography-and-key-management-policy",
       "title": "Cryptography and key management policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "500.15(a)"
       ],
@@ -76,7 +76,7 @@
     {
       "policy": "incident-response-policy",
       "title": "Incident response policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "500.16(a)(1)"
       ],
@@ -85,7 +85,7 @@
     {
       "policy": "business-continuity-policy",
       "title": "Business continuity policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
         "500.16(a)(2)"
       ],
@@ -94,10 +94,9 @@
     {
       "policy": "backup-policy",
       "title": "Backup policy",
-      "need": "required",
+      "need": "required_when_applicable",
       "requirements": [
-        "500.16(a)(2)",
-        "500.16(e)"
+        "500.16(a)(2)"
       ],
       "starterControl": "backup-policy"
     }
@@ -126,8 +125,9 @@
     },
     {
       "identifier": "500.2(d)",
-      "title": "Adopt relevant and applicable provisions of an affiliate’s cybersecurity program provided such provisions satisfy Part 500",
-      "parent": "500.2"
+      "title": "May meet this Part by adopting relevant and applicable provisions of an affiliate’s cybersecurity program, provided that such provisions satisfy this Part",
+      "parent": "500.2",
+      "description": "A covered entity may meet the requirement(s) of this Part by adopting the relevant and applicable provisions of a cybersecurity program maintained by an affiliate, provided that such provisions satisfy the requirements of this Part, as applicable to the covered entity."
     },
     {
       "identifier": "500.2(e)",
@@ -503,7 +503,7 @@
     },
     {
       "identifier": "500.15(b)",
-      "title": "Where encryption at rest is infeasible, use CISO-approved written compensating controls; CISO reviews feasibility and effectiveness at least annually",
+      "title": "Where encryption at rest is infeasible, may use CISO-approved written compensating controls; CISO reviews feasibility and effectiveness at least annually",
       "parent": "500.15",
       "appliesFrom": "2024-11-01"
     },
@@ -561,8 +561,9 @@
     },
     {
       "identifier": "500.17(a)(1)",
-      "title": "Notice of cybersecurity incident: notify the superintendent electronically within 72 hours after determining a cybersecurity incident has occurred",
+      "title": "Notify superintendent no later than 72 hours after determining a cybersecurity incident at the covered entity, its affiliates, or a third-party service provider",
       "parent": "500.17",
+      "description": "Each covered entity shall notify the superintendent electronically in the form set forth on the department’s website as promptly as possible but in no event later than 72 hours after determining that a cybersecurity incident has occurred at the covered entity, its affiliates, or a third-party service provider.",
       "appliesFrom": "2023-12-01"
     },
     {

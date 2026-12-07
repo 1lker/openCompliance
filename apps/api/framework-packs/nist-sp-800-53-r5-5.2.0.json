@@ -12,7 +12,6 @@
       "title": "Information security policy",
       "need": "required_when_applicable",
       "requirements": [
-        "PL-1",
         "PM-1"
       ],
       "starterControl": "security-policy"
@@ -89,6 +88,15 @@
         "PL-4"
       ],
       "starterControl": "acceptable-use"
+    },
+    {
+      "policy": "physical-security-policy",
+      "title": "Physical and environmental security policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "PE-1"
+      ],
+      "starterControl": "physical-access"
     }
   ],
   "requirements": [

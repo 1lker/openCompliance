@@ -1449,10 +1449,10 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "Incident response policy",
             "Information security policy",
             "Logging and monitoring policy",
+            "Physical and environmental security policy",
             "Remote working policy",
             "Risk management policy",
-            "Supplier security policy",
-            "System room and data centre security policy"
+            "Supplier security policy"
         ]
     );
 

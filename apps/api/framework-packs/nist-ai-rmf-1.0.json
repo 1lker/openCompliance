@@ -4,8 +4,8 @@
   "name": "NIST AI RMF",
   "edition": "1.0",
   "sourceEdition": "1.0 (NIST AI 100-1, January 2023)",
-  "sourceNote": "Identifiers, hierarchy, and outcome statements follow NIST AI 100-1, Artificial Intelligence Risk Management Framework (AI RMF 1.0), January 2023 (https://doi.org/10.6028/NIST.AI.100-1, https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf), cross-checked against NIST's official OSCAL catalog (NIST_AI-RMF_v1_catalog.json, oscal-content v1.6.0, CPRT AI_100_1_0_0) which supplies oscalId values and the four function overview descriptions. Covers all 4 functions (GOVERN, MAP, MEASURE, MANAGE), 19 categories, and 72 subcategories (95 total entries; 72 mappable subcategories). Where an official NIST outcome statement exceeds the 160-character title limit (43 entries), the complete verbatim NIST AI 100-1 outcome statement is carried in description and title holds a shortened extract of the official wording.",
-  "licenceNote": "Work of the National Institute of Standards and Technology (NIST), an agency of the U.S. Federal Government. Pursuant to 17 U.S.C. § 105, this work is not subject to copyright protection in the United States; NIST's official OSCAL catalog in usnistgov/oscal-content is also dedicated under CC0 1.0 Universal (https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/LICENSE.md). For any foreign copyright, NIST grants a non-exclusive, irrevocable, worldwide, royalty-free right to print, publish, prepare derivative works, and distribute NIST Technical Series publications (https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications). Republished courtesy of the National Institute of Standards and Technology.",
+  "sourceNote": "Identifiers, hierarchy, and outcome statements follow NIST AI 100-1, Artificial Intelligence Risk Management Framework (AI RMF 1.0), January 2023 (https://doi.org/10.6028/NIST.AI.100-1, https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf), cross-checked against NIST's official OSCAL catalog (NIST_AI-RMF_v1_catalog.json, oscal-content v1.6.0, CPRT AI_100_1_0_0) which supplies oscalId values and the four function overview descriptions. Covers all 4 functions (GOVERN, MAP, MEASURE, MANAGE), 19 categories, and 72 subcategories (95 total entries; 72 mappable subcategories). Where an official NIST outcome statement exceeds the 160-character title limit (43 entries), the complete verbatim NIST AI 100-1 outcome statement is carried in description and title holds a condensed title from the official wording.",
+  "licenceNote": "Authored by employees of the National Institute of Standards and Technology (NIST), an agency of the U.S. Federal Government. Not subject to copyright protection in the United States under 17 U.S.C. § 105; NIST's official OSCAL catalog in usnistgov/oscal-content is also dedicated under CC0 1.0 Universal (https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/LICENSE.md). Outside the United States, NIST grants a non-exclusive, perpetual, paid-up, royalty-free, worldwide right to reproduce and create derivative works under the NIST Technical Series licensing policy (https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications). Republished courtesy of the National Institute of Standards and Technology.",
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
@@ -31,7 +31,6 @@
       "title": "Incident response policy",
       "need": "required_when_applicable",
       "requirements": [
-        "MANAGE 4.1",
         "MANAGE 4.3"
       ],
       "starterControl": "incident-response"
@@ -405,7 +404,7 @@
     },
     {
       "identifier": "MAP 5.2",
-      "title": "Practices and personnel for regular engagement with relevant AI actors and integrating feedback on positive, negative, and unanticipated impacts are documented",
+      "title": "Practices and personnel for regular engagement with AI actors and feedback about positive, negative, and unanticipated impacts are in place and documented",
       "description": "Practices and personnel for supporting regular engagement with relevant AI actors and integrating feedback about positive, negative, and unanticipated impacts are in place and documented.",
       "parent": "MAP 5",
       "kind": "subcategory",
@@ -724,7 +723,7 @@
     },
     {
       "identifier": "MANAGE 4.1",
-      "title": "Post-deployment AI monitoring plans cover user input, appeal and override, decommissioning, incident response, recovery, and change management",
+      "title": "Post-deployment AI monitoring plans are implemented: input from users, appeal and override, decommissioning, incident response, recovery, and change management",
       "description": "Post-deployment AI system monitoring plans are implemented, including mechanisms for capturing and evaluating input from users and other relevant AI actors, appeal and override, decommissioning, incident response, recovery, and change management.",
       "parent": "MANAGE 4",
       "kind": "subcategory",

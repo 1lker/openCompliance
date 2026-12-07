@@ -556,7 +556,7 @@ mod tests {
                 (
                     "cmmc",
                     "2.0-32cfr170",
-                    "7b2a0685a760e15b4fe95c39438c917ab7b4123c9273ed7042f759dc149098fe",
+                    "c11ce6d10ea1dc9c94ffb5929e1c472f23e6af46c162010e33c16178135d71e6",
                     149
                 ),
                 (
@@ -568,13 +568,13 @@ mod tests {
                 (
                     "nist-ai-rmf",
                     "1.0",
-                    "8252f2a4116a0d6256f7de7c6af49582731bb1ca29a6f41941d25cbe1f5edf6b",
+                    "8df6bd19c29593b67c62faddac2d18a09e3f813414526aa2046dcb5f0252d2c5",
                     72
                 ),
                 (
                     "hipaa-security-rule",
                     "45cfr164c-2020",
-                    "ab52f98093f81d60503607e7db5f1e73d59fcaa391748151e5328b956af84ac4",
+                    "5af847faa804ceff15c8401088ce4339e6924344760a652fd1b03f2efc1d055f",
                     74
                 ),
                 (
@@ -586,7 +586,7 @@ mod tests {
                 (
                     "nydfs-500",
                     "23nycrr500-2023",
-                    "30c0903d5caf3f6a8ca968725b65559c3e82dc7deb128480ead1202fc671c27c",
+                    "94bfdfde3d53610517f3011d8acdc41a1a006ef0f2749e0a3b3e26f1015f6cb9",
                     75
                 ),
                 (

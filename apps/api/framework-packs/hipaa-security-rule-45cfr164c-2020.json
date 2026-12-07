@@ -4,8 +4,8 @@
   "name": "HIPAA Security Rule",
   "edition": "45cfr164c-2020",
   "sourceEdition": "45 CFR Part 164, Subpart C (as amended through 2020-11-24; eCFR up to date as of 2026-12-03)",
-  "sourceNote": "Identifiers, headings, hierarchy, and verbatim regulatory text follow 45 CFR Part 164, Subpart C (§§ 164.302–164.318) from the Electronic Code of Federal Regulations (eCFR) Versioner API (title-45 XML, up to date as of 2026-12-03, latest Subpart C amendment 2020-11-24). All 86 entries reflect the full subpart structure: 7 section headers (§§ 164.306–164.318), 5 non-operative informational provisions marked section: true (§ 164.302 Applicability, § 164.304 Definitions, and § 164.318(a)–(c) historical 2005/2006 initial compliance dates), and 74 mappable operative requirements (5 general rules under § 164.306, 22 standards—all 15 parent standards marked section: false so every standard remains mappable—1 subordinate standard § 164.308(b)(2), and 46 required or addressable implementation specifications). For the 5 paragraphs without separate headings in eCFR (§ 164.308(b)(2) and § 164.314(b)(2)(i)–(iv)), title holds a statutory clause extract and description carries the verbatim regulatory text. specificationType records required vs. addressable designations under § 164.306(d). Note: HHS OCR's proposed Security Rule update (90 FR 898, RIN 0945-AA22, published 2025-01-06) remained a proposed rule as of 2026-12-05 and is not in force.",
-  "licenceNote": "U.S. federal regulations published in the Code of Federal Regulations (45 CFR Part 164, Subpart C, Electronic Code of Federal Regulations, https://www.ecfr.gov) are works of the United States Government in the public domain under 17 U.S.C. § 105 and 1 CFR § 2.6, with no copyright restrictions on reproduction or reuse. Changes from the eCFR XML are limited to representing the subpart as a structured requirement tree with kind, section, and specificationType metadata, removing GPO XML locator markers in § 164.306(d)(3)(ii)(B), and using statutory clause extracts in title where paragraphs carry no separate heading. Consult eCFR (https://www.ecfr.gov) or govinfo (https://www.govinfo.gov) for the official regulatory text.",
+  "sourceNote": "Identifiers, headings, hierarchy, and verbatim regulatory text follow 45 CFR Part 164, Subpart C (§§ 164.302–164.318) from the Electronic Code of Federal Regulations (eCFR) Versioner API (title-45 XML, up to date as of 2026-12-03, latest Subpart C amendment 2020-11-24). All 86 entries reflect the full subpart structure: 7 section headers (§§ 164.306–164.318), 5 non-operative informational provisions marked section: true (§ 164.302 Applicability, § 164.304 Definitions, and § 164.318(a)–(c) historical 2005/2006 initial compliance dates), and 74 mappable operative requirements (5 general rules under § 164.306, 22 standards—all 15 parent standards marked section: false so every standard remains mappable—1 subordinate standard § 164.308(b)(2), and 46 required or addressable implementation specifications). For the 5 paragraphs without separate headings in eCFR (§ 164.308(b)(2) and § 164.314(b)(2)(i)–(iv)), title holds a regulatory clause extract and description carries the verbatim regulatory text. specificationType records required vs. addressable designations under § 164.306(d). Note: HHS OCR's proposed Security Rule update (90 FR 898, RIN 0945-AA22, published 2025-01-06) remained a proposed rule as of 2026-12-05 and is not in force.",
+  "licenceNote": "U.S. federal regulations published in the Code of Federal Regulations (45 CFR Part 164, Subpart C, Electronic Code of Federal Regulations, https://www.ecfr.gov) are works of the United States Government in the public domain under 17 U.S.C. § 105 and 1 CFR § 2.6, with no copyright restrictions on reproduction or reuse. Changes from the eCFR XML are limited to representing the subpart as a structured requirement tree with kind, section, and specificationType metadata, removing GPO XML locator markers in § 164.306(d)(3)(ii)(B), and using regulatory clause extracts in title where paragraphs carry no separate heading. Consult eCFR (https://www.ecfr.gov) or govinfo (https://www.govinfo.gov) for the official regulatory text.",
   "requiredPolicies": [
     {
       "policy": "information-security-policy",
@@ -14,7 +14,6 @@
       "requirements": [
         "164.316(a)",
         "164.316(b)(1)",
-        "164.316(b)(2)(i)",
         "164.316(b)(2)(ii)",
         "164.316(b)(2)(iii)"
       ],
@@ -36,6 +35,7 @@
       "title": "Access control policy",
       "need": "required",
       "requirements": [
+        "164.308(a)(3)(i)",
         "164.308(a)(4)(i)",
         "164.312(a)(1)"
       ],
@@ -70,6 +70,35 @@
         "164.308(a)(7)(ii)(A)"
       ],
       "starterControl": "backup-policy"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "required",
+      "requirements": [
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(5)(ii)(C)"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "physical-security-policy",
+      "title": "Physical and environmental security policy",
+      "need": "required",
+      "requirements": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(ii)"
+      ],
+      "starterControl": "physical-access"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required",
+      "requirements": [
+        "164.310(b)"
+      ],
+      "starterControl": "acceptable-use"
     },
     {
       "policy": "supplier-security-policy",
