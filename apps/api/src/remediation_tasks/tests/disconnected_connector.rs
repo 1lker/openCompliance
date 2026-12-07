@@ -336,7 +336,15 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
         let row = find_attention_row(&attn_disc, "disconnectedRemediations", tid).unwrap();
         assert_eq!(row["connectorDisconnected"], true, "{row}");
         assert_eq!(row["connectorDisconnectedAt"], disconnected_at.as_str(), "{row}");
-        assert_eq!(row["since"], disconnected_at.as_str(), "{row}");
+        assert_eq!(
+            DateTime::parse_from_rfc3339(row["since"].as_str().unwrap())
+                .unwrap()
+                .with_timezone(&Utc),
+            DateTime::parse_from_rfc3339(&disconnected_at)
+                .unwrap()
+                .with_timezone(&Utc),
+            "{row}"
+        );
     }
     let overdue_t1 = find_attention_row(&attn_disc, "overdueRemediations", &t1_id).unwrap();
     assert_eq!(overdue_t1["connectorDisconnected"], true, "{overdue_t1}");
