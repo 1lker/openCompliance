@@ -19,8 +19,10 @@ test.describe("Workflow navigation", () => {
       {
         title: "Controls & governance",
         keys: [
-          "controls", "program-scope", "risk-register", "incidents", "vendors", "applicability-statements", "policies", "frameworks",
-          "data-subject-requests", "vulnerabilities",
+          "controls", "program-scope", "risk-register", "incidents", "vendors", "changes", "applicability-statements", "policies", "frameworks",
+          "data-subject-requests",
+          "processing-activities",
+          "vulnerabilities",
         ],
       },
       {
@@ -45,7 +47,7 @@ test.describe("Workflow navigation", () => {
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
-      { title: "Controls & governance", keys: ["incidents", "vendors", "data-subject-requests", "vulnerabilities"] },
+      { title: "Controls & governance", keys: ["incidents", "vendors", "changes", "data-subject-requests", "vulnerabilities"] },
       { title: "Audits & review", keys: ["engagements"] },
     ]);
 

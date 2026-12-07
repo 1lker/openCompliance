@@ -22,6 +22,7 @@ export type WorkspaceView =
   | "risk-register"
   | "incidents"
   | "vendors"
+  | "changes"
   | "applicability-statements"
   | "policies"
   | "assigned-policies"
@@ -46,6 +47,7 @@ export type WorkspaceView =
   | "notifications"
   | "tests"
   | "connector-coverage"
+  | "processing-activities"
   | "data-subject-requests"
   | "vulnerabilities"
   | "trust-center";

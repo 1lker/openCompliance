@@ -7,10 +7,11 @@ pub mod data_subject_requests;
 pub mod handoff_package;
 pub mod incidents;
 pub mod platform_migration;
+pub mod processing_activities;
 pub mod trust_center;
 pub mod vendors;
 
-use open_compliance_connectors::{checks, connector_contract};
+use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, external_findings,
     framework_packs,

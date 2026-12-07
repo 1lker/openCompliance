@@ -236,6 +236,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("list", "q", "status", "tier", "owner", "before", "peek", "vendor", "tab", "item"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
   });
+  const changesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.changes,
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "after", "page", "peek"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
+  });
+  const changeDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.changes}/$changeId`,
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "after", "page"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
+  });
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
@@ -332,6 +344,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const processingActivitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["processing-activities"],
+    validateSearch: searchParams(
+      "q",
+      "role",
+      "status",
+      "reviewState",
+      "dpiaStatus",
+      "missingLegalBasis",
+      "missingRetention",
+      "before",
+      "page",
+      "peek",
+      "new",
+    ),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivitiesScreen")),
+  });
+  const processingActivityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["processing-activities"]}/$activityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivityRecordScreen")),
+  });
   const dataSubjectRequestsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["data-subject-requests"],
@@ -419,6 +455,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       githubRoute,
       myWorkRoute,
       vendorsRoute,
+      changesRoute,
+      changeDetailRoute,
       frameworksRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
@@ -435,6 +473,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      processingActivitiesRoute,
+      processingActivityRecordRoute,
       dataSubjectRequestsRoute,
       vulnerabilitiesRoute,
       vulnerabilityRecordRoute,

@@ -61,10 +61,18 @@ pub enum Scope {
     /// Upload evidence files to the controls and evidence requests the token names, and to no
     /// other. No read of status, evidence or any record.
     UploadEvidence,
+    /// Record non-code changes in the workspace's change register. No read of status, evidence
+    /// or other records.
+    RecordChanges,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 3] = [Scope::ReadStatus, Scope::PushResults, Scope::UploadEvidence];
+pub const SCOPES: [Scope; 4] = [
+    Scope::ReadStatus,
+    Scope::PushResults,
+    Scope::UploadEvidence,
+    Scope::RecordChanges,
+];
 
 impl Scope {
     pub fn as_str(self) -> &'static str {
@@ -72,6 +80,7 @@ impl Scope {
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
+            Self::RecordChanges => "record_changes",
         }
     }
 
@@ -347,6 +356,7 @@ fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
 fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
     route_guard::ADMINISTER.admits(creator)
         && (!scopes.contains(&Scope::UploadEvidence) || route_guard::ASSIGNED_WORK.admits(creator))
+        && (!scopes.contains(&Scope::RecordChanges) || route_guard::MANAGE_PROGRAM.admits(creator))
 }
 
 /// Finds the token by its public part, checks the presented secret, and reads the creator's

@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 41] {
+fn writers() -> [Writer; 42] {
     [
         Writer {
             name: "record a remediation fix",
@@ -390,6 +390,24 @@ fn writers() -> [Writer; 41] {
             path: "/api/migrations/uploads",
             body: |_, _| json!({"sourcePlatform": "ciso_assistant", "fileName": "lock.tar.gz"}),
             event: None,
+        },
+        Writer {
+            name: "record a processing activity",
+            method: Method::POST,
+            path: "/api/processing-activities",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "ropa-lock-1",
+                    "name": "Customer billing",
+                    "purpose": "Process customer invoices.",
+                    "role": "controller",
+                    "ownerMemberId": member,
+                    "reviewIntervalDays": 365,
+                })
+            },
+            event: Some("processing_activity_created"),
         },
     ]
 }

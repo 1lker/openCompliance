@@ -239,14 +239,15 @@ test.describe("one shell for every role", { tag: "@matrix" }, () => {
     });
   }
 
-  test("the participant's navigation holds only their two views", async ({ page }) => {
+  test("the participant's navigation holds only their allowed views", async ({ page }) => {
     await routeWorkspace(page, participant);
     await page.goto("/my-work");
     const nav = await openNavigation(page);
     const links = nav.getByRole("link");
     await expect(nav.getByRole("link", { name: "Assigned policies", exact: true })).toHaveAttribute("href", "/assigned-policies");
+    await expect(nav.getByRole("link", { name: "Changes", exact: true })).toHaveAttribute("href", "/changes");
     const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "Open Compliance");
-    expect(labels.sort()).toEqual(["Assigned policies", "My work"]);
+    expect(labels.sort()).toEqual(["Assigned policies", "Changes", "My work"]);
   });
 });
 

@@ -36,6 +36,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     label: "Upload evidence",
     description: "Upload files to the evidence requests and controls chosen below, and no others. Reads no status, evidence or records.",
   },
+  record_changes: {
+    label: "Record changes",
+    description: "Submit non-code change records to the change register. Reads no status, evidence or other records.",
+  },
 };
 
 /** The bound the API puts on a token's name, the same as a member's display name. */

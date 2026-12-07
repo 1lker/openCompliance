@@ -130,9 +130,10 @@ export function useWorkspaceNavigation(
     const target = resolveInternalNavigationTarget(event, window.location.origin);
     if (!target) return;
     event.preventDefault();
-    if (canonicalViewSearch(target.search) === searchRef.current) return;
+    const currentHref = `${router.history.location.pathname}${router.history.location.search}`;
+    if (target.href === currentHref && canonicalViewSearch(target.search) === searchRef.current) return;
     visit(target.href, false);
-  }, [visit]);
+  }, [router, visit]);
 
   const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
     const nextSearch = openCheckSearch(searchRef.current, selectedCheck);
