@@ -4,8 +4,8 @@
 //! - `open-compliance-api instance-identity` (strictly read-only): prints the current installation
 //!   identity and collection pause state as JSON.
 //! - `open-compliance-api confirm-instance <production|drill>`: confirms the installation as
-//!   `production` (unpausing collection) or `drill` (keeping collection paused) and prints the
-//!   updated identity JSON.
+//!   `production` (unpausing collection) or `drill` (keeping collection paused permanently for
+//!   that copy) and prints the updated identity JSON.
 
 use chrono::{DateTime, Utc};
 use sqlx::Connection;
@@ -14,7 +14,7 @@ use crate::{
     access::AccessPolicy,
     config, database_options, database_pool,
     installation_identity::{
-        self, ConfirmableInstallationMode, InstallationIdentity, InstallationMode,
+        self, ConfirmError, ConfirmableInstallationMode, InstallationIdentity, InstallationMode,
         format_sha256_digest, normalize_sha256_digest,
     },
 };
@@ -180,6 +180,12 @@ async fn confirm_identity(
         .await
         .map_err(|_| "Could not start database transaction".to_owned())?;
 
+    installation_identity::lock_reconcile(&mut tx)
+        .await
+        .map_err(|_| "Could not serialize installation identity confirmation".to_owned())?;
+
+    // `to_regclass` safely returns NULL when the staging table does not exist instead of raising 42P01:
+    // https://www.postgresql.org/docs/current/functions-oid.html
     let has_pending: bool = sqlx::query_scalar(
         "SELECT to_regclass('public._open_compliance_pending_restore') IS NOT NULL",
     )
@@ -201,11 +207,14 @@ async fn confirm_identity(
             .execute(&mut *tx)
             .await
             .map_err(|_| "Could not clear pending restore metadata".to_owned())?;
-        if let Some((Some(backup_taken_at), raw_digest)) = pending {
-            installation_identity::mark_restored(&mut tx, backup_taken_at, raw_digest.as_deref())
-                .await
-                .map_err(|_| "Could not record restore metadata".to_owned())?;
-        }
+        let (backup_taken_at, raw_digest) = pending.unwrap_or((None, None));
+        installation_identity::mark_restored(
+            &mut tx,
+            backup_taken_at.unwrap_or_else(Utc::now),
+            raw_digest.as_deref(),
+        )
+        .await
+        .map_err(|_| "Could not record restore metadata".to_owned())?;
     }
 
     let identity = installation_identity::confirm(
@@ -215,7 +224,12 @@ async fn confirm_identity(
         configured_origin.as_deref(),
     )
     .await
-    .map_err(|_| "Could not confirm installation identity".to_owned())?;
+    .map_err(|error| match error {
+        ConfirmError::DrillModePermanent => {
+            installation_identity::DRILL_MODE_PERMANENT_MESSAGE.to_owned()
+        }
+        ConfirmError::Database(_) => "Could not confirm installation identity".to_owned(),
+    })?;
     tx.commit()
         .await
         .map_err(|_| "Could not commit installation identity confirmation".to_owned())?;

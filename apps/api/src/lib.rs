@@ -1964,7 +1964,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 github_schedule::history,
             )
-            .post(Members(ADMINISTER), github_schedule::configure)
+            .post_collecting(Members(ADMINISTER), github_schedule::configure)
             .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
@@ -3195,7 +3195,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/drafts",
             route_guard::get(Members(MANAGE_PROGRAM), check_drafts::read)
-                .post(Members(MANAGE_PROGRAM), check_drafts::generate)
+                .post_collecting(Members(MANAGE_PROGRAM), check_drafts::generate)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(

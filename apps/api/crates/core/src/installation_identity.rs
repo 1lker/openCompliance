@@ -10,10 +10,11 @@ use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, PgPool};
+use sqlx::{Connection, FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use crate::{
@@ -27,6 +28,61 @@ pub const CONFIRMED_EVENT_KIND: &str = "installation_identity_confirmed";
 
 /// API error code returned when a provider-calling route is invoked while collection is paused.
 pub const COLLECTION_PAUSED_ERROR: &str = "collection_paused";
+
+/// API error code returned when an administrator attempts to switch a `drill` installation to
+/// `production`.
+pub const DRILL_MODE_PERMANENT_ERROR: &str = "drill_mode_permanent";
+
+/// Operator-facing guidance returned when a `drill` installation refuses a later `production`
+/// confirmation.
+pub const DRILL_MODE_PERMANENT_MESSAGE: &str =
+    "This database was confirmed as a drill copy and cannot be switched to production. \
+     Restore the backup again and confirm it as production.";
+
+/// Error returned when confirming installation identity fails.
+#[derive(Debug)]
+pub enum ConfirmError {
+    /// The database was already confirmed as `drill`, which is permanent for this copy.
+    DrillModePermanent,
+    /// Underlying PostgreSQL error.
+    Database(sqlx::Error),
+}
+
+/// Conflict response returned when an administrator attempts to confirm a `drill` installation as
+/// `production`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmIdentityConflict {
+    pub error: &'static str,
+    pub message: &'static str,
+}
+
+enum ConfirmIdentityFailure {
+    Api(ApiFailure),
+    DrillPermanent,
+}
+
+impl From<ApiFailure> for ConfirmIdentityFailure {
+    fn from(failure: ApiFailure) -> Self {
+        Self::Api(failure)
+    }
+}
+
+impl IntoResponse for ConfirmIdentityFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Api(failure) => failure.into_response(),
+            Self::DrillPermanent => (
+                StatusCode::CONFLICT,
+                Json(ConfirmIdentityConflict {
+                    error: DRILL_MODE_PERMANENT_ERROR,
+                    message: DRILL_MODE_PERMANENT_MESSAGE,
+                }),
+            )
+                .into_response(),
+        }
+    }
+}
 
 /// The error response returned by provider-calling routes while collection is paused.
 pub fn collection_paused_failure() -> ApiFailure {
@@ -264,6 +320,29 @@ const SELECT_ROW: &str = "SELECT mode, restored_from_backup_at, source_backup_di
                           FROM installation_identity
                           WHERE id";
 
+/// Advisory lock key serializing startup identity reconciliation, pending-restore draining, and
+/// confirmation across concurrent API replicas and CLI invocations.
+const RECONCILE_LOCK_KEY: &str = "open_compliance:installation_identity:reconcile";
+
+/// Acquires a transaction-scoped exclusive PostgreSQL advisory lock for installation identity
+/// mutations. PostgreSQL automatically releases transaction-level advisory locks at `COMMIT` or
+/// `ROLLBACK`:
+/// - https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
+/// - https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS
+pub async fn lock_reconcile(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(RECONCILE_LOCK_KEY)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+// `pg_control_system()` reads `system_identifier` from PostgreSQL's `pg_control` file; roles
+// without execute permission raise SQLSTATE `42501` (`insufficient_privilege`), isolated via a
+// `SAVEPOINT` so the surrounding transaction remains usable:
+// - https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-DB-CONTROL
+// - https://www.postgresql.org/docs/current/errcodes-appendix.html
+// - https://www.postgresql.org/docs/current/sql-savepoint.html
 async fn current_cluster_system_id(conn: &mut PgConnection) -> Result<Option<String>, sqlx::Error> {
     sqlx::query("SAVEPOINT oc_cluster_system_id")
         .execute(&mut *conn)
@@ -303,24 +382,50 @@ async fn current_database_name(conn: &mut PgConnection) -> Result<String, sqlx::
         .await
 }
 
+fn fingerprint_drifted(
+    row: &IdentityRow,
+    cluster_system_id: Option<&str>,
+    database_name: &str,
+    app_origin: &str,
+) -> bool {
+    let cluster_changed = row.cluster_system_id.is_some()
+        && cluster_system_id.is_some()
+        && row.cluster_system_id.as_deref() != cluster_system_id;
+    let db_changed = row
+        .database_name
+        .as_deref()
+        .is_some_and(|stored| stored != database_name);
+    let origin_changed = row
+        .app_origin
+        .as_deref()
+        .is_some_and(|stored| stored != app_origin);
+    cluster_changed || db_changed || origin_changed
+}
+
 /// Reconciles installation identity at server startup after migrations have run and before any
 /// background collection scheduler starts.
 ///
+/// - Acquires a transaction-scoped PostgreSQL advisory lock so concurrent replicas booting against
+///   a fresh or restored database serialize cleanly.
 /// - Drains `_open_compliance_pending_restore` (written by `workspace-recovery.sh` when restoring
 ///   an older pre-0157 backup) into `installation_identity` (`mode = 'unconfirmed'`).
 /// - On a fresh or newly upgraded database, records `mode = 'production'` with the current
-///   instance fingerprint.
+///   instance fingerprint using `INSERT ... ON CONFLICT`.
 /// - On an existing `production` row whose database cluster, database name, or `APP_ORIGIN`
 ///   changed (e.g., an unassisted restore or clone into another environment), transitions to
-///   `mode = 'unconfirmed'` so collection starts paused.
+///   `mode = 'unconfirmed'` with a fresh clone timestamp and cleared `source_backup_digest` so
+///   collection starts paused.
 pub async fn reconcile_on_startup(
     pool: &PgPool,
     app_origin: &str,
 ) -> Result<InstallationIdentity, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    lock_reconcile(&mut tx).await?;
     let cluster_system_id = current_cluster_system_id(&mut tx).await?;
     let database_name = current_database_name(&mut tx).await?;
 
+    // `to_regclass` resolves the relation OID or returns NULL without raising SQLSTATE 42P01:
+    // https://www.postgresql.org/docs/current/functions-oid.html
     let has_pending: bool = sqlx::query_scalar(
         "SELECT to_regclass('public._open_compliance_pending_restore') IS NOT NULL",
     )
@@ -340,6 +445,8 @@ pub async fn reconcile_on_startup(
             .await?;
         let (backup_taken_at, raw_digest) = pending.unwrap_or((None, None));
         let digest = raw_digest.as_deref().and_then(normalize_sha256_digest);
+        // `INSERT ... ON CONFLICT` atomically upserts the singleton row:
+        // https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT
         let row = sqlx::query_as::<_, IdentityRow>(
             "INSERT INTO installation_identity (
                  id, mode, restored_from_backup_at, source_backup_digest, restored_at,
@@ -382,11 +489,15 @@ pub async fn reconcile_on_startup(
 
     let row = match existing {
         None => {
-            sqlx::query_as::<_, IdentityRow>(
+            // `ON CONFLICT (id) DO NOTHING` avoids a unique-key violation (`23505`) if another
+            // path inserted the singleton row first, without overwriting a paused mode:
+            // https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT
+            let inserted = sqlx::query_as::<_, IdentityRow>(
                 "INSERT INTO installation_identity (
                      id, mode, cluster_system_id, database_name, app_origin, updated_at
                  )
                  VALUES (true, 'production', $1, $2, $3, statement_timestamp())
+                 ON CONFLICT (id) DO NOTHING
                  RETURNING mode, restored_from_backup_at, source_backup_digest, restored_at,
                            confirmed_at, confirmed_by_member_id,
                            cluster_system_id, database_name, app_origin",
@@ -394,30 +505,27 @@ pub async fn reconcile_on_startup(
             .bind(&cluster_system_id)
             .bind(&database_name)
             .bind(app_origin)
-            .fetch_one(&mut *tx)
-            .await?
+            .fetch_optional(&mut *tx)
+            .await?;
+            match inserted {
+                Some(row) => row,
+                None => {
+                    sqlx::query_as::<_, IdentityRow>(&format!("{SELECT_ROW} FOR UPDATE"))
+                        .fetch_one(&mut *tx)
+                        .await?
+                }
+            }
         }
         Some(row) => {
             let mode = InstallationMode::parse(&row.mode).unwrap_or(InstallationMode::Unconfirmed);
-            let cluster_changed = row.cluster_system_id.is_some()
-                && cluster_system_id.is_some()
-                && row.cluster_system_id != cluster_system_id;
-            let db_changed = row
-                .database_name
-                .as_deref()
-                .is_some_and(|stored| stored != database_name);
-            let origin_changed = row
-                .app_origin
-                .as_deref()
-                .is_some_and(|stored| stored != app_origin);
-
             if mode == InstallationMode::Production
-                && (cluster_changed || db_changed || origin_changed)
+                && fingerprint_drifted(&row, cluster_system_id.as_deref(), &database_name, app_origin)
             {
                 sqlx::query_as::<_, IdentityRow>(
                     "UPDATE installation_identity
                      SET mode = 'unconfirmed',
-                         restored_from_backup_at = COALESCE(restored_from_backup_at, statement_timestamp()),
+                         restored_from_backup_at = statement_timestamp(),
+                         source_backup_digest = NULL,
                          restored_at = statement_timestamp(),
                          confirmed_at = NULL,
                          confirmed_by_member_id = NULL,
@@ -463,6 +571,53 @@ pub async fn reconcile_on_startup(
 
     tx.commit().await?;
     Ok(row.into_identity())
+}
+
+/// Read-only pause check for live deployment and setup probes.
+///
+/// Returns `Ok(true)` (collection paused) when:
+/// - `public._open_compliance_pending_restore` exists (staged pre-0157 restore),
+/// - `public.installation_identity` does not exist yet (pre-0157 or unmigrated database),
+/// - the stored `installation_identity` row is not `production`, or
+/// - a stored `production` row shows fingerprint drift (cluster system ID, database name, or
+///   `APP_ORIGIN` differs from this environment, indicating an unassisted clone checked before
+///   server startup reconciliation).
+///
+/// Callers must fail closed by treating `Err(_)` or a missing `PgPool` as paused.
+pub async fn is_paused_for_check(pool: &PgPool, app_origin: &str) -> Result<bool, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    let mut tx = conn.begin_with("BEGIN READ ONLY").await?;
+    // `to_regclass` safely returns NULL when a relation does not exist instead of raising 42P01:
+    // https://www.postgresql.org/docs/current/functions-oid.html
+    let (has_pending, has_table): (bool, bool) = sqlx::query_as(
+        "SELECT
+             to_regclass('public._open_compliance_pending_restore') IS NOT NULL,
+             to_regclass('public.installation_identity') IS NOT NULL",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if has_pending || !has_table {
+        let _ = tx.rollback().await;
+        return Ok(true);
+    }
+    let existing = sqlx::query_as::<_, IdentityRow>(SELECT_ROW)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let paused = match existing {
+        None => false,
+        Some(row) => {
+            let mode = InstallationMode::parse(&row.mode).unwrap_or(InstallationMode::Unconfirmed);
+            if mode.collection_paused() {
+                true
+            } else {
+                let cluster_system_id = current_cluster_system_id(&mut tx).await?;
+                let database_name = current_database_name(&mut tx).await?;
+                fingerprint_drifted(&row, cluster_system_id.as_deref(), &database_name, app_origin)
+            }
+        }
+    };
+    let _ = tx.rollback().await;
+    Ok(paused)
 }
 
 /// Returns `true` while collection is paused (`unconfirmed` or `drill`), or `false` for
@@ -532,14 +687,35 @@ pub async fn mark_restored(
 }
 
 /// Confirms this installation as `production` or `drill`, updating the stored instance fingerprint.
+///
+/// Drill mode is permanent for a restored database copy: once confirmed as `drill`, a subsequent
+/// attempt to confirm as `production` returns [`ConfirmError::DrillModePermanent`].
 pub async fn confirm(
     conn: &mut PgConnection,
     mode: ConfirmableInstallationMode,
     confirmed_by_member_id: &str,
     app_origin: Option<&str>,
-) -> Result<InstallationIdentity, sqlx::Error> {
-    let cluster_system_id = current_cluster_system_id(conn).await?;
-    let database_name = current_database_name(conn).await?;
+) -> Result<InstallationIdentity, ConfirmError> {
+    lock_reconcile(conn).await.map_err(ConfirmError::Database)?;
+    let existing = sqlx::query_as::<_, IdentityRow>(&format!("{SELECT_ROW} FOR UPDATE"))
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(ConfirmError::Database)?;
+    if let Some(row) = &existing
+        && InstallationMode::parse(&row.mode) == Some(InstallationMode::Drill)
+        && mode == ConfirmableInstallationMode::Production
+    {
+        return Err(ConfirmError::DrillModePermanent);
+    }
+
+    let cluster_system_id = current_cluster_system_id(conn)
+        .await
+        .map_err(ConfirmError::Database)?;
+    let database_name = current_database_name(conn)
+        .await
+        .map_err(ConfirmError::Database)?;
+    // `INSERT ... ON CONFLICT` atomically creates or updates the singleton row:
+    // https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT
     let row = sqlx::query_as::<_, IdentityRow>(
         "INSERT INTO installation_identity (
              id, mode, confirmed_at, confirmed_by_member_id,
@@ -566,7 +742,8 @@ pub async fn confirm(
     .bind(&database_name)
     .bind(app_origin)
     .fetch_one(conn)
-    .await?;
+    .await
+    .map_err(ConfirmError::Database)?;
     Ok(row.into_identity())
 }
 
@@ -605,6 +782,7 @@ pub async fn get_identity(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Workspace administrator or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "Installation was already confirmed as drill and cannot be switched to production; restore the backup again and confirm it as production", body = ConfirmIdentityConflict),
         (status = 500, description = "Installation identity could not be confirmed", body = ApiError)
     )
 )]
@@ -612,10 +790,19 @@ pub async fn confirm_identity(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Result<Json<ConfirmInstallationIdentity>, JsonRejection>,
-) -> Result<Json<InstallationIdentityResponse>, ApiFailure> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = body.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    input.validate(&member)?;
+) -> Result<Json<InstallationIdentityResponse>, Response> {
+    let (mut tx, member) = access::guard(&state, &headers)
+        .await
+        .map_err(ConfirmIdentityFailure::from)
+        .map_err(IntoResponse::into_response)?;
+    let Json(input) = body
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))
+        .map_err(ConfirmIdentityFailure::from)
+        .map_err(IntoResponse::into_response)?;
+    input
+        .validate(&member)
+        .map_err(ConfirmIdentityFailure::from)
+        .map_err(IntoResponse::into_response)?;
     let identity = confirm(
         &mut tx,
         input.mode,
@@ -623,7 +810,11 @@ pub async fn confirm_identity(
         Some(state.access.origin()),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(|error| match error {
+        ConfirmError::DrillModePermanent => ConfirmIdentityFailure::DrillPermanent,
+        ConfirmError::Database(error) => ConfirmIdentityFailure::Api(access::unavailable(error)),
+    })
+    .map_err(IntoResponse::into_response)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -632,8 +823,14 @@ pub async fn confirm_identity(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(access::unavailable)
+    .map_err(ConfirmIdentityFailure::from)
+    .map_err(IntoResponse::into_response)?;
+    tx.commit()
+        .await
+        .map_err(access::unavailable)
+        .map_err(ConfirmIdentityFailure::from)
+        .map_err(IntoResponse::into_response)?;
     Ok(Json(InstallationIdentityResponse {
         access: member,
         identity,

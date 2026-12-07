@@ -28,6 +28,8 @@ struct ScratchPair {
     src_url: String,
     dst_name: String,
     dst_url: String,
+    prod_dst_name: String,
+    prod_dst_url: String,
 }
 
 impl ScratchPair {
@@ -40,9 +42,10 @@ impl ScratchPair {
         let suffix = &access::random_token().unwrap()[..16];
         let src_name = format!("oc_ian87_src_{suffix}");
         let dst_name = format!("oc_ian87_dst_{suffix}");
+        let prod_dst_name = format!("oc_ian87_prod_{suffix}");
 
         let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-        for name in [&src_name, &dst_name] {
+        for name in [&src_name, &dst_name, &prod_dst_name] {
             sqlx::query(&format!(r#"CREATE DATABASE "{name}""#))
                 .execute(&admin_pool)
                 .await
@@ -54,6 +57,8 @@ impl ScratchPair {
         src.set_path(&format!("/{src_name}"));
         let mut dst = Url::parse(&base_url).unwrap();
         dst.set_path(&format!("/{dst_name}"));
+        let mut prod_dst = Url::parse(&base_url).unwrap();
+        prod_dst.set_path(&format!("/{prod_dst_name}"));
 
         Self {
             admin_url,
@@ -61,12 +66,14 @@ impl ScratchPair {
             src_url: src.to_string(),
             dst_name,
             dst_url: dst.to_string(),
+            prod_dst_name,
+            prod_dst_url: prod_dst.to_string(),
         }
     }
 
     async fn drop_all(self) {
         if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
-            for name in [&self.src_name, &self.dst_name] {
+            for name in [&self.src_name, &self.dst_name, &self.prod_dst_name] {
                 let _ = sqlx::query(
                     "SELECT pg_terminate_backend(pid)
                      FROM pg_stat_activity
@@ -166,6 +173,7 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
     let pair = ScratchPair::create().await;
     let src_url = pair.src_url.clone();
     let dst_url = pair.dst_url.clone();
+    let prod_dst_url = pair.prod_dst_url.clone();
 
     let result = AssertUnwindSafe(async move {
         // Seed source database with migrations, a workspace, a check, an external evidence object,
@@ -179,10 +187,13 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
         let temp = tempfile::tempdir().unwrap();
         let src_evidence_dir = temp.path().join("src-evidence");
         let dst_evidence_dir = temp.path().join("dst-evidence");
+        let prod_evidence_dir = temp.path().join("prod-evidence");
         fs::create_dir_all(&src_evidence_dir).unwrap();
         fs::set_permissions(&src_evidence_dir, fs::Permissions::from_mode(0o700)).unwrap();
         fs::create_dir_all(&dst_evidence_dir).unwrap();
         fs::set_permissions(&dst_evidence_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::create_dir_all(&prod_evidence_dir).unwrap();
+        fs::set_permissions(&prod_evidence_dir, fs::Permissions::from_mode(0o700)).unwrap();
 
         let store = EvidenceStore::open(src_evidence_dir.clone()).unwrap();
         let artifact_digest = store
@@ -223,7 +234,7 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
         sqlx::query(
             "INSERT INTO connector_inventory
                  (workspace_id, provider, resources, secret_reference, rotated_by_member_id, rotated_at, updated_by_member_id)
-             VALUES ($1, 'github', ARRAY['example/app'], 'env:GITHUB_APP_PRIVATE_KEY_FILE', 'admin', statement_timestamp(), 'admin')",
+             VALUES ($1, 'github', ARRAY['example/app'], 'env:OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE', 'admin', statement_timestamp(), 'admin')",
         )
         .bind(workspace)
         .execute(&src_pool)
@@ -241,8 +252,10 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
 
         let src_url_file = temp.path().join("src-db-url");
         let dst_url_file = temp.path().join("dst-db-url");
+        let prod_dst_url_file = temp.path().join("prod-dst-db-url");
         write_private_file(&src_url_file, &src_url);
         write_private_file(&dst_url_file, &dst_url);
+        write_private_file(&prod_dst_url_file, &prod_dst_url);
 
         let gh_key_file = temp.path().join("gh-key.pem");
         let secret_key_marker = "PRIVATE-KEY-SENTINEL-NEVER-IN-MANIFEST";
@@ -262,7 +275,10 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             ],
             &[
                 ("OPEN_COMPLIANCE_OIDC_CLIENT_SECRET", secret_oidc_marker),
-                ("GITHUB_APP_PRIVATE_KEY_FILE", gh_key_file.to_str().unwrap()),
+                (
+                    "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+                    gh_key_file.to_str().unwrap(),
+                ),
             ],
         );
         assert_eq!(code, 0, "backup failed.\nstdout: {stdout}\nstderr: {stderr}");
@@ -290,12 +306,12 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             r["kind"] == "env" && r["name"] == "OPEN_COMPLIANCE_OIDC_CLIENT_SECRET"
         }));
         assert!(secret_refs.iter().any(|r| {
-            r["kind"] == "env" && r["name"] == "GITHUB_APP_PRIVATE_KEY_FILE"
+            r["kind"] == "env" && r["name"] == "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE"
         }));
         assert!(secret_refs.iter().any(|r| {
             r["kind"] == "connector_inventory"
                 && r["provider"] == "github"
-                && r["name"] == "env:GITHUB_APP_PRIVATE_KEY_FILE"
+                && r["name"] == "env:OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE"
         }));
 
         // 2. Corrupted archive is refused and leaves target DB completely empty.
@@ -392,7 +408,7 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             "missing env secret reference not reported: {combined}"
         );
         assert!(
-            combined.contains("GITHUB_APP_PRIVATE_KEY_FILE"),
+            combined.contains("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE"),
             "missing GitHub key reference not reported: {combined}"
         );
         assert!(
@@ -427,7 +443,7 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
             format!("sha256:{}", manifest["databaseDigest"].as_str().unwrap())
         );
 
-        // 6. `confirm-instance drill` keeps collectionPaused=true.
+        // 6. `confirm-instance drill` keeps collectionPaused=true permanently for this copy.
         let (code, drill_out, drill_err) =
             run_api_cli(&dst_url, &["confirm-instance", "drill"], &[]);
         assert_eq!(code, 0, "confirm-instance drill failed: {drill_err}");
@@ -436,16 +452,54 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
         assert_eq!(drill_json["collectionPaused"], true);
         assert_eq!(drill_json["confirmedBy"], "cli");
 
-        // 7. `confirm-instance production` unpauses collection.
-        let (code, prod_out, prod_err) =
+        // 7. Drill mode is final: attempting `confirm-instance production` on a drill copy is
+        // refused with guidance to restore the backup again and confirm it as production.
+        let (code, refuse_out, refuse_err) =
             run_api_cli(&dst_url, &["confirm-instance", "production"], &[]);
+        assert_ne!(code, 0, "drill copy must refuse promotion to production");
+        assert!(
+            refuse_out.trim().is_empty(),
+            "refused confirm-instance must not print identity JSON: {refuse_out}"
+        );
+        let lower_err = refuse_err.to_ascii_lowercase();
+        assert!(
+            lower_err.contains("restore") && lower_err.contains("production"),
+            "refusal message must tell the operator to restore the backup again and confirm as production: {refuse_err}"
+        );
+        let (code, still_drill_out, still_drill_err) =
+            run_api_cli(&dst_url, &["instance-identity"], &[]);
+        assert_eq!(code, 0, "instance-identity after drill refusal failed: {still_drill_err}");
+        let still_drill: Value = serde_json::from_str(&still_drill_out).unwrap();
+        assert_eq!(still_drill["mode"], "drill");
+        assert_eq!(still_drill["collectionPaused"], true);
+
+        // 8. Restoring the backup again into a fresh database and confirming `production` succeeds
+        // and unpauses collection.
+        let (code, stdout, stderr) = run_recovery(
+            &[
+                "restore",
+                backup_dir.to_str().unwrap(),
+                "--database-url-file",
+                prod_dst_url_file.to_str().unwrap(),
+                "--evidence-dir",
+                prod_evidence_dir.to_str().unwrap(),
+            ],
+            &[],
+        );
+        assert_eq!(
+            code, 0,
+            "fresh production restore failed.\nstdout: {stdout}\nstderr: {stderr}"
+        );
+        let (code, prod_out, prod_err) =
+            run_api_cli(&prod_dst_url, &["confirm-instance", "production"], &[]);
         assert_eq!(code, 0, "confirm-instance production failed: {prod_err}");
         let prod_json: Value = serde_json::from_str(&prod_out).unwrap();
         assert_eq!(prod_json["mode"], "production");
         assert_eq!(prod_json["collectionPaused"], false);
 
-        // 8. Subsequent `instance-identity` confirms persisted production state.
-        let (code, final_out, final_err) = run_api_cli(&dst_url, &["instance-identity"], &[]);
+        // 9. Subsequent `instance-identity` confirms persisted production state.
+        let (code, final_out, final_err) =
+            run_api_cli(&prod_dst_url, &["instance-identity"], &[]);
         assert_eq!(code, 0, "final instance-identity failed: {final_err}");
         let final_json: Value = serde_json::from_str(&final_out).unwrap();
         assert_eq!(final_json["mode"], "production");

@@ -7,7 +7,7 @@ use crate::{
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
+use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
 
@@ -15,9 +15,13 @@ pub(super) async fn probes(
     setup: &Setup<Connection>,
     pool: Option<&PgPool>,
     scope: Scope<'_>,
+    paused: bool,
 ) -> Vec<Probe> {
     match setup {
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
+            if paused {
+                return vec![paused_probe(ProbeId::GithubApp)];
+            }
             let (transport, repository) = connection.verification_parts();
             let probe = match key_in_force(connection, pool).await.credentials {
                 Ok(credentials) => app(transport, &credentials, repository.as_ref()).await,
