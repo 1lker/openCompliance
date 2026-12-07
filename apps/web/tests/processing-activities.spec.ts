@@ -1,0 +1,851 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type {
+  DpiaRecord,
+  DpiaScreening,
+  ProcessingActivity,
+  ProcessingActivityExportSummary,
+  ProcessingActivitySummary,
+} from "../src/processing-activities/types";
+import { person } from "./support/people";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const priya = person("priya-shah", "Priya Shah");
+const daniel = person("daniel-okafor", "Daniel Okafor");
+
+const emptySummary: ProcessingActivitySummary = {
+  totalActive: 0,
+  controllerCount: 0,
+  processorCount: 0,
+  withoutLegalBasis: 0,
+  withoutRetention: 0,
+  overdueReview: 0,
+  dueSoonReview: 0,
+  neverReviewed: 0,
+  dpiaRequiredPending: 0,
+  dpiaCompleted: 0,
+  allActiveReviewedWithinInterval: false,
+};
+
+function makeActivity(overrides: Partial<ProcessingActivity> = {}): ProcessingActivity {
+  return {
+    id: "102",
+    revision: 2,
+    change: "edited",
+    name: "Customer billing records",
+    purpose: "Issue invoices, process card payments and maintain statutory accounting records.",
+    role: "controller",
+    status: "active",
+    legalBasis: "contract",
+    legalBasisNotes: "Necessary to perform the customer subscription agreement.",
+    controllerDetails: null,
+    categoriesOfDataSubjects: ["Customers", "Billing contacts"],
+    categoriesOfPersonalData: ["Name", "Email address", "Billing address"],
+    specialCategories: false,
+    largeScale: false,
+    recipients: ["Payment gateway", "External accountant"],
+    processors: [{ id: "12", name: "Stripe Payments", country: "Ireland" }],
+    thirdCountryTransfers: "United States",
+    transferSafeguard: "EU Standard Contractual Clauses (2021)",
+    retentionPeriod: "7 years after contract termination",
+    securityMeasures: [{ id: "44", title: "Encrypt billing databases at rest" }],
+    systems: [{ id: "9", kind: "system", name: "Billing ledger" }],
+    ownerMemberId: priya.id,
+    ownerActive: true,
+    owner: priya,
+    reviewIntervalDays: 365,
+    lastReviewedOn: "2026-06-01",
+    lastReviewedAt: "2026-06-01T10:00:00Z",
+    reviewNote: "Verified retention rule with finance.",
+    nextReviewDueOn: "2027-06-01",
+    reviewState: "upcoming",
+    overdue: false,
+    dpiaStatus: "completed",
+    dpiaScreeningStale: false,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: "2026-01-10T09:00:00Z",
+    revisedByMemberId: daniel.id,
+    revisedBy: daniel,
+    revisedAt: "2026-11-15T14:30:00Z",
+    ...overrides,
+  };
+}
+
+const billingActivity = makeActivity();
+const billingRevision1 = makeActivity({
+  revision: 1,
+  change: "created",
+  retentionPeriod: "5 years after contract termination",
+  revisedByMemberId: priya.id,
+  revisedBy: priya,
+  revisedAt: "2026-01-10T09:00:00Z",
+});
+
+const telemetryActivity = makeActivity({
+  id: "101",
+  revision: 1,
+  change: "created",
+  name: "Clinical diagnostics ingestion",
+  purpose: "Ingest anonymised and pseudonymised patient health telemetry for enterprise hospitals.",
+  role: "processor",
+  legalBasis: null,
+  legalBasisNotes: null,
+  controllerDetails: "Nordic Health Trust (Hospital Controller)",
+  specialCategories: true,
+  largeScale: true,
+  retentionPeriod: null,
+  nextReviewDueOn: "2026-11-01",
+  reviewState: "overdue",
+  overdue: true,
+  dpiaStatus: "required",
+  ownerMemberId: daniel.id,
+  owner: daniel,
+});
+
+const sampleScreening: DpiaScreening = {
+  id: "201",
+  activityId: billingActivity.id,
+  activityRevision: 2,
+  answers: {
+    systematicEvaluationOrProfiling: false,
+    automatedDecisionMaking: false,
+    systematicMonitoring: false,
+    sensitiveOrSpecialCategoryData: false,
+    largeScaleProcessing: true,
+    matchingOrCombiningDatasets: true,
+    vulnerableDataSubjects: false,
+    innovativeTechnology: false,
+    preventsExercisingRightOrService: false,
+  },
+  outcome: "required",
+  reason: "Large-scale payment analytics combined with subscription telemetry.",
+  approverMemberId: null,
+  approver: null,
+  screenedByMemberId: priya.id,
+  screenedBy: priya,
+  screenedAt: "2026-11-16T09:00:00Z",
+};
+
+const sampleDpia: DpiaRecord = {
+  id: "301",
+  activityId: billingActivity.id,
+  version: 1,
+  screeningId: sampleScreening.id,
+  description: "Assessment of billing analytics and invoice processing across EU customers.",
+  necessityAndProportionality: "Strictly limited to fields required for invoicing and statutory tax retention.",
+  risks: [{ id: "71", title: "Unauthorised access to payment ledger" }],
+  measures: "Field-level encryption, role-based access control, quarterly access reviews.",
+  dpoAdvice: "Approved subject to maintaining the 7-year deletion schedule.",
+  decision: "approved_with_measures",
+  approverMemberId: daniel.id,
+  approver: daniel,
+  decidedAt: "2026-11-20T16:15:00Z",
+  recordedByMemberId: priya.id,
+  recordedBy: priya,
+  recordedAt: "2026-11-20T16:15:00Z",
+};
+
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    const access = getAccess();
+    return access
+      ? route.fulfill({ json: access })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+}
+
+test("persists search, role, review and DPIA filters in the URL across reloads and clears them", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const requests: URLSearchParams[] = [];
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    const matches = [billingActivity, telemetryActivity].filter((item) => {
+      const q = params.get("q")?.toLowerCase();
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      const role = params.get("role");
+      if (role && item.role !== role) return false;
+      const reviewState = params.get("reviewState");
+      if (reviewState && item.reviewState !== reviewState) return false;
+      const dpiaStatus = params.get("dpiaStatus");
+      if (dpiaStatus && item.dpiaStatus !== dpiaStatus) return false;
+      return true;
+    });
+    return route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          ...emptySummary,
+          totalActive: 2,
+          controllerCount: 1,
+          processorCount: 1,
+          overdueReview: 1,
+          dpiaRequiredPending: 1,
+          dpiaCompleted: 1,
+        },
+        activities: matches,
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/processing-activities");
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+
+  await page.getByRole("radio", { name: "Processor", exact: true }).click();
+  await expect(page).toHaveURL(/role=processor/);
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
+
+  const searchBox = page.getByRole("searchbox", { name: "Search processing activities" });
+  await searchBox.fill("Clinical");
+  await expect(page).toHaveURL(/q=Clinical/);
+  await expect(page).toHaveURL(/role=processor/);
+
+  await page.reload();
+  await expect(page).toHaveURL(/q=Clinical/);
+  await expect(page).toHaveURL(/role=processor/);
+  await expect(searchBox).toHaveValue("Clinical");
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+
+  // Searching for a non-matching term offers Clear filters.
+  await searchBox.fill("Nonexistent");
+  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/processing-activities$/);
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+
+  // Direct URL filter parameters for overdue + DPIA required are forwarded to the API.
+  await page.goto("/processing-activities?reviewState=overdue&dpiaStatus=required");
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: billingActivity.name })).toHaveCount(0);
+  expect(
+    requests.some((params) => params.get("reviewState") === "overdue" && params.get("dpiaStatus") === "required"),
+  ).toBe(true);
+});
+
+test("pages processing activities by cursor and keeps loaded rows under Retry on transient failure", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failSecondPage = true;
+  let secondPageAttempts = 0;
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (!before) {
+      return route.fulfill({
+        json: {
+          access: operator,
+          summary: { ...emptySummary, totalActive: 2, controllerCount: 1, processorCount: 1 },
+          activities: [billingActivity],
+          nextBefore: billingActivity.id,
+        },
+      });
+    }
+    secondPageAttempts += 1;
+    if (failSecondPage) {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        summary: { ...emptySummary, totalActive: 2, controllerCount: 1, processorCount: 1 },
+        activities: [telemetryActivity],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/processing-activities");
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+
+  const pagination = page.getByRole("navigation", { name: "Processing activity pages" });
+  await expect(pagination).toBeVisible();
+  const nextLink = pagination.getByRole("link").last();
+  await expect(nextLink).toHaveAttribute("href", new RegExp(`before=${billingActivity.id}`));
+
+  await nextLink.click();
+  await expect(page).toHaveURL(new RegExp(`before=${billingActivity.id}`));
+
+  // Error banner shows Retry while keeping previously loaded rows visible.
+  const alert = page.getByRole("alert").filter({ hasText: /could not be/i });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+  expect(secondPageAttempts).toBeGreaterThanOrEqual(1);
+
+  failSecondPage = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+});
+
+test("opens peek from row title, navigates with J/K and Prev/Next, and opens full record preserving register search", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        summary: { ...emptySummary, totalActive: 2, controllerCount: 2 },
+        activities: [billingActivity, { ...telemetryActivity, role: "controller" }],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.route(/\/api\/processing-activities\/(\d+)$/, (route) => {
+    const id = route.request().url().split("/").pop();
+    const activity = id === telemetryActivity.id
+      ? { ...telemetryActivity, role: "controller" as const }
+      : billingActivity;
+    return route.fulfill({
+      json: {
+        access: operator,
+        activity,
+        latestScreening: id === billingActivity.id ? sampleScreening : null,
+        latestDpia: id === billingActivity.id ? sampleDpia : null,
+      },
+    });
+  });
+
+  await page.route(/\/api\/processing-activities\/\d+\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [billingActivity, billingRevision1], nextBefore: null } }),
+  );
+  await page.route(/\/api\/processing-activities\/\d+\/dpia\/screenings(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, screenings: [sampleScreening], nextBefore: null } }),
+  );
+  await page.route(/\/api\/processing-activities\/\d+\/dpia\/records(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, records: [sampleDpia], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities?role=controller");
+  const firstRowLink = page.getByRole("link", { name: billingActivity.name });
+  await expect(firstRowLink).toHaveAttribute("href", /peek=processing-activity(?:%3A|:)102/);
+  await firstRowLink.click();
+
+  await expect(page).toHaveURL(/role=controller/);
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
+  await expect(firstRowLink).toHaveAttribute("aria-current", "true");
+
+  const peek = page.getByRole("dialog", { name: billingActivity.name });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByText(priya.displayName)).toBeVisible();
+
+  // Keyboard J moves to the next activity in the list.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)101/);
+  const secondPeek = page.getByRole("dialog", { name: telemetryActivity.name });
+  await expect(secondPeek).toBeVisible();
+
+  // Previous button moves back to the first activity.
+  await secondPeek.getByRole("button", { name: "Previous activity", exact: true }).click();
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
+  await expect(peek).toBeVisible();
+
+  // Open full record carries href to the heavy record route preserving register search params.
+  const openFullLink = peek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openFullLink).toHaveAttribute("href", /\/processing-activities\/102\?from=role%3Dcontroller/);
+  await openFullLink.click();
+
+  await expect(page).toHaveURL(/\/processing-activities\/102/);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name })).toBeVisible();
+
+  // Breadcrumb back to register preserves the filter search params.
+  const breadcrumbLink = page.getByRole("navigation", { name: "Processing activities navigation" })
+    .getByRole("link", { name: "Processing activities", exact: true });
+  await expect(breadcrumbLink).toHaveAttribute("href", "/processing-activities?role=controller");
+});
+
+test("displays record details, DPIA tab, and append-only revision history with readable earlier revisions", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  await page.route(`**/api/processing-activities/${billingActivity.id}`, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        activity: billingActivity,
+        latestScreening: sampleScreening,
+        latestDpia: sampleDpia,
+      },
+    }),
+  );
+  await page.route(`**/api/processing-activities/${billingActivity.id}/revisions*`, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [billingActivity, billingRevision1],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(`**/api/processing-activities/${billingActivity.id}/dpia/screenings*`, (route) =>
+    route.fulfill({ json: { access: operator, screenings: [sampleScreening], nextBefore: null } }),
+  );
+  await page.route(`**/api/processing-activities/${billingActivity.id}/dpia/records*`, (route) =>
+    route.fulfill({ json: { access: operator, records: [sampleDpia], nextBefore: null } }),
+  );
+
+  await page.goto(`/processing-activities/${billingActivity.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: billingActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Stripe Payments" })).toHaveAttribute("href", /\/vendors/);
+  await expect(page.getByRole("link", { name: "Encrypt billing databases at rest" })).toHaveAttribute("href", /\/controls/);
+
+  // Switch to Revisions tab -> URL updates, shows revision 2 diff and readable revision 1.
+  await page.getByRole("tab", { name: /Revisions/ }).click();
+  await expect(page).toHaveURL(/tab=revisions/);
+  await expect(page.getByText(/Revision 2/)).toBeVisible();
+  await expect(page.getByText(/Revision 1/)).toBeVisible();
+  await expect(page.getByText(daniel.displayName).first()).toBeVisible();
+  await expect(page.getByText(priya.displayName).first()).toBeVisible();
+  await expect(page.getByText("5 years after contract termination").first()).toBeVisible();
+  await expect(page.getByText("7 years after contract termination").first()).toBeVisible();
+  await expect(page.locator(`time[datetime="${billingRevision1.revisedAt}"]`)).toBeVisible();
+
+  // Expanding earlier revision reveals its full snapshot.
+  const rev1Item = page.getByRole("listitem").filter({ hasText: /^Revision 1/ });
+  await rev1Item.getByRole("button", { name: "Show full revision 1", exact: true }).click();
+  await expect(rev1Item.getByText("EU Standard Contractual Clauses (2021)")).toBeVisible();
+
+  // Reloading keeps the active tab from the URL.
+  await page.reload();
+  await expect(page).toHaveURL(/tab=revisions/);
+  await expect(page.getByRole("tab", { name: /Revisions/ })).toHaveAttribute("aria-selected", "true");
+
+  // Switch to DPIA tab -> shows screening and DPIA record details.
+  await page.getByRole("tab", { name: "DPIA", exact: true }).click();
+  await expect(page).toHaveURL(/tab=dpia/);
+  await expect(page.getByText(sampleDpia.description)).toBeVisible();
+  await expect(page.getByText("Unauthorised access to payment ledger")).toBeVisible();
+  await expect(page.getByText("Approved with measures")).toBeVisible();
+});
+
+test("downloads deterministic controller/processor exports with as-of date and selects snapshot in an engagement", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const exportQueries: URLSearchParams[] = [];
+  const savedSnapshots: unknown[] = [];
+  const engagementSelections: Array<{ engagementId: string; body: unknown }> = [];
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        summary: { ...emptySummary, totalActive: 2, controllerCount: 1, processorCount: 1 },
+        activities: [billingActivity, telemetryActivity],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        engagements: [
+          {
+            id: "eng-9",
+            workspaceId: operator.workspaceId,
+            title: "2026 GDPR Review",
+            periodState: "in_progress",
+            state: "in_review",
+            periodFrom: "2026-01-01",
+            periodUntil: "2026-12-31",
+            createdAt: "2026-11-01T09:00:00Z",
+            createdByMemberId: operator.memberId,
+            createdBy: priya,
+            revokedAt: null,
+            revokedByMemberId: null,
+            accessStartsOn: null,
+            accessEndsOn: null,
+            releasedAt: "2026-11-01T09:00:00Z",
+            completedAt: null,
+            activeReviewers: 1,
+            removedReviewers: 0,
+            reviewItems: 0,
+            itemsToReview: 0,
+            invitedByDisplayName: null,
+          },
+        ],
+        nextAfter: null,
+      },
+    }),
+  );
+
+  await page.route(/\/api\/processing-activities\/export\?/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    exportQueries.push(params);
+    const role = params.get("role") ?? "controller";
+    const format = params.get("format") ?? "csv";
+    const filename = `processing-activities-${role === "processor" ? "art30-2-processor" : "art30-1-controller"}.${format}`;
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": format === "json" ? "application/json" : "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="${filename}"`,
+        "x-content-digest": `sha256:${"ab".repeat(32)}`,
+      },
+      body: format === "json"
+        ? JSON.stringify({ article: role === "processor" ? "Article 30(2)" : "Article 30(1)", activities: [] })
+        : "id,name\n",
+    });
+  });
+
+  const savedExport: ProcessingActivityExportSummary = {
+    id: "501",
+    role: "controller",
+    article: "Article 30(1)",
+    format: "csv",
+    asOf: "2026-11-30",
+    stateRevisedAt: "2026-11-15T14:30:00Z",
+    activityCount: 1,
+    contentDigest: `sha256:${"cd".repeat(32)}`,
+    byteSize: 128,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: "2026-12-01T10:00:00Z",
+  };
+
+  await page.route(/\/api\/processing-activities\/exports(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      savedSnapshots.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { access: operator, export: savedExport } });
+    }
+    return route.fulfill({ json: { access: operator, exports: [savedExport], nextBefore: null } });
+  });
+
+  await page.route(`**/api/processing-activities/exports/${savedExport.id}/download`, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="processing-activities-art30-1-controller-501.csv"',
+        "x-content-digest": savedExport.contentDigest,
+      },
+      body: "id,name\n101,Customer billing records\n",
+    }),
+  );
+
+  await page.route("**/api/audit-engagements/eng-9/processing-activity-exports", (route) => {
+    engagementSelections.push({ engagementId: "eng-9", body: route.request().postDataJSON() });
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        selection: {
+          engagementId: "eng-9",
+          export: savedExport,
+          selectedByMemberId: priya.id,
+          selectedBy: priya,
+          selectedAt: "2026-12-01T10:01:00Z",
+        },
+      },
+    });
+  });
+
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "Export register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export processing register" });
+  await expect(dialog).toBeVisible();
+
+  // Select Processor (Art. 30(2)), JSON format, enter as-of date, and download directly.
+  await dialog.getByRole("radio", { name: /Processor/ }).click();
+  await dialog.getByRole("radio", { name: "JSON", exact: true }).click();
+  await dialog.getByLabel("As-of date (UTC)").fill("2026-11-30");
+
+  const downloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download export", exact: true }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("processing-activities-art30-2-processor.json");
+  expect(exportQueries).toHaveLength(1);
+  expect(exportQueries[0]?.get("role")).toBe("processor");
+  expect(exportQueries[0]?.get("format")).toBe("json");
+  expect(exportQueries[0]?.get("asOf")).toBe("2026-11-30");
+  await expect(dialog.getByRole("button", { name: "Copy export digest" })).toBeVisible();
+
+  // Switch back to Controller CSV, select the audit engagement, and save + attach snapshot.
+  await dialog.getByRole("radio", { name: /Controller/ }).click();
+  await dialog.getByRole("radio", { name: "CSV", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Audit engagement" }).click();
+  await page.getByRole("option", { name: "2026 GDPR Review" }).click();
+
+  const savedDownloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Save and select export", exact: true }).click();
+  const savedDownload = await savedDownloadPromise;
+  expect(savedDownload.suggestedFilename()).toBe("processing-activities-art30-1-controller-501.csv");
+  expect(savedSnapshots).toHaveLength(1);
+  expect(engagementSelections).toHaveLength(1);
+  await expect(dialog.locator("dl").getByText("2026 GDPR Review")).toBeVisible();
+});
+
+for (const role of ["participant", "tester", "reviewer"] as const) {
+  test(`refuses ${role} access to the processing activities register and record routes without calling the API`, async ({ page }) => {
+    const member: WorkspaceAccess = {
+      workspaceId: "northwind",
+      memberId: `member-${role}`,
+      role,
+    };
+    await mockSession(page, () => member);
+
+    let apiCalls = 0;
+    await page.route("**/api/processing-activities**", (route) => {
+      apiCalls += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+
+    for (const path of ["/processing-activities", "/processing-activities/101"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    }
+    expect(apiCalls).toBe(0);
+  });
+}
+
+test("shows not-found state when opening a missing or cross-workspace processing activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/processing-activities/999", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+
+  await page.goto("/processing-activities/999");
+  await expect(page.getByRole("heading", { level: 1, name: "Processing activity not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to processing activities", exact: true })).toHaveAttribute(
+    "href",
+    "/processing-activities",
+  );
+});
+
+test("DPIA tab prompts for a new DPIA and marks an earlier DPIA as superseded after re-screening", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const rescreenedActivity = makeActivity({
+    id: "104",
+    name: "Customer biometric checkout",
+    dpiaStatus: "required",
+    specialCategories: true,
+    largeScale: true,
+  });
+  const latestScreening: DpiaScreening = {
+    ...sampleScreening,
+    id: "scr-2",
+    activityId: "104",
+    activityRevision: 2,
+    outcome: "required",
+    reason: "Expanded processing scope requires a fresh DPIA.",
+    screenedAt: "2026-12-06T12:00:00Z",
+  };
+  const earlierDpia: DpiaRecord = {
+    ...sampleDpia,
+    id: "dpia-1",
+    activityId: "104",
+    screeningId: "scr-1",
+    version: 1,
+    description: "Earlier assessment from the previous screening cycle.",
+  };
+
+  await page.route("**/api/processing-activities/104", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        activity: rescreenedActivity,
+        latestScreening,
+        latestDpia: null,
+      },
+    }),
+  );
+  await page.route("**/api/processing-activities/104/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [rescreenedActivity], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/104/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [latestScreening], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/104/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [earlierDpia], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/104?tab=dpia");
+  await expect(page.getByRole("heading", { level: 1, name: rescreenedActivity.name })).toBeVisible();
+
+  // Assessment section must prompt to record a new DPIA (not Update DPIA) and must not present the superseded DPIA as active.
+  await expect(page.getByRole("button", { name: "Record DPIA", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update DPIA", exact: true })).toHaveCount(0);
+  await expect(page.getByText(earlierDpia.description)).toBeHidden();
+
+  // Historical superseded DPIA remains inspectable on demand.
+  await page.getByRole("button", { name: /superseded DPIA/i }).click();
+  await expect(page.getByText(earlierDpia.description)).toBeVisible();
+});
+
+test("shows workspace overdue count only when unfiltered and omits it when filtered", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const retiredActivity = makeActivity({
+    id: "103",
+    name: "Legacy marketing newsletter",
+    role: "controller",
+    status: "retired",
+    overdue: false,
+    reviewState: "not_scheduled",
+    nextReviewDueOn: null,
+  });
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status") ?? "active";
+    const role = params.get("role");
+    const pool = status === "retired"
+      ? [retiredActivity]
+      : status === "all"
+        ? [billingActivity, telemetryActivity, retiredActivity]
+        : [billingActivity, telemetryActivity];
+    const matches = pool.filter((item) => !role || item.role === role);
+    return route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          ...emptySummary,
+          totalActive: 2,
+          controllerCount: 1,
+          processorCount: 1,
+          overdueReview: 1,
+        },
+        activities: matches,
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/processing-activities");
+  const countLine = page.getByRole("status").filter({ hasText: /newest first/i });
+  await expect(countLine).toContainText(/overdue/i);
+
+  // Filter to Controller (billingActivity is not overdue): workspace-wide overdue count must not be shown.
+  await page.getByRole("radio", { name: "Controller", exact: true }).click();
+  await expect(page).toHaveURL(/role=controller/);
+  await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: telemetryActivity.name })).toHaveCount(0);
+  await expect(countLine).not.toContainText(/overdue/i);
+
+  // Filter to Retired status: workspace-wide overdue count must not be shown.
+  await page.goto("/processing-activities?status=retired");
+  await expect(page.getByRole("link", { name: retiredActivity.name })).toBeVisible();
+  await expect(countLine).not.toContainText(/overdue/i);
+});
+
+test("pages revision history with Astryx Pagination instead of a Show earlier revisions button", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const revisions: ProcessingActivity[] = Array.from({ length: 35 }, (_, idx) => {
+    const rev = 35 - idx;
+    const day = String(Math.max(1, 28 - Math.floor(idx / 2))).padStart(2, "0");
+    const hour = String(23 - (idx % 24)).padStart(2, "0");
+    return makeActivity({
+      id: "105",
+      revision: rev,
+      change: rev === 1 ? "created" : "edited",
+      name: "Global payroll ledger",
+      retentionPeriod: `Retention rule v${rev}`,
+      revisedAt: `2026-11-${day}T${hour}:00:00Z`,
+    });
+  });
+  const latest = revisions[0]!;
+  const firstPage = revisions.slice(0, 30);
+  const secondPage = revisions.slice(30);
+
+  await page.route("**/api/processing-activities/105", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: latest, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/105/revisions*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "6") {
+      return route.fulfill({ json: { access: operator, revisions: secondPage, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: firstPage, nextBefore: "6" } });
+  });
+
+  await page.goto("/processing-activities/105?tab=revisions");
+  await expect(page.getByText(/Revision 35/)).toBeVisible();
+  await expect(page.getByText(/Revision 1\b/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Show earlier revisions/i })).toHaveCount(0);
+
+  const pagination = page.getByRole("navigation", { name: "Revision history pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: "Go to next page" }).click();
+
+  await expect(page.getByText(/Revision 5\b/)).toBeVisible();
+  await expect(page.getByText(/Revision 1\b/)).toBeVisible();
+  await expect(page.getByText(/Revision 35\b/)).toHaveCount(0);
+
+  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByText(/Revision 35\b/)).toBeVisible();
+});
+
+test("pages the Activity tab across multiple server pages without silently truncating at 30 events", async ({ page }) => {
+  await mockSession(page, () => operator);
+
+  const revisions: ProcessingActivity[] = Array.from({ length: 35 }, (_, idx) => {
+    const rev = 35 - idx;
+    const day = String(Math.max(1, 28 - Math.floor(idx / 2))).padStart(2, "0");
+    const hour = String(23 - (idx % 24)).padStart(2, "0");
+    return makeActivity({
+      id: "106",
+      revision: rev,
+      change: rev === 1 ? "created" : "reviewed",
+      name: "Employee access logs",
+      reviewNote: rev === 1 ? "Initial activity baseline recorded." : `Review checkpoint ${rev}`,
+      revisedAt: `2026-11-${day}T${hour}:00:00Z`,
+    });
+  });
+  const latest = revisions[0]!;
+  const firstPage = revisions.slice(0, 30);
+  const secondPage = revisions.slice(30);
+
+  await page.route("**/api/processing-activities/106", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: latest, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/106/revisions*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "6") {
+      return route.fulfill({ json: { access: operator, revisions: secondPage, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: firstPage, nextBefore: "6" } });
+  });
+  await page.route("**/api/processing-activities/106/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/106/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/106?tab=activity");
+  await expect(page.getByText("Review checkpoint 35")).toBeVisible();
+  await expect(page.getByText("Initial activity baseline recorded.")).toHaveCount(0);
+
+  const pagination = page.getByRole("navigation", { name: "Activity pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: "Go to next page" }).click();
+
+  // Event #35 (Revision 1) is rendered on page 2 with zero silent truncation.
+  await expect(page.getByText("Initial activity baseline recorded.")).toBeVisible();
+  await expect(pagination.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByText("Review checkpoint 35")).toBeVisible();
+});

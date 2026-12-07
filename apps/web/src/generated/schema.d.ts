@@ -420,6 +420,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/processing-activity-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEngagementProcessingActivityExports"];
+        put?: never;
+        post: operations["selectEngagementProcessingActivityExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/processing-activity-exports/{exportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeEngagementProcessingActivityExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/processing-activity-exports/{exportId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadEngagementProcessingActivityExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/release": {
         parameters: {
             query?: never;
@@ -3657,6 +3705,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/processing-activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProcessingActivities"];
+        put?: never;
+        post: operations["createProcessingActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportProcessingActivitiesDirect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProcessingActivityExports"];
+        put?: never;
+        post: operations["createProcessingActivityExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/exports/{exportId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadProcessingActivityExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProcessingActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/dpia/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDpiaRecords"];
+        put?: never;
+        post: operations["recordDpia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/dpia/screenings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDpiaScreenings"];
+        put?: never;
+        post: operations["recordDpiaScreening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeProcessingActivityOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/review-interval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeProcessingActivityReviewInterval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordProcessingActivityReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProcessingActivityRevisions"];
+        put?: never;
+        post: operations["reviseProcessingActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processing-activities/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeProcessingActivityStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/applicability-statements": {
         parameters: {
             query?: never;
@@ -6290,6 +6530,31 @@ export interface components {
          * @enum {string}
          */
         CertificationBasis: "stated_by_vendor";
+        ChangeActivityOwner: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        ChangeActivityReviewInterval: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            /** Format: int32 */
+            reviewIntervalDays: number;
+            workspaceId: string;
+        };
+        ChangeActivityStatus: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            status: components["schemas"]["ProcessingActivityStatus"];
+            workspaceId: string;
+        };
         /** @enum {string} */
         ChangeCategory: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
         ChangeDsrOwner: {
@@ -7636,6 +7901,41 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        CreateProcessingActivity: {
+            categoriesOfDataSubjects?: string[];
+            categoriesOfPersonalData?: string[];
+            controllerDetails?: string | null;
+            largeScale?: boolean;
+            /** Format: date */
+            lastReviewedOn?: string | null;
+            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasisNotes?: string | null;
+            memberId: string;
+            name: string;
+            ownerMemberId: string;
+            processorVendorIds?: string[];
+            purpose: string;
+            recipients?: string[];
+            requestId: string;
+            retentionPeriod?: string | null;
+            /** Format: int32 */
+            reviewIntervalDays: number;
+            role: components["schemas"]["ProcessingActivityRole"];
+            securityControlIds?: string[];
+            specialCategories?: boolean;
+            systemScopeEntryIds?: string[];
+            thirdCountryTransfers?: string | null;
+            transferSafeguard?: string | null;
+            workspaceId: string;
+        };
+        CreateProcessingActivityExport: {
+            asOf?: string | null;
+            format: components["schemas"]["ProcessingExportFormat"];
+            memberId: string;
+            requestId: string;
+            role: components["schemas"]["ProcessingActivityRole"];
+            workspaceId: string;
+        };
         CreateProgramRisk: {
             impact?: null | components["schemas"]["RiskLevel"];
             likelihood?: null | components["schemas"]["RiskLevel"];
@@ -8217,6 +8517,91 @@ export interface components {
             controlId: string;
             pinId: string;
         };
+        /**
+         * @description Final decision recorded on a DPIA record.
+         * @enum {string}
+         */
+        DpiaDecision: "approved" | "approved_with_measures" | "consult_authority" | "rejected";
+        /** @description One recorded DPIA assessment for an activity whose screening required a DPIA. */
+        DpiaRecord: {
+            activityId: string;
+            approver: components["schemas"]["PersonRef"];
+            approverMemberId: string;
+            /** Format: date-time */
+            decidedAt: string;
+            decision: components["schemas"]["DpiaDecision"];
+            description: string;
+            dpoAdvice: string | null;
+            id: string;
+            measures: string;
+            necessityAndProportionality: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            recordedByMemberId: string;
+            risks: components["schemas"]["LinkedRiskRef"][];
+            screeningId: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DpiaRecordPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            records: components["schemas"]["DpiaRecord"][];
+        };
+        DpiaRecordResponse: {
+            access: components["schemas"]["Member"];
+            activity: components["schemas"]["ProcessingActivity"];
+            record: components["schemas"]["DpiaRecord"];
+        };
+        /** @description One recorded DPIA screening decision for a processing activity. */
+        DpiaScreening: {
+            activityId: string;
+            /** Format: int32 */
+            activityRevision: number;
+            answers: components["schemas"]["DpiaScreeningAnswers"];
+            approver: null | components["schemas"]["PersonRef"];
+            approverMemberId: string | null;
+            id: string;
+            outcome: components["schemas"]["DpiaScreeningOutcome"];
+            reason: string | null;
+            /** Format: date-time */
+            screenedAt: string;
+            screenedBy: components["schemas"]["PersonRef"];
+            screenedByMemberId: string;
+        };
+        /** @description WP29 (WP 248 rev.01 / GDPR Art. 35(3)) screening criteria answers. */
+        DpiaScreeningAnswers: {
+            automatedDecisionMaking?: boolean;
+            innovativeTechnology?: boolean;
+            largeScaleProcessing?: boolean;
+            matchingOrCombiningDatasets?: boolean;
+            preventsExercisingRightOrService?: boolean;
+            sensitiveOrSpecialCategoryData?: boolean;
+            systematicEvaluationOrProfiling?: boolean;
+            systematicMonitoring?: boolean;
+            vulnerableDataSubjects?: boolean;
+        };
+        /**
+         * @description Outcome recorded on a DPIA screening.
+         * @enum {string}
+         */
+        DpiaScreeningOutcome: "not_required" | "required";
+        DpiaScreeningPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            screenings: components["schemas"]["DpiaScreening"][];
+        };
+        DpiaScreeningResponse: {
+            access: components["schemas"]["Member"];
+            activity: components["schemas"]["ProcessingActivity"];
+            screening: components["schemas"]["DpiaScreening"];
+        };
+        /**
+         * @description Overall DPIA screening and completion status for an activity.
+         * @enum {string}
+         */
+        DpiaStatus: "unscreened" | "not_required" | "required" | "completed";
         /** @enum {string} */
         DraftAction: "generated" | "edited" | "approved" | "dismissed";
         DraftActor: {
@@ -8563,6 +8948,24 @@ export interface components {
              * @description End of the period, or the database's current time while the period is under way.
              */
             until: string;
+        };
+        /** @description A saved Article 30 export selected for an audit engagement. */
+        EngagementProcessingExport: {
+            engagementId: string;
+            export: components["schemas"]["ProcessingActivityExportSummary"];
+            /** Format: date-time */
+            selectedAt: string;
+            selectedBy: components["schemas"]["PersonRef"];
+            selectedByMemberId: string;
+        };
+        EngagementProcessingExportPage: {
+            access: components["schemas"]["Member"];
+            exports: components["schemas"]["EngagementProcessingExport"][];
+            nextBefore: string | null;
+        };
+        EngagementProcessingExportResponse: {
+            access: components["schemas"]["Member"];
+            selection: components["schemas"]["EngagementProcessingExport"];
         };
         EngagementReviewer: {
             displayName: string | null;
@@ -10661,6 +11064,11 @@ export interface components {
             links: components["schemas"]["LinkedControlRevision"][];
             nextBefore: string | null;
         };
+        /** @description A program control linked as a technical or organisational security measure (Art. 32). */
+        LinkedControlRef: {
+            id: string;
+            title: string;
+        };
         LinkedControlRevision: {
             controlId: string;
             /** Format: int32 */
@@ -10692,6 +11100,23 @@ export interface components {
             identifier: string;
             packName: string;
             title: string;
+        };
+        /** @description A risk register entry linked to a DPIA record. */
+        LinkedRiskRef: {
+            id: string;
+            title: string;
+        };
+        /** @description A program scope entry linked as a system or environment processing personal data. */
+        LinkedScopeRef: {
+            id: string;
+            kind: string;
+            name: string;
+        };
+        /** @description A vendor linked as a processor or subprocessor. */
+        LinkedVendorRef: {
+            country: string;
+            id: string;
+            name: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
             acceptance: null | components["schemas"]["EvidenceAcceptance"];
@@ -12104,6 +12529,158 @@ export interface components {
         ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
+        /** @description One processing activity revision (current or historical). */
+        ProcessingActivity: {
+            categoriesOfDataSubjects: string[];
+            categoriesOfPersonalData: string[];
+            change: components["schemas"]["ProcessingActivityChange"];
+            controllerDetails: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            dpiaScreeningStale: boolean;
+            dpiaStatus: components["schemas"]["DpiaStatus"];
+            id: string;
+            largeScale: boolean;
+            /** Format: date-time */
+            lastReviewedAt: string | null;
+            /** Format: date */
+            lastReviewedOn: string | null;
+            legalBasis: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasisNotes: string | null;
+            name: string;
+            /** Format: date */
+            nextReviewDueOn: string | null;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            processors: components["schemas"]["LinkedVendorRef"][];
+            purpose: string;
+            recipients: string[];
+            retentionPeriod: string | null;
+            /** Format: int32 */
+            reviewIntervalDays: number;
+            reviewNote: string | null;
+            reviewState: components["schemas"]["ProcessingReviewState"];
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            role: components["schemas"]["ProcessingActivityRole"];
+            securityMeasures: components["schemas"]["LinkedControlRef"][];
+            specialCategories: boolean;
+            status: components["schemas"]["ProcessingActivityStatus"];
+            systems: components["schemas"]["LinkedScopeRef"][];
+            thirdCountryTransfers: string | null;
+            transferSafeguard: string | null;
+        };
+        /**
+         * @description What kind of revision was recorded on a processing activity.
+         * @enum {string}
+         */
+        ProcessingActivityChange: "created" | "edited" | "reviewed" | "owner_changed" | "review_interval_changed" | "retired" | "reactivated";
+        ProcessingActivityDetail: {
+            access: components["schemas"]["Member"];
+            activity: components["schemas"]["ProcessingActivity"];
+            latestDpia: null | components["schemas"]["DpiaRecord"];
+            latestScreening: null | components["schemas"]["DpiaScreening"];
+        };
+        ProcessingActivityExportPage: {
+            access: components["schemas"]["Member"];
+            exports: components["schemas"]["ProcessingActivityExportSummary"][];
+            nextBefore: string | null;
+        };
+        ProcessingActivityExportResponse: {
+            access: components["schemas"]["Member"];
+            export: components["schemas"]["ProcessingActivityExportSummary"];
+        };
+        /** @description Metadata for a saved deterministic Article 30 register export snapshot. */
+        ProcessingActivityExportSummary: {
+            /** Format: int32 */
+            activityCount: number;
+            article: string;
+            asOf: string | null;
+            /** Format: int64 */
+            byteSize: number;
+            contentDigest: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            format: components["schemas"]["ProcessingExportFormat"];
+            id: string;
+            role: components["schemas"]["ProcessingActivityRole"];
+            /** Format: date-time */
+            stateRevisedAt: string | null;
+        };
+        ProcessingActivityPage: {
+            access: components["schemas"]["Member"];
+            activities: components["schemas"]["ProcessingActivity"][];
+            nextBefore: string | null;
+            summary: components["schemas"]["ProcessingRegisterSummary"];
+        };
+        ProcessingActivityResponse: {
+            access: components["schemas"]["Member"];
+            activity: components["schemas"]["ProcessingActivity"];
+        };
+        ProcessingActivityRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["ProcessingActivity"][];
+        };
+        /**
+         * @description Whether the workspace acts as a GDPR Article 30(1) controller or Article 30(2) processor.
+         * @enum {string}
+         */
+        ProcessingActivityRole: "controller" | "processor";
+        /**
+         * @description Lifecycle status of a processing activity record.
+         * @enum {string}
+         */
+        ProcessingActivityStatus: "active" | "retired";
+        /**
+         * @description Export file format for Article 30 register exports.
+         * @enum {string}
+         */
+        ProcessingExportFormat: "csv" | "json";
+        /**
+         * @description GDPR Article 6(1) lawful bases for processing personal data.
+         * @enum {string}
+         */
+        ProcessingLegalBasis: "consent" | "contract" | "legal_obligation" | "vital_interests" | "public_task" | "legitimate_interests";
+        /** @description Summary counts over active processing activities for GDPR accountability and readiness views. */
+        ProcessingRegisterSummary: {
+            allActiveReviewedWithinInterval: boolean;
+            /** Format: int64 */
+            controllerCount: number;
+            /** Format: int64 */
+            dpiaCompleted: number;
+            /** Format: int64 */
+            dpiaRequiredPending: number;
+            /** Format: int64 */
+            dueSoonReview: number;
+            /** Format: int64 */
+            neverReviewed: number;
+            /** Format: int64 */
+            overdueReview: number;
+            /** Format: int64 */
+            processorCount: number;
+            /** Format: int64 */
+            totalActive: number;
+            /** Format: int64 */
+            withoutLegalBasis: number;
+            /** Format: int64 */
+            withoutRetention: number;
+        };
+        /**
+         * @description Server-computed review cadence state on the UTC calendar date.
+         * @enum {string}
+         */
+        ProcessingReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
@@ -12413,6 +12990,16 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordActivityReview: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            note?: string | null;
+            requestId: string;
+            /** Format: date */
+            reviewedOn?: string | null;
+            workspaceId: string;
+        };
         RecordAutomationChange: {
             /** Format: date-time */
             actualAt?: string | null;
@@ -12440,6 +13027,27 @@ export interface components {
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
+        };
+        RecordDpia: {
+            approverMemberId: string;
+            decision: components["schemas"]["DpiaDecision"];
+            description: string;
+            dpoAdvice?: string | null;
+            measures: string;
+            memberId: string;
+            necessityAndProportionality: string;
+            requestId: string;
+            riskIds?: string[];
+            workspaceId: string;
+        };
+        RecordDpiaScreening: {
+            answers?: components["schemas"]["DpiaScreeningAnswers"];
+            approverMemberId?: string | null;
+            memberId: string;
+            outcome: components["schemas"]["DpiaScreeningOutcome"];
+            reason?: string | null;
+            requestId: string;
+            workspaceId: string;
         };
         RecordDsrResponse: {
             art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
@@ -13217,6 +13825,34 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        ReviseProcessingActivity: {
+            categoriesOfDataSubjects?: string[];
+            categoriesOfPersonalData?: string[];
+            controllerDetails?: string | null;
+            /** Format: int32 */
+            expectedRevision: number;
+            largeScale?: boolean;
+            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasisNotes?: string | null;
+            memberId: string;
+            name: string;
+            ownerMemberId: string;
+            processorVendorIds?: string[];
+            purpose: string;
+            recipients?: string[];
+            requestId: string;
+            retentionPeriod?: string | null;
+            /** Format: int32 */
+            reviewIntervalDays: number;
+            role: components["schemas"]["ProcessingActivityRole"];
+            securityControlIds?: string[];
+            specialCategories?: boolean;
+            status?: null | components["schemas"]["ProcessingActivityStatus"];
+            systemScopeEntryIds?: string[];
+            thirdCountryTransfers?: string | null;
+            transferSafeguard?: string | null;
+            workspaceId: string;
+        };
         ReviseProgramRisk: {
             /** Format: int32 */
             expectedRevision: number;
@@ -13789,6 +14425,11 @@ export interface components {
         ScopeStatus: "pending" | "active" | "retiring" | "retired";
         SelectDsrEngagement: {
             engagementId: string;
+            memberId: string;
+            workspaceId: string;
+        };
+        SelectEngagementProcessingExport: {
+            exportId: string;
             memberId: string;
             workspaceId: string;
         };
@@ -17476,6 +18117,314 @@ export interface operations {
                 };
             };
             /** @description Window sample could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listEngagementProcessingActivityExports: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved Article 30 exports selected for the engagement, newest export ID first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementProcessingExportPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selected exports could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectEngagementProcessingActivityExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectEngagementProcessingExport"];
+            };
+        };
+        responses: {
+            /** @description Export was already selected for the engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementProcessingExportResponse"];
+                };
+            };
+            /** @description Export selected for the engagement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementProcessingExportResponse"];
+                };
+            };
+            /** @description Invalid export ID or payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or export unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is completed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEngagementProcessingActivityExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected export snapshot ID */
+                exportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export selection removed from the engagement */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid export ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selection unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is completed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadEngagementProcessingActivityExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected export snapshot ID */
+                exportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored deterministic export attachment selected in this engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid export ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected export unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selected export could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -34543,6 +35492,1372 @@ export interface operations {
                 };
             };
             /** @description Acknowledgement could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProcessingActivities: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+                /** @description Case-insensitive search across name, purpose, and controller details. */
+                q?: string;
+                /** @description Filter by controller or processor role. */
+                role?: "controller" | "processor";
+                /** @description Filter by status: active (default), retired, or all. */
+                status?: "active" | "retired" | "all";
+                /** @description Filter by server-computed review state. */
+                reviewState?: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
+                /** @description Filter by derived DPIA status. */
+                dpiaStatus?: "unscreened" | "not_required" | "required" | "completed";
+                /** @description When true, return only controller activities with no recorded legal basis. */
+                missingLegalBasis?: boolean;
+                /** @description When true, return only controller activities with no recorded retention period. */
+                missingRetention?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged processing activities (newest first) and workspace summary counts for active records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityPage"];
+                };
+            };
+            /** @description Invalid filter, search, or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activities could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createProcessingActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProcessingActivity"];
+            };
+        };
+        responses: {
+            /** @description Original processing activity for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Processing activity recorded at revision 1 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid fields, transfer safeguard without transfers, future review date, or identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, owner, vendor, control, or scope entry unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for a different payload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportProcessingActivitiesDirect: {
+        parameters: {
+            query: {
+                /** @description Controller (Art. 30(1)) or processor (Art. 30(2)) view. */
+                role: "controller" | "processor";
+                /** @description Attachment format: csv or json. */
+                format: "csv" | "json";
+                /** @description Optional point-in-time UTC date (YYYY-MM-DD, end of day) or RFC 3339 timestamp. */
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deterministic Article 30(1) controller or Article 30(2) processor export attachment (CSV or JSON) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid role, format, or asOf date/timestamp */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export exceeds size limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProcessingActivityExports: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved deterministic register export snapshots, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityExportPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exports could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createProcessingActivityExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProcessingActivityExport"];
+            };
+        };
+        responses: {
+            /** @description Original export snapshot for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityExportResponse"];
+                };
+            };
+            /** @description Deterministic export snapshot saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityExportResponse"];
+                };
+            };
+            /** @description Invalid role, format, asOf, or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different export parameters */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export exceeds size limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadProcessingActivityExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved export snapshot ID */
+                exportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored deterministic export attachment bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid export ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getProcessingActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current processing activity revision with latest DPIA screening and DPIA record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityDetail"];
+                };
+            };
+            /** @description Invalid activity ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDpiaRecords: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded DPIA assessment versions for the activity, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaRecordPage"];
+                };
+            };
+            /** @description Invalid activity ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DPIA records could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordDpia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDpia"];
+            };
+        };
+        responses: {
+            /** @description Original DPIA record for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaRecordResponse"];
+                };
+            };
+            /** @description DPIA record version saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaRecordResponse"];
+                };
+            };
+            /** @description Invalid DPIA fields or IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity, linked risk, or approver unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Latest screening did not require a DPIA (dpia_not_required) or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DPIA record could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDpiaScreenings: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded DPIA screenings for the processing activity, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaScreeningPage"];
+                };
+            };
+            /** @description Invalid activity ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DPIA screenings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordDpiaScreening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDpiaScreening"];
+            };
+        };
+        responses: {
+            /** @description Original screening for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaScreeningResponse"];
+                };
+            };
+            /** @description DPIA screening decision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpiaScreeningResponse"];
+                };
+            };
+            /** @description Invalid screening fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity or approver unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Special-category large-scale activity cannot be marked not_required without both reason and approver */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DPIA screening could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeProcessingActivityOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeActivityOwner"];
+            };
+        };
+        responses: {
+            /** @description Original owner change revision for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Activity owner updated in a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid owner member ID or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity or owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeProcessingActivityReviewInterval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeActivityReviewInterval"];
+            };
+        };
+        responses: {
+            /** @description Original review interval change for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Review interval updated in a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid review interval or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review interval change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordProcessingActivityReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordActivityReview"];
+            };
+        };
+        responses: {
+            /** @description Original review revision for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Periodic review recorded as a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid fields or future review date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProcessingActivityRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Append-only immutable revisions of the processing activity, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityRevisionPage"];
+                };
+            };
+            /** @description Invalid activity ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Processing activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseProcessingActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseProcessingActivity"];
+            };
+        };
+        responses: {
+            /** @description Original saved revision for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description New immutable revision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid fields or revision number */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity, owner, vendor, control, or scope entry unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale (revision_changed) or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeProcessingActivityStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Processing activity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeActivityStatus"];
+            };
+        };
+        responses: {
+            /** @description Original status change for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Activity status updated in a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingActivityResponse"];
+                };
+            };
+            /** @description Invalid status or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Status change could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

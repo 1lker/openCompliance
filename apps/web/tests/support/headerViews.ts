@@ -419,6 +419,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    [/\/api\/processing-activities(?:\?|$)/, {
+      summary: {
+        totalActive: 0, controllerCount: 0, processorCount: 0, withoutLegalBasis: 0, withoutRetention: 0,
+        overdueReview: 0, dueSoonReview: 0, neverReviewed: 0, dpiaRequiredPending: 0, dpiaCompleted: 0,
+        allActiveReviewedWithinInterval: false,
+      },
+      activities: [],
+      nextBefore: null,
+    }],
     [/\/api\/data-subject-requests(?:\?|$)/, {
       canReadRequesterDetails: true,
       canManage: true,

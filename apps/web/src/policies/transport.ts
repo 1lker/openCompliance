@@ -43,6 +43,8 @@ const stateLabels: Record<PolicyState, string> = {
   in_force: "In force", superseded: "Superseded", retired: "Retired",
 };
 const illegalContent = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/u;
+/** Maximum character length for policy content and long-form compliance narratives. */
+export const POLICY_CONTENT_MAX = 16_000;
 
 function record(value: unknown) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
@@ -62,7 +64,7 @@ function validTitle(value: unknown): value is string {
 }
 
 function validContent(value: unknown): value is string {
-  return typeof value === "string" && trimProgramText(value).length > 0 && [...value].length <= 16000 && !illegalContent.test(value);
+  return typeof value === "string" && trimProgramText(value).length > 0 && [...value].length <= POLICY_CONTENT_MAX && !illegalContent.test(value);
 }
 
 export function normalizePolicyDraft(title: string, content: string): PolicyDraft | undefined {

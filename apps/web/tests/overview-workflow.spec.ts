@@ -21,6 +21,7 @@ test.describe("Workflow navigation", () => {
         keys: [
           "controls", "program-scope", "risk-register", "incidents", "vendors", "changes", "applicability-statements", "policies", "frameworks",
           "data-subject-requests",
+          "processing-activities",
         ],
       },
       {

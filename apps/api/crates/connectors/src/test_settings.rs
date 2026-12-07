@@ -20,6 +20,9 @@ use utoipa::ToSchema;
 /// it would fit in such a body, so no stored value is larger than one change can carry.
 pub const BODY_LIMIT: usize = 16 * 1024;
 
+/// Largest day count a [`TestParameterValue::Days`] setting accepts.
+pub const MAX_DAYS: u16 = u16::MAX;
+
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

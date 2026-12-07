@@ -50,6 +50,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "connector-coverage": "Sign in to see connector coverage",
   "trust-center": "Sign in to manage the Trust Center",
   github: "Sign in to view the GitHub connection",
+  "processing-activities": "Sign in to view processing activities",
   "data-subject-requests": "Sign in to view data subject requests",
 };
 
