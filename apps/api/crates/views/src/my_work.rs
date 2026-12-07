@@ -636,7 +636,7 @@ async fn undecidable_exceptions(
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
+    undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
 #[utoipa::path(

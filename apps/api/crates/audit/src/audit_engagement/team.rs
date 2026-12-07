@@ -179,8 +179,7 @@ pub(crate) async fn require_reviewer_member(
     workspace: &str,
     member: &str,
 ) -> Result<(), AppError> {
-    access::require_workspace_role(connection, workspace, member, Role::Reviewer).await?;
-    Ok(())
+    access::require_workspace_role(connection, workspace, member, Role::Reviewer).await
 }
 
 /// Puts a reviewer on the team, or back on it after a removal. The first reviewer, and one

@@ -509,7 +509,7 @@ pub(crate) async fn authorize_member(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
-    Ok(access::guard(state, headers).await?)
+    access::guard(state, headers).await
 }
 
 pub enum CheckLock {

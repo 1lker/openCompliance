@@ -2868,7 +2868,7 @@ mod routes {
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK);
         let digest = exported.headers()["x-content-sha256"]
