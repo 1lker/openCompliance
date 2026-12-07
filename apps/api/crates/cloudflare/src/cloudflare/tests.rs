@@ -1677,10 +1677,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         .into_iter()
         .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
         .unwrap();
-    assert_eq!(
-        check.collection().coverage.state(),
-        CoverageState::Partial
-    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
     assert_eq!(
         check.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
