@@ -425,9 +425,7 @@ fn writers() -> [Writer; 46] {
             name: "confirm installation identity",
             method: Method::POST,
             path: "/api/installation/identity",
-            body: |workspace, member| {
-                json!({"workspaceId": workspace, "memberId": member, "mode": "production"})
-            },
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "mode": "production"}),
             event: Some("installation_identity_confirmed"),
         },
         Writer {
@@ -455,9 +453,7 @@ fn writers() -> [Writer; 46] {
             name: "attach a restore drill to a control",
             method: Method::POST,
             path: "/api/controls/1/restore-drills",
-            body: |workspace, member| {
-                json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"})
-            },
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"}),
             event: None,
         },
     ]

@@ -43,9 +43,7 @@ pub(crate) async fn maybe_run(arguments: &[String]) -> Option<i32> {
                 return Some(2);
             }
             let Some(mode) = ConfirmableInstallationMode::parse(raw_mode) else {
-                eprintln!(
-                    "Invalid installation mode (expected 'production' or 'drill')"
-                );
+                eprintln!("Invalid installation mode (expected 'production' or 'drill')");
                 return Some(2);
             };
             Some(run_confirm(mode).await)
@@ -126,9 +124,7 @@ async fn inspect_identity() -> Result<InstallationIdentity, String> {
             .map_err(|_| "Could not inspect installation_identity table".to_owned())?;
     if !has_table {
         let _ = tx.rollback().await;
-        return Err(
-            "Database has not been migrated to installation_identity yet".to_owned(),
-        );
+        return Err("Database has not been migrated to installation_identity yet".to_owned());
     }
 
     let identity = installation_identity::read(&mut tx)
@@ -169,7 +165,9 @@ async fn confirm_identity(
     open_compliance_migrations::MIGRATOR
         .run(&pool)
         .await
-        .map_err(|_| "Could not apply database migrations before confirming installation".to_owned())?;
+        .map_err(|_| {
+            "Could not apply database migrations before confirming installation".to_owned()
+        })?;
 
     let configured_origin = config::setting("APP_ORIGIN").and_then(|raw| {
         AccessPolicy::new(&raw, false, false)

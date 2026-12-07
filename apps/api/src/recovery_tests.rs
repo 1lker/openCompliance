@@ -35,7 +35,9 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, OidcSessionPolicy, Role},
     capabilities::Preset,
-    deployment_check::live::{self, ConnectorSetup, ProbeId, Scope, Setup, Status, Target, Threshold, Thresholds},
+    deployment_check::live::{
+        self, ConnectorSetup, ProbeId, Scope, Setup, Status, Target, Threshold, Thresholds,
+    },
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport, fake_listing},
     installation_identity::{
@@ -374,9 +376,15 @@ async fn send(
         }
         None => Body::empty(),
     };
-    let response = app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     (status, json)
 }
@@ -1074,8 +1082,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
     assert_eq!(failed_body["drill"]["verifyRecoveryPassed"], false);
 
     // Drill appears in Workspace Activity with structured restoreDrill details.
-    let (status, activity) =
-        send(&app, Method::GET, "/api/workspace/activity", &admin, None).await;
+    let (status, activity) = send(&app, Method::GET, "/api/workspace/activity", &admin, None).await;
     assert_eq!(status, StatusCode::OK);
     let drill_event = activity["events"]
         .as_array()

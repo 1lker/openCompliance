@@ -439,7 +439,8 @@ const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results cus
     WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
 
 /// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
-const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str = "(SELECT connector_disconnected_at(task.workspace_id,
+const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
+    "(SELECT connector_disconnected_at(task.workspace_id,
     CASE WHEN task.source_kind='connector_check' THEN record.provider
          WHEN task.source_kind='github_scheduled_check' THEN 'github' END)
     FROM remediation_tasks task

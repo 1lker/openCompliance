@@ -32,8 +32,7 @@ use crate::{
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
-    remediation_tasks,
-    valid_id, vendors,
+    remediation_tasks, valid_id, vendors,
 };
 
 /// SQL condition under which the audit team may work in the engagement aliased `$e`: the

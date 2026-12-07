@@ -268,11 +268,10 @@ async fn current_cluster_system_id(conn: &mut PgConnection) -> Result<Option<Str
     sqlx::query("SAVEPOINT oc_cluster_system_id")
         .execute(&mut *conn)
         .await?;
-    let result = sqlx::query_scalar::<_, String>(
-        "SELECT system_identifier::text FROM pg_control_system()",
-    )
-    .fetch_one(&mut *conn)
-    .await;
+    let result =
+        sqlx::query_scalar::<_, String>("SELECT system_identifier::text FROM pg_control_system()")
+            .fetch_one(&mut *conn)
+            .await;
     match result {
         Ok(id) => {
             sqlx::query("RELEASE SAVEPOINT oc_cluster_system_id")
@@ -469,10 +468,11 @@ pub async fn reconcile_on_startup(
 /// Returns `true` while collection is paused (`unconfirmed` or `drill`), or `false` for
 /// `production` (and when no row exists yet).
 pub async fn is_paused(pool: &PgPool) -> Result<bool, sqlx::Error> {
-    let paused =
-        sqlx::query_scalar::<_, bool>("SELECT mode <> 'production' FROM installation_identity WHERE id")
-            .fetch_optional(pool)
-            .await?;
+    let paused = sqlx::query_scalar::<_, bool>(
+        "SELECT mode <> 'production' FROM installation_identity WHERE id",
+    )
+    .fetch_optional(pool)
+    .await?;
     Ok(paused.unwrap_or(false))
 }
 
@@ -492,7 +492,10 @@ pub async fn read(conn: &mut PgConnection) -> Result<InstallationIdentity, sqlx:
     let row = sqlx::query_as::<_, IdentityRow>(SELECT_ROW)
         .fetch_optional(conn)
         .await?;
-    Ok(row.map_or_else(InstallationIdentity::default_production, IdentityRow::into_identity))
+    Ok(row.map_or_else(
+        InstallationIdentity::default_production,
+        IdentityRow::into_identity,
+    ))
 }
 
 /// Marks this database as freshly restored from a backup taken at `restored_from_backup_at`,
@@ -650,7 +653,10 @@ mod tests {
             Some(hex.as_str())
         );
         assert_eq!(normalize_sha256_digest("not-a-digest"), None);
-        assert_eq!(normalize_sha256_digest(&format!("sha256:{}", "g".repeat(64))), None);
+        assert_eq!(
+            normalize_sha256_digest(&format!("sha256:{}", "g".repeat(64))),
+            None
+        );
     }
 
     #[test]

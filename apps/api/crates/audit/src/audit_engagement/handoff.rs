@@ -119,7 +119,8 @@ struct SelectedCheck {
     /// the connector was disconnected, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
-    remediation_closures_without_proof: Vec<crate::remediation_tasks::RemediationClosureWithoutProof>,
+    remediation_closures_without_proof:
+        Vec<crate::remediation_tasks::RemediationClosureWithoutProof>,
 }
 
 #[utoipa::path(

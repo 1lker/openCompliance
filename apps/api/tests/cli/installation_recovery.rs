@@ -98,7 +98,11 @@ fn write_private_file(path: &Path, content: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
-fn run_api_cli(database_url: &str, args: &[&str], extra_env: &[(&str, &str)]) -> (i32, String, String) {
+fn run_api_cli(
+    database_url: &str,
+    args: &[&str],
+    extra_env: &[(&str, &str)],
+) -> (i32, String, String) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"));
     cmd.args(args).env_clear().env("DATABASE_URL", database_url);
     for (k, v) in extra_env {
@@ -144,8 +148,15 @@ fn confirm_instance_cli_rejects_missing_and_invalid_modes() {
             .env_clear()
             .output()
             .unwrap();
-        assert_eq!(output.status.code(), Some(2), "expected usage exit 2 for {args:?}");
-        assert!(!output.stderr.is_empty(), "expected stderr usage for {args:?}");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "expected usage exit 2 for {args:?}"
+        );
+        assert!(
+            !output.stderr.is_empty(),
+            "expected stderr usage for {args:?}"
+        );
     }
 }
 

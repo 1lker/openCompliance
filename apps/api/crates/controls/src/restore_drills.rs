@@ -370,15 +370,14 @@ pub async fn read(
 ) -> Result<Json<RestoreDrillResponse>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let mut drill = sqlx::query_as::<_, RestoreDrill>(&format!(
-        "{DRILL_SELECT} AND restore_drills.id = $2"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    let mut drill =
+        sqlx::query_as::<_, RestoreDrill>(&format!("{DRILL_SELECT} AND restore_drills.id = $2"))
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?
+            .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut drill]);
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(RestoreDrillResponse {

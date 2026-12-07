@@ -418,7 +418,8 @@ pub(crate) struct RemediationPerson {
 
 /// SQL: the first check that proves the connector task `task` fixed, or null. A task already
 /// closed without proof never gains a later proof run retroactively.
-const FIXED_BY: &str = "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
+const FIXED_BY: &str =
+    "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
 pub use crate::checks::{TASK_OPEN, follows_check};

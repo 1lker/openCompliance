@@ -442,7 +442,10 @@ async fn enforce(
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        tracing::error!(?error, "Could not read installation collection pause state");
+                        tracing::error!(
+                            ?error,
+                            "Could not read installation collection pause state"
+                        );
                         return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
                             .into_response();
                     }

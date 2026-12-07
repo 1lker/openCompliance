@@ -264,12 +264,14 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     let t2_id = t2["id"].as_str().unwrap().to_owned();
 
     // Make T1 overdue so Needs attention covers BOTH overdueRemediations and disconnectedRemediations.
-    sqlx::query("UPDATE remediation_tasks SET due_on = due_on - 30 WHERE workspace_id = $1 AND id = $2")
-        .bind(&w)
-        .bind(t1_id.parse::<i64>().unwrap())
-        .execute(&f.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE remediation_tasks SET due_on = due_on - 30 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(t1_id.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
 
     // While connected: neither task is marked disconnected, and closing without proof is refused.
     assert_eq!(t1["connectorDisconnected"], false);
@@ -278,7 +280,10 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     let work_t1 = find_my_work_item(&work_before, "remediation_task", &t1_id).unwrap();
     assert!(work_t1.get("connectorDisconnected").is_none(), "{work_t1}");
     let (_, attn_before) = f.call(ATTENTION, &operator, None).await;
-    assert_eq!(attn_before["groups"]["disconnectedRemediations"]["total"], 0);
+    assert_eq!(
+        attn_before["groups"]["disconnectedRemediations"]["total"],
+        0
+    );
 
     let close_t1_path = format!("/api/remediations/{t1_id}/close");
     let (status, connected_refusal) = f
@@ -296,7 +301,11 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     // Acceptance 1: Disconnect GitHub -> both tasks show connectorDisconnected + disconnect date
     // on the task, in My work, and in Needs attention.
     let (status, disc) = f
-        .call("/api/connectors/inventory/github/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{disc}");
     let disconnected_at = disc["connector"]["disconnected"]["at"]
@@ -314,8 +323,14 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
             .find(|item| item["id"] == tid.as_str())
             .unwrap();
         assert_eq!(task["connectorDisconnected"], true, "{task}");
-        assert_eq!(task["connectorDisconnectedAt"], disconnected_at.as_str(), "{task}");
-        let (st, single) = f.call(&format!("/api/remediations/{tid}"), &operator, None).await;
+        assert_eq!(
+            task["connectorDisconnectedAt"],
+            disconnected_at.as_str(),
+            "{task}"
+        );
+        let (st, single) = f
+            .call(&format!("/api/remediations/{tid}"), &operator, None)
+            .await;
         assert_eq!(st, StatusCode::OK, "{single}");
         assert_eq!(single["connectorDisconnected"], true);
         assert_eq!(single["connectorDisconnectedAt"], disconnected_at.as_str());
@@ -326,16 +341,27 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     for tid in [&t1_id, &t2_id] {
         let item = find_my_work_item(&work_disc, "remediation_task", tid).unwrap();
         assert_eq!(item["connectorDisconnected"], true, "{item}");
-        assert_eq!(item["connectorDisconnectedAt"], disconnected_at.as_str(), "{item}");
+        assert_eq!(
+            item["connectorDisconnectedAt"],
+            disconnected_at.as_str(),
+            "{item}"
+        );
     }
 
     let (status, attn_disc) = f.call(ATTENTION, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{attn_disc}");
-    assert_eq!(attn_disc["groups"]["disconnectedRemediations"]["total"], 2, "{attn_disc}");
+    assert_eq!(
+        attn_disc["groups"]["disconnectedRemediations"]["total"], 2,
+        "{attn_disc}"
+    );
     for tid in [&t1_id, &t2_id] {
         let row = find_attention_row(&attn_disc, "disconnectedRemediations", tid).unwrap();
         assert_eq!(row["connectorDisconnected"], true, "{row}");
-        assert_eq!(row["connectorDisconnectedAt"], disconnected_at.as_str(), "{row}");
+        assert_eq!(
+            row["connectorDisconnectedAt"],
+            disconnected_at.as_str(),
+            "{row}"
+        );
         assert_eq!(
             DateTime::parse_from_rfc3339(row["since"].as_str().unwrap())
                 .unwrap()
@@ -348,7 +374,10 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     }
     let overdue_t1 = find_attention_row(&attn_disc, "overdueRemediations", &t1_id).unwrap();
     assert_eq!(overdue_t1["connectorDisconnected"], true, "{overdue_t1}");
-    assert_eq!(overdue_t1["connectorDisconnectedAt"], disconnected_at.as_str());
+    assert_eq!(
+        overdue_t1["connectorDisconnectedAt"],
+        disconnected_at.as_str()
+    );
 
     // Acceptance 2: Closing without a reason is refused; with a reason it closes without proof
     // and history names the reason and the operator.
@@ -378,7 +407,10 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     assert_eq!(closed_t1["status"], "closed_without_proof");
     assert_eq!(closed_t1["closedBy"], "without_proof");
     assert_eq!(closed_t1["closureNote"], reason);
-    assert_eq!(closed_t1["closedConnectorDisconnectedAt"], disconnected_at.as_str());
+    assert_eq!(
+        closed_t1["closedConnectorDisconnectedAt"],
+        disconnected_at.as_str()
+    );
     assert_eq!(closed_t1["verifiedBy"]["id"], "operator");
     assert!(closed_t1["verifiedAt"].is_string());
     assert_eq!(closed_t1["overdue"], false);
@@ -428,8 +460,14 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     assert!(find_my_work_item(&work_after_close, "failed_check", &failed_1).is_none());
     assert!(find_my_work_item(&work_after_close, "remediation_task", &t2_id).is_some());
     let (_, attn_after_close) = f.call(ATTENTION, &operator, None).await;
-    assert_eq!(attn_after_close["groups"]["disconnectedRemediations"]["total"], 1);
-    assert_eq!(attn_after_close["groups"]["overdueRemediations"]["total"], 0);
+    assert_eq!(
+        attn_after_close["groups"]["disconnectedRemediations"]["total"],
+        1
+    );
+    assert_eq!(
+        attn_after_close["groups"]["overdueRemediations"]["total"],
+        0
+    );
 
     // Acceptance 3: Auditor reading a selected check sees original failure, dates, closure
     // without proof, operator (without active status), and reason — in both API read & handoff export.
@@ -466,7 +504,8 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
         .await;
     assert_eq!(status, StatusCode::OK, "{rel}");
 
-    let check_path = format!("/api/audit-engagements/{eng_id}/checks/{failed_1}/revisions/{digest_1}");
+    let check_path =
+        format!("/api/audit-engagements/{eng_id}/checks/{failed_1}/revisions/{digest_1}");
     let (status, audit_view) = f.call(&check_path, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{audit_view}");
     assert_eq!(audit_view["evidence"]["status"], "failed");
@@ -480,15 +519,24 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     assert!(closures[0]["failedAt"].is_string());
     assert!(closures[0]["openedAt"].is_string());
     assert!(closures[0]["closedAt"].is_string());
-    assert_eq!(closures[0]["connectorDisconnectedAt"], disconnected_at.as_str());
+    assert_eq!(
+        closures[0]["connectorDisconnectedAt"],
+        disconnected_at.as_str()
+    );
     assert_eq!(closures[0]["closedBy"]["id"], "operator");
-    assert!(closures[0]["closedBy"].get("active").is_none(), "{audit_view}");
+    assert!(
+        closures[0]["closedBy"].get("active").is_none(),
+        "{audit_view}"
+    );
     assert_eq!(closures[0]["reason"], reason);
 
     // Operator reading the same selected check sees active status on closedBy.
     let (status, op_audit_view) = f.call(&check_path, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{op_audit_view}");
-    assert_eq!(op_audit_view["remediationClosuresWithoutProof"][0]["closedBy"]["active"], true);
+    assert_eq!(
+        op_audit_view["remediationClosuresWithoutProof"][0]["closedBy"]["active"],
+        true
+    );
 
     // Signed audit handoff also carries the closure without proof (without active status).
     let (status, zip_bytes) = f
@@ -514,7 +562,11 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
 
     // Acceptance 4: Reconnect GitHub -> T2 returns to proof-based closing; next passing run closes T2.
     let (status, reconn) = f
-        .call("/api/connectors/inventory/github/reconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/inventory/github/reconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{reconn}");
 
@@ -530,14 +582,19 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
     let work_t2 = find_my_work_item(&work_reconn, "remediation_task", &t2_id).unwrap();
     assert!(work_t2.get("connectorDisconnected").is_none(), "{work_t2}");
     let (_, attn_reconn) = f.call(ATTENTION, &operator, None).await;
-    assert_eq!(attn_reconn["groups"]["disconnectedRemediations"]["total"], 0);
+    assert_eq!(
+        attn_reconn["groups"]["disconnectedRemediations"]["total"],
+        0
+    );
 
     // Closing T2 without proof after reconnect is refused again.
     let (status, refused_t2) = f
         .call(
             &format!("/api/remediations/{t2_id}/close"),
             &operator,
-            Some(json!({"workspaceId": w, "memberId": "operator", "note": "Too late, reconnected."})),
+            Some(
+                json!({"workspaceId": w, "memberId": "operator", "note": "Too late, reconnected."}),
+            ),
         )
         .await;
     assert_eq!(
@@ -634,7 +691,9 @@ async fn disconnected_connector_close_refuses_unauthorized_roles_and_cross_works
     let tester = f.login(&w, "tester", Role::Tester).await;
     let contributor = f.login(&w, "contributor", Role::Operator).await;
     let admin_only = f.login(&w, "admin-only", Role::Operator).await;
-    let foreign = f.login(&other_workspace, "foreign-op", Role::Operator).await;
+    let foreign = f
+        .login(&other_workspace, "foreign-op", Role::Operator)
+        .await;
 
     sqlx::query(
         "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
@@ -672,7 +731,11 @@ async fn disconnected_connector_close_refuses_unauthorized_roles_and_cross_works
     let tid = task["id"].as_str().unwrap().to_owned();
 
     let (status, _) = f
-        .call("/api/connectors/inventory/github/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
 
@@ -730,7 +793,9 @@ async fn disconnected_connector_close_refuses_unauthorized_roles_and_cross_works
     assert_eq!(foreign_bytes, missing_bytes);
 
     // Task stayed open.
-    let (_, still_open) = f.call(&format!("/api/remediations/{tid}"), &operator, None).await;
+    let (_, still_open) = f
+        .call(&format!("/api/remediations/{tid}"), &operator, None)
+        .await;
     assert_eq!(still_open["status"], "open");
 }
 
@@ -788,7 +853,10 @@ async fn disconnected_connector_and_closure_without_proof_leave_exception_expiry
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{decided}");
-    let original_expiry = decided["exception"]["expiresAt"].as_str().unwrap().to_owned();
+    let original_expiry = decided["exception"]["expiresAt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Open a remediation task on the same failed check.
     let (status, task) = f
@@ -812,11 +880,18 @@ async fn disconnected_connector_and_closure_without_proof_leave_exception_expiry
     assert_eq!(status, StatusCode::OK);
 
     let (status, exc_after_disc) = f
-        .call(&format!("{exc_route}?evidenceRevisionDigest={digest}"), &operator, None)
+        .call(
+            &format!("{exc_route}?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(exc_after_disc["exception"]["state"], "approved");
-    assert_eq!(exc_after_disc["exception"]["expiresAt"], original_expiry.as_str());
+    assert_eq!(
+        exc_after_disc["exception"]["expiresAt"],
+        original_expiry.as_str()
+    );
 
     let (status, closed) = f
         .call(
@@ -830,11 +905,18 @@ async fn disconnected_connector_and_closure_without_proof_leave_exception_expiry
 
     // Exception is still approved with the exact same expiry.
     let (status, exc_after_close) = f
-        .call(&format!("{exc_route}?evidenceRevisionDigest={digest}"), &operator, None)
+        .call(
+            &format!("{exc_route}?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(exc_after_close["exception"]["state"], "approved");
-    assert_eq!(exc_after_close["exception"]["expiresAt"], original_expiry.as_str());
+    assert_eq!(
+        exc_after_close["exception"]["expiresAt"],
+        original_expiry.as_str()
+    );
 
     // Once its own expiry passes, the exception expires on schedule.
     sqlx::query(
@@ -850,12 +932,19 @@ async fn disconnected_connector_and_closure_without_proof_leave_exception_expiry
     .unwrap();
 
     let (_, exc_expired) = f
-        .call(&format!("{exc_route}?evidenceRevisionDigest={digest}"), &operator, None)
+        .call(
+            &format!("{exc_route}?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(exc_expired["exception"]["state"], "expired");
     let (_, attn) = f.call(ATTENTION, &operator, None).await;
     assert_eq!(attn["groups"]["expiredExceptions"]["total"], 1);
-    assert_eq!(attn["groups"]["expiredExceptions"]["rows"][0]["id"], exc_id.as_str());
+    assert_eq!(
+        attn["groups"]["expiredExceptions"]["rows"][0]["id"],
+        exc_id.as_str()
+    );
 }
 
 #[tokio::test]
@@ -879,7 +968,13 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
         .call(
             "/api/remediations",
             &operator,
-            Some(assignment(&w, "open-slack", &slack_failed, "operator", &due_in(7))),
+            Some(assignment(
+                &w,
+                "open-slack",
+                &slack_failed,
+                "operator",
+                &due_in(7),
+            )),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{slack_task}");
@@ -966,7 +1061,11 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
     .unwrap();
 
     let (status, _) = f
-        .call("/api/connectors/inventory/github/disconnect", &operator, Some(json!({})))
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
 
