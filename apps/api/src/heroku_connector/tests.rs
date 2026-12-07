@@ -63,6 +63,7 @@ fn unique_workspace(prefix: &str) -> String {
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
     let pool = database().await;
     let fake = FakeHeroku::start_northwind().await;
@@ -111,6 +112,7 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     let pool = database().await;
     let fake = FakeHeroku::start_northwind().await;
@@ -283,6 +285,14 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(refused_run, StatusCode::CONFLICT, "{refused_body}");
+    let (refused_verify, _) = post(
+        &router,
+        "/api/connectors/heroku/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(refused_verify, StatusCode::CONFLICT);
     assert_eq!(
         fake.hits("/account"),
         hits_before,

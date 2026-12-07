@@ -887,7 +887,11 @@ impl Render {
             Ok(None) => OwnerLogStream::NotConfigured,
             Ok(Some(bytes)) => match serde_json::from_slice::<RawOwnerLogStream>(&bytes) {
                 Ok(raw) => OwnerLogStream::Configured(OwnerLogStreamConfig {
-                    endpoint: raw.endpoint.unwrap_or_default(),
+                    endpoint: raw
+                        .endpoint
+                        .as_deref()
+                        .map(redact_log_endpoint)
+                        .unwrap_or_default(),
                     preview: raw.preview,
                 }),
                 Err(_) => OwnerLogStream::Error(SourceError::InvalidResponse),
@@ -1541,12 +1545,34 @@ struct RawResourceLogStream {
     endpoint: Option<String>,
 }
 
+fn redact_log_endpoint(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Ok(url) = Url::parse(trimmed)
+        && let Some(host) = url.host_str()
+    {
+        return match url.port() {
+            Some(port) => format!("{}://{host}:{port}", url.scheme()),
+            None => format!("{}://{host}", url.scheme()),
+        };
+    }
+    // Render syslog endpoints may be `host:port` without a scheme: strip any credentials/path/query.
+    let without_creds = trimmed.rsplit('@').next().unwrap_or(trimmed);
+    without_creds
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_owned()
+}
+
 impl From<RawResourceLogStream> for ResourceLogStream {
     fn from(raw: RawResourceLogStream) -> Self {
         Self {
             resource_id: raw.resource_id,
             setting: raw.setting,
-            endpoint: raw.endpoint,
+            endpoint: raw.endpoint.as_deref().map(redact_log_endpoint),
         }
     }
 }

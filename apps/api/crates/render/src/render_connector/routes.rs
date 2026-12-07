@@ -432,7 +432,7 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    let _ = connector_inventory::store::lock(
+    let inventory = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
@@ -441,6 +441,17 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
+    if inventory.resources.as_slice() != std::slice::from_ref(&owner.id) {
+        connector_inventory::store::set_resources(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Render,
+            std::slice::from_ref(&owner.id),
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -498,6 +509,8 @@ pub async fn verify(
     let (member, config) = operator_without_tx(&state, &render, &headers).await?;
     let stored = {
         let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        connector_inventory::require_connected(&mut conn, &member.workspace_id, Provider::Render)
+            .await?;
         store::connection(&mut conn, &member.workspace_id, false)
             .await
             .map_err(access::unavailable)?
@@ -515,6 +528,26 @@ pub async fn verify(
     let call_deadline = deadline();
     let owners = config.render().owners(&token, call_deadline).await;
     if let Some(error) = owners.error {
+        let mut tx = write_tx(&state, &headers, &member).await?;
+        if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+            .await
+            .map_err(access::unavailable)?
+        {
+            let change = match error {
+                SourceError::Authentication => HealthChange {
+                    state: HealthState::Revoked,
+                    reason: None,
+                },
+                other => HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(super::rules::coverage_reason(other)),
+                },
+            };
+            health::record_change(&mut tx, &member.workspace_id, Provider::Render, change)
+                .await
+                .map_err(access::unavailable)?;
+        }
+        tx.commit().await.map_err(access::unavailable)?;
         return Err(upstream_failure(error));
     }
     let owner = owners
@@ -755,11 +788,10 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&render, &member.workspace_id).ok_or_else(not_found)?;
-    let target_id = store::connection(&mut tx, &member.workspace_id, true)
+    let stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
         .map_err(access::unavailable)?
-        .map(|stored| stored.target_id)
-        .unwrap_or_else(|| crate::render_connector::rules::TARGET_DEFAULT.to_owned());
+        .ok_or_else(not_found)?;
     store::disconnect(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
@@ -770,7 +802,7 @@ pub async fn disconnect(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
-        std::slice::from_ref(&target_id),
+        std::slice::from_ref(&stored.target_id),
         &member.member_id,
     )
     .await

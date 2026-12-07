@@ -736,9 +736,15 @@ fn finalize_collection(
     let health = compute_health(&inputs, failure);
     let complete = failure.is_none()
         && non_plan_errors(&inputs).is_empty()
-        && results
-            .iter()
-            .all(|res| res.collection().coverage.state() == CoverageState::Complete);
+        && results.iter().all(|res| {
+            res.collection().coverage.state() == CoverageState::Complete
+                || res.collection().coverage.reasons().iter().all(|r| {
+                    matches!(
+                        r,
+                        CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+                    )
+                })
+        });
     let receipt = Receipt::new(inputs);
     Collected {
         started_at,

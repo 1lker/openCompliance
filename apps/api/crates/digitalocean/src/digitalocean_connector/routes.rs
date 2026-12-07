@@ -333,7 +333,7 @@ pub async fn connect(
     .map_err(access::unavailable)?;
 
     let resources = vec![identity.target_id.clone()];
-    connector_inventory::store::lock(
+    let inventory = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
@@ -342,6 +342,17 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
+    if inventory.resources != resources {
+        connector_inventory::store::set_resources(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Digitalocean,
+            &resources,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -401,6 +412,12 @@ pub async fn verify(
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let stored = {
         let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        connector_inventory::require_connected(
+            &mut conn,
+            &member.workspace_id,
+            Provider::Digitalocean,
+        )
+        .await?;
         store::connection(&mut conn, &member.workspace_id, false)
             .await
             .map_err(access::unavailable)?
@@ -416,11 +433,33 @@ pub async fn verify(
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_refused"))?;
 
     // Upstream HTTP verification with NO database transaction open.
-    let identity = config
-        .client()
-        .verify_account(&token)
-        .await
-        .map_err(map_verify_error)?;
+    let identity = match config.client().verify_account(&token).await {
+        Ok(identity) => identity,
+        Err(error) => {
+            let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+            access::require_same_member(&mut tx, &state, &headers, &member).await?;
+            if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
+                .await
+                .map_err(access::unavailable)?
+            {
+                let change = match error {
+                    SourceError::Authentication => HealthChange {
+                        state: HealthState::Revoked,
+                        reason: None,
+                    },
+                    other => HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(other.coverage_reason()),
+                    },
+                };
+                health::record(&mut tx, &member.workspace_id, Provider::Digitalocean, change)
+                    .await
+                    .map_err(access::unavailable)?;
+            }
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(map_verify_error(error));
+        }
+    };
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
@@ -651,7 +690,7 @@ pub async fn disconnect(
         .map_err(access::unavailable)?;
 
     let resources = vec![stored.target_id];
-    connector_inventory::store::lock(
+    let inventory = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
@@ -660,6 +699,17 @@ pub async fn disconnect(
     )
     .await
     .map_err(access::unavailable)?;
+    if inventory.resources != resources {
+        connector_inventory::store::set_resources(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Digitalocean,
+            &resources,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,

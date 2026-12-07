@@ -361,7 +361,7 @@ pub async fn connect(
     .await
     .map_err(access::unavailable)?;
 
-    connector_inventory::store::lock(
+    let inventory = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::MongodbAtlas,
@@ -370,6 +370,17 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
+    if inventory.resources.as_slice() != std::slice::from_ref(&identity.id) {
+        connector_inventory::store::set_resources(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+            std::slice::from_ref(&identity.id),
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -430,6 +441,12 @@ pub async fn verify(
     let (member, config) = operator_for_network(&state, &ext, &headers).await?;
     let stored = {
         let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        connector_inventory::require_connected(
+            &mut connection,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await?;
         store::connection(&mut connection, &member.workspace_id, false)
             .await
             .map_err(access::unavailable)?
@@ -453,7 +470,7 @@ pub async fn verify(
                 Provider::MongodbAtlas,
                 HealthChange {
                     state: HealthState::Revoked,
-                    reason: Some(CoverageReason::MissingPermission),
+                    reason: None,
                 },
             )
             .await
@@ -520,8 +537,12 @@ pub async fn verify(
         Err(error) => {
             if unchanged {
                 let change = match error {
-                    SourceError::Authentication | SourceError::PermissionDenied => HealthChange {
+                    SourceError::Authentication => HealthChange {
                         state: HealthState::Revoked,
+                        reason: None,
+                    },
+                    SourceError::PermissionDenied => HealthChange {
+                        state: HealthState::Degraded,
                         reason: Some(CoverageReason::MissingPermission),
                     },
                     other => HealthChange {

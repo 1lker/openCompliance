@@ -4102,6 +4102,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -4124,6 +4138,13 @@
             "RTS-1774-ART-6",
             "RTS-1774-ART-14",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -4151,6 +4172,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -4172,6 +4207,13 @@
             "RTS-1774-ART-6",
             "RTS-1774-ART-14",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -4199,6 +4241,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -4220,6 +4276,13 @@
             "RTS-1774-ART-6",
             "RTS-1774-ART-14",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -4458,6 +4521,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -4479,6 +4556,13 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -5151,6 +5235,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -5171,6 +5269,13 @@
             "RTS-1774-ART-6",
             "RTS-1774-ART-14",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -8512,6 +8617,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
@@ -8525,6 +8644,13 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         },
         {
@@ -8813,6 +8939,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -8833,6 +8973,13 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -9819,8 +9966,7 @@
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1511",
-            "ISM-1811"
+            "ISM-1511"
           ]
         },
         {
@@ -9862,6 +10008,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -9887,6 +10047,13 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -9924,8 +10091,7 @@
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1511",
-            "ISM-1811"
+            "ISM-1511"
           ]
         },
         {
@@ -10247,20 +10413,6 @@
           ]
         },
         {
-          "framework": "eu-gdpr",
-          "edition": "2016-679",
-          "requirements": [
-            "ART-32"
-          ]
-        },
-        {
-          "framework": "tr-kvkk",
-          "edition": "6698-2024",
-          "requirements": [
-            "MADDE-12-1"
-          ]
-        },
-        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -10291,13 +10443,6 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
-          ]
-        },
-        {
-          "framework": "uk-gdpr",
-          "edition": "2016-679-uk-2026-09-30",
-          "requirements": [
-            "ART-32"
           ]
         }
       ]
@@ -10838,32 +10983,11 @@
           ]
         },
         {
-          "framework": "eu-gdpr",
-          "edition": "2016-679",
-          "requirements": [
-            "ART-32"
-          ]
-        },
-        {
-          "framework": "tr-kvkk",
-          "edition": "6698-2024",
-          "requirements": [
-            "MADDE-12-1"
-          ]
-        },
-        {
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-11",
             "RTS-1774-ART-35"
-          ]
-        },
-        {
-          "framework": "uk-gdpr",
-          "edition": "2016-679-uk-2026-09-30",
-          "requirements": [
-            "ART-32"
           ]
         }
       ]
@@ -10891,31 +11015,10 @@
           ]
         },
         {
-          "framework": "eu-gdpr",
-          "edition": "2016-679",
-          "requirements": [
-            "ART-32"
-          ]
-        },
-        {
-          "framework": "tr-kvkk",
-          "edition": "6698-2024",
-          "requirements": [
-            "MADDE-12-1"
-          ]
-        },
-        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
             "CIR-6.3.1"
-          ]
-        },
-        {
-          "framework": "uk-gdpr",
-          "edition": "2016-679-uk-2026-09-30",
-          "requirements": [
-            "ART-32"
           ]
         }
       ]
@@ -11027,20 +11130,6 @@
           ]
         },
         {
-          "framework": "eu-gdpr",
-          "edition": "2016-679",
-          "requirements": [
-            "ART-32"
-          ]
-        },
-        {
-          "framework": "tr-kvkk",
-          "edition": "6698-2024",
-          "requirements": [
-            "MADDE-12-1"
-          ]
-        },
-        {
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
@@ -11068,13 +11157,6 @@
           "requirements": [
             "RTS-1774-ART-10",
             "RTS-1774-ART-34"
-          ]
-        },
-        {
-          "framework": "uk-gdpr",
-          "edition": "2016-679-uk-2026-09-30",
-          "requirements": [
-            "ART-32"
           ]
         },
         {

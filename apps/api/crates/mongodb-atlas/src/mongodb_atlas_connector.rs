@@ -352,8 +352,12 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> (HealthChange, bool)
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::SourceUnavailable),
             },
-            Failure::TokenUnreadable | Failure::TokenRefused | Failure::NoScope => HealthChange {
+            Failure::TokenUnreadable | Failure::TokenRefused => HealthChange {
                 state: HealthState::Revoked,
+                reason: None,
+            },
+            Failure::NoScope => HealthChange {
+                state: HealthState::Degraded,
                 reason: Some(CoverageReason::MissingPermission),
             },
         };
@@ -372,7 +376,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> (HealthChange, bool)
         Some(SourceError::Authentication) if !inputs.observed_any() => (
             HealthChange {
                 state: HealthState::Revoked,
-                reason: Some(CoverageReason::MissingPermission),
+                reason: None,
             },
             false,
         ),

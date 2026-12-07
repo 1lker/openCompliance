@@ -156,7 +156,8 @@ pub async fn disconnect(connection: &mut PgConnection, workspace: &str) -> Resul
         .await?;
     sqlx::query(
         "UPDATE mongodb_atlas_check_schedules
-         SET enabled = false, updated_at = statement_timestamp()
+         SET enabled = false, lease_until = NULL, claim_fence = claim_fence + 1,
+             updated_at = statement_timestamp()
          WHERE workspace_id = $1",
     )
     .bind(workspace)

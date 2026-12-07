@@ -65,6 +65,7 @@ fn unique_workspace(prefix: &str) -> String {
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn digitalocean_routes_refuse_unauthenticated_and_non_operator_roles() {
     let pool = database().await;
     let fake = FakeDigitalocean::start().await;
@@ -96,9 +97,21 @@ async fn digitalocean_routes_refuse_unauthenticated_and_non_operator_roles() {
         assert_eq!(post_status, StatusCode::FORBIDDEN, "{post_body}");
         assert_eq!(post_body["error"], "role_not_allowed");
     }
+
+    let other_ws = unique_workspace("ws-do-other");
+    let other_op = sign_in(&pool, &router, &other_ws, "other-op", Role::Operator).await;
+    let (status, _) = post(
+        &router,
+        "/api/connectors/digitalocean/connect",
+        Some(&other_op),
+        json!({"token": TOKEN}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection() {
     let pool = database().await;
     let fake = FakeDigitalocean::start().await;
@@ -272,6 +285,14 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     )
     .await;
     assert_eq!(refused, StatusCode::CONFLICT);
+    let (refused_verify, _) = post(
+        &router,
+        "/api/connectors/digitalocean/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(refused_verify, StatusCode::CONFLICT);
     assert_eq!(fake.hits("/v2/account"), hits_before);
 
     // 6. Connector disconnect removes sealed token while keeping recorded checks
@@ -290,4 +311,12 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
             .await
             .unwrap();
     assert_eq!(remaining, 0);
+    let checks_kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND provider = 'digitalocean'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(checks_kept >= RULES.len() as i64);
 }

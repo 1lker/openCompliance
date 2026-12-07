@@ -1474,6 +1474,7 @@ DigitalOcean's REST API v2 exposes **0 endpoints** for team membership, RBAC rol
 4. `digitalocean-leavers-removed` — Team removal plus Droplet OS-level `~/.ssh/authorized_keys` revocation (removing a member from a team does NOT remove their SSH keys from existing Droplets) and Organization Security/Billing Contact Email cleanup.
 5. `digitalocean-personal-access-tokens-reviewed` — Control Panel -> **Account -> API -> Tokens** (PAT scopes, last-used status, expiry) and Authorized OAuth Applications.
 6. `digitalocean-security-history-reviewed` — Control Panel -> **Settings -> Security -> Security History** (actor, IP, action, timestamp) and **My Account -> Activity**.
+
 ## MongoDB Atlas setup
 
 Configure shared OIDC sign-in and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` before enabling the MongoDB Atlas connector. Open Compliance connects strictly through an **OAuth 2.0 Service Account** (MongoDB's recommended programmatic authentication method; legacy HTTP Digest API keys are not used) with the **`Organization Read Only` (`ORG_READ_ONLY`)** role only. It never requests write privileges, never accesses cluster data or Data Explorer, and seals the Service Account client secret at rest with a key derived specifically for `Purpose::MongodbAtlasSecret`.

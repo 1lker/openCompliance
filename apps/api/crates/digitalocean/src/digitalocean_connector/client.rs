@@ -179,7 +179,10 @@ fn same_origin(base: &Url, candidate: &Url) -> bool {
 fn sanitize_endpoint_host(raw: &str) -> String {
     match Url::parse(raw.trim()) {
         Ok(url) => match url.host_str() {
-            Some(host) => format!("{}{}", host, url.path()),
+            Some(host) => match url.port() {
+                Some(port) => format!("{host}:{port}"),
+                None => host.to_owned(),
+            },
             None => String::new(),
         },
         Err(_) => String::new(),
@@ -283,6 +286,49 @@ impl DigitaloceanClient {
         self.get_json(url, token, deadline).await
     }
 
+    fn build_url(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
+        let mut url = self.origin.clone();
+        {
+            let mut path = url.path_segments_mut().map_err(|_| SourceError::Unavailable)?;
+            path.clear();
+            for segment in segments {
+                path.push(segment);
+            }
+        }
+        url.set_query(None);
+        if !query.is_empty() {
+            let mut pairs = url.query_pairs_mut();
+            for (k, v) in query {
+                pairs.append_pair(k, v);
+            }
+        }
+        Ok(url)
+    }
+
+    async fn get_segments<T: DeserializeOwned>(
+        &self,
+        segments: &[&str],
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<T, SourceError> {
+        let url = self.build_url(segments, &[])?;
+        self.get_json(url, token, deadline).await
+    }
+
+    async fn paged_links_segments<P: LinkPage>(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> (Vec<P::Item>, Option<SourceError>) {
+        let Ok(first_url) = self.build_url(segments, query) else {
+            return (Vec::new(), Some(SourceError::Unavailable));
+        };
+        self.paged_links_from_url::<P>(first_url, token, deadline)
+            .await
+    }
+
     /// Standard DigitalOcean page-based pagination (`?per_page=200&page=1` following
     /// `links.pages.next` with same-origin SSRF validation, cycle detection, and `meta.total`
     /// completeness verification).
@@ -292,9 +338,19 @@ impl DigitaloceanClient {
         token: &AccessToken,
         deadline: Instant,
     ) -> (Vec<P::Item>, Option<SourceError>) {
-        let Ok(mut next_url) = self.origin.join(first_path) else {
+        let Ok(first_url) = self.origin.join(first_path) else {
             return (Vec::new(), Some(SourceError::Unavailable));
         };
+        self.paged_links_from_url::<P>(first_url, token, deadline)
+            .await
+    }
+
+    async fn paged_links_from_url<P: LinkPage>(
+        &self,
+        mut next_url: Url,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> (Vec<P::Item>, Option<SourceError>) {
         let mut items = Vec::new();
         let mut visited: BTreeSet<String> = BTreeSet::new();
         let mut pages_read = 0_usize;
@@ -677,9 +733,11 @@ impl DigitaloceanClient {
             .await;
         inputs.vpcs_error = err;
         for raw in raw_vpcs {
+            let per_page = MAX_PER_PAGE.to_string();
             let (raw_members, merr) = self
-                .paged_links::<VpcMembersPage>(
-                    &format!("v2/vpcs/{}/members?per_page={MAX_PER_PAGE}&page=1", raw.id),
+                .paged_links_segments::<VpcMembersPage>(
+                    &["v2", "vpcs", &raw.id, "members"],
+                    &[("per_page", &per_page), ("page", "1")],
                     token,
                     deadline,
                 )
@@ -749,8 +807,8 @@ impl DigitaloceanClient {
             Ok(env) => {
                 for raw in env.databases {
                     let (firewall_rules, firewall_error) = match self
-                        .get_path::<DatabaseFirewallEnvelope>(
-                            &format!("v2/databases/{}/firewall", raw.id),
+                        .get_segments::<DatabaseFirewallEnvelope>(
+                            &["v2", "databases", &raw.id, "firewall"],
                             token,
                             deadline,
                         )
@@ -772,8 +830,8 @@ impl DigitaloceanClient {
                     };
 
                     let (cfg, config_error) = match self
-                        .get_path::<DatabaseConfigEnvelope>(
-                            &format!("v2/databases/{}/config", raw.id),
+                        .get_segments::<DatabaseConfigEnvelope>(
+                            &["v2", "databases", &raw.id, "config"],
                             token,
                             deadline,
                         )
@@ -784,8 +842,8 @@ impl DigitaloceanClient {
                     };
 
                     let (backups, backups_error) = match self
-                        .get_path::<DatabaseBackupsEnvelope>(
-                            &format!("v2/databases/{}/backups", raw.id),
+                        .get_segments::<DatabaseBackupsEnvelope>(
+                            &["v2", "databases", &raw.id, "backups"],
                             token,
                             deadline,
                         )
@@ -807,8 +865,8 @@ impl DigitaloceanClient {
                     };
 
                     let (logsinks, logsink_error) = match self
-                        .get_path::<DatabaseLogsinksEnvelope>(
-                            &format!("v2/databases/{}/logsink", raw.id),
+                        .get_segments::<DatabaseLogsinksEnvelope>(
+                            &["v2", "databases", &raw.id, "logsink"],
                             token,
                             deadline,
                         )
@@ -915,8 +973,8 @@ impl DigitaloceanClient {
         inputs.doks_error = err;
         for c in raw_doks {
             let upgrades = match self
-                .get_path::<DoksUpgradesEnvelope>(
-                    &format!("v2/kubernetes/clusters/{}/upgrades", c.id),
+                .get_segments::<DoksUpgradesEnvelope>(
+                    &["v2", "kubernetes", "clusters", &c.id, "upgrades"],
                     token,
                     deadline,
                 )
@@ -1213,8 +1271,8 @@ impl DigitaloceanClient {
         inputs.microvms_error = err;
         for vm in raw_vms {
             match self
-                .get_path::<MicroVmTokensEnvelope>(
-                    &format!("v2/microvms/{}/access_tokens", vm.id),
+                .get_segments::<MicroVmTokensEnvelope>(
+                    &["v2", "microvms", &vm.id, "access_tokens"],
                     token,
                     deadline,
                 )
@@ -1323,11 +1381,19 @@ impl DigitaloceanClient {
                         if !seen_findings.insert(key.clone()) {
                             continue;
                         }
+                        let per_page = MAX_PER_PAGE.to_string();
                         let (resources, rerr) = if !scan_id.is_empty() && !key.is_empty() {
-                            self.paged_links::<CspmAffectedResourcesPage>(
-                                &format!(
-                                    "v2/security/scans/{scan_id}/findings/{key}/affected_resources?per_page={MAX_PER_PAGE}&page=1"
-                                ),
+                            self.paged_links_segments::<CspmAffectedResourcesPage>(
+                                &[
+                                    "v2",
+                                    "security",
+                                    "scans",
+                                    scan_id,
+                                    "findings",
+                                    &key,
+                                    "affected_resources",
+                                ],
+                                &[("per_page", &per_page), ("page", "1")],
                                 token,
                                 deadline,
                             )

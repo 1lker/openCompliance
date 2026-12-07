@@ -417,8 +417,12 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::SourceUnavailable),
             },
-            Failure::TokenUnreadable | Failure::TokenRefused | Failure::NoScope => HealthChange {
+            Failure::TokenUnreadable | Failure::TokenRefused => HealthChange {
                 state: HealthState::Revoked,
+                reason: None,
+            },
+            Failure::NoScope => HealthChange {
+                state: HealthState::Degraded,
                 reason: Some(CoverageReason::MissingPermission),
             },
         };
@@ -426,7 +430,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     match inputs.primary_error() {
         Some(SourceError::Authentication) => HealthChange {
             state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
+            reason: None,
         },
         Some(error) => HealthChange {
             state: HealthState::Degraded,
@@ -849,7 +853,15 @@ pub(crate) async fn persist_run(
     let mut all_complete = collected.failure.is_none();
     for result in &results {
         let check_id = check_store::record(connection, workspace, result).await?;
-        if result.collection().coverage.state() != CoverageState::Complete {
+        let cov = &result.collection().coverage;
+        if cov.state() != CoverageState::Complete
+            && !cov.reasons().iter().all(|r| {
+                matches!(
+                    r,
+                    CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+                )
+            })
+        {
             all_complete = false;
         }
         recorded_checks.push(TestResult {

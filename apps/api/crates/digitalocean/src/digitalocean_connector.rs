@@ -306,7 +306,7 @@ pub(crate) async fn collect_for_stored(
             failure: Some(Failure::TokenUnreadable),
             health: HealthChange {
                 state: HealthState::Revoked,
-                reason: Some(CoverageReason::MissingPermission),
+                reason: None,
             },
             detected_plan: None,
         };
@@ -359,7 +359,7 @@ pub(crate) async fn collect_for_stored(
     let health = match failure {
         Some(Failure::TokenUnreadable | Failure::TokenRefused) => HealthChange {
             state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
+            reason: None,
         },
         Some(Failure::NoScope) => HealthChange {
             state: HealthState::Degraded,
@@ -450,7 +450,15 @@ pub(crate) async fn store_collected_run(
 
     for result in &results {
         let check_id = contract_store::record(conn, write.workspace, result).await?;
-        if result.collection().coverage.state() != CoverageState::Complete {
+        let cov = &result.collection().coverage;
+        if cov.state() != CoverageState::Complete
+            && !cov.reasons().iter().all(|r| {
+                matches!(
+                    r,
+                    CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+                )
+            })
+        {
             all_complete = false;
         }
         recorded_checks.push(RunCheck {

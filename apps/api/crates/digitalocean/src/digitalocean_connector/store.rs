@@ -182,7 +182,8 @@ pub async fn disconnect(conn: &mut PgConnection, workspace: &str) -> Result<bool
         .await?;
     sqlx::query(
         "UPDATE digitalocean_check_schedules
-         SET enabled = false, updated_at = statement_timestamp()
+         SET enabled = false, lease_until = NULL, claim_fence = claim_fence + 1,
+             updated_at = statement_timestamp()
          WHERE workspace_id = $1",
     )
     .bind(workspace)

@@ -201,9 +201,14 @@ impl MongodbAtlas {
         url.set_query(None);
 
         let mut attempts = 0usize;
+        let mut saw_rate_limit = false;
         loop {
             if Instant::now() >= deadline {
-                return Err(SourceError::RateLimited);
+                return Err(if saw_rate_limit {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
             }
             let response = self
                 .client
@@ -218,6 +223,7 @@ impl MongodbAtlas {
 
             let status = response.status();
             if status == StatusCode::TOO_MANY_REQUESTS {
+                saw_rate_limit = true;
                 if attempts >= MAX_RATE_LIMIT_RETRIES {
                     return Err(SourceError::RateLimited);
                 }
@@ -269,9 +275,14 @@ impl MongodbAtlas {
     ) -> Result<Vec<u8>, SourceError> {
         let auth = token.header_value()?;
         let mut attempts = 0usize;
+        let mut saw_rate_limit = false;
         loop {
             if Instant::now() >= deadline {
-                return Err(SourceError::RateLimited);
+                return Err(if saw_rate_limit {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
             }
             let response = self
                 .client
@@ -284,6 +295,7 @@ impl MongodbAtlas {
 
             let status = response.status();
             if status == StatusCode::TOO_MANY_REQUESTS {
+                saw_rate_limit = true;
                 if attempts >= MAX_RATE_LIMIT_RETRIES {
                     return Err(SourceError::RateLimited);
                 }
@@ -383,17 +395,20 @@ impl MongodbAtlas {
                 .any(|link| link.rel.eq_ignore_ascii_case("next"));
             items.extend(page.results);
 
-            let total_remaining = page
+            let total_short = page
                 .total_count
-                .is_some_and(|total| (items.len() as u64) < total && page_count > 0);
+                .is_some_and(|total| (items.len() as u64) < total);
+            let total_satisfied = page
+                .total_count
+                .is_some_and(|total| (items.len() as u64) >= total);
 
-            if has_next && page_count == 0 {
+            if (has_next || total_short) && page_count == 0 {
                 return Listing {
                     items,
                     error: Some(SourceError::PaginationGap),
                 };
             }
-            if !has_next && !total_remaining && page_count < ITEMS_PER_PAGE {
+            if !has_next && !total_short && (total_satisfied || page_count < ITEMS_PER_PAGE) {
                 return Listing { items, error: None };
             }
             if page_num == MAX_PAGES {
