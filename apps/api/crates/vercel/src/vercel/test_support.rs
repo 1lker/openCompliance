@@ -101,7 +101,8 @@ pub fn token_file() -> (tempfile::TempDir, PathBuf) {
     (directory, path)
 }
 
-/// Complete operator settings for all four parameterized Vercel rules.
+/// Complete operator settings for all six parameterized Vercel rules (`exempt_env_keys` starts
+/// empty with no invented default).
 pub fn configured_settings() -> RuleSettings {
     RuleSettings {
         owner_count: Settings::defaults(PARAMETERS[0].parameters).with(
@@ -116,6 +117,8 @@ pub fn configured_settings() -> RuleSettings {
         ),
         tls_certs: Settings::defaults(PARAMETERS[3].parameters)
             .with(MIN_CERT_DAYS_REMAINING.key, SettingValue::Days { days: 14 }),
+        env_readable: Settings::defaults(PARAMETERS[4].parameters),
+        prod_secrets: Settings::defaults(PARAMETERS[5].parameters),
     }
 }
 

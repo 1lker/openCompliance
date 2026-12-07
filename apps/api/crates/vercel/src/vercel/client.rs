@@ -11,7 +11,7 @@ use std::{
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use tokio::time::Instant;
 use url::Url;
@@ -207,6 +207,16 @@ fn parse_targets(value: Option<Value>) -> Vec<String> {
     targets
 }
 
+/// Deserializes optional wire fields so both omitted keys and explicit JSON `null` decode to
+/// `T::default()`. Required collection wrappers never use this helper.
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Deserialize)]
 struct RawTeam {
     id: String,
@@ -252,11 +262,16 @@ struct RawSamlConnection {
     status: Option<String>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v3/teams/{teamId}/members`), `members` is a required
+/// top-level collection while `emailInviteCodes` is optional.
 #[derive(Deserialize)]
 struct RawMembersPage {
-    #[serde(default)]
     members: Vec<RawMember>,
-    #[serde(default, rename = "emailInviteCodes")]
+    #[serde(
+        default,
+        rename = "emailInviteCodes",
+        deserialize_with = "deserialize_null_default"
+    )]
     email_invite_codes: Vec<RawEmailInvite>,
     #[serde(default)]
     pagination: Option<RawPagination>,
@@ -272,7 +287,7 @@ struct RawMember {
     #[serde(default)]
     name: Option<String>,
     role: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     confirmed: bool,
     #[serde(default, rename = "membershipSource")]
     membership_source: Option<String>,
@@ -289,9 +304,9 @@ struct RawEmailInvite {
     expired: Option<bool>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v1/drains`), `drains` is a required top-level array.
 #[derive(Deserialize)]
 struct RawDrainsResponse {
-    #[serde(default)]
     drains: Vec<RawDrain>,
 }
 
@@ -329,9 +344,10 @@ struct RawDrainDeliveryStats {
     failures: Option<u64>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v10/projects`), `projects` is required on paginated
+/// object responses.
 #[derive(Deserialize)]
 struct RawProjectsPage {
-    #[serde(default)]
     projects: Vec<RawProject>,
     #[serde(default)]
     pagination: Option<RawPagination>,
@@ -391,15 +407,15 @@ struct RawFirewallConfig {
     firewall_enabled: Option<bool>,
     #[serde(default, rename = "botIdEnabled")]
     bot_id_enabled: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     rules: Vec<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     ips: Vec<Value>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v8/certs`), `certs` is a required top-level array.
 #[derive(Deserialize)]
 struct RawCertsPage {
-    #[serde(default)]
     certs: Vec<RawCert>,
     #[serde(default)]
     pagination: Option<RawPagination>,
@@ -408,7 +424,7 @@ struct RawCertsPage {
 #[derive(Deserialize)]
 struct RawCert {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     cns: Vec<String>,
     #[serde(default, rename = "createdAt")]
     created_at: Option<Value>,
@@ -418,9 +434,10 @@ struct RawCert {
     auto_renew: Option<bool>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v9/projects/{idOrName}/domains`), `domains` is a
+/// required top-level array on every response variant.
 #[derive(Deserialize)]
 struct RawDomainsPage {
-    #[serde(default)]
     domains: Vec<RawDomain>,
     #[serde(default)]
     pagination: Option<RawPagination>,
@@ -429,15 +446,19 @@ struct RawDomainsPage {
 #[derive(Deserialize)]
 struct RawDomain {
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     verified: bool,
 }
 
 /// Metadata-only decoding for environment variables. Intentionally omits any `value` field so
 /// variable values are discarded during deserialization and never enter memory.
+/// Per https://openapi.vercel.sh/ (`GET /v10/projects/{idOrName}/env`), `id` is optional
+/// (`required: ["key", "securityIssues", "type", "value"]`), so omitted or `null` `id` is
+/// accepted and preserved as `None`.
 #[derive(Deserialize)]
 struct RawEnvMetadata {
-    id: String,
+    #[serde(default)]
+    id: Option<String>,
     key: String,
     #[serde(default, rename = "type")]
     env_type: Option<String>,
@@ -447,12 +468,20 @@ struct RawEnvMetadata {
     target: Option<Value>,
     #[serde(default)]
     system: Option<bool>,
-    #[serde(default, rename = "securityIssues")]
+    #[serde(
+        default,
+        rename = "securityIssues",
+        deserialize_with = "deserialize_null_default"
+    )]
     security_issues: Vec<String>,
 }
 
 impl From<RawEnvMetadata> for EnvVarMetadata {
     fn from(raw: RawEnvMetadata) -> Self {
+        let id = raw
+            .id
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
         let mut issues: Vec<String> = raw
             .security_issues
             .into_iter()
@@ -462,7 +491,7 @@ impl From<RawEnvMetadata> for EnvVarMetadata {
         issues.sort_unstable();
         issues.dedup();
         Self {
-            id: raw.id,
+            id,
             key: raw.key,
             env_type: raw.env_type,
             visibility: raw.visibility,
@@ -473,9 +502,13 @@ impl From<RawEnvMetadata> for EnvVarMetadata {
     }
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v10/projects/{idOrName}/env`), the 200 response is a
+/// `oneOf` between paginated/list wrappers (`{ envs, pagination }` and
+/// `{ envs, hiddenProductionEnvCount }`) and a single-variable object without `envs`. Requiring
+/// `envs` rejects both the single-object variant and any unexpected/missing-wrapper JSON object
+/// as `SourceError::InvalidResponse` (`insufficient_evidence`, never a false `passed`).
 #[derive(Deserialize)]
 struct RawProjectEnvPage {
-    #[serde(default)]
     envs: Vec<RawEnvMetadata>,
     #[serde(default, rename = "hiddenProductionEnvCount")]
     hidden_production_env_count: Option<u64>,
@@ -483,9 +516,9 @@ struct RawProjectEnvPage {
     pagination: Option<RawPagination>,
 }
 
+/// Per https://openapi.vercel.sh/ (`GET /v1/env`), `data` is a required top-level array.
 #[derive(Deserialize)]
 struct RawSharedEnvPage {
-    #[serde(default, alias = "envs")]
     data: Vec<RawEnvMetadata>,
     #[serde(default)]
     pagination: Option<RawPagination>,

@@ -287,7 +287,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             version: ENV_NO_READABLE_SECRETS.version,
             checks: "Reads project environment variable metadata with decrypt=false and team shared environment variable metadata without ever reading or storing values. Flags readable-secret security issues, plaintext variables and credential-named variables not stored as write-only secrets.",
             passes_when: "All project and shared environment variable metadata was read in full with zero hidden production variables and no flagged readable or plaintext secret.",
-            fails_when: "Any non-system variable carries readable-secret in securityIssues, uses type plain, or has a credential-like key stored readable instead of sensitive/secret.",
+            fails_when: "Any non-system non-exempt variable carries readable-secret in securityIssues, uses type plain, or has a non-public-prefix credential-like key stored readable instead of sensitive/secret.",
             insufficient_when: "Projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
         }],
     },
@@ -297,10 +297,10 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Enable Separate Production Secret Values under Team Settings > Security & Privacy, split any Secret targeting both production and preview or development into separate entries, and rotate the shared secret.",
         versions: &[RuleVersion {
             version: PRODUCTION_SECRETS_SEPARATED.version,
-            checks: "Reads team policy metadata and project and shared environment variable metadata (always with decrypt=false, never storing values) to verify that no secret or sensitive variable spans production together with preview or development targets.",
-            passes_when: "Team metadata and all project and shared environment variable metadata were read in full with zero hidden production variables and no secret variable shared across production and non-production targets.",
-            fails_when: "Any secret or sensitive variable carries flags-secret-needs-split or targets production together with preview or development.",
-            insufficient_when: "Team metadata, projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), or hiddenProductionEnvCount is greater than zero.",
+            checks: "Reads team disjunctiveProductionSecretPolicy and project and shared environment variable metadata (always with decrypt=false, never storing values) to verify that Separate Production Secret Values is enabled on team plans and no non-exempt secret variable spans production together with preview or development targets.",
+            passes_when: "Team disjunctiveProductionSecretPolicy is 'on', all project and shared environment variable metadata was read in full with zero hidden production variables, and no non-exempt secret variable is shared across production and non-production targets.",
+            fails_when: "Team disjunctiveProductionSecretPolicy is not 'on' on a team plan, or any non-exempt secret or sensitive variable carries flags-secret-needs-split or targets production together with preview or development.",
+            insufficient_when: "Team metadata, projects, project environment variables or shared environment variables could not be read in full (for example HTTP 403 missing projectEnvVars:list,read or sharedEnvVars:list,read), hiddenProductionEnvCount is greater than zero, or disjunctiveProductionSecretPolicy is absent (including on Hobby personal accounts).",
         }],
     },
 ];
@@ -313,6 +313,26 @@ fn valid_project_ref(name: &str) -> bool {
         && trimmed
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
+/// Validates an environment variable key name in `exempt_env_keys`.
+fn valid_env_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 128
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Validates one entry of `exempt_env_keys`: `project:KEY` (project ID or name), `shared:KEY`,
+/// or a bare `KEY`.
+fn valid_exempt_env_key(entry: &str) -> bool {
+    let trimmed = entry.trim();
+    if let Some((scope, key)) = trimmed.split_once(':') {
+        valid_project_ref(scope) && valid_env_key(key)
+    } else {
+        valid_env_key(trimmed)
+    }
 }
 
 /// Allowed minimum and maximum confirmed team Owners. No maximum is stated in Vercel's docs, so
@@ -366,13 +386,29 @@ pub const MIN_CERT_DAYS_REMAINING: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// Operator-approved environment variable keys exempt from secret-marking or
+/// production-separation findings (`project:KEY`, `shared:KEY`, or bare `KEY`). Starts empty
+/// (no invented defaults) per the IAN-393 contract.
+pub const EXEMPT_ENV_KEYS: Parameter = Parameter {
+    key: "exempt_env_keys",
+    label: "Exempt environment variable keys",
+    description: "Optional project:KEY (project ID or name), shared:KEY, or bare KEY entries accepted as non-secret Config variables or permitted to span environments.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_exempt_env_key,
+    name_hint: "project:KEY, shared:KEY, or KEY",
+    ignore_case: true,
+};
+
 const OWNER_COUNT_PARAMS: [Parameter; 1] = [OWNER_COUNT_RANGE];
 const LEAVER_PARAMS: [Parameter; 1] = [LEAVER_GRACE_DAYS];
 const PREVIEW_PARAMS: [Parameter; 1] = [PUBLIC_PREVIEW_PROJECTS];
 const TLS_CERT_PARAMS: [Parameter; 1] = [MIN_CERT_DAYS_REMAINING];
+const ENV_READABLE_PARAMS: [Parameter; 1] = [EXEMPT_ENV_KEYS];
+const PROD_SECRETS_PARAMS: [Parameter; 1] = [EXEMPT_ENV_KEYS];
 
-/// The test settings registered for the four parameterized Vercel rules.
-pub const PARAMETERS: [RuleParameters; 4] = [
+/// The test settings registered for the six parameterized Vercel rules.
+pub const PARAMETERS: [RuleParameters; 6] = [
     RuleParameters {
         rule_id: TEAM_OWNER_COUNT.id,
         parameters: &OWNER_COUNT_PARAMS,
@@ -389,11 +425,19 @@ pub const PARAMETERS: [RuleParameters; 4] = [
         rule_id: TLS_CERTIFICATES_VALID.id,
         parameters: &TLS_CERT_PARAMS,
     },
+    RuleParameters {
+        rule_id: ENV_NO_READABLE_SECRETS.id,
+        parameters: &ENV_READABLE_PARAMS,
+    },
+    RuleParameters {
+        rule_id: PRODUCTION_SECRETS_SEPARATED.id,
+        parameters: &PROD_SECRETS_PARAMS,
+    },
 ];
 
-/// The replay judges matching [`PARAMETERS`]. Only these four rules carry settings and judged
+/// The replay judges matching [`PARAMETERS`]. Only these six rules carry settings and judged
 /// inputs in their recorded checks.
-pub const JUDGES: [Judge; 4] = [
+pub const JUDGES: [Judge; 6] = [
     Judge {
         rule_id: TEAM_OWNER_COUNT.id,
         rule_version: TEAM_OWNER_COUNT.version,
@@ -413,6 +457,16 @@ pub const JUDGES: [Judge; 4] = [
         rule_id: TLS_CERTIFICATES_VALID.id,
         rule_version: TLS_CERTIFICATES_VALID.version,
         judge: judge_tls_certs,
+    },
+    Judge {
+        rule_id: ENV_NO_READABLE_SECRETS.id,
+        rule_version: ENV_NO_READABLE_SECRETS.version,
+        judge: judge_env_readable,
+    },
+    Judge {
+        rule_id: PRODUCTION_SECRETS_SEPARATED.id,
+        rule_version: PRODUCTION_SECRETS_SEPARATED.version,
+        judge: judge_production_secrets,
     },
 ];
 
@@ -501,13 +555,15 @@ pub struct CheckSummary {
     pub coverage_reasons: Vec<CoverageReason>,
 }
 
-/// Resolved settings for all four parameterized Vercel rules.
+/// Resolved settings for all six parameterized Vercel rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleSettings {
     pub owner_count: Settings,
     pub leavers: Settings,
     pub preview_protection: Settings,
     pub tls_certs: Settings,
+    pub env_readable: Settings,
+    pub prod_secrets: Settings,
 }
 
 impl RuleSettings {
@@ -517,6 +573,8 @@ impl RuleSettings {
             leavers: Settings::defaults(&LEAVER_PARAMS),
             preview_protection: Settings::defaults(&PREVIEW_PARAMS),
             tls_certs: Settings::defaults(&TLS_CERT_PARAMS),
+            env_readable: Settings::defaults(&ENV_READABLE_PARAMS),
+            prod_secrets: Settings::defaults(&PROD_SECRETS_PARAMS),
         }
     }
 
@@ -529,11 +587,15 @@ impl RuleSettings {
         let preview_protection =
             test_settings::resolve(connection, workspace, &PARAMETERS[2]).await?;
         let tls_certs = test_settings::resolve(connection, workspace, &PARAMETERS[3]).await?;
+        let env_readable = test_settings::resolve(connection, workspace, &PARAMETERS[4]).await?;
+        let prod_secrets = test_settings::resolve(connection, workspace, &PARAMETERS[5]).await?;
         Ok(Self {
             owner_count,
             leavers,
             preview_protection,
             tls_certs,
+            env_readable,
+            prod_secrets,
         })
     }
 
@@ -543,6 +605,8 @@ impl RuleSettings {
             leavers: self.leavers.all().to_vec(),
             preview_protection: self.preview_protection.all().to_vec(),
             tls_certs: self.tls_certs.all().to_vec(),
+            env_readable: self.env_readable.all().to_vec(),
+            prod_secrets: self.prod_secrets.all().to_vec(),
         }
     }
 }
@@ -555,6 +619,10 @@ pub struct RecordedSettings {
     pub leavers: Vec<Setting>,
     pub preview_protection: Vec<Setting>,
     pub tls_certs: Vec<Setting>,
+    #[serde(default)]
+    pub env_readable: Vec<Setting>,
+    #[serde(default)]
+    pub prod_secrets: Vec<Setting>,
 }
 
 impl RecordedSettings {
@@ -564,6 +632,16 @@ impl RecordedSettings {
             leavers: Settings::new(self.leavers.clone()),
             preview_protection: Settings::new(self.preview_protection.clone()),
             tls_certs: Settings::new(self.tls_certs.clone()),
+            env_readable: if self.env_readable.is_empty() {
+                Settings::defaults(&ENV_READABLE_PARAMS)
+            } else {
+                Settings::new(self.env_readable.clone())
+            },
+            prod_secrets: if self.prod_secrets.is_empty() {
+                Settings::defaults(&PROD_SECRETS_PARAMS)
+            } else {
+                Settings::new(self.prod_secrets.clone())
+            },
         }
     }
 }
@@ -739,11 +817,12 @@ pub struct Certificate {
 }
 
 /// Metadata only for one project or shared environment variable. Values are never deserialized,
-/// kept or recorded.
+/// kept or recorded. `id` is optional per https://openapi.vercel.sh/ (`GET /v10/projects/{idOrName}/env`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnvVarMetadata {
-    pub id: String,
+    #[serde(default)]
+    pub id: Option<String>,
     pub key: String,
     pub env_type: Option<String>,
     pub visibility: Option<String>,
@@ -870,8 +949,8 @@ pub fn evaluate_all(
         eval_preview_deployment_protection(&ctx, inputs, &settings.preview_protection),
         eval_git_fork_protection(&ctx, inputs),
         eval_tls_certificates_valid(&ctx, inputs, &settings.tls_certs),
-        eval_env_no_readable_secrets(&ctx, inputs),
-        eval_production_secrets_separated(&ctx, inputs),
+        eval_env_no_readable_secrets(&ctx, inputs, &settings.env_readable),
+        eval_production_secrets_separated(&ctx, inputs, &settings.prod_secrets),
     ]
 }
 
@@ -1295,6 +1374,28 @@ fn eval_team_owner_count(
         .with_settings(settings.clone());
     }
     let members = dedup_members(&inputs.members);
+    // A Pro or Enterprise team always has at least one member
+    // (https://vercel.com/docs/rbac/access-roles); an empty list is incomplete evidence.
+    if members.is_empty() {
+        let judged = OwnerCountInputs::default();
+        return CheckResult::new(
+            ctx.collection(
+                TEAM_OWNER_COUNT,
+                scope,
+                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            ),
+            ContractOutcome::InsufficientEvidence,
+            vec![ctx.observation(
+                "evidence-gap-empty-members",
+                "Evidence gap",
+                "Vercel returned no team members, so the team Owner count cannot be established.",
+                SOURCE,
+            )],
+            description,
+        )
+        .with_judged(serde_json::to_value(judged).unwrap_or_default())
+        .with_settings(settings.clone());
+    }
     let confirmed: Vec<&TeamMember> = members
         .into_iter()
         .filter(|member| member.confirmed)
@@ -1378,6 +1479,7 @@ enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+    ProviderEmailMissing,
 }
 
 impl LeaverStanding {
@@ -1388,7 +1490,11 @@ impl LeaverStanding {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
+            Self::GraceNotSet
+                | Self::NoEndDate
+                | Self::NoWorkEmail
+                | Self::Ambiguous
+                | Self::ProviderEmailMissing
         )
     }
 
@@ -1414,7 +1520,7 @@ struct MatchedIdentity {
 
 struct EvaluatedLeaver<'a> {
     person: &'a Person,
-    matched: Option<MatchedIdentity>,
+    matched: Vec<MatchedIdentity>,
     standing: LeaverStanding,
 }
 
@@ -1619,7 +1725,14 @@ fn eval_leavers_removed(
             )],
         );
     }
+    // Per https://openapi.vercel.sh/ (`GET /v3/teams/{teamId}/members`), Vercel has no
+    // suspended-member state: every active/pending team member and every unexpired
+    // `emailInviteCodes` entry represents live or pending access, so multiple Vercel records
+    // matching one HR leaver's email confirm unremoved access rather than ambiguity.
+    // `emailInviteCodes[].email` is optional in the OpenAPI schema; records lacking a non-empty
+    // email prevent confirming that an unmatched leaver was removed.
     let mut by_email: BTreeMap<String, Vec<MatchedIdentity>> = BTreeMap::new();
+    let mut missing_email_ids: Vec<String> = Vec::new();
     for member in &members {
         if let Some(email) = member
             .email
@@ -1632,6 +1745,8 @@ fn eval_leavers_removed(
                 kind: "member",
                 role: member.role.clone(),
             });
+        } else {
+            missing_email_ids.push(format!("member:{}", member.uid));
         }
     }
     let mut invites_by_id: BTreeMap<&str, &EmailInvite> = BTreeMap::new();
@@ -1653,14 +1768,19 @@ fn eval_leavers_removed(
                 kind: "pending invitation",
                 role: invite.role.clone().unwrap_or_else(|| "unknown".to_owned()),
             });
+        } else {
+            missing_email_ids.push(format!("invite:{}", invite.id));
         }
     }
-    let mut holders: BTreeMap<String, usize> = BTreeMap::new();
+    missing_email_ids.sort();
+    let has_missing_email = !missing_email_ids.is_empty();
+
+    // Reserve `Ambiguous` for HR-side collisions (multiple HR roster people sharing one work
+    // email), matching `supabase/rules.rs`.
+    let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &snapshot.roster.people {
-        if let Some(key) = person.key(MatchKey::WorkEmail)
-            && let Some([identity]) = by_email.get(&key).map(Vec::as_slice)
-        {
-            let count = holders.entry(identity.id.clone()).or_default();
+        if let Some(key) = person.key(MatchKey::WorkEmail) {
+            let count = hr_email_counts.entry(key).or_default();
             *count = count.saturating_add(1);
         }
     }
@@ -1675,27 +1795,26 @@ fn eval_leavers_removed(
             let Some(key) = person.key(MatchKey::WorkEmail) else {
                 return EvaluatedLeaver {
                     person,
-                    matched: None,
+                    matched: Vec::new(),
                     standing: LeaverStanding::NoWorkEmail,
                 };
             };
-            let matched = match by_email.get(&key).map(Vec::as_slice).unwrap_or_default() {
-                [] => None,
-                [one] => Some(one.clone()),
-                _ => {
-                    return EvaluatedLeaver {
-                        person,
-                        matched: None,
-                        standing: LeaverStanding::Ambiguous,
-                    };
+            if hr_email_counts.get(&key).copied().unwrap_or_default() > 1 {
+                return EvaluatedLeaver {
+                    person,
+                    matched: Vec::new(),
+                    standing: LeaverStanding::Ambiguous,
+                };
+            }
+            let matched = by_email.get(&key).cloned().unwrap_or_default();
+            let standing = if matched.is_empty() {
+                if has_missing_email {
+                    LeaverStanding::ProviderEmailMissing
+                } else {
+                    LeaverStanding::Removed
                 }
-            };
-            let standing = match &matched {
-                None => LeaverStanding::Removed,
-                Some(identity) if holders.get(&identity.id).copied().unwrap_or_default() > 1 => {
-                    LeaverStanding::Ambiguous
-                }
-                Some(_) => still_present_standing(person.end_date, grace, today),
+            } else {
+                still_present_standing(person.end_date, grace, today)
             };
             EvaluatedLeaver {
                 person,
@@ -1727,7 +1846,10 @@ fn eval_leavers_removed(
     for leaver in &evaluated {
         match leaver.standing {
             LeaverStanding::Removed => judged.passed = judged.passed.saturating_add(1),
-            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
+            LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::NoEndDate
+            | LeaverStanding::ProviderEmailMissing => {
                 judged.undecided = judged.undecided.saturating_add(1)
             }
             LeaverStanding::ActiveAfterGrace
@@ -1744,11 +1866,13 @@ fn eval_leavers_removed(
         .iter()
         .filter(|leaver| leaver.standing == LeaverStanding::GraceNotSet)
         .count();
-    let coverage = if waiting > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
-    } else {
-        Coverage::complete()
-    };
+    let mut coverage = Coverage::complete();
+    if waiting > 0 {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+    }
+    if has_missing_email {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
     let outcome = leaver_verdict(evaluated.iter().map(|leaver| leaver.standing));
     let source_hr = hr_source_name(snapshot.provider);
     let count = |target: LeaverStanding| {
@@ -1796,6 +1920,29 @@ fn eval_leavers_removed(
             "Open Compliance test settings",
         ));
     }
+    if has_missing_email {
+        let listed = missing_email_ids
+            .iter()
+            .take(5)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let more = missing_email_ids.len().saturating_sub(5);
+        let suffix = if more > 0 {
+            format!(" (+{more} more)")
+        } else {
+            String::new()
+        };
+        base.push(ctx.observation(
+            "evidence-gap-missing-email",
+            "Evidence gap",
+            format!(
+                "{} active/pending Vercel team member(s) or unexpired invitation(s) lacked a non-empty email ({listed}{suffix}), so unmatched leavers cannot be confirmed removed.",
+                missing_email_ids.len(),
+            ),
+            SOURCE,
+        ));
+    }
     let item_facts: Vec<Observation> = evaluated
         .iter()
         .map(|leaver| {
@@ -1808,15 +1955,21 @@ fn eval_leavers_removed(
                 || "with no end date recorded".to_owned(),
                 |end| format!("on {}", end.format("%-d %b %Y")),
             );
-            let matched_text = leaver.matched.as_ref().map_or_else(
-                || "No Vercel membership or active invite".to_owned(),
-                |identity| {
-                    format!(
-                        "Vercel {} {} (role {})",
-                        identity.kind, identity.id, identity.role
-                    )
-                },
-            );
+            let matched_text = if leaver.matched.is_empty() {
+                "No Vercel membership or active invite".to_owned()
+            } else {
+                leaver
+                    .matched
+                    .iter()
+                    .map(|identity| {
+                        format!(
+                            "Vercel {} {} (role {})",
+                            identity.kind, identity.id, identity.role
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             let (label, detail) = match leaver.standing {
                 LeaverStanding::ActiveAfterGrace => (
                     "Still has Vercel access",
@@ -1856,7 +2009,16 @@ fn eval_leavers_removed(
                 ),
                 LeaverStanding::Ambiguous => (
                     "Undecided",
-                    format!("{email} left {end_text}, but matching Vercel identity is ambiguous."),
+                    format!(
+                        "{email} left {end_text}, but multiple people on the {source_hr} roster share this work email."
+                    ),
+                ),
+                LeaverStanding::ProviderEmailMissing => (
+                    "Undecided",
+                    format!(
+                        "{email} left {end_text}. No Vercel record matched this email, but {} Vercel member(s)/unexpired invite(s) lacked an email address.",
+                        missing_email_ids.len(),
+                    ),
                 ),
             };
             ctx.observation(
@@ -1938,6 +2100,10 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
         );
     }
     let Some(saml) = &team.saml else {
+        // Per https://openapi.vercel.sh/ (`GET /v2/teams/{teamId}`), `billing` is nullable and
+        // `billing.plan` enumerates `"hobby"`, `"pro"`, and `"enterprise"`. Only an explicit
+        // `"pro"` plan justifies `OutOfLicence` when `saml` is absent; absent or unknown plans
+        // classify as `SourceUnavailable`, matching `eval_audit_log_drain`.
         let (reason, label, detail) = if team.limited == Some(true)
             || plan.as_deref() == Some("enterprise")
         {
@@ -1950,12 +2116,20 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
                     plan_label(Some(team)),
                 ),
             )
-        } else {
+        } else if plan.as_deref() == Some("pro") {
             (
                 CoverageReason::OutOfLicence,
                 "Out of licence",
                 format!(
-                    "The saml object is absent on plan {}. On Pro, SAML SSO is a paid add-on and Viewer roles may also omit {SAML_CONFIG_READ}.",
+                    "The saml object is absent on plan pro. On Pro, SAML SSO is a paid add-on and Viewer roles may also omit {SAML_CONFIG_READ}."
+                ),
+            )
+        } else {
+            (
+                CoverageReason::SourceUnavailable,
+                "Evidence gap",
+                format!(
+                    "Vercel team plan is {} and the saml object was not returned, so SAML SSO eligibility cannot be confirmed.",
                     plan_label(Some(team)),
                 ),
             )
@@ -2005,7 +2179,7 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
                     .unwrap_or("none"),
             ),
         )
-    } else {
+    } else if plan.as_deref() == Some("pro") {
         return CheckResult::new(
             ctx.collection(
                 SAML_SSO_ENFORCED,
@@ -2016,8 +2190,24 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
             vec![ctx.observation(
                 "saml-addon-unconfirmed",
                 "Out of licence",
+                "SAML SSO add-on state could not be confirmed on plan pro.",
+                SOURCE,
+            )],
+            description,
+        );
+    } else {
+        return CheckResult::new(
+            ctx.collection(
+                SAML_SSO_ENFORCED,
+                scope,
+                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            ),
+            ContractOutcome::InsufficientEvidence,
+            vec![ctx.observation(
+                "saml-plan-unknown",
+                "Evidence gap",
                 format!(
-                    "SAML SSO add-on state could not be confirmed on plan {}.",
+                    "Vercel team plan is {} and SAML SSO state was incomplete, so SAML SSO eligibility cannot be confirmed.",
                     plan_label(Some(team)),
                 ),
                 SOURCE,
@@ -2266,7 +2456,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     let mut enabled_count: usize = 0;
     let mut disabled_count: usize = 0;
     let mut unread_count: usize = 0;
-    let mut items = Vec::new();
+    let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
     let mut saw_permission_denied = false;
 
     for project in &projects {
@@ -2278,69 +2468,89 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                         saw_permission_denied = true;
                     }
                     gap_reasons.push(coverage_reason(error));
-                    items.push(ctx.error_observation(
-                        format!("project-{}", project.id),
-                        IP_BLOCKING_READ,
-                        &format!("active firewall config for project {}", project.name),
-                        error,
+                    prioritized_items.push((
+                        1,
+                        ctx.error_observation(
+                            format!("project-{}", project.id),
+                            IP_BLOCKING_READ,
+                            &format!("active firewall config for project {}", project.name),
+                            error,
+                        ),
                     ));
                 } else if let Some(config) = &read.config {
                     match config.firewall_enabled {
                         Some(true) => {
                             enabled_count = enabled_count.saturating_add(1);
-                            items.push(ctx.observation(
-                                format!("project-{}", project.id),
-                                format!("Project {}", project.name),
-                                format!(
-                                    "WAF enabled (active rules: {}, IP blocks: {}).",
-                                    config.rule_count, config.ip_count
+                            prioritized_items.push((
+                                2,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("Project {}", project.name),
+                                    format!(
+                                        "WAF enabled (active rules: {}, IP blocks: {}).",
+                                        config.rule_count, config.ip_count
+                                    ),
+                                    format!("{SOURCE}, project {}", project.id),
                                 ),
-                                format!("{SOURCE}, project {}", project.id),
                             ));
                         }
                         Some(false) => {
                             disabled_count = disabled_count.saturating_add(1);
-                            items.push(ctx.observation(
-                                format!("project-{}", project.id),
-                                format!("WAF disabled: {}", project.name),
-                                "Active firewall configuration reports firewallEnabled=false.",
-                                format!("{SOURCE}, project {}", project.id),
+                            prioritized_items.push((
+                                0,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("WAF disabled: {}", project.name),
+                                    "Active firewall configuration reports firewallEnabled=false.",
+                                    format!("{SOURCE}, project {}", project.id),
+                                ),
                             ));
                         }
                         None => {
                             unread_count = unread_count.saturating_add(1);
                             gap_reasons.push(CoverageReason::SourceUnavailable);
-                            items.push(ctx.observation(
-                                format!("project-{}", project.id),
-                                format!("WAF state omitted: {}", project.name),
-                                "Active firewall configuration did not report firewallEnabled.",
-                                format!("{SOURCE}, project {}", project.id),
+                            prioritized_items.push((
+                                1,
+                                ctx.observation(
+                                    format!("project-{}", project.id),
+                                    format!("WAF state omitted: {}", project.name),
+                                    "Active firewall configuration did not report firewallEnabled.",
+                                    format!("{SOURCE}, project {}", project.id),
+                                ),
                             ));
                         }
                     }
                 } else {
                     unread_count = unread_count.saturating_add(1);
                     gap_reasons.push(CoverageReason::SourceUnavailable);
-                    items.push(ctx.observation(
-                        format!("project-{}", project.id),
-                        format!("WAF unread: {}", project.name),
-                        "No active firewall configuration was returned for this project.",
-                        format!("{SOURCE}, project {}", project.id),
+                    prioritized_items.push((
+                        1,
+                        ctx.observation(
+                            format!("project-{}", project.id),
+                            format!("WAF unread: {}", project.name),
+                            "No active firewall configuration was returned for this project.",
+                            format!("{SOURCE}, project {}", project.id),
+                        ),
                     ));
                 }
             }
             None => {
                 unread_count = unread_count.saturating_add(1);
                 gap_reasons.push(CoverageReason::SourceUnavailable);
-                items.push(ctx.observation(
-                    format!("project-{}", project.id),
-                    format!("WAF unread: {}", project.name),
-                    "Active firewall configuration was not read for this project.",
-                    format!("{SOURCE}, project {}", project.id),
+                prioritized_items.push((
+                    1,
+                    ctx.observation(
+                        format!("project-{}", project.id),
+                        format!("WAF unread: {}", project.name),
+                        "Active firewall configuration was not read for this project.",
+                        format!("{SOURCE}, project {}", project.id),
+                    ),
                 ));
             }
         }
     }
+    prioritized_items.sort_by_key(|(priority, _)| *priority);
+    let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
     let observed_any = enabled_count > 0 || disabled_count > 0;
     let coverage = gap_reasons
         .into_iter()
@@ -2560,7 +2770,7 @@ fn eval_preview_deployment_protection(
             "Open Compliance test settings",
         ));
     }
-    let items: Vec<Observation> = projects
+    let mut prioritized_items: Vec<(u8, Observation)> = projects
         .iter()
         .map(|project| {
             let protected = project_protects_previews(project);
@@ -2571,36 +2781,46 @@ fn eval_preview_deployment_protection(
             let is_exempt = exempt
                 .as_deref()
                 .is_some_and(|names| PreviewProtectionInputs::is_exempt(names, &pref));
-            let detail = if protected {
-                format!(
-                    "Preview deployments protected (sso={:?}, password={:?}, passport={:?}, trustedIps={:?}).",
-                    project.sso_protection_type,
-                    project.password_protection_type,
-                    project.passport_protection_type,
-                    project.trusted_ips_protection_type,
+            let (priority, label, detail) = if protected {
+                (
+                    2,
+                    format!("Protected: {}", project.name),
+                    format!(
+                        "Preview deployments protected (sso={:?}, password={:?}, passport={:?}, trustedIps={:?}).",
+                        project.sso_protection_type,
+                        project.password_protection_type,
+                        project.passport_protection_type,
+                        project.trusted_ips_protection_type,
+                    ),
                 )
             } else if is_exempt {
-                "Preview deployments unprotected; project is listed in Public preview projects."
-                    .to_owned()
+                (
+                    1,
+                    format!("Exempt public preview: {}", project.name),
+                    "Preview deployments unprotected; project is listed in Public preview projects."
+                        .to_owned(),
+                )
             } else {
-                "Preview deployments are not protected by Vercel Authentication, Password Protection, Passport or Trusted IPs."
-                    .to_owned()
+                (
+                    0,
+                    format!("Unprotected preview: {}", project.name),
+                    "Preview deployments are not protected by Vercel Authentication, Password Protection, Passport or Trusted IPs."
+                        .to_owned(),
+                )
             };
-            let label = if protected {
-                format!("Protected: {}", project.name)
-            } else if is_exempt {
-                format!("Exempt public preview: {}", project.name)
-            } else {
-                format!("Unprotected preview: {}", project.name)
-            };
-            ctx.observation(
-                format!("project-{}", project.id),
-                label,
-                detail,
-                format!("{SOURCE}, project {}", project.id),
+            (
+                priority,
+                ctx.observation(
+                    format!("project-{}", project.id),
+                    label,
+                    detail,
+                    format!("{SOURCE}, project {}", project.id),
+                ),
             )
         })
         .collect();
+    prioritized_items.sort_by_key(|(priority, _)| *priority);
+    let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
     build_bounded(ctx, base, items, "projects", |observations| {
         CheckResult::new(
@@ -2669,41 +2889,52 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
     let mut protected_count: usize = 0;
     let mut disabled_count: usize = 0;
     let mut omitted_count: usize = 0;
-    let mut items = Vec::new();
+    let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
     for project in &git_projects {
         let repo = project.git_repo.as_deref().unwrap_or("unknown");
         match project.git_fork_protection {
             Some(true) => {
                 protected_count = protected_count.saturating_add(1);
-                items.push(ctx.observation(
-                    format!("project-{}", project.id),
-                    format!("Protected: {}", project.name),
-                    format!("Git repository {repo} has gitForkProtection enabled."),
-                    format!("{SOURCE}, project {}", project.id),
+                prioritized_items.push((
+                    2,
+                    ctx.observation(
+                        format!("project-{}", project.id),
+                        format!("Protected: {}", project.name),
+                        format!("Git repository {repo} has gitForkProtection enabled."),
+                        format!("{SOURCE}, project {}", project.id),
+                    ),
                 ));
             }
             Some(false) => {
                 disabled_count = disabled_count.saturating_add(1);
-                items.push(ctx.observation(
-                    format!("project-{}", project.id),
-                    format!("Unprotected fork deploys: {}", project.name),
-                    format!("Git repository {repo} has gitForkProtection disabled."),
-                    format!("{SOURCE}, project {}", project.id),
+                prioritized_items.push((
+                    0,
+                    ctx.observation(
+                        format!("project-{}", project.id),
+                        format!("Unprotected fork deploys: {}", project.name),
+                        format!("Git repository {repo} has gitForkProtection disabled."),
+                        format!("{SOURCE}, project {}", project.id),
+                    ),
                 ));
             }
             None => {
                 omitted_count = omitted_count.saturating_add(1);
-                items.push(ctx.observation(
-                    format!("project-{}", project.id),
-                    format!("Omitted: {}", project.name),
-                    format!(
-                        "Git repository {repo} omitted gitForkProtection in GET /v10/projects."
+                prioritized_items.push((
+                    1,
+                    ctx.observation(
+                        format!("project-{}", project.id),
+                        format!("Omitted: {}", project.name),
+                        format!(
+                            "Git repository {repo} omitted gitForkProtection in GET /v10/projects."
+                        ),
+                        format!("{SOURCE}, project {}", project.id),
                     ),
-                    format!("{SOURCE}, project {}", project.id),
                 ));
             }
         }
     }
+    prioritized_items.sort_by_key(|(priority, _)| *priority);
+    let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
     let (coverage, outcome) = if disabled_count > 0 {
         (
             if omitted_count > 0 {
@@ -2969,7 +3200,7 @@ fn eval_tls_certificates_valid(
     let mut checked_count: usize = 0;
     let mut missing_domains: usize = 0;
     let mut earliest_expiry: Option<DateTime<Utc>> = None;
-    let mut items = Vec::new();
+    let mut prioritized_items: Vec<(u8, Observation)> = Vec::new();
     let mut expiring_or_expired: usize = 0;
 
     for domain in &custom_domains {
@@ -2982,11 +3213,14 @@ fn eval_tls_certificates_valid(
         match covering {
             None => {
                 missing_domains = missing_domains.saturating_add(1);
-                items.push(ctx.observation(
-                    format!("domain-{domain}"),
-                    format!("Missing certificate: {domain}"),
-                    format!("Verified custom domain {domain} has no covering TLS certificate."),
-                    SOURCE,
+                prioritized_items.push((
+                    0,
+                    ctx.observation(
+                        format!("domain-{domain}"),
+                        format!("Missing certificate: {domain}"),
+                        format!("Verified custom domain {domain} has no covering TLS certificate."),
+                        SOURCE,
+                    ),
                 ));
             }
             Some(cert) => {
@@ -2997,23 +3231,26 @@ fn eval_tls_certificates_valid(
                 if !ok {
                     expiring_or_expired = expiring_or_expired.saturating_add(1);
                 }
-                let label = if cert.expires_at <= now {
-                    format!("Expired certificate: {domain}")
+                let (priority, label) = if cert.expires_at <= now {
+                    (0, format!("Expired certificate: {domain}"))
                 } else if !ok {
-                    format!("Expiring certificate: {domain}")
+                    (0, format!("Expiring certificate: {domain}"))
                 } else {
-                    format!("Valid certificate: {domain}")
+                    (2, format!("Valid certificate: {domain}"))
                 };
-                items.push(ctx.observation(
-                    format!("domain-{domain}"),
-                    label,
-                    format!(
-                        "Covered by cert {} (expires {}, {days_left} days remaining, autoRenew={:?}).",
-                        cert.id,
-                        cert.expires_at.format("%-d %b %Y, %H:%M UTC"),
-                        cert.auto_renew,
+                prioritized_items.push((
+                    priority,
+                    ctx.observation(
+                        format!("domain-{domain}"),
+                        label,
+                        format!(
+                            "Covered by cert {} (expires {}, {days_left} days remaining, autoRenew={:?}).",
+                            cert.id,
+                            cert.expires_at.format("%-d %b %Y, %H:%M UTC"),
+                            cert.auto_renew,
+                        ),
+                        format!("{SOURCE}, cert {}", cert.id),
                     ),
-                    format!("{SOURCE}, cert {}", cert.id),
                 ));
             }
         }
@@ -3035,25 +3272,30 @@ fn eval_tls_certificates_valid(
         if !ok {
             expiring_or_expired = expiring_or_expired.saturating_add(1);
         }
-        let label = if cert.expires_at <= now {
-            format!("Expired certificate: {cn}")
+        let (priority, label) = if cert.expires_at <= now {
+            (0, format!("Expired certificate: {cn}"))
         } else if !ok {
-            format!("Expiring certificate: {cn}")
+            (0, format!("Expiring certificate: {cn}"))
         } else {
-            format!("Valid certificate: {cn}")
+            (2, format!("Valid certificate: {cn}"))
         };
-        items.push(ctx.observation(
-            format!("cert-{cn}"),
-            label,
-            format!(
-                "Active cert {} for {cn} (expires {}, {days_left} days remaining, autoRenew={:?}).",
-                cert.id,
-                cert.expires_at.format("%-d %b %Y, %H:%M UTC"),
-                cert.auto_renew,
+        prioritized_items.push((
+            priority,
+            ctx.observation(
+                format!("cert-{cn}"),
+                label,
+                format!(
+                    "Active cert {} for {cn} (expires {}, {days_left} days remaining, autoRenew={:?}).",
+                    cert.id,
+                    cert.expires_at.format("%-d %b %Y, %H:%M UTC"),
+                    cert.auto_renew,
+                ),
+                format!("{SOURCE}, cert {}", cert.id),
             ),
-            format!("{SOURCE}, cert {}", cert.id),
         ));
     }
+    prioritized_items.sort_by_key(|(priority, _)| *priority);
+    let items: Vec<Observation> = prioritized_items.into_iter().map(|(_, obs)| obs).collect();
 
     let judged = TlsCertInputs {
         readable: true,
@@ -3097,8 +3339,25 @@ fn eval_tls_certificates_valid(
 }
 
 // ---------------------------------------------------------------------------
-// 9. vercel-env-no-readable-secrets (unparameterized)
+// 9. vercel-env-no-readable-secrets (parameterized + judged)
 // ---------------------------------------------------------------------------
+
+/// Browser-exposed public framework prefixes that Vercel explicitly instructs teams to store as
+/// readable `Config` variables rather than write-only `Secret` variables:
+/// - https://vercel.com/docs/environment-variables/sensitive-environment-variables
+///   ("Config values remain readable after saving for members with access. Use them for
+///   non-sensitive configuration such as public prefixes and other values you may need to review
+///   later.")
+/// - https://vercel.com/docs/environment-variables/framework-environment-variables
+///   (documents `NEXT_PUBLIC_` for Next.js, `VITE_` for Vite, and `PUBLIC_` for Astro/SvelteKit).
+const PUBLIC_BROWSER_PREFIXES: [&str; 3] = ["NEXT_PUBLIC_", "VITE_", "PUBLIC_"];
+
+fn has_public_browser_prefix(key: &str) -> bool {
+    let upper = key.trim().to_ascii_uppercase();
+    PUBLIC_BROWSER_PREFIXES
+        .iter()
+        .any(|prefix| upper.starts_with(prefix))
+}
 
 const SENSITIVE_KEY_SUBSTRINGS: [&str; 19] = [
     "API_KEY",
@@ -3124,7 +3383,7 @@ const SENSITIVE_KEY_SUBSTRINGS: [&str; 19] = [
 
 fn is_sensitive_key(key: &str) -> bool {
     let upper = key.trim().to_ascii_uppercase();
-    if upper.is_empty() {
+    if upper.is_empty() || has_public_browser_prefix(&upper) {
         return false;
     }
     if upper == "SECRET" || upper == "TOKEN" {
@@ -3181,12 +3440,202 @@ fn readable_secret_reason(env: &EnvVarMetadata, is_shared: bool) -> Option<&'sta
     None
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum EnvDedupKey<'a> {
+    ById(&'a str),
+    WithoutId(
+        &'a str,
+        &'a [String],
+        Option<&'a str>,
+        Option<&'a str>,
+        bool,
+        &'a [String],
+    ),
+}
+
+/// Deduplicates environment variable metadata by `id` when present while preserving distinct
+/// id-less entries (permitted by https://openapi.vercel.sh/ `GET /v10/projects/{idOrName}/env`).
 fn dedup_envs(envs: &[EnvVarMetadata]) -> Vec<&EnvVarMetadata> {
-    let mut by_id: BTreeMap<&str, &EnvVarMetadata> = BTreeMap::new();
+    let mut by_key: BTreeMap<EnvDedupKey<'_>, &EnvVarMetadata> = BTreeMap::new();
     for env in envs {
-        by_id.insert(env.id.as_str(), env);
+        let dedup_key = match env.id.as_deref().filter(|id| !id.is_empty()) {
+            Some(id) => EnvDedupKey::ById(id),
+            None => EnvDedupKey::WithoutId(
+                env.key.as_str(),
+                env.targets.as_slice(),
+                env.env_type.as_deref(),
+                env.visibility.as_deref(),
+                env.system,
+                env.security_issues.as_slice(),
+            ),
+        };
+        by_key.insert(dedup_key, env);
     }
-    by_id.into_values().collect()
+    by_key.into_values().collect()
+}
+
+fn sanitize_obs_segment(value: &str) -> String {
+    let cleaned: String = value
+        .trim()
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() {
+        "unnamed".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn unique_env_obs_key(prefix: &str, env: &EnvVarMetadata, used: &mut BTreeSet<String>) -> String {
+    if let Some(id) = env.id.as_deref().filter(|id| !id.is_empty()) {
+        let candidate = format!("{prefix}-{id}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+    let key_segment = sanitize_obs_segment(&env.key);
+    let mut index = 0usize;
+    loop {
+        let candidate = format!("{prefix}-no-id-{index}-{key_segment}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+        index = index.saturating_add(1);
+    }
+}
+
+fn env_source_ref(scope: &str, env: &EnvVarMetadata) -> String {
+    match env.id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => format!("{SOURCE}, {scope} env {id}"),
+        None => format!("{SOURCE}, {scope} env key {}", env.key),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvKeyRef {
+    scope_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope_name: Option<String>,
+    key: String,
+}
+
+impl EnvKeyRef {
+    fn for_project(project_read: &ProjectEnvRead, env_key: &str) -> Self {
+        let scope_id = {
+            let trimmed = project_read.project_id.trim();
+            if trimmed.is_empty() {
+                "unknown-project".to_owned()
+            } else {
+                trimmed.to_owned()
+            }
+        };
+        let trimmed_name = project_read.project_name.trim();
+        let scope_name = (!trimmed_name.is_empty()).then(|| trimmed_name.to_owned());
+        let trimmed_key = env_key.trim();
+        let key = if trimmed_key.is_empty() {
+            "unnamed".to_owned()
+        } else {
+            trimmed_key.to_owned()
+        };
+        Self {
+            scope_id,
+            scope_name,
+            key,
+        }
+    }
+
+    fn for_shared(env_key: &str) -> Self {
+        let trimmed_key = env_key.trim();
+        let key = if trimmed_key.is_empty() {
+            "unnamed".to_owned()
+        } else {
+            trimmed_key.to_owned()
+        };
+        Self {
+            scope_id: "shared".to_owned(),
+            scope_name: None,
+            key,
+        }
+    }
+
+    fn is_exempt(&self, exempt: &[String]) -> bool {
+        exempt.iter().any(|entry| {
+            let trimmed = entry.trim();
+            if let Some((scope, key)) = trimmed.split_once(':') {
+                key.eq_ignore_ascii_case(&self.key)
+                    && (scope.eq_ignore_ascii_case(&self.scope_id)
+                        || self
+                            .scope_name
+                            .as_deref()
+                            .is_some_and(|name| scope.eq_ignore_ascii_case(name)))
+            } else {
+                trimmed.eq_ignore_ascii_case(&self.key)
+            }
+        })
+    }
+}
+
+fn env_candidates_consistent(candidates: &[EnvKeyRef]) -> bool {
+    let mut previous: Option<&EnvKeyRef> = None;
+    for candidate in candidates {
+        if candidate.scope_id.is_empty()
+            || candidate.key.is_empty()
+            || candidate.scope_name.as_deref().is_some_and(str::is_empty)
+        {
+            return false;
+        }
+        if previous.is_some_and(|prev| prev >= candidate) {
+            return false;
+        }
+        previous = Some(candidate);
+    }
+    true
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvReadableInputs {
+    complete: bool,
+    candidates: Vec<EnvKeyRef>,
+}
+
+impl EnvReadableInputs {
+    fn consistent(&self) -> bool {
+        env_candidates_consistent(&self.candidates)
+    }
+
+    fn outcome(&self, settings: &Settings) -> ContractOutcome {
+        let exempt = settings.names(EXEMPT_ENV_KEYS.key).unwrap_or_default();
+        let has_unexempt = self
+            .candidates
+            .iter()
+            .any(|candidate| !candidate.is_exempt(&exempt));
+        if has_unexempt {
+            ContractOutcome::Failed
+        } else if !self.complete {
+            ContractOutcome::InsufficientEvidence
+        } else {
+            ContractOutcome::Passed
+        }
+    }
+}
+
+fn judge_env_readable(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(&ENV_READABLE_PARAMS) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<EnvReadableInputs>(judged.judged.clone())
+        .ok()
+        .filter(EnvReadableInputs::consistent)?;
+    Some(inputs.outcome(&judged.settings))
 }
 
 fn collect_env_gaps(
@@ -3326,7 +3775,11 @@ fn collect_env_gaps(
     (coverage, base_gaps, item_gaps)
 }
 
-fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
+fn eval_env_no_readable_secrets(
+    ctx: &EvalContext<'_>,
+    inputs: &Inputs,
+    settings: &Settings,
+) -> CheckResult {
     let scope = vec![
         format!("team:{}", inputs.team_id),
         "project-env-metadata".to_owned(),
@@ -3337,19 +3790,33 @@ fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> Check
         inputs.team_id
     );
     let (coverage, base_gaps, item_gaps) = collect_env_gaps(ctx, inputs, false);
+    let exempt = settings.names(EXEMPT_ENV_KEYS.key).unwrap_or_default();
     let mut inspected: usize = 0;
+    let mut exempt_count: usize = 0;
+    let mut candidates: BTreeSet<EnvKeyRef> = BTreeSet::new();
     let mut flagged_items = Vec::new();
+    let mut used_keys: BTreeSet<String> = BTreeSet::new();
     let mut project_reads: BTreeMap<&str, &ProjectEnvRead> = BTreeMap::new();
     for project_read in &inputs.project_envs {
         project_reads.insert(project_read.project_id.as_str(), project_read);
     }
 
     for project_read in project_reads.into_values() {
+        let prefix = format!("env-project-{}", project_read.project_id);
+        let source_scope = format!("project {}", project_read.project_id);
         for env in dedup_envs(&project_read.envs) {
             inspected = inspected.saturating_add(1);
             if let Some(reason) = readable_secret_reason(env, false) {
+                let key_ref = EnvKeyRef::for_project(project_read, &env.key);
+                let is_exempt = key_ref.is_exempt(&exempt);
+                candidates.insert(key_ref);
+                if is_exempt {
+                    exempt_count = exempt_count.saturating_add(1);
+                    continue;
+                }
+                let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 flagged_items.push(ctx.observation(
-                    format!("env-project-{}-{}", project_read.project_id, env.id),
+                    obs_key,
                     format!("Readable secret: {}:{}", project_read.project_name, env.key),
                     format!(
                         "Project {} variable {} ({reason}; type={:?}, visibility={:?}, targets={}).",
@@ -3359,7 +3826,7 @@ fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> Check
                         env.visibility,
                         env.targets.join(", "),
                     ),
-                    format!("{SOURCE}, project {} env {}", project_read.project_id, env.id),
+                    env_source_ref(&source_scope, env),
                 ));
             }
         }
@@ -3367,8 +3834,16 @@ fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> Check
     for env in dedup_envs(&inputs.shared_envs) {
         inspected = inspected.saturating_add(1);
         if let Some(reason) = readable_secret_reason(env, true) {
+            let key_ref = EnvKeyRef::for_shared(&env.key);
+            let is_exempt = key_ref.is_exempt(&exempt);
+            candidates.insert(key_ref);
+            if is_exempt {
+                exempt_count = exempt_count.saturating_add(1);
+                continue;
+            }
+            let obs_key = unique_env_obs_key("env-shared", env, &mut used_keys);
             flagged_items.push(ctx.observation(
-                format!("env-shared-{}", env.id),
+                obs_key,
                 format!("Readable shared secret: {}", env.key),
                 format!(
                     "Shared variable {} ({reason}; type={:?}, targets={}).",
@@ -3376,29 +3851,28 @@ fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> Check
                     env.env_type,
                     env.targets.join(", "),
                 ),
-                format!("{SOURCE}, shared env {}", env.id),
+                env_source_ref("shared", env),
             ));
         }
     }
     flagged_items.sort_by(|a, b| a.key.cmp(&b.key));
     let flagged_count = flagged_items.len();
-    let outcome = if flagged_count > 0 {
-        ContractOutcome::Failed
-    } else if coverage.state() != CoverageState::Complete {
-        ContractOutcome::InsufficientEvidence
-    } else {
-        ContractOutcome::Passed
+    let judged = EnvReadableInputs {
+        complete: coverage.state() == CoverageState::Complete,
+        candidates: candidates.into_iter().collect(),
     };
+    let outcome = judged.outcome(settings);
     let mut base = vec![ctx.observation(
         "summary",
         "Environment variable metadata",
         format!(
-            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {flagged_count} flagged as readable or plaintext secrets."
+            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {flagged_count} flagged as readable or plaintext secrets ({exempt_count} allowlisted)."
         ),
         SOURCE,
     )];
     base.extend(base_gaps);
     flagged_items.extend(item_gaps);
+    let judged_json = serde_json::to_value(&judged).unwrap_or_default();
     build_bounded(
         ctx,
         base,
@@ -3411,13 +3885,76 @@ fn eval_env_no_readable_secrets(ctx: &EvalContext<'_>, inputs: &Inputs) -> Check
                 observations,
                 description.clone(),
             )
+            .with_judged(judged_json.clone())
+            .with_settings(settings.clone())
         },
     )
 }
 
 // ---------------------------------------------------------------------------
-// 10. vercel-production-secrets-separated (unparameterized)
+// 10. vercel-production-secrets-separated (parameterized + judged)
 // ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TeamSecretPolicyStatus {
+    /// Team `disjunctiveProductionSecretPolicy` is `"on"`.
+    On,
+    /// Team `disjunctiveProductionSecretPolicy` was read on a team plan and is not `"on"`.
+    NotEnforced,
+    /// Team `disjunctiveProductionSecretPolicy` is absent or unavailable on the plan.
+    #[default]
+    Unavailable,
+}
+
+impl TeamSecretPolicyStatus {
+    fn label(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::NotEnforced => "not enforced",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProdSecretsInputs {
+    complete: bool,
+    team_policy: TeamSecretPolicyStatus,
+    candidates: Vec<EnvKeyRef>,
+}
+
+impl ProdSecretsInputs {
+    fn consistent(&self) -> bool {
+        env_candidates_consistent(&self.candidates)
+    }
+
+    fn outcome(&self, settings: &Settings) -> ContractOutcome {
+        let exempt = settings.names(EXEMPT_ENV_KEYS.key).unwrap_or_default();
+        let has_unexempt = self
+            .candidates
+            .iter()
+            .any(|candidate| !candidate.is_exempt(&exempt));
+        if has_unexempt || self.team_policy == TeamSecretPolicyStatus::NotEnforced {
+            ContractOutcome::Failed
+        } else if !self.complete || self.team_policy == TeamSecretPolicyStatus::Unavailable {
+            ContractOutcome::InsufficientEvidence
+        } else {
+            ContractOutcome::Passed
+        }
+    }
+}
+
+fn judge_production_secrets(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(&PROD_SECRETS_PARAMS) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<ProdSecretsInputs>(judged.judged.clone())
+        .ok()
+        .filter(ProdSecretsInputs::consistent)?;
+    Some(inputs.outcome(&judged.settings))
+}
 
 fn secret_spans_prod_and_non_prod(env: &EnvVarMetadata, is_shared: bool) -> bool {
     if is_system_env(env) {
@@ -3449,7 +3986,11 @@ fn secret_spans_prod_and_non_prod(env: &EnvVarMetadata, is_shared: bool) -> bool
     has_prod && has_non_prod
 }
 
-fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
+fn eval_production_secrets_separated(
+    ctx: &EvalContext<'_>,
+    inputs: &Inputs,
+    settings: &Settings,
+) -> CheckResult {
     let scope = vec![
         format!("team:{}", inputs.team_id),
         "project-env-metadata".to_owned(),
@@ -3459,20 +4000,116 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
         "Separation of production secrets from preview and development in Vercel team {}.",
         inputs.team_id
     );
-    let (coverage, base_gaps, item_gaps) = collect_env_gaps(ctx, inputs, true);
+    let (mut coverage, mut base_gaps, item_gaps) = collect_env_gaps(ctx, inputs, true);
+    let exempt = settings.names(EXEMPT_ENV_KEYS.key).unwrap_or_default();
+
+    // Evaluate Vercel's Separate Production Secret Values team policy
+    // (`disjunctiveProductionSecretPolicy`: `"on" | "off" | "default" | null`).
+    // References:
+    // - https://vercel.com/docs/environment-variables/sensitive-environment-variables#environment-variables-policy
+    // - https://openapi.vercel.sh/ (`GET /v2/teams/{teamId}`)
+    let team_policy = if inputs.team_error.is_some() {
+        TeamSecretPolicyStatus::Unavailable
+    } else if let Some(team) = &inputs.team {
+        let plan = team.plan_name();
+        let policy = team
+            .disjunctive_production_secret_policy
+            .as_deref()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty());
+        match policy.as_deref() {
+            Some("on") => TeamSecretPolicyStatus::On,
+            Some(other) if plan.as_deref() == Some("hobby") => {
+                coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                base_gaps.push(ctx.observation(
+                    "team-secret-policy-hobby",
+                    "Out of licence",
+                    format!(
+                        "Separate Production Secret Values team policy is not offered on the Hobby plan (reported '{other}')."
+                    ),
+                    SOURCE,
+                ));
+                TeamSecretPolicyStatus::Unavailable
+            }
+            Some(other) => {
+                base_gaps.push(ctx.observation(
+                    "team-secret-policy-not-enforced",
+                    "Production secret policy not enabled",
+                    format!(
+                        "Team disjunctiveProductionSecretPolicy is '{other}' on plan {} (must be 'on' to require separate production secret values).",
+                        plan_label(Some(team)),
+                    ),
+                    SOURCE,
+                ));
+                TeamSecretPolicyStatus::NotEnforced
+            }
+            None if team.limited == Some(true) => {
+                coverage = coverage.and(true, CoverageReason::MissingPermission);
+                base_gaps.push(ctx.observation(
+                    "team-secret-policy-limited",
+                    "Permission missing",
+                    format!(
+                        "Vercel returned limited team metadata (limited=true) omitting disjunctiveProductionSecretPolicy: missing full {TEAM_READ} visibility."
+                    ),
+                    SOURCE,
+                ));
+                TeamSecretPolicyStatus::Unavailable
+            }
+            None if plan.as_deref() == Some("hobby") => {
+                coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                base_gaps.push(ctx.observation(
+                    "team-secret-policy-hobby",
+                    "Out of licence",
+                    "Team security policy disjunctiveProductionSecretPolicy is absent on the Hobby plan where team policies do not apply.",
+                    SOURCE,
+                ));
+                TeamSecretPolicyStatus::Unavailable
+            }
+            None => {
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                base_gaps.push(ctx.observation(
+                    "team-secret-policy-absent",
+                    "Evidence gap",
+                    format!(
+                        "Vercel omitted disjunctiveProductionSecretPolicy on GET /v2/teams/{} (plan {}).",
+                        inputs.team_id,
+                        plan_label(Some(team)),
+                    ),
+                    SOURCE,
+                ));
+                TeamSecretPolicyStatus::Unavailable
+            }
+        }
+    } else {
+        TeamSecretPolicyStatus::Unavailable
+    };
+
     let mut inspected: usize = 0;
+    let mut exempt_count: usize = 0;
+    let mut candidates: BTreeSet<EnvKeyRef> = BTreeSet::new();
     let mut shared_secret_items = Vec::new();
+    let mut used_keys: BTreeSet<String> = BTreeSet::new();
     let mut project_reads: BTreeMap<&str, &ProjectEnvRead> = BTreeMap::new();
     for project_read in &inputs.project_envs {
         project_reads.insert(project_read.project_id.as_str(), project_read);
     }
 
     for project_read in project_reads.into_values() {
+        let prefix = format!("split-project-{}", project_read.project_id);
+        let source_scope = format!("project {}", project_read.project_id);
         for env in dedup_envs(&project_read.envs) {
             inspected = inspected.saturating_add(1);
             if secret_spans_prod_and_non_prod(env, false) {
+                let key_ref = EnvKeyRef::for_project(project_read, &env.key);
+                let is_exempt = key_ref.is_exempt(&exempt);
+                candidates.insert(key_ref);
+                if is_exempt {
+                    exempt_count = exempt_count.saturating_add(1);
+                    continue;
+                }
+                let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 shared_secret_items.push(ctx.observation(
-                    format!("split-project-{}-{}", project_read.project_id, env.id),
+                    obs_key,
                     format!(
                         "Shared production secret: {}:{}",
                         project_read.project_name, env.key
@@ -3483,10 +4120,7 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
                         env.key,
                         env.targets.join(", "),
                     ),
-                    format!(
-                        "{SOURCE}, project {} env {}",
-                        project_read.project_id, env.id
-                    ),
+                    env_source_ref(&source_scope, env),
                 ));
             }
         }
@@ -3494,33 +4128,41 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
     for env in dedup_envs(&inputs.shared_envs) {
         inspected = inspected.saturating_add(1);
         if secret_spans_prod_and_non_prod(env, true) {
+            let key_ref = EnvKeyRef::for_shared(&env.key);
+            let is_exempt = key_ref.is_exempt(&exempt);
+            candidates.insert(key_ref);
+            if is_exempt {
+                exempt_count = exempt_count.saturating_add(1);
+                continue;
+            }
+            let obs_key = unique_env_obs_key("split-shared", env, &mut used_keys);
             shared_secret_items.push(ctx.observation(
-                format!("split-shared-{}", env.id),
+                obs_key,
                 format!("Shared production secret: {}", env.key),
                 format!(
                     "Shared secret {} targets [{}] (spans production and non-production).",
                     env.key,
                     env.targets.join(", "),
                 ),
-                format!("{SOURCE}, shared env {}", env.id),
+                env_source_ref("shared", env),
             ));
         }
     }
     shared_secret_items.sort_by(|a, b| a.key.cmp(&b.key));
     let shared_count = shared_secret_items.len();
 
-    let outcome = if shared_count > 0 {
-        ContractOutcome::Failed
-    } else if coverage.state() != CoverageState::Complete {
-        ContractOutcome::InsufficientEvidence
-    } else {
-        ContractOutcome::Passed
+    let judged = ProdSecretsInputs {
+        complete: coverage.state() == CoverageState::Complete,
+        team_policy,
+        candidates: candidates.into_iter().collect(),
     };
+    let outcome = judged.outcome(settings);
     let mut base = vec![ctx.observation(
         "summary",
         "Production secret separation",
         format!(
-            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {shared_count} secret(s) span production and preview/development."
+            "Inspected metadata of {inspected} project and shared environment variables (decrypt=false, no values read): {shared_count} secret(s) span production and preview/development ({exempt_count} allowlisted); team policy {}.",
+            team_policy.label(),
         ),
         SOURCE,
     )];
@@ -3542,6 +4184,7 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
     }
     base.extend(base_gaps);
     shared_secret_items.extend(item_gaps);
+    let judged_json = serde_json::to_value(&judged).unwrap_or_default();
     build_bounded(
         ctx,
         base,
@@ -3558,6 +4201,8 @@ fn eval_production_secrets_separated(ctx: &EvalContext<'_>, inputs: &Inputs) -> 
                 observations,
                 description.clone(),
             )
+            .with_judged(judged_json.clone())
+            .with_settings(settings.clone())
         },
     )
 }

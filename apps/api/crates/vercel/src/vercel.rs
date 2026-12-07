@@ -212,7 +212,12 @@ pub struct Collected {
 }
 
 /// Health after a run: a token refused before anything was read is revoked; a non-plan-gated read
-/// error degrades health while plan-gated Enterprise features on Hobby/Pro do not.
+/// error or HTTP-200 permission omission (`team.limited == Some(true)`, Enterprise team omitting
+/// `saml`, or `hiddenProductionEnvCount > 0`) degrades health while plan-gated Enterprise features
+/// on Hobby/Pro do not.
+/// References:
+/// - https://openapi.vercel.sh/ (`GET /v2/teams/{teamId}` `limited: true`, `GET /v10/projects/{idOrName}/env` `hiddenProductionEnvCount`)
+/// - https://vercel.com/api/v5/user/all-permissions (`samlConfig` omitted for Viewer roles)
 fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if failure.is_some() {
         return HealthChange {
@@ -220,8 +225,18 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             reason: Some(CoverageReason::MissingPermission),
         };
     }
+    let team_permission_omission = inputs.team.as_ref().and_then(|team| {
+        let limited = team.limited == Some(true);
+        let enterprise_missing_saml = team
+            .plan
+            .as_deref()
+            .is_some_and(|plan| plan.trim().eq_ignore_ascii_case("enterprise"))
+            && team.saml.is_none();
+        (limited || enterprise_missing_saml).then_some(SourceError::PermissionDenied)
+    });
     let first_error = [
         inputs.team_error,
+        team_permission_omission,
         inputs.members_error,
         inputs.drains_error,
         inputs.projects_error,
