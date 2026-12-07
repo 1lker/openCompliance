@@ -114,6 +114,8 @@ fn facts(
             secret_scanning: Some(Ok(Vec::new())),
         },
         visibility: Some("private".to_owned()),
+        has_issues: Some(true),
+        security_issues: None,
         full_name: "northwind/payments-api".to_owned(),
     }
 }
@@ -1625,13 +1627,33 @@ async fn repository_issues(
             true
         })
         .collect();
-    alert_page(
-        &filtered,
-        &query,
-        &headers,
-        &format!("/repos/{owner}/{name}/issues"),
-        false,
-    )
+    let start = (page - 1) * 2;
+    let items: Vec<Value> = filtered.iter().skip(start).take(2).cloned().collect();
+    let mut response = Json(items).into_response();
+    if start + 2 < filtered.len() {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let mut params: Vec<(&str, String)> = vec![
+            ("state", state),
+            ("per_page", "100".to_owned()),
+            ("page", (page + 1).to_string()),
+        ];
+        if !labels.is_empty() {
+            params.push(("labels", labels));
+        }
+        if let Some(raw_since) = query.get("since") {
+            params.push(("since", raw_since.clone()));
+        }
+        let next = Url::parse_with_params(
+            &format!("http://{host}/repos/{owner}/{name}/issues"),
+            &params,
+        )
+        .unwrap();
+        let link = format!("<{next}>; rel=\"next\"");
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
 }
 
 async fn graphql(State(source): State<Synthetic>) -> Json<Value> {
@@ -1706,8 +1728,8 @@ const ALL: [&str; 6] = [
     SECURITY_EVENTS,
 ];
 
-/// Every permission the GitHub rules read with, the alert listings' included.
-const EVERY: [&str; 8] = [
+/// Every permission the GitHub rules read with, the alert listings' and issues' included.
+const EVERY: [&str; 9] = [
     "metadata",
     ADMINISTRATION,
     CONTENTS,
@@ -1716,6 +1738,7 @@ const EVERY: [&str; 8] = [
     SECURITY_EVENTS,
     rules::VULNERABILITY_ALERTS,
     rules::SECRET_SCANNING_ALERTS,
+    rules::ISSUES,
 ];
 
 async fn read(
@@ -2647,6 +2670,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
             SECURITY_EVENTS,
             rules::VULNERABILITY_ALERTS,
             rules::SECRET_SCANNING_ALERTS,
+            rules::ISSUES,
         ] {
             github
                 .accepted
@@ -2657,10 +2681,17 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
+    let outcomes = outcome_by_rule(&report["repositories"][0]);
+    assert_eq!(
+        outcomes[rules::SECURITY_ISSUES_RESOLVED.id],
+        "insufficient_evidence",
+        "{report}"
+    );
     assert!(
-        outcome_by_rule(&report["repositories"][0])
-            .values()
-            .all(|outcome| outcome == "passed"),
+        outcomes
+            .iter()
+            .filter(|(rule, _)| rule.as_str() != rules::SECURITY_ISSUES_RESOLVED.id)
+            .all(|(_, outcome)| outcome == "passed"),
         "{report}"
     );
     assert_eq!(report["missingPermissions"], json!([]));
@@ -3927,4 +3958,5 @@ mod alerts;
 mod code_security;
 mod linked_people;
 mod owners;
+mod security_issues;
 mod visibility;

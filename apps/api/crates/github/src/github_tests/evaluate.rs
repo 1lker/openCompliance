@@ -94,6 +94,11 @@ pub struct RepositoryFacts {
     pub full_name: String,
     /// `public`, `private` or `internal`, as GitHub shows it; `None` when it does not.
     pub visibility: Option<String>,
+    /// Whether Issues is enabled on the repository (`has_issues` on `GET /repositories/{id}`).
+    pub has_issues: Option<bool>,
+    /// Open and recent closed repository issues (excluding pull requests) for the configured
+    /// security issue label. `None` when Issues is disabled or required settings are unset.
+    pub security_issues: Option<Source<Vec<super::security_issues::SecurityIssue>>>,
 }
 
 /// What was read about code scanning on a repository's default branch.

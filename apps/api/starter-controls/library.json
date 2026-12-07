@@ -206,6 +206,9 @@
       "scope": "The whole compliance program and the systems in program scope.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.security-issues-resolved-within-time@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2309,7 +2312,8 @@
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chromeos-mobile-os-eol@1",
         "google-workspace.chrome-browser-version-extensions@1",
-        "github.default-code-security-configuration@1"
+        "github.default-code-security-configuration@1",
+        "github.security-issues-resolved-within-time@1"
       ],
       "mappings": [
         {

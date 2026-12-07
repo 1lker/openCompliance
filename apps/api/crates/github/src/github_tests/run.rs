@@ -18,7 +18,7 @@ use super::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
     },
-    visibility,
+    security_issues, visibility,
 };
 use crate::{
     connector_contract::{
@@ -144,6 +144,7 @@ pub struct RunSettings {
     pub owners: Settings,
     pub linked_people: Settings,
     pub code_security: Settings,
+    pub security_issues: Settings,
 }
 
 impl RunSettings {
@@ -155,6 +156,7 @@ impl RunSettings {
             owners: Settings::defaults(owners::PARAMETERS.parameters),
             linked_people: Settings::defaults(linked_people::PARAMETERS.parameters),
             code_security: Settings::defaults(code_security::PARAMETERS.parameters),
+            security_issues: Settings::defaults(security_issues::PARAMETERS.parameters),
         }
     }
 
@@ -176,9 +178,15 @@ impl RunSettings {
             )
             .await?,
             code_security: test_settings::resolve(
-                connection,
+                &mut *connection,
                 workspace,
                 &code_security::PARAMETERS,
+            )
+            .await?,
+            security_issues: test_settings::resolve(
+                connection,
+                workspace,
+                &security_issues::PARAMETERS,
             )
             .await?,
         })
@@ -232,6 +240,7 @@ impl RunHealth {
                 self.note_optional(facts.alerts.dependabot.as_ref());
                 self.note_optional(facts.alerts.code_scanning.as_ref());
                 self.note_optional(facts.alerts.secret_scanning.as_ref());
+                self.note_optional(facts.security_issues.as_ref());
             }
         }
     }
@@ -268,16 +277,20 @@ pub(crate) async fn collect_with_status(
         reached: false,
     };
     let workspace = connection.workspace();
+    let issue_query = security_issues::query_params(&settings.security_issues, started_at);
     let mut results = Vec::new();
     let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
         let facts = match &described {
             Ok((credentials, installation)) => {
-                let facts = collect::repository(
+                let facts = collect::repository_with_issues(
                     transport,
                     credentials,
                     installation,
                     repository.id,
+                    issue_query
+                        .as_ref()
+                        .map(|(label, since)| (label.as_str(), *since)),
                     PREPARE_TIMEOUT,
                 )
                 .await;
@@ -329,6 +342,14 @@ pub(crate) async fn collect_with_status(
             target.clone(),
             read,
             &settings.visibility,
+            started_at,
+            finished_at,
+        ));
+        results.push(security_issues::result(
+            workspace,
+            target,
+            read,
+            &settings.security_issues,
             started_at,
             finished_at,
         ));

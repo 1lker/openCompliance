@@ -2,8 +2,13 @@
 //! permissions the installation has accepted. A read whose permission is not accepted is
 //! not attempted and becomes a gap that names the permission.
 
-use std::{collections::BTreeSet, num::NonZeroU64, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    time::Duration,
+};
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
@@ -15,9 +20,10 @@ use super::{
     },
     linked_people,
     rules::{
-        ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
+        ADMINISTRATION, CONTENTS, ISSUES, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
         REPOSITORY_PERMISSIONS, SECRET_SCANNING_ALERTS, SECURITY_EVENTS, VULNERABILITY_ALERTS,
     },
+    security_issues,
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
@@ -113,6 +119,20 @@ pub async fn repository(
     repository_id: NonZeroU64,
     limit: Duration,
 ) -> Result<RepositoryFacts, Gap> {
+    repository_with_issues(transport, credentials, installation, repository_id, None, limit).await
+}
+
+/// Reads one selected repository along with its security issues when `issue_query` is provided.
+/// Its settings, each alert listing, and the security issues listings each have `limit` to answer,
+/// so a slow listing leaves the other facts read.
+pub async fn repository_with_issues(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    repository_id: NonZeroU64,
+    issue_query: Option<(&str, DateTime<Utc>)>,
+    limit: Duration,
+) -> Result<RepositoryFacts, Gap> {
     let (mut facts, token) = tokio::time::timeout(
         limit,
         repository_settings(transport, credentials, installation, repository_id),
@@ -120,6 +140,15 @@ pub async fn repository(
     .await
     .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)))?;
     facts.alerts = open_alerts(transport, &token, installation, &facts, limit).await;
+    facts.security_issues = security_issues_of(
+        transport,
+        &token,
+        installation,
+        &facts,
+        issue_query,
+        limit,
+    )
+    .await;
     Ok(facts)
 }
 
@@ -257,10 +286,103 @@ async fn repository_settings(
             secret_scanning: None,
         },
         visibility: super::visibility::shown(&described),
+        has_issues: described.get("has_issues").and_then(Value::as_bool),
+        security_issues: None,
         full_name: format!("{owner}/{name}"),
         default_branch: branch,
     };
     Ok((facts, token))
+}
+
+/// Lists open security issues (without `since`, so untouched stale open issues are always caught)
+/// and closed security issues updated since `since`, skipping pull requests and deduplicating by
+/// issue number (preferring the closed record when an issue transitioned between calls).
+/// https://docs.github.com/en/rest/issues/issues#list-repository-issues
+async fn security_issues_of(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    facts: &RepositoryFacts,
+    issue_query: Option<(&str, DateTime<Utc>)>,
+    limit: Duration,
+) -> Option<Source<Vec<security_issues::SecurityIssue>>> {
+    if facts.has_issues == Some(false) {
+        return None;
+    }
+    if let Err(gap) = require(installation, ISSUES) {
+        return Some(Err(gap));
+    }
+    let (label, since) = issue_query?;
+    let Some((owner, name)) = facts.full_name.split_once('/') else {
+        return Some(Err(Gap::because(CoverageReason::SourceUnavailable)));
+    };
+    let path = ["repos", owner, name, "issues"];
+    let since_text = since.to_rfc3339();
+    // GitHub splits `labels=` on commas (AND of multiple labels); when the configured label
+    // itself contains a comma, omit `labels` on the wire and let evaluation filter locally.
+    let filter_on_server = !label.contains(',');
+    let open_query: Vec<(&str, &str)> = if filter_on_server {
+        vec![("state", "open"), ("labels", label)]
+    } else {
+        vec![("state", "open")]
+    };
+    let closed_query: Vec<(&str, &str)> = if filter_on_server {
+        vec![("state", "closed"), ("since", &since_text), ("labels", label)]
+    } else {
+        vec![("state", "closed"), ("since", &since_text)]
+    };
+    let fetch = async {
+        let open_records = read_issue_listing(transport, token, &path, &open_query).await?;
+        let closed_records = read_issue_listing(transport, token, &path, &closed_query).await?;
+        let mut by_number: BTreeMap<u64, security_issues::SecurityIssue> = BTreeMap::new();
+        for record in &open_records {
+            if record.get("pull_request").is_some() {
+                continue;
+            }
+            let issue = security_issues::parse_issue(record)
+                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+            by_number.entry(issue.number).or_insert(issue);
+        }
+        for record in &closed_records {
+            if record.get("pull_request").is_some() {
+                continue;
+            }
+            let issue = security_issues::parse_issue(record)
+                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+            if by_number
+                .get(&issue.number)
+                .is_none_or(|existing| existing.state != "closed")
+            {
+                by_number.insert(issue.number, issue);
+            }
+        }
+        Ok(by_number.into_values().collect())
+    };
+    Some(
+        tokio::time::timeout(limit, fetch)
+            .await
+            .unwrap_or_else(|_| Err(gap(SourceError::Unavailable))),
+    )
+}
+
+async fn read_issue_listing(
+    transport: &GitHubTransport,
+    token: &str,
+    path: &[&str],
+    query: &[(&str, &str)],
+) -> Source<Vec<Value>> {
+    match transport
+        .read_alert_pages(token, path, query, Paging::CursorOrPage)
+        .await
+    {
+        Ok(records) => Ok(records),
+        Err(Unlisted::Gone) => Err(Gap::answered(
+            CoverageReason::SourceUnavailable,
+            "GitHub answered that Issues is disabled for the repository",
+        )),
+        Err(Unlisted::Forbidden | Unlisted::NotFound) => Err(gap(SourceError::ScopeDenied)),
+        Err(Unlisted::Failed(error)) => Err(gap(error)),
+    }
 }
 
 /// How one kind of alert is listed: the permission, the path below the repository, the query,
