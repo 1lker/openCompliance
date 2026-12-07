@@ -276,7 +276,7 @@ test("connects Render with exact request payload, validates identifiers, and han
 
   // First submit hits 409: error shows inside drawer, input stays, no raw code leaked.
   await drawer.getByRole("button", { name: "Connect Render" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("[role='alert']:not([data-astryx-modal-live-region])")).toBeVisible();
   await expect(drawer).not.toContainText("render_token_refused");
   await expect(ownerInput).toHaveValue("tea-northwind");
   expect(connectPosts).toEqual([{
@@ -440,7 +440,7 @@ test("409 collection_paused explains paused collection across runs, verify, and 
   await page.getByRole("menuitem", { name: "Edit connection" }).click();
   const drawer = page.getByRole("dialog", { name: "Edit Render connection" });
   await drawer.getByRole("button", { name: "Save connection" }).click();
-  await expect(drawer.getByRole("alert")).toContainText(/paused/i);
+  await expect(drawer.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText(/paused/i);
   await expect(drawer).not.toContainText("collection_paused");
 });
 
@@ -512,7 +512,7 @@ test("schedule 409 conflict reports disconnected state in the dialog and refresh
   await page.getByRole("button", { name: "Enable schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   await dialog.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.locator("[role='alert']:not([data-astryx-modal-live-region])")).toBeVisible();
   await expect(dialog).not.toContainText("connector_disconnected");
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
 });
