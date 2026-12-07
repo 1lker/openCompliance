@@ -523,11 +523,7 @@ impl AuditLogState {
             let is_all_services = service == "allServices";
             let mut log_summaries = Vec::new();
 
-            for log_cfg in config["auditLogConfigs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
+            for log_cfg in config["auditLogConfigs"].as_array().into_iter().flatten() {
                 let log_type = log_cfg["logType"].as_str().and_then(normalize_enum_upper);
                 if is_all_services && let Some(lt) = &log_type {
                     self.covered_all_services.insert(lt.clone());
@@ -834,7 +830,9 @@ fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
     if let Some(inherited) = &snapshot.inherited_policies {
         for (idx, InheritedPolicy { resource, policy }) in inherited.iter().enumerate() {
             match policy {
-                Ok(anc_policy) => state.scan_bindings(resource, anc_policy, INHERITED_POLICY_SOURCE),
+                Ok(anc_policy) => {
+                    state.scan_bindings(resource, anc_policy, INHERITED_POLICY_SOURCE)
+                }
                 Err(error) => {
                     push_unique_gap(&mut gaps, *error);
                     state.facts.push(Fact {
@@ -1204,7 +1202,9 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         if fw_rule["disabled"] == Value::Bool(true) {
             continue;
         }
-        let Some(allowed_entries) = fw_rule["allowed"].as_array().filter(|list| !list.is_empty())
+        let Some(allowed_entries) = fw_rule["allowed"]
+            .as_array()
+            .filter(|list| !list.is_empty())
         else {
             continue;
         };
@@ -1226,8 +1226,10 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         });
         let has_non_private_range = source_ranges.iter().any(|range| !is_private_cidr(range));
 
-        let cond_a =
-            has_public_range && allowed_entries.iter().any(|e| !allowed_specs.allows_entry(e));
+        let cond_a = has_public_range
+            && allowed_entries
+                .iter()
+                .any(|e| !allowed_specs.allows_entry(e));
         let cond_b = has_non_private_range && allows_all_tcp_or_udp_ports(allowed_entries);
 
         if !cond_a && !cond_b {
@@ -1474,8 +1476,8 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         }
     }
 
-    let observed_any =
-        !snapshot.cloud_run_locations.items.is_empty() || !snapshot.cloud_run_services.items.is_empty();
+    let observed_any = !snapshot.cloud_run_locations.items.is_empty()
+        || !snapshot.cloud_run_services.items.is_empty();
     finalize(failed, false, observed_any, &gaps, facts)
 }
 
@@ -2216,9 +2218,7 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
             continue;
         };
 
-        let short_id = dataset_id
-            .rsplit_once(':')
-            .map_or(dataset_id, |(_, id)| id);
+        let short_id = dataset_id.rsplit_once(':').map_or(dataset_id, |(_, id)| id);
         let detail = snapshot.bq_dataset_details.iter().find(|entry| {
             let candidate = entry.dataset_id.trim();
             candidate == dataset_id || candidate == short_id
@@ -2265,18 +2265,16 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
                         .map(str::trim)
                         .filter(|value| is_public_member(value))
                     {
-                        public_entries.push(format!(
-                            "specialGroup={special} role={role}{cond_suffix}"
-                        ));
+                        public_entries
+                            .push(format!("specialGroup={special} role={role}{cond_suffix}"));
                     }
                     if let Some(iam_member) = access["iamMember"]
                         .as_str()
                         .map(str::trim)
                         .filter(|value| is_public_member(value))
                     {
-                        public_entries.push(format!(
-                            "iamMember={iam_member} role={role}{cond_suffix}"
-                        ));
+                        public_entries
+                            .push(format!("iamMember={iam_member} role={role}{cond_suffix}"));
                     }
                 }
                 if !public_entries.is_empty() {
@@ -2533,12 +2531,17 @@ mod tests {
         assert!(is_admin_role("roles/editor"));
         assert!(is_admin_role("roles/iam.securityAdmin"));
         assert!(is_admin_role("projects/my-proj/roles/customStorageAdmin"));
-        assert!(!is_admin_role("projects/admin-ops-prod/roles/readOnlyViewer"));
+        assert!(!is_admin_role(
+            "projects/admin-ops-prod/roles/readOnlyViewer"
+        ));
         assert!(!is_admin_role("roles/viewer"));
         assert!(!is_admin_role("roles/storage.objectViewer"));
 
         // Canonical IPv6 CIDR matching
-        assert_eq!(canonical_range("::/0"), canonical_range("0:0:0:0:0:0:0:0/0"));
+        assert_eq!(
+            canonical_range("::/0"),
+            canonical_range("0:0:0:0:0:0:0:0/0")
+        );
 
         // Resource name matching for Cloud Run / Cloud Functions allowlists
         let allowed = vec![

@@ -388,11 +388,7 @@ fn valid_location_id(item: &Value, project_id: &str) -> Option<String> {
 /// Validates a provider-returned nested resource name of the exact form
 /// `projects/{project_id}/{segments[0]}/{val_0}/.../{segments[k]}/{val_k}`, ensuring every
 /// variable segment satisfies [`is_safe_path_segment`].
-fn valid_nested_resource<'a>(
-    raw: &'a str,
-    project_id: &str,
-    segments: &[&str],
-) -> Option<&'a str> {
+fn valid_nested_resource<'a>(raw: &'a str, project_id: &str, segments: &[&str]) -> Option<&'a str> {
     let trimmed = raw.trim();
     let mut parts = trimmed.split('/');
     if parts.next() != Some("projects") || parts.next() != Some(project_id) {
@@ -1330,8 +1326,8 @@ pub async fn snapshot(
     let cloud_run = collect_cloud_run(fetch, &id).await;
 
     // Cloud Functions (v1 cross-check, HTTP function IAM policies, 2nd gen backing services).
-    let cloud_functions_api_disabled =
-        services_readable && !service_is_enabled(&enabled_services, "cloudfunctions.googleapis.com");
+    let cloud_functions_api_disabled = services_readable
+        && !service_is_enabled(&enabled_services, "cloudfunctions.googleapis.com");
     let cloud_functions_detail = collect_cloud_functions_detail(
         fetch,
         &id,

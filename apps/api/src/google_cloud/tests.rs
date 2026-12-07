@@ -1554,10 +1554,9 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
         "roles/cloudfunctions.viewer" => &["cloudfunctions.functions.list"],
         "roles/appengine.appViewer" => &["appengine.services.list", "appengine.versions.list"],
         "roles/container.clusterViewer" => &["container.clusters.list"],
-        "roles/bigquery.metadataViewer" => &[
-            "bigquery.datasets.get",
-            "resourcemanager.projects.list",
-        ],
+        "roles/bigquery.metadataViewer" => {
+            &["bigquery.datasets.get", "resourcemanager.projects.list"]
+        }
         _ => return None,
     })
 }
@@ -3041,8 +3040,7 @@ async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
 async fn critical_kms_key_not_public_pass_fail_keyring_and_gaps() {
     let key_ring = format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring");
     let crypto_key = format!("{key_ring}/cryptoKeys/prod-key");
-    let kr_policy =
-        format!("{CLOUD_KMS}/{key_ring}:getIamPolicy?options.requestedPolicyVersion=3");
+    let kr_policy = format!("{CLOUD_KMS}/{key_ring}:getIamPolicy?options.requestedPolicyVersion=3");
     let ck_policy =
         format!("{CLOUD_KMS}/{crypto_key}:getIamPolicy?options.requestedPolicyVersion=3");
 
@@ -3304,7 +3302,13 @@ async fn critical_collectors_reject_cross_project_and_traversal_resource_names()
         );
     }
     let sent = source.sent();
-    for bad in ["other-project", "../other", "../escape", "bad?query=1", "stolen"] {
+    for bad in [
+        "other-project",
+        "../other",
+        "../escape",
+        "bad?query=1",
+        "stolen",
+    ] {
         assert!(
             !sent.iter().any(|req| req.url().contains(bad)),
             "outbound request must never interpolate untrusted segment {bad}: {sent:?}"
@@ -3322,9 +3326,8 @@ async fn all_google_cloud_rules_export_and_replay_offline_to_the_same_outcome() 
     let api_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/api-svc");
     let fn_name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn");
     let fn_backing_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn");
-    let crypto_key = format!(
-        "projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring/cryptoKeys/prod-key"
-    );
+    let crypto_key =
+        format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/prod-ring/cryptoKeys/prod-key");
     failing.set(
         url("policy"),
         Ok(json!({
@@ -3481,7 +3484,10 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
             "ALLOWED_PUBLIC_PROTOCOL_PORTS",
             "ICMP, 6:443, tcp:80-81, 17:53",
         ),
-        ("EXEMPT_FIREWALL_RULES", "GKE-Allow-LB, allow-hc, gke-allow-lb"),
+        (
+            "EXEMPT_FIREWALL_RULES",
+            "GKE-Allow-LB, allow-hc, gke-allow-lb",
+        ),
         (
             "PUBLIC_CLOUD_RUN_SERVICES",
             "australia-southeast1/Public-Web, status",
@@ -3540,8 +3546,18 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
     ]);
     let parsed_empty = load(&empty_lists).unwrap().unwrap();
     assert!(parsed_empty.parameters.exempt_firewall_rules.is_empty());
-    assert!(parsed_empty.parameters.intentionally_public_services.is_empty());
-    assert!(parsed_empty.parameters.intentionally_public_functions.is_empty());
+    assert!(
+        parsed_empty
+            .parameters
+            .intentionally_public_services
+            .is_empty()
+    );
+    assert!(
+        parsed_empty
+            .parameters
+            .intentionally_public_functions
+            .is_empty()
+    );
 
     // Setting any of the 8 critical settings alone without workspace/scope/credentials is refused.
     for setting in [
@@ -3568,9 +3584,15 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:99999"),
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:500-400"),
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "-bad:80"),
-        ("CLOUD_RUN_NON_PUBLIC_INGRESS", "INGRESS_TRAFFIC_UNSPECIFIED"),
+        (
+            "CLOUD_RUN_NON_PUBLIC_INGRESS",
+            "INGRESS_TRAFFIC_UNSPECIFIED",
+        ),
         ("CLOUD_RUN_NON_PUBLIC_INGRESS", " "),
-        ("FUNCTIONS_NON_PUBLIC_INGRESS", "INGRESS_SETTINGS_UNSPECIFIED"),
+        (
+            "FUNCTIONS_NON_PUBLIC_INGRESS",
+            "INGRESS_SETTINGS_UNSPECIFIED",
+        ),
         ("FUNCTIONS_NON_PUBLIC_INGRESS", " "),
         ("SQL_MIN_RETAINED_BACKUPS", "0"),
         ("SQL_MIN_RETAINED_BACKUPS", "-5"),
@@ -5146,10 +5168,7 @@ mod routes {
             )
             .unwrap();
             assert_eq!(replayed.check_id, check_id);
-            assert_eq!(
-                replayed.outcome,
-                crate::connector_contract::Outcome::Passed
-            );
+            assert_eq!(replayed.outcome, crate::connector_contract::Outcome::Passed);
         }
     }
 }
