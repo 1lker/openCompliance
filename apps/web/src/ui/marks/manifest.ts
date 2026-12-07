@@ -76,13 +76,13 @@ const euLogo = {
   checkedOn: "2026-12-06",
 } as const;
 
-/** NIST's own logotype from nist.gov and csrc.nist.gov, shared across the NIST frameworks. */
+/** The official U.S. Department of Commerce seal (NIST's parent department; NIST publishes no square symbol of its own), shared across the NIST frameworks. */
 const nistLogo = {
   owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-  sourceUrl: "https://www.nist.gov/",
+  sourceUrl: "https://github.com/CommerceGov/CommerceGov.github.io",
   guidelinesUrl: "https://www.nist.gov/disclaimer",
-  rule: "NIST's own logotype from nist.gov and csrc.nist.gov: black cut from its sidestack logo on light, white on dark.",
-  checkedOn: "2026-12-07",
+  rule: "The official U.S. Department of Commerce seal from the department's CommerceGov repository (NIST publishes no square symbol of its own), one colour file that reads on both light and dark.",
+  checkedOn: "2026-12-08",
 } as const;
 
 /**
@@ -184,8 +184,8 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     owner: "New York State Department of Financial Services (NYDFS), State of New York",
     sourceUrl: "https://designsystem.ny.gov/components/unavheader/",
     guidelinesUrl: "https://www.dfs.ny.gov/disclaimer",
-    rule: "The official New York State brand mark from the New York State Design System (shared with dfs.ny.gov): blue on light, white on dark.",
-    checkedOn: "2026-12-07",
+    rule: "The official New York State outline symbol, cut from the New York State Design System brand mark (shared with dfs.ny.gov): blue on light, white on dark.",
+    checkedOn: "2026-12-08",
   },
   "ftc-safeguards": {
     decision: "file",
@@ -413,21 +413,17 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 69.24, 51.79, "https://www.cyber.gov.au/"),
   assetOf("framework", "uk-gdpr", frameworkMarks["uk-gdpr"]!, "uk-gdpr.svg", "any", 32, 32),
   assetOf("framework", "uk-cyber-essentials", frameworkMarks["uk-cyber-essentials"]!, "uk-cyber-essentials.svg", "any", 88, 68),
-  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
-  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
-  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
-  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
-  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
-  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
-  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
-  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
+  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "doc-seal.png", "any", 300, 300),
+  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "doc-seal.png", "any", 300, 300),
   assetOf("framework", "cmmc", frameworkMarks["cmmc"]!, "dod-seal.png", "any", 200, 200),
   assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-light.png", "light", 2048, 1499),
   assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-dark.png", "dark", 2048, 1499),
   assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-light.svg", "light", 252, 252),
   assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-dark.svg", "dark", 252, 252),
   assetOf("framework", "ccpa-cpra", frameworkMarks["ccpa-cpra"]!, "cppa.png", "any", 116, 181),
-  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 91, 55, "https://designsystem.ny.gov/components/unavheader/"),
-  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 91, 55, "https://designsystem.ny.gov/components/unavfooter/"),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 69.28, 55.01, "https://designsystem.ny.gov/components/unavheader/"),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 69.28, 55.01, "https://designsystem.ny.gov/components/unavfooter/"),
   assetOf("framework", "ftc-safeguards", frameworkMarks["ftc-safeguards"]!, "ftc.svg", "any", 104, 104),
 ];
