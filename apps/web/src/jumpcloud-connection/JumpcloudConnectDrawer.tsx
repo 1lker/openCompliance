@@ -30,17 +30,19 @@ export default function JumpcloudConnectDrawer({
   onSave: (request: JumpcloudConnectRequest) => void;
   onClose: () => void;
 }) {
-  const initialOrgId = mode === "update" && current?.sendOrgHeader ? current.orgId : "";
-  const initialProviderId = mode === "update" ? (current?.providerId ?? "") : "";
-  const [orgId, setOrgId] = useState(initialOrgId);
-  const [providerId, setProviderId] = useState(initialProviderId);
+  const [initial] = useState(() => ({
+    orgId: mode === "update" && current?.sendOrgHeader ? current.orgId : "",
+    providerId: mode === "update" ? (current?.providerId ?? "") : "",
+  }));
+  const [orgId, setOrgId] = useState(initial.orgId);
+  const [providerId, setProviderId] = useState(initial.providerId);
 
   const trimmedOrgId = orgId.trim();
   const trimmedProviderId = providerId.trim();
   const orgIdInvalid = trimmedOrgId.length > 0 && !isValidJumpcloudId(trimmedOrgId);
   const providerIdInvalid = trimmedProviderId.length > 0 && !isValidJumpcloudId(trimmedProviderId);
   const disabledReason = orgIdInvalid || providerIdInvalid ? ID_RULE : undefined;
-  const isDirty = trimmedOrgId !== initialOrgId || trimmedProviderId !== initialProviderId;
+  const isDirty = trimmedOrgId !== initial.orgId || trimmedProviderId !== initial.providerId;
 
   function submit() {
     if (busy || disabledReason) return;

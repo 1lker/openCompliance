@@ -179,8 +179,22 @@ function PageNotice({
       />
     );
   }
+  const details = connection.connection;
+  if (!details) return null;
   const run = connection.latestRun;
+  const connectedAfterRun = run !== null
+    && Date.parse(details.connectedAt) > Date.parse(run.finishedAt);
   if (run?.failure) {
+    if (connection.health === "verified" && connectedAfterRun) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="JumpCloud was updated after the latest failed run"
+          description="The connection was verified when saved. Run again to record fresh results."
+        />
+      );
+    }
     const failure = FAILURES[run.failure];
     return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
   }
@@ -223,6 +237,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const headingId = useId();
   const toast = useActionToast();
   const [connectDrawer, setConnectDrawer] = useState<ConnectDrawerMode | null>(null);
+  const [connectSession, setConnectSession] = useState(0);
   const [connectError, setConnectError] = useState("");
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -274,6 +289,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const openConnect = useCallback((mode: ConnectDrawerMode) => {
     toast.clearFailures();
     setConnectError("");
+    setConnectSession((session) => session + 1);
     setConnectDrawer(mode);
   }, [toast]);
 
@@ -544,7 +560,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     <>
       {connectDrawer && (
         <JumpcloudConnectDrawer
-          key={`${connectDrawer}:${details?.orgId ?? ""}:${details?.providerId ?? ""}`}
+          key={`${connectDrawer}:${connectSession}`}
           mode={connectDrawer}
           current={details}
           busy={connecting}
@@ -582,7 +598,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const administrators = run?.receipt.inputs.administrators ?? null;
   const testsDescription = !details
-    ? "Earlier results from this workspace stay readable after JumpCloud is disconnected."
+    ? disconnected
+      ? "Earlier results from this workspace stay readable after JumpCloud is disconnected."
+      : "Earlier results from this workspace stay readable. Connect JumpCloud to record new results."
     : run === null
       ? running
         ? "The first run is in progress. Results appear here when it finishes."
