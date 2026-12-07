@@ -3,7 +3,8 @@
 use std::io::{self, Read};
 
 use chrono::{DateTime, Utc};
-use open_compliance_google_workspace::portable::{MAX_BYTES, digest};
+pub use open_compliance_google_workspace::portable::MAX_BYTES;
+use open_compliance_google_workspace::portable::digest;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
