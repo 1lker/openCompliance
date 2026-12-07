@@ -51,7 +51,10 @@ const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
 ];
 
 pub fn gap(error: SourceError) -> Gap {
-    Gap::because(reason(Some(error)))
+    match error {
+        SourceError::Authentication => Gap::authentication(),
+        other => Gap::because(reason(Some(other))),
+    }
 }
 
 /// Whether the installation has accepted read (or more) on `permission`.
@@ -367,10 +370,11 @@ async fn open_alerts_of(
             let documented = match unlisted {
                 Unlisted::Forbidden => listing.forbidden,
                 Unlisted::NotFound => listing.not_found,
-                Unlisted::Failed(_) => None,
+                Unlisted::Gone | Unlisted::Failed(_) => None,
             };
             return Some(Err(match (documented, unlisted) {
                 (Some(answer), _) => Gap::answered(CoverageReason::SourceUnavailable, answer),
+                (None, Unlisted::Gone) => gap(SourceError::Unavailable),
                 (None, Unlisted::Failed(error)) => gap(error),
                 (None, _) => gap(SourceError::ScopeDenied),
             }));
@@ -517,21 +521,67 @@ pub async fn two_factor_accounts(
     let login = installation.account_login.as_str();
     let mut read = Vec::with_capacity(ACCOUNT_LISTINGS.len());
     for (kind, listing) in ACCOUNT_LISTINGS {
-        let listed = async {
-            TwoFactorAccounts {
-                kind,
-                all: accounts(transport, &token, login, listing, EVERY_ACCOUNT).await,
-                disabled: accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
-                insecure: accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
-            }
-        };
-        read.push(
-            tokio::time::timeout(limit, listed)
-                .await
-                .unwrap_or_else(|_| unread(kind, gap(SourceError::Unavailable))),
-        );
+        let all = tokio::time::timeout(
+            limit,
+            accounts(transport, &token, login, listing, EVERY_ACCOUNT),
+        )
+        .await
+        .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)));
+        let (disabled, insecure) = tokio::time::timeout(limit, async {
+            (
+                accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
+                accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                Err(gap(SourceError::Unavailable)),
+                Err(gap(SourceError::Unavailable)),
+            )
+        });
+        read.push(TwoFactorAccounts {
+            kind,
+            all,
+            disabled,
+            insecure,
+        });
     }
     read
+}
+
+/// Reads the organization's owners (`role=admin`), through all pages. Without Members (read)
+/// nothing is read and the gap names the permission.
+pub async fn organization_owners(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> Source<Vec<Account>> {
+    if let Err(gap) = require(installation, MEMBERS) {
+        return Err(gap);
+    }
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[MEMBERS]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return Err(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let (records, failure) = tokio::time::timeout(
+        limit,
+        transport.read_setting_pages_where(&token, &["orgs", login, "members"], &[("role", "admin")]),
+    )
+    .await
+    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
+    match failure {
+        Some(error) => Err(gap(error)),
+        None => accounts_of(&records),
+    }
 }
 
 /// Every account one filtered listing returns, through all its pages.

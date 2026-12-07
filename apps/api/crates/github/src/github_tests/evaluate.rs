@@ -21,6 +21,10 @@ pub struct Gap {
     pub permission: Option<&'static str>,
     /// What GitHub documents its answer to mean, when it answered with one it documents.
     pub answer: Option<&'static str>,
+    /// Why the read failed when it is a connection or credential failure (for example HTTP 401),
+    /// distinct from a documented per-repository feature answer (`answer`) so connection health
+    /// never treats it as reached.
+    pub detail: Option<&'static str>,
 }
 
 impl Gap {
@@ -29,6 +33,7 @@ impl Gap {
             reason: CoverageReason::MissingPermission,
             permission: Some(permission),
             answer: None,
+            detail: None,
         }
     }
 
@@ -37,6 +42,7 @@ impl Gap {
             reason,
             permission: None,
             answer: None,
+            detail: None,
         }
     }
 
@@ -46,6 +52,18 @@ impl Gap {
             reason,
             permission: None,
             answer: Some(answer),
+            detail: None,
+        }
+    }
+
+    /// GitHub refused the credentials (HTTP 401): distinct from a missing permission and never
+    /// marks the connection as reached.
+    pub fn authentication() -> Self {
+        Self {
+            reason: CoverageReason::SourceUnavailable,
+            permission: None,
+            answer: None,
+            detail: Some("GitHub refused the credentials"),
         }
     }
 }
@@ -264,12 +282,14 @@ fn describe(finding: &Finding, on: &str, off: &str) -> String {
     }
 }
 
-fn unread(gap: &Gap) -> String {
-    match gap.permission {
-        Some(permission) => {
+pub fn unread(gap: &Gap) -> String {
+    match (gap.permission, gap.answer, gap.detail) {
+        (Some(permission), _, _) => {
             format!("Not read: the GitHub App has not been granted {permission} (read).")
         }
-        None => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
+        (None, Some(answer), _) => format!("Not read: {answer}."),
+        (None, None, Some(detail)) => format!("Not read: {detail}."),
+        (None, None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
     }
 }
 

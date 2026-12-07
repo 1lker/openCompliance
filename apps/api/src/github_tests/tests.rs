@@ -812,6 +812,20 @@ struct GitHub {
     visibility: &'static str,
     /// The repository's name on GitHub now, when it was renamed since it was selected.
     renamed: Option<&'static str>,
+    /// Organization owners (`role=admin`): `(id, login)`.
+    owners: Vec<(u64, &'static str)>,
+    /// Organization pending invitations (`GET /orgs/{org}/invitations`).
+    invitations: Vec<Value>,
+    /// Organization default code security configurations (`GET /orgs/{org}/code-security/configurations/defaults`).
+    code_security_defaults: Vec<Value>,
+    /// Organization code security configurations (`GET /orgs/{org}/code-security/configurations`).
+    code_security_configurations: Vec<Value>,
+    /// Attached repositories per code security configuration ID (`GET /orgs/{org}/code-security/configurations/{id}/repositories`).
+    code_security_repositories: BTreeMap<u64, Vec<Value>>,
+    /// Whether Issues is enabled on the repository (`has_issues` on `GET /repositories/{id}`).
+    has_issues: Option<bool>,
+    /// Repository issues (`GET /repos/{owner}/{name}/issues`), including any pull requests for filtering tests.
+    issues: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -856,6 +870,8 @@ impl Synthetic {
             ],
             accounts_per_page: 2,
             visibility: "private",
+            owners: vec![(1, "priya-shah")],
+            has_issues: Some(true),
             ..GitHub::default()
         })))
     }
@@ -906,8 +922,21 @@ impl Synthetic {
                 "/repos/{owner}/{name}/secret-scanning/alerts",
                 get(secret_scanning_alerts),
             )
+            .route("/repos/{owner}/{name}/issues", get(repository_issues))
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
+            .route(
+                "/orgs/{org}/code-security/configurations/defaults",
+                get(code_security_defaults),
+            )
+            .route(
+                "/orgs/{org}/code-security/configurations",
+                get(code_security_configurations),
+            )
+            .route(
+                "/orgs/{org}/code-security/configurations/{id}/repositories",
+                get(code_security_repositories),
+            )
             .route("/graphql", post(graphql))
             .route("/app-manifests/{code}/conversions", post(conversion))
             .fallback(|| async { StatusCode::NOT_FOUND })
@@ -976,14 +1005,15 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let (security_and_analysis, visibility, name) = source.with(|github| {
+    let (security_and_analysis, visibility, name, has_issues) = source.with(|github| {
         (
             github.security_and_analysis.clone(),
             github.visibility,
             github.renamed.unwrap_or("payments-api"),
+            github.has_issues,
         )
     });
-    Json(json!({
+    let mut body = json!({
         "id": REPOSITORY,
         "name": name,
         "full_name": format!("northwind/{name}"),
@@ -991,8 +1021,11 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
         "owner": {"login": "northwind"},
         "default_branch": "main",
         "security_and_analysis": security_and_analysis
-    }))
-    .into_response()
+    });
+    if let Some(enabled) = has_issues {
+        body["has_issues"] = json!(enabled);
+    }
+    Json(body).into_response()
 }
 
 async fn code_security_configuration(State(source): State<Synthetic>) -> Response {
@@ -1278,23 +1311,88 @@ fn not_accessible(source: &Synthetic, permission: &str) -> Option<Response> {
     })
 }
 
-/// An organization's members or outside collaborators, filtered by two-factor authentication
-/// and served two to a page, so the reads must follow the Link header to the end.
+/// An organization's members (filtered by two-factor authentication or `role=admin`),
+/// outside collaborators, or pending invitations, served `accounts_per_page` to a page,
+/// so the reads must follow the Link header to the end.
 async fn organization_accounts(
     State(source): State<Synthetic>,
     Path((org, listing)): Path<(String, String)>,
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if listing == "members" && query.get("role").map(String::as_str) == Some("admin") {
+        source.stall("owners").await;
+        if let Some(status) = source.answer(format!("/orgs/{org}/members?role=admin&page={page}")) {
+            return status.into_response();
+        }
+        assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+        if let Some(refused) = not_accessible(&source, MEMBERS) {
+            return refused;
+        }
+        let (owners, per_page) =
+            source.with(|github| (github.owners.clone(), github.accounts_per_page));
+        let listed: Vec<Value> = owners
+            .into_iter()
+            .map(|(id, login)| json!({"id": id, "login": login, "type": "User"}))
+            .collect();
+        let pages = listed.len().div_ceil(per_page).max(1);
+        let items: Vec<Value> = listed
+            .into_iter()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .collect();
+        let mut response = Json(items).into_response();
+        if page < pages {
+            let host = headers[header::HOST].to_str().unwrap().to_owned();
+            let link = format!(
+                "<http://{host}/orgs/{org}/members?role=admin&per_page=100&page={}>; rel=\"next\"",
+                page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        return response;
+    }
+    if listing == "invitations" {
+        source.stall("invitations").await;
+        if let Some(status) = source.answer(format!("/orgs/{org}/invitations?page={page}")) {
+            return status.into_response();
+        }
+        assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+        if let Some(refused) = not_accessible(&source, MEMBERS) {
+            return refused;
+        }
+        let (invitations, per_page) =
+            source.with(|github| (github.invitations.clone(), github.accounts_per_page));
+        let pages = invitations.len().div_ceil(per_page).max(1);
+        let items: Vec<Value> = invitations
+            .into_iter()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .collect();
+        let mut response = Json(items).into_response();
+        if page < pages {
+            let host = headers[header::HOST].to_str().unwrap().to_owned();
+            let link = format!(
+                "<http://{host}/orgs/{org}/invitations?per_page=100&page={}>; rel=\"next\"",
+                page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        return response;
+    }
     source.stall(&listing).await;
     let filter = query
         .get("filter")
         .cloned()
         .unwrap_or_else(|| "all".to_owned());
-    let page: usize = query
-        .get("page")
-        .and_then(|page| page.parse().ok())
-        .unwrap_or(1);
     if let Some(status) =
         source.answer(format!("/orgs/{org}/{listing}?filter={filter}&page={page}"))
     {
@@ -1340,6 +1438,200 @@ async fn organization_accounts(
             .insert(header::LINK, link.parse().unwrap());
     }
     response
+}
+
+async fn code_security_defaults(
+    State(source): State<Synthetic>,
+    Path(org): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-defaults").await;
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations/defaults?page={page}"
+    )) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| github.code_security_defaults.clone());
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations/defaults"),
+        false,
+    )
+}
+
+async fn code_security_configurations(
+    State(source): State<Synthetic>,
+    Path(org): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-configurations").await;
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if let Some(status) =
+        source.answer(format!("/orgs/{org}/code-security/configurations?page={page}"))
+    {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| github.code_security_configurations.clone());
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations"),
+        false,
+    )
+}
+
+async fn code_security_repositories(
+    State(source): State<Synthetic>,
+    Path((org, id)): Path<(String, u64)>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-repositories").await;
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations/{id}/repositories?page={page}"
+    )) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| {
+        github
+            .code_security_repositories
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
+    });
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations/{id}/repositories"),
+        false,
+    )
+}
+
+async fn repository_issues(
+    State(source): State<Synthetic>,
+    Path((owner, name)): Path<(String, String)>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("issues").await;
+    let labels = query.get("labels").cloned().unwrap_or_default();
+    let state = query
+        .get("state")
+        .cloned()
+        .unwrap_or_else(|| "open".to_owned());
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    let path = format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page={page}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, "issues") {
+        return refused;
+    }
+    if source.with(|github| github.has_issues) == Some(false) {
+        return (
+            StatusCode::GONE,
+            Json(json!({"message": "Issues has been disabled in this repository."})),
+        )
+            .into_response();
+    }
+    let since = query
+        .get("since")
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let required_labels: Vec<String> = if labels.is_empty() {
+        Vec::new()
+    } else {
+        labels
+            .split(',')
+            .map(|label| label.trim().to_ascii_lowercase())
+            .filter(|label| !label.is_empty())
+            .collect()
+    };
+    let issues = source.with(|github| github.issues.clone());
+    let filtered: Vec<Value> = issues
+        .into_iter()
+        .filter(|issue| {
+            let issue_state = issue.get("state").and_then(Value::as_str).unwrap_or("");
+            let state_ok = state == "all" || issue_state == state;
+            if !state_ok {
+                return false;
+            }
+            if let Some(since) = since {
+                let updated = issue
+                    .get("updated_at")
+                    .or_else(|| issue.get("closed_at"))
+                    .or_else(|| issue.get("created_at"))
+                    .and_then(Value::as_str)
+                    .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+                    .map(|dt| dt.with_timezone(&chrono::Utc));
+                if updated.is_some_and(|dt| dt < since) {
+                    return false;
+                }
+            }
+            if !required_labels.is_empty() {
+                let issue_labels: Vec<String> = issue
+                    .get("labels")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                item.as_str()
+                                    .or_else(|| item.get("name").and_then(Value::as_str))
+                                    .map(|s| s.trim().to_ascii_lowercase())
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !required_labels
+                    .iter()
+                    .all(|wanted| issue_labels.iter().any(|present| present == wanted))
+                {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    alert_page(
+        &filtered,
+        &query,
+        &headers,
+        &format!("/repos/{owner}/{name}/issues"),
+        false,
+    )
 }
 
 async fn graphql(State(source): State<Synthetic>) -> Json<Value> {

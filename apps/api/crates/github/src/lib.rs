@@ -14,7 +14,7 @@ pub mod github_window_store;
 pub mod portable_bundle;
 
 use open_compliance_connectors::{
-    checks, collection_catch_up, connector_contract, connector_inventory, test_settings,
+    checks, collection_catch_up, connector_contract, connector_inventory, hr_roster, test_settings,
 };
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, oidc_store, people,
