@@ -1064,12 +1064,11 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     // sign-in policy lock until the write finishes.
     {
         let prowler_account = "111122223333";
-        let observed_epoch: i64 = sqlx::query_scalar(
-            "SELECT (extract(epoch FROM statement_timestamp())::bigint - 3600)",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let observed_epoch: i64 =
+            sqlx::query_scalar("SELECT (extract(epoch FROM statement_timestamp())::bigint - 3600)")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         let valid_report_bytes = serde_json::to_vec(&json!([{
             "class_uid": 2004,
             "type_uid": 200401,

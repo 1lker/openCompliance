@@ -3586,13 +3586,11 @@ fn openapi_contract_describes_prowler_upload_and_source_download_wire_payloads()
     assert_eq!(source_schema["type"], "array", "{source_schema}");
     assert_eq!(source_schema["items"], json!({}), "{source_schema}");
     assert_eq!(
-        source_ok["headers"]["X-Content-SHA256"]["schema"]["type"],
-        "string",
+        source_ok["headers"]["X-Content-SHA256"]["schema"]["type"], "string",
         "{source_ok}"
     );
     assert_eq!(
-        source_ok["headers"]["Content-Disposition"]["schema"]["type"],
-        "string",
+        source_ok["headers"]["Content-Disposition"]["schema"]["type"], "string",
         "{source_ok}"
     );
 }
@@ -3899,7 +3897,10 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
     assert_eq!(eu_pair["findingCount"], 0, "{eu_pair}");
 
     let parent_check = find_scope("check", "cloudtrail_multi_region_enabled");
-    assert_eq!(parent_check["assessmentState"], "assessed", "{parent_check}");
+    assert_eq!(
+        parent_check["assessmentState"], "assessed",
+        "{parent_check}"
+    );
     assert_eq!(
         parent_check["verdict"], "insufficient_evidence",
         "{parent_check}"
@@ -4092,10 +4093,7 @@ async fn keeps_imported_scan_account_authoritative_across_stale_settings_and_con
     assert_eq!(status, StatusCode::OK, "{reconciled}");
     assert_eq!(reconciled["settings"]["expectedAccountId"], ACCOUNT_B);
     assert_eq!(reconciled["settings"]["declaredAccountId"], ACCOUNT_B);
-    assert_eq!(
-        reconciled["settings"]["accountSource"],
-        "prowler_settings"
-    );
+    assert_eq!(reconciled["settings"]["accountSource"], "prowler_settings");
 
     let (status, scan_b2) = upload_report(
         &f_a.app,
@@ -4155,7 +4153,10 @@ async fn keeps_imported_scan_account_authoritative_across_stale_settings_and_con
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{switched_settings}");
-    assert_eq!(switched_settings["settings"]["expectedAccountId"], ACCOUNT_A);
+    assert_eq!(
+        switched_settings["settings"]["expectedAccountId"],
+        ACCOUNT_A
+    );
     assert_eq!(switched_settings["settings"]["accountLocked"], true);
     assert_eq!(
         switched_settings["settings"]["configuredAwsConnectorAccountId"],
@@ -4231,7 +4232,14 @@ async fn confirms_framework_suggestion_locking_pack_before_control_without_deadl
     let f = Fixture::new(None).await;
     let observed = f.db_now().await - TimeDelta::minutes(10);
 
-    activate_pack(&f.app, &f.workspace, &f.operator, SOC2_PACK, "act-soc2-lock").await;
+    activate_pack(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        SOC2_PACK,
+        "act-soc2-lock",
+    )
+    .await;
     let ctrl_id = create_control(
         &f.app,
         &f.workspace,
@@ -4319,7 +4327,14 @@ async fn confirms_framework_suggestion_locking_pack_before_control_without_deadl
         "expectedRevision": 1,
     });
     let tx_b = tokio::spawn(async move {
-        send_json(&app_b, Method::POST, &decision_path, &cookie_b, Some(payload_b)).await
+        send_json(
+            &app_b,
+            Method::POST,
+            &decision_path,
+            &cookie_b,
+            Some(payload_b),
+        )
+        .await
     });
 
     // Wait deterministically until Tx B is blocked on Tx A's `framework_packs` lock.

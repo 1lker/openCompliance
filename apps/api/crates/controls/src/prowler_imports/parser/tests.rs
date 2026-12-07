@@ -1827,12 +1827,30 @@ fn shape_checks_extra_resources_while_retaining_first_resource() {
         ("blank uid", json!({"uid": "   "})),
         ("non-string uid", json!({"uid": 123})),
         ("bidi uid", json!({"uid": "arn:aws:s3:::bad\u{202E}"})),
-        ("non-string type", json!({"uid": "arn:aws:s3:::ok", "type": 99})),
-        ("control type", json!({"uid": "arn:aws:s3:::ok", "type": "bad\n"})),
-        ("invalid region", json!({"uid": "arn:aws:s3:::ok", "region": "not-a-region"})),
-        ("non-string region", json!({"uid": "arn:aws:s3:::ok", "region": 7})),
-        ("non-object group", json!({"uid": "arn:aws:s3:::ok", "group": "s3"})),
-        ("bad group service", json!({"uid": "arn:aws:s3:::ok", "group": {"name": "BAD_SVC!"}})),
+        (
+            "non-string type",
+            json!({"uid": "arn:aws:s3:::ok", "type": 99}),
+        ),
+        (
+            "control type",
+            json!({"uid": "arn:aws:s3:::ok", "type": "bad\n"}),
+        ),
+        (
+            "invalid region",
+            json!({"uid": "arn:aws:s3:::ok", "region": "not-a-region"}),
+        ),
+        (
+            "non-string region",
+            json!({"uid": "arn:aws:s3:::ok", "region": 7}),
+        ),
+        (
+            "non-object group",
+            json!({"uid": "arn:aws:s3:::ok", "group": "s3"}),
+        ),
+        (
+            "bad group service",
+            json!({"uid": "arn:aws:s3:::ok", "group": {"name": "BAD_SVC!"}}),
+        ),
     ];
     for (label, extra) in invalid_extras {
         let mut row = default_finding("5.54.0");
@@ -1852,7 +1870,9 @@ fn shape_checks_extra_resources_while_retaining_first_resource() {
 
     // Malformed resources[2] after a valid resources[1] is also refused.
     let mut bad_third = default_finding("5.54.0");
-    let resources = bad_third["resources"].as_array_mut().expect("resources array");
+    let resources = bad_third["resources"]
+        .as_array_mut()
+        .expect("resources array");
     resources.push(json!({"uid": "arn:aws:s3:::valid-second"}));
     resources.push(json!(null));
     let third_bytes = encode_report(&[bad_third]);

@@ -62,7 +62,10 @@ pub fn verify_slice(receipt_bytes: &[u8], source: &mut dyn Read) -> io::Result<V
     verify_receipt(&receipt, source)
 }
 
-fn verify_receipt(receipt: &FindingVerificationReceipt, source: &mut dyn Read) -> io::Result<Value> {
+fn verify_receipt(
+    receipt: &FindingVerificationReceipt,
+    source: &mut dyn Read,
+) -> io::Result<Value> {
     if receipt.format != VERIFICATION_FORMAT_V1 {
         return Err(io::Error::other(
             "Unsupported Prowler verification receipt format",
@@ -530,8 +533,11 @@ mod tests {
         );
         assert_ne!(dup_verdict, valid_json);
         assert!(
-            verify_slice(dup_verdict.as_bytes(), &mut Cursor::new(report_bytes.as_slice()))
-                .is_err(),
+            verify_slice(
+                dup_verdict.as_bytes(),
+                &mut Cursor::new(report_bytes.as_slice())
+            )
+            .is_err(),
             "verify_slice must reject duplicate reportedVerdict key"
         );
         assert!(
@@ -550,8 +556,11 @@ mod tests {
             r#"{{"format":"{VERIFICATION_FORMAT_V1}","finding":{tampered_finding},"finding":{finding_json}}}"#
         );
         assert!(
-            verify_slice(dup_finding.as_bytes(), &mut Cursor::new(report_bytes.as_slice()))
-                .is_err(),
+            verify_slice(
+                dup_finding.as_bytes(),
+                &mut Cursor::new(report_bytes.as_slice())
+            )
+            .is_err(),
             "verify_slice must reject duplicate finding key"
         );
         assert!(
@@ -568,7 +577,11 @@ mod tests {
             r#"{{"format":"open-compliance.prowler-finding.v99","format":"{VERIFICATION_FORMAT_V1}","finding":{finding_json}}}"#
         );
         assert!(
-            verify_slice(dup_format.as_bytes(), &mut Cursor::new(report_bytes.as_slice())).is_err(),
+            verify_slice(
+                dup_format.as_bytes(),
+                &mut Cursor::new(report_bytes.as_slice())
+            )
+            .is_err(),
             "verify_slice must reject duplicate format key"
         );
         assert!(

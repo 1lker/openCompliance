@@ -1735,9 +1735,7 @@ async fn latest_scan_not_assessed_scope(
         .map_err(errors::database_unavailable)?
         .unwrap_or_default();
 
-    if !expected_checks.is_empty()
-        || !expected_regions.is_empty()
-        || !expected_services.is_empty()
+    if !expected_checks.is_empty() || !expected_regions.is_empty() || !expected_services.is_empty()
     {
         let observed = sqlx::query_as::<_, (String, String, String)>(
             "SELECT DISTINCT prowler_check_id, region, service
@@ -1778,8 +1776,7 @@ async fn latest_scan_not_assessed_scope(
                     continue;
                 }
                 for region in &expected_regions {
-                    if !assessed_check_regions
-                        .contains(&(entry.prowler_check_id, region.as_str()))
+                    if !assessed_check_regions.contains(&(entry.prowler_check_id, region.as_str()))
                     {
                         check_regions.insert(format!("{}@{region}", entry.prowler_check_id));
                     }
