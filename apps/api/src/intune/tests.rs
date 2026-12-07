@@ -436,7 +436,7 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK);
         let digest = exported.headers()["x-content-sha256"]
