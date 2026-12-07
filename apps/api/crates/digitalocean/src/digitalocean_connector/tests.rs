@@ -21,7 +21,7 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     Config, TOKEN_FILE_SETTING, TokenSeal, WORKSPACE_SETTING,
     client::{AccessToken, DigitaloceanClient},
-    rules::{self, *},
+    rules::*,
     test_support::{
         CANARY_APP_ENV_VALUE, CANARY_DB_PASSWORD, FakeDigitalocean, Page, TOKEN,
         dsa_ssh_public_key, full_parameters, passing_inputs, rsa_ssh_public_key, token_file,

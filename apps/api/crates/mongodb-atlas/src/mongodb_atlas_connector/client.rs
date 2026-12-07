@@ -1383,9 +1383,12 @@ struct AtlasErrorBody {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(
+    rename_all = "camelCase",
+    bound(deserialize = "T: serde::Deserialize<'de>")
+)]
 struct PagedResponse<T> {
-    #[serde(default)]
+    #[serde(default = "Vec::new")]
     results: Vec<T>,
     #[serde(default)]
     links: Vec<WireLink>,

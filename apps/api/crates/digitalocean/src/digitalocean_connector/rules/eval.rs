@@ -1342,13 +1342,11 @@ pub(super) fn lb_https_and_redirect(
         }
         evaluated_count = evaluated_count.saturating_add(1);
         let has_https = lb.forwarding_rules.iter().any(|r| {
-            (is_https_protocol(&r.entry_protocol)
-                && (r
-                    .certificate_id
-                    .as_deref()
-                    .is_some_and(|c| !c.trim().is_empty())
-                    || r.tls_passthrough))
-                || r.tls_passthrough
+            r.tls_passthrough
+                || (is_https_protocol(&r.entry_protocol)
+                    && r.certificate_id
+                        .as_deref()
+                        .is_some_and(|c| !c.trim().is_empty()))
         });
         let has_http = lb
             .forwarding_rules

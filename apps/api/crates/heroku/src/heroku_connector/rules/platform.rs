@@ -969,9 +969,8 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
             } else if cert.ca_signed != Some(true)
                 || cert.self_signed != Some(false)
                 || cert.expires_at.is_none()
+                || min_days.is_none()
             {
-                undecided = undecided.saturating_add(1);
-            } else if min_days.is_none() {
                 undecided = undecided.saturating_add(1);
             } else {
                 valid = valid.saturating_add(1);

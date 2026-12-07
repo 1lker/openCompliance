@@ -453,16 +453,6 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         .iter()
         .map(|app| (app.id.as_str(), app.name.as_str()))
         .collect();
-    for (app_id, err) in &inputs.app_collaborators_errors {
-        coverage = coverage.and(observed_any, coverage_reason(*err));
-        let app_name = app_names.get(app_id.as_str()).copied().unwrap_or(app_id);
-        facts.push(ctx.error_obs(
-            format!("gap-app-collab-{app_id}"),
-            &format!("GET /apps/{app_name}/collaborators"),
-            "Team viewer role or App View permission with OAuth scope read",
-            *err,
-        ));
-    }
     for (app_id, collabs) in &inputs.app_collaborators {
         let app_name = app_names.get(app_id.as_str()).copied().unwrap_or(app_id);
         for collab in collabs {
@@ -475,6 +465,16 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     .push(format!("Collaborator on app {app_name}"));
             }
         }
+    }
+    for (app_id, err) in &inputs.app_collaborators_errors {
+        coverage = coverage.and(observed_any, coverage_reason(*err));
+        let app_name = app_names.get(app_id.as_str()).copied().unwrap_or(app_id);
+        facts.push(ctx.error_obs(
+            format!("gap-app-collab-{app_id}"),
+            &format!("GET /apps/{app_name}/collaborators"),
+            "Team viewer role or App View permission with OAuth scope read",
+            *err,
+        ));
     }
 
     // Count work_email occurrences across the HR roster to detect ambiguous matches.

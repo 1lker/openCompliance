@@ -441,7 +441,7 @@ pub async fn connect(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
-        &[owner.id.clone()],
+        std::slice::from_ref(&owner.id),
         &member.member_id,
     )
     .await
