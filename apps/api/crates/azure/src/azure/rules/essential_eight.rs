@@ -1492,6 +1492,11 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
         .zip(snapshot.backup_vaults.role_assignments.iter())
         .map(|((idx, vault), assignments)| ("dpv", idx, vault, assignments));
 
+    let any_group_read = snapshot
+        .entra_group_members
+        .values()
+        .any(|group| group.error.is_none() || !group.members.is_empty());
+
     for (kind, v_idx, vault, assignments) in rsv_iter.chain(dpv_iter) {
         let vault_name = resource_name(vault);
         let v_key = vault_key(kind, vault, v_idx);
@@ -1592,7 +1597,10 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                             &mut eval.coverage,
                                             Coverage::complete(),
                                         )
-                                        .and(!group.members.is_empty(), err.reason());
+                                        .and(
+                                            any_group_read || !group.members.is_empty(),
+                                            err.reason(),
+                                        );
                                         eval.undecided();
                                         let reason = match *err {
                                             SourceError::PermissionDenied => {

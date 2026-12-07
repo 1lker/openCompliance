@@ -8044,3 +8044,76 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
         rbac.observations()
     );
 }
+
+#[tokio::test]
+async fn ian_219_unknown_and_foreign_principal_types_never_false_pass_rbac_graph_rules() {
+    let now = fixed_now();
+    let params = configured_params();
+    const ORPHAN_PRINCIPAL: &str = "77777777-8888-9999-aaaa-bbbbbbbbbbbb";
+
+    // Azure ARM emits principalType "Unknown" for orphaned assignments whose directory user was
+    // deleted. Neither azure-rbac-no-guest-owners nor azure-rbac-no-disabled-accounts may pass.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [{
+                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/orphan-owner"),
+                "name": "orphan-owner",
+                "properties": {
+                    "principalId": ORPHAN_PRINCIPAL,
+                    "principalType": "Unknown",
+                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
+                    "scope": format!("/subscriptions/{SUBSCRIPTION}")
+                }
+            }]
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, rules::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("Unknown") && obs.detail.contains(ORPHAN_PRINCIPAL))
+    );
+    let disabled = find_rule(&res, rules::RBAC_NO_DISABLED_ACCOUNTS);
+    assert_eq!(disabled.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        disabled
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("Unknown") && obs.detail.contains(ORPHAN_PRINCIPAL))
+    );
+
+    // ForeignGroup holding Owner cannot be verified as non-guest -> InsufficientEvidence.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [{
+                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/foreign-owner"),
+                "name": "foreign-owner",
+                "properties": {
+                    "principalId": ORPHAN_PRINCIPAL,
+                    "principalType": "ForeignGroup",
+                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
+                    "scope": format!("/subscriptions/{SUBSCRIPTION}")
+                }
+            }]
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, rules::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("ForeignGroup"))
+    );
+    // ForeignGroup is a known non-user group for disabled-user account checking.
+    let disabled = find_rule(&res, rules::RBAC_NO_DISABLED_ACCOUNTS);
+    assert_eq!(disabled.outcome(), Outcome::Passed);
+}

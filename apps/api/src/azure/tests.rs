@@ -1997,6 +1997,7 @@ async fn entra_groups_resolve_maps_graph_errors_and_rejects_invalid_group_guids_
             EntraSourceError::Unauthorized,
             SourceError::CredentialExpired,
         ),
+        (EntraSourceError::NoToken, SourceError::CredentialExpired),
         (EntraSourceError::NotFound, SourceError::NotFound),
         (EntraSourceError::RateLimited, SourceError::RateLimited),
     ] {
@@ -2057,6 +2058,19 @@ async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_wo
     let group = foreign.get(BACKUP_GROUP_ID).unwrap();
     assert!(group.members.is_empty());
     assert_eq!(group.error, Some(GroupResolutionError::EntraNotConfigured));
+
+    // An unreadable Entra credential file classifies as CredentialExpired (never missing permission).
+    let unreadable = directory
+        .resolve_groups("northwind", &[BACKUP_GROUP_ID.to_owned()])
+        .await;
+    let group = unreadable.get(BACKUP_GROUP_ID).unwrap();
+    assert!(group.members.is_empty());
+    assert_eq!(
+        group.error,
+        Some(GroupResolutionError::ReadFailed(
+            SourceError::CredentialExpired
+        ))
+    );
 }
 
 mod routes {
@@ -3326,7 +3340,7 @@ mod routes {
             Some(Extension(settings)),
             entra_groups,
             operator,
-            move |pool, config, claim, groups| {
+            move |pool, config, _client, claim, groups| {
                 tokio::spawn(async move {
                     let summary = run::execute_with_fetch(
                         &pool,

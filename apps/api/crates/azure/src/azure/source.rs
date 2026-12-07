@@ -323,9 +323,8 @@ impl Fetch for Arm {
         let token = match &self.graph_token {
             Ok(token) => token,
             Err(super::auth::AuthError::Unavailable) => return Err(SourceError::Unavailable),
-            Err(super::auth::AuthError::Refused | super::auth::AuthError::Unreadable) => {
-                return Err(SourceError::PermissionDenied);
-            }
+            Err(super::auth::AuthError::Unreadable) => return Err(SourceError::CredentialExpired),
+            Err(super::auth::AuthError::Refused) => return Err(SourceError::PermissionDenied),
         };
         let response = self
             .client

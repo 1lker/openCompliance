@@ -480,10 +480,7 @@ pub(crate) async fn snapshot_with_groups(
         let dbs = list_child(fetch, server, &format!("/databases?api-version={SQL_API}")).await;
         let mut tde_for_server = Vec::with_capacity(dbs.items.len());
         for db in &dbs.items {
-            if db["name"]
-                .as_str()
-                .is_some_and(|name| name.eq_ignore_ascii_case("master"))
-            {
+            if super::rules::critical::is_master_database(db) {
                 tde_for_server.push(None);
             } else {
                 tde_for_server.push(Some(
@@ -756,7 +753,7 @@ pub(crate) async fn snapshot_with_groups(
         .filter(|assignment| {
             assignment["properties"]["principalType"]
                 .as_str()
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("User"))
+                .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("User"))
         })
         .filter_map(|assignment| {
             assignment["properties"]["principalId"]
@@ -783,7 +780,7 @@ pub(crate) async fn snapshot_with_groups(
             let props = &assignment["properties"];
             let is_group = props["principalType"]
                 .as_str()
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("Group"));
+                .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
             if !is_group {
                 return None;
             }

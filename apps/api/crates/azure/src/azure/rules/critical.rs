@@ -47,7 +47,7 @@ pub const RBAC_NO_GUEST_OWNERS: RuleIdentity = rule(
         GRAPH_USER_READ_ALL,
     ],
     "No guest holds subscription Owner",
-    "No guest or external account holds Owner on a subscription or resource.",
+    "No guest or external account holds Owner at or above a configured subscription.",
 );
 
 pub const RBAC_NO_DISABLED_ACCOUNTS: RuleIdentity = rule(
@@ -539,13 +539,27 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
             continue;
         }
         if !principal_type.eq_ignore_ascii_case("User") {
-            eval.fact(
-                obs_key,
-                "Non-user Owner",
-                format!(
-                    "Principal {principal_id} ({principal_type}) holds Owner at scope {scope}; non-user principal (group membership is not expanded)."
-                ),
-            );
+            if principal_type.eq_ignore_ascii_case("Group")
+                || principal_type.eq_ignore_ascii_case("ServicePrincipal")
+                || principal_type.eq_ignore_ascii_case("Device")
+            {
+                eval.fact(
+                    obs_key,
+                    "Non-user Owner",
+                    format!(
+                        "Principal {principal_id} ({principal_type}) holds Owner at scope {scope}; non-user principal (group membership is not expanded)."
+                    ),
+                );
+            } else {
+                eval.undecided();
+                eval.fact(
+                    obs_key,
+                    "Unresolved Owner principal",
+                    format!(
+                        "Owner assignment for principal {principal_id} at scope {scope} has principalType '{principal_type}', which may be a deleted or external principal and cannot be verified as non-guest."
+                    ),
+                );
+            }
             continue;
         }
 
@@ -723,6 +737,20 @@ fn rbac_no_disabled_accounts(snapshot: &Snapshot) -> Evaluation {
             continue;
         }
         if !principal_type.eq_ignore_ascii_case("User") {
+            if !(principal_type.eq_ignore_ascii_case("Group")
+                || principal_type.eq_ignore_ascii_case("ServicePrincipal")
+                || principal_type.eq_ignore_ascii_case("ForeignGroup")
+                || principal_type.eq_ignore_ascii_case("Device"))
+            {
+                eval.undecided();
+                eval.fact(
+                    format!("user-role-{idx}-{principal_id}"),
+                    "Unresolved role principal",
+                    format!(
+                        "Role assignment for principal {principal_id} ({role_label}) at scope {scope} has principalType '{principal_type}', which may be a deleted principal and cannot be verified as enabled."
+                    ),
+                );
+            }
             continue;
         }
 
@@ -988,6 +1016,7 @@ fn sql_auditing_enabled(snapshot: &Snapshot) -> Evaluation {
     let servers = &snapshot.sql.servers;
     eval.gap(servers, "SQL servers");
 
+    let any_auditing_read = snapshot.sql.auditing_settings.iter().any(Result::is_ok);
     for (idx, server) in servers.items.iter().enumerate() {
         let name = resource_name(server);
         let server_id = server["id"]
@@ -1006,8 +1035,9 @@ fn sql_auditing_enabled(snapshot: &Snapshot) -> Evaluation {
                 let endpoint = props["storageEndpoint"]
                     .as_str()
                     .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(|s| s.split(['?', '#']).next().unwrap_or(s));
+                    .and_then(|s| s.split(['?', '#']).next())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
                 let azure_monitor = props["isAzureMonitorTargetEnabled"].as_bool();
                 match state {
                     Some(s) if s.eq_ignore_ascii_case("Enabled") => {
@@ -1054,13 +1084,26 @@ fn sql_auditing_enabled(snapshot: &Snapshot) -> Evaluation {
                 }
             }
             Some(Err(err)) => {
-                eval.single_gap(*err, &format!("auditing settings of {name}-{idx}"));
+                eval.partial_gap(
+                    *err,
+                    any_auditing_read,
+                    format!("gap-auditing settings of {name}-{idx}"),
+                    format!(
+                        "The auditing settings of {name}-{idx} could not be read: {}.",
+                        err.describe()
+                    ),
+                );
                 eval.undecided();
             }
             None => {
-                eval.single_gap(
+                eval.partial_gap(
                     SourceError::Unavailable,
-                    &format!("auditing settings of {name}-{idx}"),
+                    any_auditing_read,
+                    format!("gap-auditing settings of {name}-{idx}"),
+                    format!(
+                        "The auditing settings of {name}-{idx} could not be read: {}.",
+                        SourceError::Unavailable.describe()
+                    ),
                 );
                 eval.undecided();
             }
@@ -1071,7 +1114,7 @@ fn sql_auditing_enabled(snapshot: &Snapshot) -> Evaluation {
     eval
 }
 
-fn is_master_database(db: &Value) -> bool {
+pub(crate) fn is_master_database(db: &Value) -> bool {
     db["name"].as_str().is_some_and(|name| {
         let trimmed = name.trim();
         trimmed.eq_ignore_ascii_case("master")
@@ -1089,6 +1132,13 @@ fn sql_tde_enabled(snapshot: &Snapshot) -> Evaluation {
 
     let mut user_dbs: usize = 0;
     let mut any_gap = servers.gap.is_some();
+    let any_tde_read = snapshot
+        .sql
+        .database_tde
+        .iter()
+        .flatten()
+        .flatten()
+        .any(Result::is_ok);
 
     for (s_idx, server) in servers.items.iter().enumerate() {
         let server_name = resource_name(server);
@@ -1174,16 +1224,26 @@ fn sql_tde_enabled(snapshot: &Snapshot) -> Evaluation {
                     }
                 }
                 Some(Some(Err(err))) => {
-                    eval.single_gap(
+                    eval.partial_gap(
                         *err,
-                        &format!("TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx}"),
+                        any_tde_read,
+                        format!("gap-TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx}"),
+                        format!(
+                            "The TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx} could not be read: {}.",
+                            err.describe()
+                        ),
                     );
                     eval.undecided();
                 }
                 _ => {
-                    eval.single_gap(
+                    eval.partial_gap(
                         SourceError::Unavailable,
-                        &format!("TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx}"),
+                        any_tde_read,
+                        format!("gap-TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx}"),
+                        format!(
+                            "The TDE setting of {server_name}/{db_name}-{s_idx}-{d_idx} could not be read: {}.",
+                            SourceError::Unavailable.describe()
+                        ),
                     );
                     eval.undecided();
                 }

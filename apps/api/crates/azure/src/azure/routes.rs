@@ -749,14 +749,12 @@ pub async fn run_now(
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
     run_now_with(
         &state,
         config,
         entra_groups,
         &headers,
-        |pool, config, claim, groups| {
+        |pool, config, client, claim, groups| {
             tokio::spawn(async move {
                 schedule::execute_logged(&pool, &config, &client, &claim, groups.as_deref()).await
             });
@@ -775,7 +773,13 @@ pub async fn run_now_with<F>(
     spawn: F,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
 where
-    F: FnOnce(sqlx::PgPool, Arc<Config>, schedule::Claim, Option<Arc<dyn GroupDirectory>>),
+    F: FnOnce(
+        sqlx::PgPool,
+        Arc<Config>,
+        reqwest::Client,
+        schedule::Claim,
+        Option<Arc<dyn GroupDirectory>>,
+    ),
 {
     state.access.require_origin(headers)?;
     let (mut tx, member) = access::guard(state, headers).await?;
@@ -784,6 +788,8 @@ where
     };
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
         .await?;
+    let client = schedule::client()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
     let claim = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
         .map_err(access::unavailable)?
@@ -793,6 +799,7 @@ where
     spawn(
         state.pool.clone(),
         config,
+        client,
         claim,
         entra_groups.map(|Extension(g)| g),
     );

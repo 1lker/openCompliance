@@ -38,8 +38,10 @@ impl EntraGroupDirectory {
 
 fn map_entra_error(error: EntraSourceError) -> AzureSourceError {
     match error {
-        EntraSourceError::Refused | EntraSourceError::NoToken => AzureSourceError::PermissionDenied,
-        EntraSourceError::Unauthorized => AzureSourceError::CredentialExpired,
+        EntraSourceError::Refused => AzureSourceError::PermissionDenied,
+        EntraSourceError::Unauthorized | EntraSourceError::NoToken => {
+            AzureSourceError::CredentialExpired
+        }
         EntraSourceError::NotFound => AzureSourceError::NotFound,
         EntraSourceError::RateLimited => AzureSourceError::RateLimited,
         EntraSourceError::PaginationGap => AzureSourceError::PaginationGap,
@@ -51,7 +53,7 @@ fn map_auth_error(error: EntraAuthError) -> AzureSourceError {
     match error {
         EntraAuthError::Unavailable => AzureSourceError::Unavailable,
         EntraAuthError::Unreadable | EntraAuthError::NotRsaKey | EntraAuthError::Refused => {
-            AzureSourceError::PermissionDenied
+            AzureSourceError::CredentialExpired
         }
     }
 }
