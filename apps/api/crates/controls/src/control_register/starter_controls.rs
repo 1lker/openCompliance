@@ -1,6 +1,5 @@
 //! Starting a program from the starter control library or an imported control list.
 
-use axum::http::StatusCode;
 use chrono::{Months, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -12,9 +11,9 @@ use super::{
     insert_control, record_activity,
 };
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors,
     framework_packs::REQUIREMENT_IS_SECTION,
 };
 
@@ -54,7 +53,7 @@ struct ActivePack {
 async fn active_packs(
     connection: &mut PgConnection,
     member: &Member,
-) -> Result<Vec<ActivePack>, ApiFailure> {
+) -> Result<Vec<ActivePack>, AppError> {
     sqlx::query_as(
         "SELECT p.id, p.origin, p.framework, p.edition, p.legacy_framework::text AS legacy_framework
          FROM framework_packs p
@@ -69,15 +68,15 @@ async fn active_packs(
     .bind(&member.workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Today's calendar day in UTC on the database clock.
-async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+async fn today(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// A new control's definition: applicable, owned by `owner`, first review one interval from
@@ -90,7 +89,7 @@ fn definition(
     today: NaiveDate,
     interval: library::ReviewInterval,
     evidence: EvidenceSchedule,
-) -> Result<ControlDefinition, ApiFailure> {
+) -> Result<ControlDefinition, AppError> {
     let mut definition = ControlDefinition {
         title: title.to_owned(),
         objective: objective.to_owned(),
@@ -112,7 +111,7 @@ async fn require_owner(
     connection: &mut PgConnection,
     member: &Member,
     owner: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if !crate::valid_id(owner) {
         return Err(super::invalid());
     }
@@ -123,15 +122,16 @@ async fn require_owner(
         &super::CONTROL_OWNERS,
     )
     .await
+    .map_err(AppError::from)
 }
 
 /// Serializes adoptions and imports within one workspace without blocking other writers.
-async fn lock_workspace(connection: &mut PgConnection, member: &Member) -> Result<(), ApiFailure> {
+async fn lock_workspace(connection: &mut PgConnection, member: &Member) -> Result<(), AppError> {
     sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(&member.workspace_id)
         .execute(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -151,11 +151,11 @@ async fn create_control(
     definition: &ControlDefinition,
     request_id: &str,
     interval: library::ReviewInterval,
-) -> Result<i64, ApiFailure> {
+) -> Result<i64, AppError> {
     let months = i32::try_from(interval.months()).map_err(|_| super::invalid())?;
     let id = insert_control(connection, member, definition, request_id, Some(months))
         .await?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::RequestIdReused))?;
     record_activity(connection, member, id, 1, ControlActivity::Created).await?;
     Ok(id)
 }
@@ -170,7 +170,7 @@ async fn map_requirements(
     pack: &ActivePack,
     codes: &[String],
     request_prefix: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if codes.is_empty() {
         return Ok(());
     }
@@ -186,9 +186,9 @@ async fn map_requirements(
     .bind(codes)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if mappable != codes.len() as i64 {
-        return Err(api_error(StatusCode::CONFLICT, "requirement_unavailable"));
+        return Err(errors::conflict(ErrorCode::RequirementUnavailable));
     }
     sqlx::query(
         "INSERT INTO framework_requirement_mappings
@@ -207,7 +207,7 @@ async fn map_requirements(
     .bind(codes)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if pack.legacy_framework.is_some() {
         sqlx::query(
             "INSERT INTO control_framework_references
@@ -225,7 +225,7 @@ async fn map_requirements(
         .bind(codes)
         .execute(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     Ok(())
 }

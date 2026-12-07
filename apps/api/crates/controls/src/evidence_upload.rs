@@ -22,26 +22,24 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use open_compliance_core::api_tokens::{
-    self, ApiToken, TokenControl, TokenEvidenceRequest, TokenRefusal,
-};
+use open_compliance_core::api_tokens::{self, ApiToken, TokenControl, TokenEvidenceRequest};
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
         PAGE_SIZE, document_pins,
         evidence_requests::{self, PreparedTokenSubmission},
         revisions::{current_revision, require_control},
-        text,
     },
     custom_rules::IDEMPOTENCY_KEY_HEADER,
+    errors::{self, conflict, database_unavailable, invalid},
     evidence_documents::{
         self, Classification, NewDocumentFields, OwnerCheck, Staged, TITLE_LIMIT, Upload,
         settings::DocumentLimits,
     },
     route_guard, valid_id,
+    validation::{parse_positive_id, positive_id, text},
 };
 
 /// SQL: the title of the control `control` (a `program_controls` row) in its current revision.
@@ -92,24 +90,12 @@ pub struct EvidenceRequestChoices {
     next_after: Option<String>,
 }
 
-/// A record ID, or `None` for anything else.
-fn record_id(value: &str) -> Option<i64> {
-    value
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && id.to_string() == value)
-}
-
 /// The cursor of a choice list: the ID the preceding page ended with.
 fn choice_cursor(
     query: Result<Query<ChoiceQuery>, QueryRejection>,
-) -> Result<Option<i64>, ApiFailure> {
-    let Query(query) = query.map_err(|_| access::invalid())?;
-    query
-        .after
-        .as_deref()
-        .map(|after| record_id(after).ok_or_else(access::invalid))
-        .transpose()
+) -> Result<Option<i64>, AppError> {
+    let Query(query) = query.map_err(|_| invalid())?;
+    query.after.as_deref().map(positive_id).transpose()
 }
 
 /// One page of `PAGE_SIZE` choices and the cursor of the next, from a read of one more.
@@ -137,7 +123,7 @@ pub async fn control_choices(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ChoiceQuery>, QueryRejection>,
-) -> Result<Json<ControlChoices>, ApiFailure> {
+) -> Result<Json<ControlChoices>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
     let after = choice_cursor(query)?;
     let controls = if let Some(own) = actor.contribution_scope() {
@@ -155,7 +141,7 @@ pub async fn control_choices(
         .bind(own)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     } else {
         sqlx::query_as::<_, TokenControl>(&format!(
             "SELECT control.id::text AS id, {title} AS title FROM program_controls control
@@ -168,9 +154,9 @@ pub async fn control_choices(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let (controls, next_after) = page(controls, |control| &control.id);
     Ok(Json(ControlChoices {
         access: actor,
@@ -193,7 +179,7 @@ pub async fn evidence_request_choices(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ChoiceQuery>, QueryRejection>,
-) -> Result<Json<EvidenceRequestChoices>, ApiFailure> {
+) -> Result<Json<EvidenceRequestChoices>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
     let after = choice_cursor(query)?;
     let requests = sqlx::query_as::<_, TokenEvidenceRequest>(&format!(
@@ -215,8 +201,8 @@ pub async fn evidence_request_choices(
     .bind(&actor.member_id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let (evidence_requests, next_after) = page(requests, |request| &request.id);
     Ok(Json(EvidenceRequestChoices {
         access: actor,
@@ -278,18 +264,18 @@ impl UploadedEvidence {
 }
 
 /// The request's one idempotency key.
-fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiFailure> {
+fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
     let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
     keys.next()
         .filter(|_| keys.next().is_none())
         .and_then(|value| value.to_str().ok())
         .filter(|key| valid_id(key))
         .map(str::to_owned)
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "idempotency_key_required"))
+        .ok_or_else(|| errors::invalid_code(ErrorCode::IdempotencyKeyRequired))
 }
 
-fn key_reused() -> ApiFailure {
-    api_error(StatusCode::CONFLICT, "idempotency_key_reused")
+fn key_reused() -> AppError {
+    conflict(ErrorCode::IdempotencyKeyReused)
 }
 
 /// Which upload route was called.
@@ -312,7 +298,7 @@ async fn scoped_control(
     connection: &mut PgConnection,
     token: &ApiToken,
     target: Option<Target>,
-) -> Result<Option<i64>, ApiFailure> {
+) -> Result<Option<i64>, AppError> {
     let (statement, id) = match target {
         None => return Ok(None),
         Some(Target::Control(id)) => (
@@ -332,7 +318,7 @@ async fn scoped_control(
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(database_unavailable)
 }
 
 /// Whether the token's creator can currently upload evidence to `target` in the browser.
@@ -341,7 +327,7 @@ async fn creator_may_upload_to_target(
     creator: &Member,
     target: Target,
     control_id: i64,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     match target {
         Target::Control(id) => {
             if !route_guard::OWN_CONTROLS.admits(creator) {
@@ -359,7 +345,7 @@ async fn creator_may_upload_to_target(
             .bind(id)
             .fetch_optional(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(database_unavailable)?
             .flatten();
             Ok(owner.as_deref() == Some(own))
         }
@@ -376,7 +362,7 @@ async fn creator_may_upload_to_target(
             .bind(request_id)
             .fetch_optional(connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_unavailable)?;
             Ok(assignee.as_deref() == Some(creator.member_id.as_str()))
         }
     }
@@ -392,26 +378,26 @@ async fn admitted(
     kind: TargetKind,
     target: Option<Target>,
     lock_control: bool,
-) -> Result<(Transaction<'static, Postgres>, ApiToken, i64), TokenRefusal> {
+) -> Result<(Transaction<'static, Postgres>, ApiToken, i64), AppError> {
     let (mut tx, token) = api_tokens::guard(state, headers).await?;
     let kind_allowed = match kind {
         TargetKind::Control => route_guard::OWN_CONTROLS.admits(&token.creator),
         TargetKind::EvidenceRequest => route_guard::ASSIGNED_WORK.admits(&token.creator),
     };
     if !kind_allowed {
-        return Err(TokenRefusal::invalid());
+        return Err(api_tokens::invalid_token());
     }
     let Some(control) = scoped_control(&mut tx, &token, target).await? else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
     let Some(target) = target else {
-        return Err(TokenRefusal::invalid());
+        return Err(api_tokens::invalid_token());
     };
     if lock_control {
         require_control(&mut tx, &token.creator, control, true).await?;
     }
     if !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await? {
-        return Err(TokenRefusal::invalid());
+        return Err(api_tokens::invalid_token());
     }
     Ok((tx, token, control))
 }
@@ -420,7 +406,9 @@ fn target_from(
     path: Result<Path<String>, PathRejection>,
     kind: fn(i64) -> Target,
 ) -> Option<Target> {
-    path.ok().and_then(|Path(id)| record_id(&id)).map(kind)
+    path.ok()
+        .and_then(|Path(id)| parse_positive_id(&id))
+        .map(kind)
 }
 
 #[utoipa::path(
@@ -455,7 +443,7 @@ pub async fn upload_to_control(
     headers: HeaderMap,
     query: Result<Query<EvidenceFile>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<UploadedEvidence>), TokenRefusal> {
+) -> Result<(StatusCode, Json<UploadedEvidence>), AppError> {
     upload(
         &state,
         limits,
@@ -503,7 +491,7 @@ pub async fn upload_to_evidence_request(
     headers: HeaderMap,
     query: Result<Query<EvidenceFile>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<UploadedEvidence>), TokenRefusal> {
+) -> Result<(StatusCode, Json<UploadedEvidence>), AppError> {
     upload(
         &state,
         limits,
@@ -527,7 +515,7 @@ struct ValidFile {
 }
 
 impl EvidenceFile {
-    fn validate(self, target: Target) -> Result<ValidFile, ApiFailure> {
+    fn validate(self, target: Target) -> Result<ValidFile, AppError> {
         let title = text(&self.title, TITLE_LIMIT)?;
         let covers = match (self.covers_from, self.covers_to) {
             (None, None) => None,
@@ -535,13 +523,13 @@ impl EvidenceFile {
             (Some(from), Some(to)) if matches!(target, Target::EvidenceRequest(_)) => {
                 Some((from, to))
             }
-            _ => return Err(access::invalid()),
+            _ => return Err(invalid()),
         };
         let in_range = |day: NaiveDate| (1..=9999).contains(&chrono::Datelike::year(&day));
         if !in_range(self.evidence_on)
             || covers.is_some_and(|(from, to)| !in_range(from) || !in_range(to))
         {
-            return Err(access::invalid());
+            return Err(invalid());
         }
         Ok(ValidFile {
             title,
@@ -562,17 +550,17 @@ async fn upload(
     headers: &HeaderMap,
     query: Result<Query<EvidenceFile>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<UploadedEvidence>), TokenRefusal> {
+) -> Result<(StatusCode, Json<UploadedEvidence>), AppError> {
     // The body streams with no pooled connection held: the token, its scope and its creator's
     // upload right are checked before it is read and again, in the transaction that stores it,
     // after it arrived.
     let (tx, _, _) = admitted(state, headers, kind, target, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let Some(target) = target else {
-        return Err(access::unavailable(sqlx::Error::RowNotFound).into());
+        return Err(database_unavailable(sqlx::Error::RowNotFound));
     };
     let key = idempotency_key(headers)?;
-    let Query(input) = query.map_err(|_| access::invalid())?;
+    let Query(input) = query.map_err(|_| invalid())?;
     let input = input.validate(target)?;
     evidence_documents::storage(state)?;
     let limits = evidence_documents::configured(limits);
@@ -604,7 +592,7 @@ async fn upload(
         .bind(id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(database_unavailable)?,
         None => token.created_by_member_id.clone(),
     };
     let request_digest = Sha256::digest(
@@ -618,7 +606,7 @@ async fn upload(
             input.evidence_on,
             input.covers,
         ))
-        .map_err(|_| access::invalid())?,
+        .map_err(|_| invalid())?,
     );
     let fields = NewDocumentFields {
         title: &input.title,
@@ -644,9 +632,9 @@ async fn upload(
             )
             .await?
         {
-            return Err(key_reused().into());
+            return Err(key_reused());
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(UploadedEvidence::new(
@@ -684,7 +672,7 @@ async fn upload(
     )
     .await
     .map_err(|failure| {
-        if failure.0 == StatusCode::CONFLICT {
+        if failure.status() == StatusCode::CONFLICT {
             key_reused()
         } else {
             failure
@@ -697,7 +685,7 @@ async fn upload(
             if wrote_object {
                 discard(state, &digest).await;
             }
-            return Err(failure.into());
+            return Err(failure);
         }
     };
     let (status, upload) = match staged {
@@ -712,7 +700,7 @@ async fn upload(
             )
             .await?;
             if !same {
-                return Err(key_reused().into());
+                return Err(key_reused());
             }
             (StatusCode::OK, upload)
         }
@@ -733,16 +721,16 @@ async fn upload(
                 if wrote_object {
                     discard(state, &digest).await;
                 }
-                return Err(failure.into());
+                return Err(failure);
             }
             (StatusCode::CREATED, upload)
         }
     };
-    if let Err(failure) = tx.commit().await.map_err(access::unavailable) {
+    if let Err(failure) = tx.commit().await.map_err(database_unavailable) {
         if wrote_object {
             discard(state, &digest).await;
         }
-        return Err(failure.into());
+        return Err(failure);
     }
     Ok((
         status,
@@ -759,7 +747,7 @@ async fn same_target_replay(
     input: &ValidFile,
     (request_key, request_digest): (&str, &[u8]),
     token_id: i64,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     match evidence_request {
         Some(request_id) => Ok(evidence_requests::token_submission_by_key(
             connection,
@@ -792,12 +780,8 @@ async fn attach(
     input: &ValidFile,
     (request_key, request_digest): (&str, &[u8]),
     token: i64,
-) -> Result<(), ApiFailure> {
-    let document = upload
-        .document
-        .id
-        .parse::<i64>()
-        .map_err(|_| access::invalid())?;
+) -> Result<(), AppError> {
+    let document = upload.document.id.parse::<i64>().map_err(|_| invalid())?;
     let version = upload.version.version;
     match evidence_request {
         None => {
@@ -814,7 +798,8 @@ async fn attach(
             .await?;
         }
         Some(request_id) => {
-            let prepared = prepared.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            let prepared =
+                prepared.ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
             let content_digest = upload
                 .version
                 .digest
@@ -847,7 +832,7 @@ async fn pinned_by_key(
     actor: &Member,
     request_key: &str,
     token_id: i64,
-) -> Result<Option<(i64, NaiveDate)>, ApiFailure> {
+) -> Result<Option<(i64, NaiveDate)>, AppError> {
     sqlx::query_as(
         "SELECT p.control_id, p.evidence_on
          FROM control_document_pins p
@@ -862,7 +847,7 @@ async fn pinned_by_key(
     .bind(token_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 /// Removes the stored object of an upload whose transaction did not commit, unless another

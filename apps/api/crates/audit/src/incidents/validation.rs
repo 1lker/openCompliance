@@ -1,17 +1,17 @@
 //! Input normalization, validation, checked arithmetic, and canonical request digests for
 //! incident mutations.
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+pub use crate::validation::optional_text;
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::Member,
-    api_error,
-    control_register::{invalid, not_found, positive_id, text},
+    errors::{forbidden, invalid, not_found},
     valid_id,
+    validation::{positive_id, text},
 };
 
 use super::{
@@ -25,12 +25,12 @@ pub fn bind_request(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(request_id) {
         return Err(invalid());
@@ -38,20 +38,8 @@ pub fn bind_request(
     Ok(())
 }
 
-/// Validates and trims an optional text field. Empty/whitespace-only strings become `None`.
-pub fn optional_text(value: Option<&str>, max_len: usize) -> Result<Option<String>, ApiFailure> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    text(trimmed, max_len).map(Some)
-}
-
 /// Validates a calendar day is within PostgreSQL date bounds used across Open Compliance.
-pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)
     } else {
@@ -60,7 +48,7 @@ pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
 }
 
 /// Validates a UTC timestamp year is in a sensible range (`1970..=9999`).
-pub fn valid_timestamp(ts: DateTime<Utc>) -> Result<DateTime<Utc>, ApiFailure> {
+pub fn valid_timestamp(ts: DateTime<Utc>) -> Result<DateTime<Utc>, AppError> {
     if (1970..=9999).contains(&ts.year()) {
         Ok(ts)
     } else {
@@ -69,7 +57,7 @@ pub fn valid_timestamp(ts: DateTime<Utc>) -> Result<DateTime<Utc>, ApiFailure> {
 }
 
 /// Validates, deduplicates, and sorts a list of positive bigint IDs (max `MAX_SELECTIONS`).
-pub fn normalize_ids(raw: &[String]) -> Result<Vec<i64>, ApiFailure> {
+pub fn normalize_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
     if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
@@ -87,7 +75,7 @@ pub fn normalize_ids(raw: &[String]) -> Result<Vec<i64>, ApiFailure> {
 pub fn normalize_string_list(
     raw: &[String],
     max_item_len: usize,
-) -> Result<Vec<String>, ApiFailure> {
+) -> Result<Vec<String>, AppError> {
     if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
@@ -109,7 +97,7 @@ pub fn normalize_breach_types(raw: &[BreachCiaType]) -> Vec<BreachCiaType> {
 }
 
 /// Validates and normalizes checklist step IDs against the allowed canonical set.
-pub fn normalize_checklist(raw: &[String], allowed: &[&str]) -> Result<Vec<String>, ApiFailure> {
+pub fn normalize_checklist(raw: &[String], allowed: &[&str]) -> Result<Vec<String>, AppError> {
     if raw.len() > allowed.len() {
         return Err(invalid());
     }
@@ -126,16 +114,16 @@ pub fn normalize_checklist(raw: &[String], allowed: &[&str]) -> Result<Vec<Strin
     Ok(normalized)
 }
 
-pub fn normalize_art33_checklist(raw: &[String]) -> Result<Vec<String>, ApiFailure> {
+pub fn normalize_art33_checklist(raw: &[String]) -> Result<Vec<String>, AppError> {
     normalize_checklist(raw, &ART33_CHECKLIST_IDS)
 }
 
-pub fn normalize_art34_checklist(raw: &[String]) -> Result<Vec<String>, ApiFailure> {
+pub fn normalize_art34_checklist(raw: &[String]) -> Result<Vec<String>, AppError> {
     normalize_checklist(raw, &ART34_CHECKLIST_IDS)
 }
 
 /// Validates a non-negative approximate count.
-pub fn validate_count(value: Option<i64>) -> Result<Option<i64>, ApiFailure> {
+pub fn validate_count(value: Option<i64>) -> Result<Option<i64>, AppError> {
     match value {
         None => Ok(None),
         Some(n) if n >= 0 => Ok(Some(n)),
@@ -144,17 +132,17 @@ pub fn validate_count(value: Option<i64>) -> Result<Option<i64>, ApiFailure> {
 }
 
 /// Checked addition for non-negative register counters.
-pub fn checked_add_count(lhs: i64, rhs: i64) -> Result<i64, ApiFailure> {
+pub fn checked_add_count(lhs: i64, rhs: i64) -> Result<i64, AppError> {
     lhs.checked_add(rhs)
         .filter(|&sum| sum >= 0)
-        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "incidents_unavailable"))
+        .ok_or_else(|| AppError::internal(ErrorCode::IncidentsUnavailable))
 }
 
 /// Validates and normalizes the 4 workspace severity tiers so every severity (`critical`, `high`,
 /// `medium`, `low`) appears exactly once in canonical order.
 pub fn normalize_severity_tiers(
     inputs: &[UpdateSeverityTierInput],
-) -> Result<Vec<SeverityTierSetting>, ApiFailure> {
+) -> Result<Vec<SeverityTierSetting>, AppError> {
     if inputs.len() != IncidentSeverity::ALL.len() {
         return Err(invalid());
     }
@@ -195,7 +183,7 @@ pub fn normalize_severity_tiers(
 pub fn parse_csv_filter<T: Ord>(
     raw: Option<&str>,
     parse: fn(&str) -> Option<T>,
-) -> Result<Vec<T>, ApiFailure> {
+) -> Result<Vec<T>, AppError> {
     let Some(raw) = raw else {
         return Ok(Vec::new());
     };
@@ -218,9 +206,9 @@ pub fn parse_csv_filter<T: Ord>(
 }
 
 /// Computes a deterministic SHA-256 digest of a normalized request payload for idempotency checks.
-pub fn request_digest<T: Serialize>(operation: &str, payload: &T) -> Result<[u8; 32], ApiFailure> {
+pub fn request_digest<T: Serialize>(operation: &str, payload: &T) -> Result<[u8; 32], AppError> {
     let bytes = serde_json::to_vec(payload)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "incidents_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::IncidentsUnavailable))?;
     let mut hasher = Sha256::new();
     hasher.update(operation.as_bytes());
     hasher.update([0]);
@@ -236,12 +224,11 @@ mod tests {
     #[test]
     fn normalize_ids_sorts_deduplicates_enforces_max_selections_and_rejects_malformed() {
         let ids = normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()])
-            .ok()
             .expect("valid ids");
         assert_eq!(ids, vec![2, 5, 10]);
         let at_limit: Vec<String> = (1..=MAX_SELECTIONS).map(|i| i.to_string()).collect();
         assert_eq!(
-            normalize_ids(&at_limit).ok().expect("at limit").len(),
+            normalize_ids(&at_limit).expect("at limit").len(),
             MAX_SELECTIONS
         );
         let over_limit: Vec<String> = (1..=(MAX_SELECTIONS + 1)).map(|i| i.to_string()).collect();
@@ -310,7 +297,6 @@ mod tests {
     #[test]
     fn parse_csv_filter_deduplicates_and_rejects_unknown_values() {
         let parsed = parse_csv_filter(Some("both, security, both"), IncidentKind::parse)
-            .ok()
             .expect("valid filter");
         assert_eq!(parsed, vec![IncidentKind::Security, IncidentKind::Both]);
         assert!(parse_csv_filter(Some("unknown"), IncidentKind::parse).is_err());
@@ -324,7 +310,6 @@ mod tests {
             "art33_nature_and_counts".into(),
             "art33_dpo_contact".into(),
         ])
-        .ok()
         .expect("valid checklist");
         assert_eq!(ids, vec!["art33_dpo_contact", "art33_nature_and_counts"]);
         assert!(normalize_art33_checklist(&["unknown_step".into()]).is_err());

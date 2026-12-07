@@ -4,20 +4,19 @@ use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
-    checks,
+    checks, errors,
     github_store::{self, ReviewCapture},
     limits::FOLLOW_UP_TEXT_LIMIT,
+    validation,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -68,42 +67,10 @@ pub struct ResolveFollowUpRequest {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReviewErrorBody {
-    error: &'static str,
+    error: ErrorCode,
     /// Present when the submitted evidence revision has changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     current_revision_digest: Option<String>,
-}
-
-pub struct ReviewFailure(StatusCode, ReviewErrorBody);
-
-impl From<ApiFailure> for ReviewFailure {
-    fn from((status, Json(error)): ApiFailure) -> Self {
-        Self(
-            status,
-            ReviewErrorBody {
-                error: error.error,
-                current_revision_digest: None,
-            },
-        )
-    }
-}
-
-impl From<ReviewFailure> for ApiFailure {
-    fn from(failure: ReviewFailure) -> Self {
-        api_error(failure.0, failure.1.error)
-    }
-}
-
-impl ReviewFailure {
-    pub fn is_not_found(&self) -> bool {
-        self.0 == StatusCode::NOT_FOUND
-    }
-}
-
-impl IntoResponse for ReviewFailure {
-    fn into_response(self) -> Response {
-        (self.0, Json(self.1)).into_response()
-    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -154,8 +121,8 @@ impl EvidenceRevision {
 
 pub mod exceptions;
 
-type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
-type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), ReviewFailure>;
+type ReviewResult = Result<Json<ReviewResponse>, AppError>;
+type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), AppError>;
 
 #[utoipa::path(
     get,
@@ -212,9 +179,9 @@ pub async fn read_revision(
     State(state): State<AppState>,
     Path((id, digest)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<Receipt>, ReviewFailure> {
+) -> Result<Json<Receipt>, AppError> {
     if !valid_revision(&digest) {
-        return Err(invalid("invalid_request"));
+        return Err(errors::invalid());
     }
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
     sqlx::query_scalar::<_, bool>(
@@ -235,7 +202,7 @@ pub async fn read_revision(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_error)?
-    .ok_or_else(not_found)?;
+    .ok_or_else(errors::not_found)?;
     let receipt = store::receipt(&mut tx, &member, &id, &digest)
         .await
         .map_err(store_error)?;
@@ -274,8 +241,9 @@ pub async fn disposition(
     headers: HeaderMap,
     payload: Result<Json<RecordDispositionRequest>, JsonRejection>,
 ) -> MutationResult {
-    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
-    let rationale = text(payload.rationale, 2000, "rationale_required")?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let rationale =
+        validation::multiline_text(&payload.rationale, 2000, ErrorCode::RationaleRequired)?;
     mutate(
         &state,
         &headers,
@@ -312,11 +280,16 @@ pub async fn request_follow_up(
     headers: HeaderMap,
     payload: Result<Json<CreateFollowUpRequest>, JsonRejection>,
 ) -> MutationResult {
-    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
-    let prompt = text(payload.prompt, FOLLOW_UP_TEXT_LIMIT, "prompt_required")?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let prompt = validation::multiline_text(
+        &payload.prompt,
+        FOLLOW_UP_TEXT_LIMIT,
+        ErrorCode::PromptRequired,
+    )?;
     let observation_id = payload
         .observation_id
-        .map(|value| text(value, 256, "invalid_observation"))
+        .as_deref()
+        .map(|value| validation::multiline_text(value, 256, ErrorCode::InvalidObservation))
         .transpose()?;
     mutate(
         &state,
@@ -353,25 +326,26 @@ pub async fn respond(
     headers: HeaderMap,
     payload: Result<Json<FollowUpResponseRequest>, JsonRejection>,
 ) -> MutationResult {
-    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let source_reference = payload
         .source_reference
-        .map(|value| text(value, 512, "invalid_source_reference"))
+        .as_deref()
+        .map(|value| validation::multiline_text(value, 512, ErrorCode::InvalidSourceReference))
         .transpose()?;
     if source_reference
         .as_deref()
         .is_some_and(|value| !valid_reference(value))
     {
-        return Err(invalid("invalid_source_reference"));
+        return Err(errors::invalid_code(ErrorCode::InvalidSourceReference));
     }
-    let note = text(payload.note, 2000, "note_required")?;
+    let note = validation::multiline_text(&payload.note, 2000, ErrorCode::NoteRequired)?;
     mutate(
         &state,
         &headers,
         &id,
         payload.binding,
         Action::Respond {
-            follow_up_id: positive_id(&follow_up_id)?,
+            follow_up_id: validation::positive_id(&follow_up_id)?,
             note,
             source_reference,
         },
@@ -401,10 +375,11 @@ pub async fn resolve(
     headers: HeaderMap,
     payload: Result<Json<ResolveFollowUpRequest>, JsonRejection>,
 ) -> MutationResult {
-    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let resolution_note = payload
         .resolution_note
-        .map(|value| text(value, 1000, "invalid_request"))
+        .as_deref()
+        .map(|value| validation::multiline_text(value, 1000, ErrorCode::InvalidRequest))
         .transpose()?;
     mutate(
         &state,
@@ -412,7 +387,7 @@ pub async fn resolve(
         &id,
         payload.binding,
         Action::Resolve {
-            follow_up_id: positive_id(&follow_up_id)?,
+            follow_up_id: validation::positive_id(&follow_up_id)?,
             resolution_note,
         },
     )
@@ -427,14 +402,14 @@ async fn mutate(
     action: Action,
 ) -> MutationResult {
     if !crate::valid_id(&binding.request_id) || !valid_revision(&binding.evidence_revision_digest) {
-        return Err(invalid("invalid_request"));
+        return Err(errors::invalid());
     }
     let (mut tx, member) = authorize(state, headers, id, true).await?;
     if member.workspace_id != binding.workspace_id {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     if member.member_id != binding.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
+        return Err(errors::forbidden(ErrorCode::SessionChanged));
     }
     if store::recorded_request(
         &mut tx,
@@ -467,10 +442,11 @@ async fn mutate(
     }
     let revision = evidence_revision(state, &mut tx, &member, id).await?;
     if revision.digest != binding.evidence_revision_digest {
-        return Err(ReviewFailure(
+        return Err(AppError::with_payload(
             StatusCode::CONFLICT,
+            ErrorCode::RevisionChanged,
             ReviewErrorBody {
-                error: "revision_changed",
+                error: ErrorCode::RevisionChanged,
                 current_revision_digest: Some(revision.digest),
             },
         ));
@@ -499,7 +475,7 @@ async fn mutate(
         action,
     )
     .await
-    .map_err(store_error)?;
+    .map_err(store_write_error)?;
     let review = store::read(&mut tx, &member, id, &revision.digest)
         .await
         .map_err(store_error)?;
@@ -518,7 +494,7 @@ pub(crate) async fn authorize(
     headers: &HeaderMap,
     id: &str,
     write: bool,
-) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let (mut tx, member) = authorize_member(state, headers).await?;
     let lock = if write {
         CheckLock::Write
@@ -532,7 +508,7 @@ pub(crate) async fn authorize(
 pub(crate) async fn authorize_member(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     Ok(access::guard(state, headers).await?)
 }
 
@@ -547,7 +523,7 @@ pub async fn require_check(
     member: &Member,
     id: &str,
     lock: CheckLock,
-) -> Result<(), ReviewFailure> {
+) -> Result<(), AppError> {
     // An assignee reads only the checks their open tasks name; another check, or one whose task
     // has closed, reads as not found, as an unshared check does for a reviewer.
     if let Some(assignee) = member.task_scope() {
@@ -561,12 +537,12 @@ pub async fn require_check(
         .fetch_optional(&mut *connection)
         .await
         .map_err(database_error)?
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     } else if !member.is_operator() {
         sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
         ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)
-            .await.map_err(database_error)?.ok_or_else(not_found)?;
+            .await.map_err(database_error)?.ok_or_else(errors::not_found)?;
     }
     let query = match lock {
         CheckLock::None => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2",
@@ -579,7 +555,7 @@ pub async fn require_check(
         .fetch_optional(connection)
         .await
         .map_err(database_error)?
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     Ok(())
 }
 
@@ -588,12 +564,12 @@ pub async fn evidence_revision(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: &str,
-) -> Result<EvidenceRevision, ReviewFailure> {
+) -> Result<EvidenceRevision, AppError> {
     let check = checks::read(tx, Some(member), id)
         .await
         .map_err(database_error)?
         .pop()
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     revision_of(state, tx, &member.workspace_id, id, check).await
 }
 
@@ -604,12 +580,12 @@ pub(crate) async fn workspace_evidence_revision(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     id: &str,
-) -> Result<EvidenceRevision, ReviewFailure> {
+) -> Result<EvidenceRevision, AppError> {
     let check = checks::read_for_operators(tx, workspace, id)
         .await
         .map_err(database_error)?
         .pop()
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     revision_of(state, tx, workspace, id, check).await
 }
 
@@ -621,7 +597,7 @@ pub(crate) async fn workspace_evidence_revisions(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     ids: &[&str],
-) -> Result<HashMap<String, Result<EvidenceRevision, ReviewFailure>>, ReviewFailure> {
+) -> Result<HashMap<String, Result<EvidenceRevision, AppError>>, AppError> {
     let checks = checks::read_many_for_operators(tx, workspace, ids)
         .await
         .map_err(database_error)?;
@@ -652,7 +628,7 @@ async fn revision_of(
     workspace: &str,
     id: &str,
     check: checks::Check,
-) -> Result<EvidenceRevision, ReviewFailure> {
+) -> Result<EvidenceRevision, AppError> {
     let capture = github_store::review_capture(
         tx,
         state.evidence_store.as_ref(),
@@ -669,7 +645,7 @@ fn revision_from(
     workspace: &str,
     check: checks::Check,
     capture: Option<ReviewCapture>,
-) -> Result<EvidenceRevision, ReviewFailure> {
+) -> Result<EvidenceRevision, AppError> {
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
     let digest = store::revision_digest(
@@ -694,31 +670,6 @@ pub fn valid_revision(value: &str) -> bool {
     })
 }
 
-fn positive_id(value: &str) -> Result<i64, ReviewFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id| *id > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(|| invalid("invalid_request"))
-}
-
-pub(crate) fn text(
-    value: String,
-    max: usize,
-    reason: &'static str,
-) -> Result<String, ReviewFailure> {
-    let value = value.trim();
-    if value.is_empty()
-        || value.chars().count() > max
-        || value
-            .chars()
-            .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
-    {
-        return Err(invalid(reason));
-    }
-    Ok(value.to_owned())
-}
-
 fn valid_reference(value: &str) -> bool {
     if value.contains(':') {
         return url::Url::parse(value).is_ok_and(|url| {
@@ -734,28 +685,33 @@ fn valid_reference(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_./#".contains(&byte))
 }
 
-fn invalid(reason: &'static str) -> ReviewFailure {
-    api_error(StatusCode::BAD_REQUEST, reason).into()
+fn unavailable() -> AppError {
+    AppError::internal(ErrorCode::ReviewUnavailable)
 }
 
-fn not_found() -> ReviewFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found").into()
+fn database_error(error: sqlx::Error) -> AppError {
+    AppError::database_unavailable(error, ErrorCode::ReviewUnavailable)
 }
 
-fn unavailable() -> ReviewFailure {
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "review_unavailable").into()
+fn database_write_error(error: sqlx::Error) -> AppError {
+    errors::database_write(error, ErrorCode::ReviewUnavailable)
 }
 
-fn database_error(_: sqlx::Error) -> ReviewFailure {
-    tracing::error!("Check review database operation failed");
-    unavailable()
-}
-
-fn store_error(error: store::Error) -> ReviewFailure {
+fn store_error(error: store::Error) -> AppError {
     match error {
-        store::Error::NotFound => not_found(),
-        store::Error::InvalidObservation => invalid("invalid_observation"),
-        store::Error::Conflict(reason) => api_error(StatusCode::CONFLICT, reason).into(),
-        store::Error::Storage(error) => database_error(error),
+        store::Error::NotFound => errors::not_found(),
+        store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
+        store::Error::Conflict(code) => errors::conflict(code),
+        store::Error::Storage(error) | store::Error::Internal(error) => database_error(error),
+    }
+}
+
+fn store_write_error(error: store::Error) -> AppError {
+    match error {
+        store::Error::NotFound => errors::not_found(),
+        store::Error::InvalidObservation => errors::invalid_code(ErrorCode::InvalidObservation),
+        store::Error::Conflict(code) => errors::conflict(code),
+        store::Error::Storage(error) => database_write_error(error),
+        store::Error::Internal(error) => database_error(error),
     }
 }

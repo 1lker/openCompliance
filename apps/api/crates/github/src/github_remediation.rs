@@ -4,18 +4,18 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors,
     github_remediation_store::{self as store, Assignment, Proof, Task},
-    github_routes,
+    github_routes, validation,
 };
 
 #[derive(Deserialize)]
@@ -70,16 +70,24 @@ pub async fn history(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
-) -> Result<Json<RemediationResponse>, ApiFailure> {
+) -> Result<Json<RemediationResponse>, AppError> {
     let member = access::current_member(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| invalid_request())?;
-    let before = query.before.as_deref().map(parse_id).transpose()?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let before = query
+        .before
+        .as_deref()
+        .map(validation::positive_id)
+        .transpose()?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let page = store::read(&mut tx, &member.workspace_id, before)
         .await
         .map_err(store_error)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RemediationResponse {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
@@ -107,14 +115,14 @@ pub async fn assign(
     State(state): State<AppState>,
     headers: HeaderMap,
     input: Result<Json<AssignRequest>, JsonRejection>,
-) -> Result<Json<Task>, ApiFailure> {
-    let Json(input) = input.map_err(|_| invalid_request())?;
-    let failure_run_id = parse_id(&input.failure_run_id)?;
+) -> Result<Json<Task>, AppError> {
+    let Json(input) = input.map_err(|_| errors::invalid())?;
+    let failure_run_id = validation::positive_id(&input.failure_run_id)?;
     if !crate::valid_id(&input.request_id)
         || !valid_check_id(&input.failure_check_id)
         || !crate::valid_id(&input.owner_member_id)
     {
-        return Err(invalid_request());
+        return Err(errors::invalid());
     }
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
@@ -131,7 +139,7 @@ pub async fn assign(
     )
     .await
     .map_err(store_error)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
 
@@ -156,12 +164,12 @@ pub async fn verify(
     Path(id): Path<String>,
     headers: HeaderMap,
     input: Result<Json<VerifyRequest>, JsonRejection>,
-) -> Result<Json<Task>, ApiFailure> {
-    let Json(input) = input.map_err(|_| invalid_request())?;
-    let id = parse_id(&id)?;
-    let run_id = parse_id(&input.proof_run_id)?;
+) -> Result<Json<Task>, AppError> {
+    let Json(input) = input.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    let run_id = validation::positive_id(&input.proof_run_id)?;
     if !valid_check_id(&input.proof_check_id) {
-        return Err(invalid_request());
+        return Err(errors::invalid());
     }
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
@@ -178,7 +186,7 @@ pub async fn verify(
     )
     .await
     .map_err(store_error)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
 
@@ -187,14 +195,18 @@ async fn mutation(
     headers: &HeaderMap,
     workspace: &str,
     member_id: &str,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
     if member.workspace_id != workspace || member.member_id != member_id {
         return Err(github_routes::denied());
     }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, &member).await?;
     Ok((tx, member))
 }
@@ -210,26 +222,14 @@ fn valid_check_id(value: &str) -> bool {
         })
 }
 
-fn parse_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id| *id > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(invalid_request)
-}
-
-fn invalid_request() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
-fn store_error(error: store::Error) -> ApiFailure {
+fn store_error(error: store::Error) -> AppError {
     match error {
-        store::Error::NotFound => api_error(StatusCode::NOT_FOUND, "not_found"),
-        store::Error::InvalidOwner => {
-            api_error(StatusCode::BAD_REQUEST, "invalid_remediation_owner")
+        store::Error::NotFound => errors::not_found(),
+        store::Error::InvalidOwner => errors::invalid_code(ErrorCode::InvalidRemediationOwner),
+        store::Error::InvalidProof => errors::conflict(ErrorCode::InvalidRemediationProof),
+        store::Error::Conflict => errors::conflict(ErrorCode::RemediationConflict),
+        store::Error::Storage(error) => {
+            errors::database_write(error, ErrorCode::AccessUnavailable)
         }
-        store::Error::InvalidProof => api_error(StatusCode::CONFLICT, "invalid_remediation_proof"),
-        store::Error::Conflict => api_error(StatusCode::CONFLICT, "remediation_conflict"),
-        store::Error::Storage(error) => access::unavailable(error),
     }
 }

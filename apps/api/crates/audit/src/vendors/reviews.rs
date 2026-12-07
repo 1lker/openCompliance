@@ -13,17 +13,19 @@ use utoipa::ToSchema;
 
 use super::{
     Change, ExaminedKind, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
-    begin_revision, due_soon_days, insert_revision, optional_text, request_digest, reviewed_by,
-    tiering, today, writer,
+    begin_revision, due_soon_days, insert_revision, request_digest, reviewed_by, tiering, today,
+    writer,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
-    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
+    control_register::PAGE_SIZE,
+    errors::{self, conflict, invalid, not_found},
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef, person_json},
     remediation_tasks::store::{FindingRemediation, finding_remediation_json},
+    validation::{optional_text, positive_id, text},
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -44,7 +46,7 @@ pub(crate) struct DocumentVersionRef {
 }
 
 impl DocumentVersionRef {
-    fn ids(&self) -> Result<(i64, i32), ApiFailure> {
+    fn ids(&self) -> Result<(i64, i32), AppError> {
         if self.version < 1 {
             return Err(invalid());
         }
@@ -100,7 +102,7 @@ pub struct RecordVendorReview {
 }
 
 impl RecordVendorReview {
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         self.notes = optional_text(self.notes.as_deref(), TEXT_MAX)?;
         if let Some(certificate) = &mut self.certificate {
             certificate.name = text(&certificate.name, TITLE_MAX)?;
@@ -326,7 +328,7 @@ pub(super) async fn latest(
     connection: &mut PgConnection,
     member: &Member,
     vendor_id: i64,
-) -> Result<Vec<VendorReview>, ApiFailure> {
+) -> Result<Vec<VendorReview>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC LIMIT $3",
@@ -339,7 +341,7 @@ pub(super) async fn latest(
     .bind(&member.member_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn by_revision(
@@ -347,7 +349,7 @@ async fn by_revision(
     member: &Member,
     vendor_id: i64,
     revision: i32,
-) -> Result<VendorReview, ApiFailure> {
+) -> Result<VendorReview, AppError> {
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id,r.vendor_revision)=($1,$2,$3)",
@@ -360,15 +362,15 @@ async fn by_revision(
     .bind(&member.member_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(|| conflict(ErrorCode::RequestIdReused))
 }
 
 async fn require_version(
     connection: &mut PgConnection,
     member: &Member,
     document: &DocumentVersionRef,
-) -> Result<(i64, i32), ApiFailure> {
+) -> Result<(i64, i32), AppError> {
     let (id, version) = document.ids()?;
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM evidence_document_versions
@@ -379,7 +381,7 @@ async fn require_version(
     .bind(version)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok((id, version))
 }
@@ -388,7 +390,7 @@ async fn optional_version(
     connection: &mut PgConnection,
     member: &Member,
     document: Option<&DocumentVersionRef>,
-) -> Result<(Option<i64>, Option<i32>), ApiFailure> {
+) -> Result<(Option<i64>, Option<i32>), AppError> {
     match document {
         Some(document) => {
             let (id, version) = require_version(connection, member, document).await?;
@@ -418,7 +420,7 @@ pub async fn record(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordVendorReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorReviewResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorReviewResponse>), AppError> {
     let (mut tx, member) = writer(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize()?;
@@ -444,16 +446,13 @@ pub async fn record(
             draft.require_open()?;
             let tier = draft
                 .tier
-                .ok_or_else(|| api_error(StatusCode::CONFLICT, "tier_required"))?;
+                .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
             let today = today(&mut tx).await?;
             if input.reviewed_on > today {
-                return Err(api_error(StatusCode::BAD_REQUEST, "review_date_in_future"));
+                return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
             }
             if !tiering::rule()?.review_complete(tier, &input.examined()) {
-                return Err(api_error(
-                    StatusCode::BAD_REQUEST,
-                    "review_evidence_required",
-                ));
+                return Err(errors::invalid_code(ErrorCode::ReviewEvidenceRequired));
             }
             let report = optional_version(&mut tx, &member, input.report.as_ref()).await?;
             let questionnaire =
@@ -482,7 +481,7 @@ pub async fn record(
             let draft = draft.settle(Some(&before), today)?;
             let revision = current
                 .checked_add(1)
-                .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+                .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
             insert_revision(
                 &mut tx,
                 &member,
@@ -518,7 +517,7 @@ pub async fn record(
                 .bind(&input.notes)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
             for (finding, risk) in input.findings.iter().zip(risks) {
                 sqlx::query(
                     "INSERT INTO vendor_findings (workspace_id,review_id,title,description,risk_id)
@@ -531,14 +530,14 @@ pub async fn record(
                 .bind(risk)
                 .execute(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
             }
             (StatusCode::CREATED, revision)
         }
     };
     let vendor = at_revision(&mut tx, &member, id, Some(revision), due_soon_days(window)).await?;
     let review = by_revision(&mut tx, &member, id, revision).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(VendorReviewResponse {
@@ -553,7 +552,7 @@ async fn require_risk(
     connection: &mut PgConnection,
     member: &Member,
     risk: &str,
-) -> Result<i64, ApiFailure> {
+) -> Result<i64, AppError> {
     let risk = positive_id(risk)?;
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM program_risks WHERE (workspace_id,id)=($1,$2) FOR SHARE",
@@ -562,7 +561,7 @@ async fn require_risk(
     .bind(risk)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(risk)
 }
@@ -601,8 +600,8 @@ pub async fn for_risk(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<RiskVendorFindings>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<RiskVendorFindings>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let risk = require_risk(&mut tx, &member, &id).await?;
     let findings = sqlx::query_as::<_, RiskVendorFinding>(
         "SELECT f.id::text AS id,f.title,r.vendor_id::text AS vendor_id,v.name AS vendor_name,
@@ -617,8 +616,8 @@ pub async fn for_risk(
     .bind(PAGE_SIZE as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RiskVendorFindings {
         access: member,
         findings,

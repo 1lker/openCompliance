@@ -3,7 +3,6 @@
 //! evidence. The rules for freshness and periods live here so readiness, the period list and the
 //! recurring-request job share one definition.
 
-use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::{
@@ -14,9 +13,10 @@ use utoipa::{
     },
 };
 
-use super::{TODAY_UTC, invalid};
+use super::TODAY_UTC;
 use crate::{
-    ApiFailure, access, api_error,
+    AppError, ErrorCode, access,
+    errors::{invalid, invalid_code},
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
 };
@@ -177,7 +177,7 @@ impl EvidenceSchedule {
 
     /// Trims the automated test and refuses a test the release does not know, and any field
     /// sent with an evidence type that does not use it.
-    pub(super) fn normalize(&mut self) -> Result<(), ApiFailure> {
+    pub(super) fn normalize(&mut self) -> Result<(), AppError> {
         self.automated_rule = self
             .automated_rule
             .as_deref()
@@ -186,7 +186,7 @@ impl EvidenceSchedule {
             .map(str::to_owned);
         if let Some(rule) = self.automated_rule.as_deref() {
             if test_catalog::rule_of(rule).is_none() {
-                return Err(api_error(StatusCode::BAD_REQUEST, "automated_rule_unknown"));
+                return Err(invalid_code(ErrorCode::AutomatedRuleUnknown));
             }
             if self.evidence_cadence != Some(EvidenceCadence::ContinuousAutomated) {
                 return Err(invalid());
@@ -204,10 +204,7 @@ impl EvidenceSchedule {
                 return Err(invalid());
             }
             if days >= interval.shortest_period_days() {
-                return Err(api_error(
-                    StatusCode::BAD_REQUEST,
-                    "evidence_grace_too_long",
-                ));
+                return Err(invalid_code(ErrorCode::EvidenceGraceTooLong));
             }
         }
         match &self.evidence_assignee_member_id {
@@ -221,7 +218,7 @@ impl EvidenceSchedule {
         &self,
         connection: &mut PgConnection,
         workspace: &str,
-    ) -> Result<(), ApiFailure> {
+    ) -> Result<(), AppError> {
         match &self.evidence_assignee_member_id {
             Some(member) => {
                 access::require_admitted_member(connection, workspace, member, &SCHEDULE_ASSIGNEES)
@@ -507,6 +504,7 @@ pub(crate) fn freshness_join_on(
 
 #[cfg(test)]
 mod tests {
+    use axum::http::StatusCode;
     use serde_json::{Value, json};
 
     use super::*;
@@ -515,13 +513,10 @@ mod tests {
 
     fn outcome(fields: Value) -> Result<EvidenceSchedule, &'static str> {
         let mut schedule: EvidenceSchedule = serde_json::from_value(fields).unwrap();
-        schedule
-            .normalize()
-            .map(|()| schedule)
-            .map_err(|(status, body)| {
-                assert_eq!(status, StatusCode::BAD_REQUEST);
-                body.0.error
-            })
+        schedule.normalize().map(|()| schedule).map_err(|err| {
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+            err.code().as_str()
+        })
     }
 
     #[test]

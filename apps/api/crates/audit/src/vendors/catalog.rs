@@ -4,21 +4,18 @@
 
 use std::{collections::HashSet, io, sync::OnceLock};
 
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, text},
+    errors,
+    limits::{TEXT_MAX, TITLE_MAX},
+    validation::text,
 };
 
 const SHIPPED: &str = include_str!(concat!(
@@ -355,13 +352,10 @@ pub fn require_valid() -> io::Result<()> {
 }
 
 /// The shipped catalog; startup refuses an invalid one, so the error is only a safeguard.
-pub fn shipped() -> Result<&'static VendorCatalog, ApiFailure> {
-    loaded().as_ref().map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "vendor_catalog_unavailable",
-        )
-    })
+pub fn shipped() -> Result<&'static VendorCatalog, AppError> {
+    loaded()
+        .as_ref()
+        .map_err(|_| AppError::internal(ErrorCode::VendorCatalogUnavailable))
 }
 
 #[utoipa::path(
@@ -379,10 +373,10 @@ pub fn shipped() -> Result<&'static VendorCatalog, ApiFailure> {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<VendorCatalogResponse>, ApiFailure> {
+) -> Result<Json<VendorCatalogResponse>, AppError> {
     let (tx, member) = access::guard(&state, &headers).await?;
     let catalog = shipped()?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VendorCatalogResponse {
         access: member,
         format_version: catalog.format_version,

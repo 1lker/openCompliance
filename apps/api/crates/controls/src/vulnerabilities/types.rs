@@ -1,6 +1,5 @@
 //! Types, enums, DTOs and normalization helpers for the vulnerability register.
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -10,12 +9,12 @@ use super::constants::{
     REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
 };
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::Member,
-    api_error,
-    control_register::{invalid, positive_id, text},
+    errors::{invalid, invalid_code},
     people::{NamesPeople, PersonRef},
     valid_id,
+    validation::{positive_id, text},
 };
 
 /// Where a vulnerability finding originated.
@@ -550,7 +549,7 @@ pub struct NormalizedListQuery {
 }
 
 impl VulnerabilityListQuery {
-    pub fn normalize(self) -> Result<NormalizedListQuery, ApiFailure> {
+    pub fn normalize(self) -> Result<NormalizedListQuery, AppError> {
         let before = self.before.as_deref().map(positive_id).transpose()?;
         let scope_id = self.scope_id.as_deref().map(positive_id).transpose()?;
         let q = self
@@ -921,7 +920,7 @@ pub struct VulnerabilityImportResult {
 
 // --- Shared validation and normalization helpers ---
 
-pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)
     } else {
@@ -929,11 +928,11 @@ pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
     }
 }
 
-pub fn normalize_title(raw: &str) -> Result<String, ApiFailure> {
+pub fn normalize_title(raw: &str) -> Result<String, AppError> {
     text(raw, TITLE_MAX)
 }
 
-pub fn normalize_description(raw: &str) -> Result<String, ApiFailure> {
+pub fn normalize_description(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     if trimmed.contains('\0') || trimmed.chars().count() > DESCRIPTION_MAX {
         return Err(invalid());
@@ -941,10 +940,7 @@ pub fn normalize_description(raw: &str) -> Result<String, ApiFailure> {
     Ok(trimmed.to_owned())
 }
 
-pub fn normalize_optional_text(
-    raw: Option<&str>,
-    max: usize,
-) -> Result<Option<String>, ApiFailure> {
+pub fn normalize_optional_text(raw: Option<&str>, max: usize) -> Result<Option<String>, AppError> {
     match raw.map(str::trim).filter(|value| !value.is_empty()) {
         None => Ok(None),
         Some(value) if value.contains('\0') || value.chars().count() > max => Err(invalid()),
@@ -952,10 +948,10 @@ pub fn normalize_optional_text(
     }
 }
 
-pub fn normalize_reason(raw: &str) -> Result<String, ApiFailure> {
+pub fn normalize_reason(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "reason_required"));
+        return Err(invalid_code(ErrorCode::ReasonRequired));
     }
     if trimmed.contains('\0') || trimmed.chars().count() > REASON_MAX {
         return Err(invalid());
@@ -963,16 +959,16 @@ pub fn normalize_reason(raw: &str) -> Result<String, ApiFailure> {
     Ok(trimmed.to_owned())
 }
 
-pub fn normalize_cvss_score(score: Option<f64>) -> Result<Option<i16>, ApiFailure> {
+pub fn normalize_cvss_score(score: Option<f64>) -> Result<Option<i16>, AppError> {
     match score {
         None => Ok(None),
         Some(value) if !value.is_finite() || !(0.0..=10.0).contains(&value) => {
-            Err(api_error(StatusCode::BAD_REQUEST, "invalid_cvss_score"))
+            Err(invalid_code(ErrorCode::InvalidCvssScore))
         }
         Some(value) => {
             let tenths = (value * 10.0).round() as i16;
             if !(0..=100).contains(&tenths) {
-                return Err(api_error(StatusCode::BAD_REQUEST, "invalid_cvss_score"));
+                return Err(invalid_code(ErrorCode::InvalidCvssScore));
             }
             Ok(Some(tenths))
         }
@@ -983,21 +979,21 @@ pub fn cvss_tenths_to_score(tenths: Option<i16>) -> Option<f64> {
     tenths.map(|value| f64::from(value) / 10.0)
 }
 
-pub fn normalize_cvss_vector(raw: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub fn normalize_cvss_vector(raw: Option<&str>) -> Result<Option<String>, AppError> {
     normalize_optional_text(raw, CVSS_VECTOR_MAX)
 }
 
-pub fn normalize_scanner_name(raw: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub fn normalize_scanner_name(raw: Option<&str>) -> Result<Option<String>, AppError> {
     normalize_optional_text(raw, SCANNER_NAME_MAX)
 }
 
-pub fn normalize_external_key(raw: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub fn normalize_external_key(raw: Option<&str>) -> Result<Option<String>, AppError> {
     normalize_optional_text(raw, EXTERNAL_KEY_MAX)
 }
 
 /// Normalizes references: trims each entry, drops empty items, rejects control/NUL or oversize
 /// items, sorts and deduplicates so stored and compared lists always have one canonical form.
-pub fn normalize_references(raw: &[String]) -> Result<Vec<String>, ApiFailure> {
+pub fn normalize_references(raw: &[String]) -> Result<Vec<String>, AppError> {
     let mut normalized = Vec::with_capacity(raw.len().min(MAX_REFERENCES));
     for item in raw {
         let trimmed = item.trim();
@@ -1021,17 +1017,16 @@ pub fn normalize_references(raw: &[String]) -> Result<Vec<String>, ApiFailure> {
 }
 
 /// Computes an immutable due date from `found_at` and policy deadline days using checked arithmetic.
-pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, ApiFailure> {
+pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, AppError> {
     if days < MIN_DEADLINE_DAYS {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
+        return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
-    let days_u64 =
-        u64::try_from(days).map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
+    let days_u64 = u64::try_from(days).map_err(|_| invalid_code(ErrorCode::InvalidDueDate))?;
     let due = found_at
         .checked_add_days(chrono::Days::new(days_u64))
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_due_date"))?;
+        .ok_or_else(|| invalid_code(ErrorCode::InvalidDueDate))?;
     if !(1..=9999).contains(&due.year()) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
+        return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
     Ok(due)
 }

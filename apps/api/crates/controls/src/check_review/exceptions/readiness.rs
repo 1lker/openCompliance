@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -13,11 +13,11 @@ use super::{
     undecidable::{settled_state_sql, undecidable_ids},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member, Role},
-    api_error,
-    control_register::positive_id,
+    errors::{database_unavailable, invalid},
     people::{PersonRef, person_json},
+    validation::positive_id,
 };
 
 const PAGE_SIZE: usize = 30;
@@ -135,9 +135,8 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ExceptionReadinessQuery>, QueryRejection>,
-) -> Result<Json<ExceptionReadinessPage>, ApiFailure> {
+) -> Result<Json<ExceptionReadinessPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = match (
         query.after_expires_at.as_deref(),
@@ -219,8 +218,8 @@ pub async fn list(
     .bind(&undecidable)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
 
     let DbJson(mut exceptions) = snapshot.exceptions;
     let next_after = if exceptions.len() > PAGE_SIZE {

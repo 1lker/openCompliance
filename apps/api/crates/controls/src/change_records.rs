@@ -39,7 +39,6 @@ mod tests {
     fn emergency_deadline_uses_checked_arithmetic_and_rejects_out_of_range_windows() {
         let implemented = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
         let due_24h = emergency_due_at(implemented, 24)
-            .ok()
             .expect("24-hour emergency window should compute deadline");
         assert_eq!(
             due_24h,
@@ -48,7 +47,6 @@ mod tests {
 
         // Windows above 720 hours (e.g. 840 hours = 35 days) have no arbitrary upper cap.
         let due_840h = emergency_due_at(implemented, 840)
-            .ok()
             .expect("840-hour emergency window should compute deadline");
         assert_eq!(
             due_840h,
@@ -69,7 +67,6 @@ mod tests {
         let mut ids: Vec<String> = (1..=60).rev().map(|id| id.to_string()).collect();
         ids.push("15".to_owned());
         let parsed = validate_evidence_document_ids(&ids)
-            .ok()
             .expect("60 linked evidence document IDs should validate cleanly");
         assert_eq!(parsed, (1..=60).collect::<Vec<i64>>());
 
@@ -184,14 +181,11 @@ mod tests {
     #[test]
     fn checklist_validation_enforces_exact_six_steps() {
         assert_eq!(
-            validate_checklist(None)
-                .ok()
-                .expect("default checklist should succeed"),
+            validate_checklist(None).expect("default checklist should succeed"),
             vec![false; CHECKLIST_LEN]
         );
         assert_eq!(
             validate_checklist(Some(vec![true, false, true, false, true, false]))
-                .ok()
                 .expect("six-item checklist should succeed"),
             vec![true, false, true, false, true, false]
         );

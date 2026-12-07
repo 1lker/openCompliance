@@ -19,17 +19,16 @@ use utoipa::ToSchema;
 use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
     evidence_schedule::EvidenceInterval,
-    invalid, not_found, positive_id,
     revisions::{current_revision, require_control, require_own_control},
-    text,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
+    errors::{self, conflict, invalid, invalid_code, not_found},
     framework_packs::WriteBinding,
     people::{PersonRef, person_sql},
+    validation::{positive_id, text},
 };
 
 pub mod shipped;
@@ -99,7 +98,7 @@ pub struct EvidenceItemDefinition {
 
 impl EvidenceItemDefinition {
     /// Trims the text and refuses a field the item's type, cadence or need does not use.
-    pub(crate) fn normalized(mut self) -> Result<Self, ApiFailure> {
+    pub(crate) fn normalized(mut self) -> Result<Self, AppError> {
         self.name = text(&self.name, TITLE_MAX)?;
         self.description = text(&self.description, TEXT_MAX)?;
         self.providing_role = text(&self.providing_role, TITLE_MAX)?;
@@ -124,10 +123,10 @@ impl EvidenceItemDefinition {
     }
 
     /// The named test must be one this release knows.
-    fn require_known_rule(&self) -> Result<(), ApiFailure> {
+    fn require_known_rule(&self) -> Result<(), AppError> {
         match self.rule.as_deref() {
             Some(rule) if crate::test_catalog::rule_of(rule).is_none() => {
-                Err(api_error(StatusCode::BAD_REQUEST, "automated_rule_unknown"))
+                Err(invalid_code(ErrorCode::AutomatedRuleUnknown))
             }
             _ => Ok(()),
         }
@@ -347,14 +346,14 @@ async fn read_item(
     control_id: i64,
     item_id: i64,
     due_soon_days: Option<u16>,
-) -> Result<EvidenceItem, ApiFailure> {
+) -> Result<EvidenceItem, AppError> {
     sqlx::query_as::<_, ItemRow>(&item_query("i.id = $3"))
         .bind(&member.workspace_id)
         .bind(control_id)
         .bind(item_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .map(|row| row.into_item(due_soon_days))
         .ok_or_else(not_found)
 }
@@ -372,7 +371,7 @@ async fn insert_item(
     library: Option<(&str, i32)>,
     definition: &EvidenceItemDefinition,
     request_id: &str,
-) -> Result<Option<i64>, ApiFailure> {
+) -> Result<Option<i64>, AppError> {
     let Some(item) = sqlx::query_scalar::<_, i64>(
         "INSERT INTO control_evidence_items
             (workspace_id, control_id, library_item_id, library_version, library_definition,
@@ -390,7 +389,7 @@ async fn insert_item(
     .bind(request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     else {
         return Ok(None);
     };
@@ -429,7 +428,7 @@ async fn insert_revision(
     connection: &mut PgConnection,
     member: &Member,
     revision: &NewRevision<'_>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let inserted = sqlx::query(
         "INSERT INTO control_evidence_item_revisions
             (workspace_id, item_id, revision, definition, status, not_applicable_reason,
@@ -448,9 +447,9 @@ async fn insert_revision(
     .bind(revision.library_version)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if inserted.rows_affected() == 0 {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     Ok(())
 }
@@ -463,7 +462,7 @@ pub(crate) async fn attach_shipped(
     control_id: i64,
     entry: &str,
     request_prefix: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let set = shipped::shipped()?;
     for (position, item) in set.of_entry(entry).enumerate() {
         insert_item(
@@ -475,7 +474,7 @@ pub(crate) async fn attach_shipped(
             &format!("{request_prefix}:item:{position}"),
         )
         .await?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+        .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
     }
     Ok(())
 }
@@ -524,8 +523,8 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<EvidenceItemPageQuery>, QueryRejection>,
-) -> Result<Json<EvidenceItemPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<EvidenceItemPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
@@ -540,8 +539,8 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let days = due_soon_days(window);
     let mut items: Vec<EvidenceItem> = rows.into_iter().map(|row| row.into_item(days)).collect();
     let next_after = if items.len() > PAGE_SIZE {
@@ -586,8 +585,8 @@ pub async fn add(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<AddEvidenceItem>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceItemResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceItemResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -611,15 +610,15 @@ pub async fn add(
                 .bind(request_id)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 if recorded.1 != id || recorded.2.0 != definition {
-                    return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+                    return Err(conflict(ErrorCode::RequestIdReused));
                 }
                 (StatusCode::OK, recorded.0)
             }
         };
     let item = read_item(&mut tx, &member, id, item, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(EvidenceItemResponse {
@@ -651,7 +650,7 @@ pub struct ItemPath {
 
 fn item_path(
     path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
-) -> Result<ItemPath, ApiFailure> {
+) -> Result<ItemPath, AppError> {
     let Path((id, item)) = path.map_err(|_| not_found())?;
     Ok(ItemPath {
         id: positive_id(&id)?,
@@ -664,7 +663,7 @@ async fn lock_item(
     connection: &mut PgConnection,
     member: &Member,
     path: ItemPath,
-) -> Result<(i32, EvidenceItemStatus), ApiFailure> {
+) -> Result<(i32, EvidenceItemStatus), AppError> {
     sqlx::query_scalar::<_, i64>(
         "SELECT id FROM control_evidence_items
          WHERE workspace_id = $1 AND control_id = $2 AND id = $3 FOR UPDATE",
@@ -674,7 +673,7 @@ async fn lock_item(
     .bind(path.item)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let (revision, DbJson(status)) = sqlx::query_as::<_, (i32, DbJson<EvidenceItemStatus>)>(
         "SELECT revision, to_jsonb(status) FROM control_evidence_item_revisions
@@ -684,7 +683,7 @@ async fn lock_item(
     .bind(path.item)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok((revision, status))
 }
 
@@ -713,8 +712,8 @@ pub async fn revise(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ReviseEvidenceItem>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceItemResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceItemResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let path = item_path(path)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -753,7 +752,7 @@ pub async fn revise(
     .bind(request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((item, revision, DbJson(saved), DbJson(saved_status), saved_reason)) = recorded {
         if item != path.item
             || input.expected_revision.checked_add(1) != Some(revision)
@@ -761,10 +760,10 @@ pub async fn revise(
             || saved_status != input.status
             || saved_reason != reason
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceItemResponse {
@@ -774,14 +773,14 @@ pub async fn revise(
         ));
     }
     if status == EvidenceItemStatus::Retired {
-        return Err(api_error(StatusCode::CONFLICT, "evidence_item_retired"));
+        return Err(conflict(ErrorCode::EvidenceItemRetired));
     }
     if current != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let revision = current
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     insert_revision(
         &mut tx,
         &member,
@@ -797,7 +796,7 @@ pub async fn revise(
     )
     .await?;
     let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceItemResponse {
@@ -860,8 +859,8 @@ pub async fn revisions(
     path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
     headers: HeaderMap,
     query: Result<Query<EvidenceItemRevisionQuery>, QueryRejection>,
-) -> Result<Json<EvidenceItemRevisionPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<EvidenceItemRevisionPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let path = item_path(path)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -877,7 +876,7 @@ pub async fn revisions(
     .bind(path.item)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let mut revisions = sqlx::query_as::<_, EvidenceItemRevision>(concat!(
         "SELECT r.revision, r.definition, to_jsonb(r.status) AS status, r.not_applicable_reason, ",
@@ -893,8 +892,8 @@ pub async fn revisions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions
@@ -946,8 +945,8 @@ pub async fn link_document(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<LinkItemDocument>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceItemResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceItemResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let path = item_path(path)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -970,7 +969,7 @@ pub async fn link_document(
     .bind(request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some(recorded) = recorded {
         if recorded
             != (
@@ -981,10 +980,10 @@ pub async fn link_document(
                 Some(path.item),
             )
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceItemResponse {
@@ -994,7 +993,7 @@ pub async fn link_document(
         ));
     }
     if status == EvidenceItemStatus::Retired {
-        return Err(api_error(StatusCode::CONFLICT, "evidence_item_retired"));
+        return Err(conflict(ErrorCode::EvidenceItemRetired));
     }
     let revision = current_revision(&mut tx, &member, path.id).await?;
     let pin = document_pins::insert_pin(
@@ -1021,9 +1020,9 @@ pub async fn link_document(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceItemResponse {
@@ -1085,7 +1084,7 @@ async fn library_changes(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
-) -> Result<Vec<EvidenceItemLibraryChange>, ApiFailure> {
+) -> Result<Vec<EvidenceItemLibraryChange>, AppError> {
     let entry = sqlx::query_scalar::<_, String>(
         "SELECT library_entry_id FROM control_adoption_entries
          WHERE workspace_id = $1 AND control_id = $2 AND library_entry_id IS NOT NULL
@@ -1095,7 +1094,7 @@ async fn library_changes(
     .bind(control_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some(entry) = entry else {
         return Ok(Vec::new());
     };
@@ -1114,7 +1113,7 @@ async fn library_changes(
     .bind(control_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let set = shipped::shipped()?;
     let mut changes = Vec::new();
     for item in set.of_entry(&entry) {
@@ -1162,12 +1161,12 @@ pub async fn read_library_changes(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<EvidenceItemLibraryChanges>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<EvidenceItemLibraryChanges>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     require_control(&mut tx, &member, id, false).await?;
     let changes = library_changes(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(EvidenceItemLibraryChanges {
         access: member,
         version: shipped::shipped()?.version,
@@ -1208,8 +1207,8 @@ pub async fn apply_library_changes(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ApplyEvidenceItemLibraryChanges>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceItemLibraryChanges>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceItemLibraryChanges>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -1240,7 +1239,7 @@ pub async fn apply_library_changes(
     .bind(format!("{request_id}:"))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !replayed.is_empty() {
         let same = replayed.len() == input.library_item_ids.len()
             && replayed.iter().zip(&input.library_item_ids).all(
@@ -1251,10 +1250,10 @@ pub async fn apply_library_changes(
                 },
             );
         if !same {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let changes = library_changes(&mut tx, &member, id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceItemLibraryChanges {
@@ -1265,7 +1264,7 @@ pub async fn apply_library_changes(
         ));
     }
     if input.version != set.version {
-        return Err(api_error(StatusCode::CONFLICT, "library_changed"));
+        return Err(conflict(ErrorCode::LibraryChanged));
     }
     let offered = library_changes(&mut tx, &member, id).await?;
     let chosen: Vec<&EvidenceItemLibraryChange> = input
@@ -1291,13 +1290,13 @@ pub async fn apply_library_changes(
                     &item_request,
                 )
                 .await?
-                .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+                .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
             }
             (EvidenceItemChangeKind::Changed, Some(item)) => {
                 let item = positive_id(item)?;
                 let (current, status) = lock_item(&mut tx, &member, ItemPath { id, item }).await?;
                 if status == EvidenceItemStatus::Retired {
-                    return Err(api_error(StatusCode::CONFLICT, "evidence_item_retired"));
+                    return Err(conflict(ErrorCode::EvidenceItemRetired));
                 }
                 let reason = sqlx::query_scalar::<_, Option<String>>(
                     "SELECT not_applicable_reason FROM control_evidence_item_revisions
@@ -1308,10 +1307,10 @@ pub async fn apply_library_changes(
                 .bind(current)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 let revision = current
                     .checked_add(1)
-                    .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+                    .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
                 insert_revision(
                     &mut tx,
                     &member,
@@ -1336,13 +1335,13 @@ pub async fn apply_library_changes(
                 .bind(DbJson(&change.shipped))
                 .execute(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
             }
             (EvidenceItemChangeKind::Changed, None) => return Err(invalid()),
         }
     }
     let changes = library_changes(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceItemLibraryChanges {

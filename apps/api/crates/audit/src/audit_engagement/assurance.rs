@@ -5,7 +5,7 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -13,24 +13,21 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict, engagement_in_scope,
-    event, invalid, not_found,
-    period::{CreateConflict, CreateFailure},
-    pinned_records, team,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, engagement_in_scope, event,
+    period::CreateConflict, pinned_records, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access,
-    control_register::{PAGE_SIZE as SCOPE_PERIODS, positive_id},
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    control_register::PAGE_SIZE as SCOPE_PERIODS,
+    errors::{self, conflict, invalid, not_found},
     framework_packs::{
         Origin,
         format::{EDITION_MAX, IDENTIFIER_MAX},
     },
     people::{PersonRef, person_sql},
+    validation::positive_id,
 };
-
-/// The refusal of a scope entry the scope register does not hold in scope on any of the
-/// engagement's days, the code a control assignment answers for an entry out of scope.
-const SCOPE_ENTRY_NOT_IN_SCOPE: &str = "scope_entry_not_in_scope";
 
 /// Longest auditor firm name, the same bound as an engagement title.
 const MAX_FIRM_CHARS: usize = 160;
@@ -277,7 +274,7 @@ pub(super) fn assurance_sql(changes: bool) -> String {
 pub(super) async fn freeze_scope(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(&format!(
         "UPDATE audit_engagement_scope_entries a SET revision = s.revision, in_scope = ({})::jsonb
          FROM program_scope_current_entries s
@@ -289,7 +286,7 @@ pub(super) async fn freeze_scope(
     .bind(&engagement.id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -305,7 +302,7 @@ pub(super) fn attributes(
     framework_pack: Option<&FrameworkPackKey>,
     scope_entry_ids: &[String],
     auditor_firm: Option<&str>,
-) -> Result<Attributes, ApiFailure> {
+) -> Result<Attributes, AppError> {
     if framework_pack.is_some_and(|pack| {
         pack.framework.is_empty()
             || pack.framework.len() > IDENTIFIER_MAX
@@ -345,7 +342,7 @@ pub(super) async fn store(
     engagement: &AuditEngagement,
     assurance_type: AssuranceType,
     attributes: &Attributes,
-) -> Result<(), CreateFailure> {
+) -> Result<(), AppError> {
     let workspace_id = engagement.workspace_id.as_str();
     let engagement_id = engagement.id.as_str();
     let framework_pack_id = match &attributes.framework_pack {
@@ -360,7 +357,7 @@ pub(super) async fn store(
             .bind(&pack.edition)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?,
         ),
         None => None,
@@ -373,9 +370,9 @@ pub(super) async fn store(
     .bind(&attributes.scope_entry_ids)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if found != attributes.scope_entry_ids.len() as i64 {
-        return Err(not_found().into());
+        return Err(not_found());
     }
     // The period's end is exclusive and the register's bounds inclusive, so the last day is the one
     // before it; a point-in-time engagement's period is its as-of date alone.
@@ -394,12 +391,14 @@ pub(super) async fn store(
     .bind(engagement.period_until)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some(sqlx::types::Json(entries)) = refused {
-        return Err(CreateFailure::Refused(CreateConflict::scope(
-            SCOPE_ENTRY_NOT_IN_SCOPE,
-            entries,
-        )));
+        let refusal = CreateConflict::scope(ErrorCode::ScopeEntryNotInScope, entries);
+        return Err(AppError::with_payload(
+            StatusCode::CONFLICT,
+            refusal.error,
+            refusal,
+        ));
     }
     sqlx::query(
         "UPDATE audit_engagements SET assurance_type = $3, framework_pack_id = $4, auditor_firm = $5
@@ -412,7 +411,7 @@ pub(super) async fn store(
     .bind(&attributes.auditor_firm)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "DELETE FROM audit_engagement_scope_entries
          WHERE workspace_id = $1 AND engagement_id = $2 AND NOT (scope_entry_id = ANY($3))",
@@ -422,7 +421,7 @@ pub(super) async fn store(
     .bind(&attributes.scope_entry_ids)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "INSERT INTO audit_engagement_scope_entries (workspace_id, engagement_id, scope_entry_id)
          SELECT $1, $2, unnest($3::bigint[]) ON CONFLICT DO NOTHING",
@@ -432,7 +431,7 @@ pub(super) async fn store(
     .bind(&attributes.scope_entry_ids)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -477,7 +476,7 @@ pub async fn set(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SetAssurance>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, CreateFailure> {
+) -> Result<Json<AuditEngagement>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
@@ -487,7 +486,7 @@ pub async fn set(
         input.auditor_firm.as_deref(),
     )?;
     if input.assurance_type.is_unspecified() {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
@@ -498,11 +497,11 @@ pub async fn set(
         _ => None,
     };
     if input.assurance_type.point_in_time() != engagement.as_of_on.is_some() {
-        return Err(conflict("assurance_type_dates_mismatch").into());
+        return Err(conflict(ErrorCode::AssuranceTypeDatesMismatch));
     }
     store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
     if pinned_records(&mut tx, &engagement).await? > MAX_SELECTIONS {
-        return Err(conflict("audit_selection_limit").into());
+        return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let change = match reason {
         Some(reason) => {
@@ -522,7 +521,7 @@ pub async fn set(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
 
@@ -530,11 +529,11 @@ pub async fn set(
 /// returns its ID for the activity event.
 async fn record_change(
     connection: &mut PgConnection,
-    member: &crate::access::Member,
+    member: &Member,
     before: &AuditEngagement,
     after: &AuditEngagement,
     reason: &str,
-) -> Result<String, ApiFailure> {
+) -> Result<String, AppError> {
     let values = |engagement: &AuditEngagement| {
         serde_json::to_value(AssuranceValues::of(engagement)).map_err(|_| invalid())
     };
@@ -551,7 +550,7 @@ async fn record_change(
     .bind(values(after)?)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_input)
 }
 
 #[cfg(test)]

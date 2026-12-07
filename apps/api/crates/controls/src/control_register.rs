@@ -12,24 +12,20 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
+    errors::{self, conflict, forbidden, invalid_code},
     people::{PersonRef, person_json, person_sql},
     route_guard::{Admits, OWN_CONTROLS},
     valid_id,
 };
 
+pub use crate::errors::{invalid, not_found};
+pub use crate::limits::{BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX};
+pub use crate::validation::{positive_id, text};
+
 pub const PAGE_SIZE: usize = 30;
-/// Longest control title, in characters.
-pub const TITLE_MAX: usize = 160;
-/// Longest control objective, scope or rationale, in characters.
-pub const TEXT_MAX: usize = 2000;
-/// Longest optional external control code (e.g. migrated CISO Assistant `ref_id`), in characters.
-pub const EXTERNAL_CODE_MAX: usize = 64;
-/// Largest JSON body a control write accepts.
-pub const BODY_LIMIT: usize = 32 * 1024;
 /// Members who may own a control: those who may change it, as the revision route admits them. An
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
@@ -337,7 +333,7 @@ struct ControlDefinition {
 }
 
 impl ControlDefinition {
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         self.title = text(&self.title, TITLE_MAX)?;
         self.objective = text(&self.objective, TEXT_MAX)?;
         self.scope = text(&self.scope, TEXT_MAX)?;
@@ -348,10 +344,7 @@ impl ControlDefinition {
             .map(|reason| text(reason, TEXT_MAX))
             .transpose()?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "exclusion_rationale_required",
-            ));
+            return Err(invalid_code(ErrorCode::ExclusionRationaleRequired));
         }
         if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
             return Err(invalid());
@@ -371,12 +364,12 @@ pub struct CreateControl {
 }
 
 impl CreateControl {
-    fn validate(&mut self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) {
             return Err(invalid());
@@ -490,8 +483,8 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlListQuery>, QueryRejection>,
-) -> Result<Json<ControlPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<ControlPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -575,7 +568,7 @@ pub async fn list(
     .bind(offset)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let has_more = controls.len() > PAGE_SIZE;
     if has_more {
         controls.truncate(PAGE_SIZE);
@@ -599,11 +592,11 @@ pub async fn list(
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|DbJson(person)| person)
     .collect();
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlPage {
         access: member,
         controls,
@@ -632,8 +625,8 @@ pub async fn create(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<CreateControl>, JsonRejection>,
-) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
@@ -652,7 +645,7 @@ pub async fn create(
     let created = insert_control(&mut tx, &member, definition, &input.request_id, None).await?;
     let control = by_request(&mut tx, &member, &input.request_id, due_soon)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     let status = if let Some(id) = created {
         record_activity(
             &mut tx,
@@ -677,7 +670,7 @@ async fn insert_control(
     definition: &ControlDefinition,
     request_id: &str,
     review_interval_months: Option<i32>,
-) -> Result<Option<i64>, ApiFailure> {
+) -> Result<Option<i64>, AppError> {
     definition
         .evidence
         .require_assignee(&mut *connection, &member.workspace_id)
@@ -709,7 +702,7 @@ async fn insert_control(
     .bind(review_interval_months)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_input)
 }
 
 enum ControlActivity {
@@ -731,7 +724,7 @@ async fn record_activity(
     control_id: i64,
     revision: i32,
     activity: ControlActivity,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     record_activity_through(connection, member, (control_id, revision), activity, None).await
 }
 
@@ -742,7 +735,7 @@ async fn record_activity_through(
     (control_id, revision): (i64, i32),
     activity: ControlActivity,
     api_token_id: Option<i64>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let kind = match activity {
         ControlActivity::Created => "control_created",
         ControlActivity::Revised => "control_revised",
@@ -774,7 +767,7 @@ async fn record_activity_through(
     .bind(api_token_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -784,11 +777,11 @@ async fn finish_write(
     control: Control,
     expected: &ControlDefinition,
     status: StatusCode,
-) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
     if &control.definition != expected {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ControlResponse {
@@ -803,7 +796,7 @@ async fn by_request(
     member: &Member,
     request_id: &str,
     due_soon: Option<i32>,
-) -> Result<Option<Control>, ApiFailure> {
+) -> Result<Option<Control>, AppError> {
     let control_fields = control_fields("$4::int");
     let derived_joins = control_derived_joins();
     sqlx::query_as(&format!(
@@ -822,29 +815,5 @@ async fn by_request(
     .bind(due_soon)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
-}
-
-pub fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
-    let value = value.trim();
-    if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
-        return Err(invalid());
-    }
-    Ok(value.to_owned())
-}
-
-pub fn positive_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id: &i64| *id > 0 && id.to_string() == value)
-        .ok_or_else(invalid)
-}
-
-pub fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
-pub fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+    .map_err(errors::database_unavailable)
 }

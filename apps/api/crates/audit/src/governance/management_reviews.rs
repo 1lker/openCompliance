@@ -10,7 +10,6 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -19,25 +18,25 @@ use utoipa::ToSchema;
 
 use super::{
     PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, bind_session,
-    cadence, conflict,
+    cadence,
     constants::{MANAGEMENT_REVIEW_AGENDA_ITEMS, is_valid_agenda_key},
     governance_member,
     internal_audits::InternalAuditStatus,
     nonconformities::NonconformityStatus,
-    normalize_id_list, optional_text, record_event, request_digest, resolve_detail_read,
-    reviewed_by, valid_date,
+    normalize_id_list, record_event, request_digest, resolve_detail_read, reviewed_by, valid_date,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     audit_engagement::MAX_SELECTIONS,
-    control_register::{
-        PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found, positive_id, text,
-    },
+    control_register::{PAGE_SIZE, date_overdue},
+    errors::{self, conflict, invalid, not_found},
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::Severity,
     route_guard::{Admits, Internal},
     valid_id,
+    validation::{optional_text, positive_id, text},
 };
 
 const PIN_TARGET: PinTarget = PinTarget {
@@ -127,29 +126,9 @@ pub struct ManagementReviewDecision {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ManagementReviewIncompleteError {
-    pub error: &'static str,
+    pub error: ErrorCode,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_input_keys: Vec<String>,
-}
-
-pub enum CompleteReviewFailure {
-    Api(ApiFailure),
-    Incomplete(ManagementReviewIncompleteError),
-}
-
-impl From<ApiFailure> for CompleteReviewFailure {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for CompleteReviewFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::Incomplete(body) => (StatusCode::CONFLICT, Json(body)).into_response(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
@@ -462,7 +441,7 @@ struct NormalizedReviewInput {
 
 pub(crate) fn normalize_inputs(
     items: &[ReviewInputItem],
-) -> Result<Vec<ReviewInputItem>, ApiFailure> {
+) -> Result<Vec<ReviewInputItem>, AppError> {
     let mut by_key: BTreeMap<&'static str, ReviewInputItem> = BTreeMap::new();
     for item in items {
         let key = item.key.trim();
@@ -551,7 +530,7 @@ pub(crate) fn incomplete_input_keys(inputs: &[ReviewInputItem]) -> Vec<String> {
         .collect()
 }
 
-fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, ApiFailure> {
+fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, AppError> {
     if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
@@ -573,7 +552,7 @@ fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, Ap
 
 fn normalize_decisions(
     raw: &[ManagementReviewDecision],
-) -> Result<Vec<ManagementReviewDecision>, ApiFailure> {
+) -> Result<Vec<ManagementReviewDecision>, AppError> {
     if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
@@ -597,7 +576,7 @@ fn normalize_review(
     summary: Option<&str>,
     internal_audit_ids: &[String],
     nonconformity_ids: &[String],
-) -> Result<NormalizedReviewInput, ApiFailure> {
+) -> Result<NormalizedReviewInput, AppError> {
     if !valid_date(review_date) {
         return Err(invalid());
     }
@@ -617,7 +596,7 @@ async fn validate_references(
     connection: &mut PgConnection,
     workspace_id: &str,
     input: &NormalizedReviewInput,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let mut member_ids: Vec<&str> = input
         .attendees
         .iter()
@@ -634,7 +613,7 @@ async fn validate_references(
         .bind(&member_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != member_ids.len() as i64 {
             return Err(not_found());
         }
@@ -648,7 +627,7 @@ async fn validate_references(
         .bind(&input.internal_audit_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != input.internal_audit_ids.len() as i64 {
             return Err(not_found());
         }
@@ -662,7 +641,7 @@ async fn validate_references(
         .bind(&input.nonconformity_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != input.nonconformity_ids.len() as i64 {
             return Err(not_found());
         }
@@ -713,7 +692,7 @@ async fn load_actions(
     workspace_id: &str,
     review_id: i64,
     max_revision: Option<i32>,
-) -> Result<Vec<ManagementReviewAction>, ApiFailure> {
+) -> Result<Vec<ManagementReviewAction>, AppError> {
     let completed_then = "(a.completed_in_revision IS NOT NULL AND ($3::integer IS NULL OR a.completed_in_revision <= $3))";
     sqlx::query_as::<_, ManagementReviewAction>(&format!(
         "SELECT a.id::text AS id,
@@ -744,7 +723,7 @@ async fn load_actions(
     .bind(max_revision)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn load_linked_audits(
@@ -753,7 +732,7 @@ async fn load_linked_audits(
     review_id: i64,
     revision: i32,
     scope: ReadScope<'_>,
-) -> Result<Vec<LinkedAuditRef>, ApiFailure> {
+) -> Result<Vec<LinkedAuditRef>, AppError> {
     match scope {
         ReadScope::Operator => sqlx::query_as::<_, LinkedAuditRef>(
             "SELECT a.id::text AS id,
@@ -778,7 +757,7 @@ async fn load_linked_audits(
         .bind(revision)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
         ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedAuditRef>(&format!(
             "SELECT a.id::text AS id,
                     r.title,
@@ -808,7 +787,7 @@ async fn load_linked_audits(
         .bind(&member.member_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
         ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedAuditRef>(
             "SELECT a.id::text AS id,
                     r.title,
@@ -833,7 +812,7 @@ async fn load_linked_audits(
         .bind(engagement_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
     }
 }
 
@@ -843,7 +822,7 @@ async fn load_linked_nonconformities(
     review_id: i64,
     revision: i32,
     scope: ReadScope<'_>,
-) -> Result<Vec<LinkedNonconformityRef>, ApiFailure> {
+) -> Result<Vec<LinkedNonconformityRef>, AppError> {
     match scope {
         ReadScope::Operator => sqlx::query_as::<_, LinkedNonconformityRef>(
             "SELECT nc.id::text AS id,
@@ -868,7 +847,7 @@ async fn load_linked_nonconformities(
         .bind(revision)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
         ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedNonconformityRef>(&format!(
             "SELECT nc.id::text AS id,
                     r.title,
@@ -899,7 +878,7 @@ async fn load_linked_nonconformities(
         .bind(&member.member_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
         ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedNonconformityRef>(
             "SELECT nc.id::text AS id,
                     r.title,
@@ -924,7 +903,7 @@ async fn load_linked_nonconformities(
         .bind(engagement_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable),
+        .map_err(errors::database_unavailable),
     }
 }
 
@@ -935,7 +914,7 @@ async fn load_detail(
     target_revision: Option<i32>,
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
-) -> Result<Option<ManagementReviewDetail>, ApiFailure> {
+) -> Result<Option<ManagementReviewDetail>, AppError> {
     let summary = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
         "SELECT {fields}
          FROM management_reviews m
@@ -952,7 +931,7 @@ async fn load_detail(
     .bind(target_revision)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some(summary) = summary else {
         return Ok(None);
     };
@@ -966,7 +945,7 @@ async fn load_detail(
     .bind(max_revision)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let actions = load_actions(connection, workspace_id, review_id, Some(summary.revision)).await?;
     let linked_audits =
@@ -1014,7 +993,7 @@ async fn insert_revision(
     request_id: &str,
     digest: &[u8; 32],
     input: &NormalizedReviewInput,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let completed = status == ManagementReviewStatus::Completed;
     let completed_by = completed.then_some(actor_member_id);
     let attendees = serde_json::to_value(&input.attendees).map_err(|_| invalid())?;
@@ -1051,7 +1030,7 @@ async fn insert_revision(
     .bind(digest.as_slice())
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if !input.internal_audit_ids.is_empty() {
         sqlx::query(
@@ -1064,7 +1043,7 @@ async fn insert_revision(
         .bind(&input.internal_audit_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     if !input.nonconformity_ids.is_empty() {
         sqlx::query(
@@ -1077,7 +1056,7 @@ async fn insert_revision(
         .bind(&input.nonconformity_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     Ok(())
 }
@@ -1089,7 +1068,7 @@ async fn copy_latest_revision(
     actor_member_id: &str,
     request_id: &str,
     digest: &[u8; 32],
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     let current_rev = sqlx::query_scalar::<_, i32>(
         "SELECT max(revision) FROM management_review_revisions
          WHERE workspace_id = $1 AND review_id = $2",
@@ -1098,10 +1077,10 @@ async fn copy_latest_revision(
     .bind(review_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_rev = current_rev
         .checked_add(1)
-        .ok_or_else(|| conflict("revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
     sqlx::query(
         "INSERT INTO management_review_revisions (
@@ -1126,7 +1105,7 @@ async fn copy_latest_revision(
     .bind(digest.as_slice())
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     sqlx::query(
         "INSERT INTO management_review_revision_audits (workspace_id, review_id, revision, audit_id)
@@ -1140,7 +1119,7 @@ async fn copy_latest_revision(
     .bind(next_rev)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     sqlx::query(
         "INSERT INTO management_review_revision_nonconformities (workspace_id, review_id, revision, nonconformity_id)
@@ -1154,7 +1133,7 @@ async fn copy_latest_revision(
     .bind(next_rev)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     Ok(next_rev)
 }
@@ -1164,7 +1143,7 @@ pub async fn selected_for_engagement(
     connection: &mut PgConnection,
     workspace_id: &str,
     engagement_id: &str,
-) -> Result<Vec<SelectedManagementReview>, ApiFailure> {
+) -> Result<Vec<SelectedManagementReview>, AppError> {
     let summaries = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
         "SELECT {fields}
          FROM audit_engagement_management_reviews selected
@@ -1181,7 +1160,7 @@ pub async fn selected_for_engagement(
     .bind(engagement_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
@@ -1235,7 +1214,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListManagementReviewsQuery>, QueryRejection>,
-) -> Result<Json<ManagementReviewPage>, ApiFailure> {
+) -> Result<Json<ManagementReviewPage>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -1273,7 +1252,7 @@ pub async fn list(
         .bind(status_filter)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let rows = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
             "{cte}
@@ -1297,7 +1276,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         (total, rows)
     } else {
         let cte = "WITH current_reviews AS (
@@ -1326,7 +1305,7 @@ pub async fn list(
         .bind(status_filter)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let rows = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
             "{cte}
@@ -1349,7 +1328,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         (total, rows)
     };
 
@@ -1359,7 +1338,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut reviews);
     Ok(Json(ManagementReviewPage {
         access: member,
@@ -1387,7 +1366,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateManagementReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<ManagementReviewResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ManagementReviewResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let binding = WriteBinding {
@@ -1418,7 +1397,7 @@ pub async fn create(
     .bind(&binding.request_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let existing = sqlx::query_as::<_, (i64, Vec<u8>)>(
         "SELECT id, request_digest FROM management_reviews
@@ -1429,11 +1408,11 @@ pub async fn create(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, review_id) = if let Some((id, stored_digest)) = existing {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, id)
     } else {
@@ -1449,7 +1428,7 @@ pub async fn create(
         .bind(digest.as_slice())
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         insert_revision(
             &mut tx,
@@ -1484,8 +1463,8 @@ pub async fn create(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ManagementReviewResponse {
@@ -1516,7 +1495,7 @@ pub async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ReadRecordQuery>, QueryRejection>,
-) -> Result<Json<ManagementReviewResponse>, ApiFailure> {
+) -> Result<Json<ManagementReviewResponse>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1532,7 +1511,7 @@ pub async fn read(
     )
     .await?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut review]);
     Ok(Json(ManagementReviewResponse {
         access: member,
@@ -1562,7 +1541,7 @@ pub async fn list_revisions(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<RevisionQuery>, QueryRejection>,
-) -> Result<Json<ManagementReviewRevisionPage>, ApiFailure> {
+) -> Result<Json<ManagementReviewRevisionPage>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1586,7 +1565,7 @@ pub async fn list_revisions(
         .bind(target_revision)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -1611,7 +1590,7 @@ pub async fn list_revisions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
@@ -1619,7 +1598,7 @@ pub async fn list_revisions(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(ManagementReviewRevisionPage {
         access: member,
@@ -1648,7 +1627,7 @@ pub async fn append_revision(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReviseManagementReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<ManagementReviewResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ManagementReviewResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1680,7 +1659,7 @@ pub async fn append_revision(
     .bind(review_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
@@ -1696,13 +1675,13 @@ pub async fn append_revision(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some((saved_rev, stored_digest)) = prior {
         if stored_digest.as_slice() != digest.as_slice()
             || saved_rev.checked_sub(1) != Some(input.expected_revision)
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -1715,16 +1694,16 @@ pub async fn append_revision(
         .bind(review_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if current_status == ManagementReviewStatus::Completed {
-            return Err(conflict("management_review_completed"));
+            return Err(conflict(ErrorCode::ManagementReviewCompleted));
         }
         if current_rev != input.expected_revision {
-            return Err(conflict("stale_revision"));
+            return Err(conflict(ErrorCode::StaleRevision));
         }
         let next_rev = current_rev
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
         validate_references(&mut tx, &member.workspace_id, &normalized).await?;
         insert_revision(
             &mut tx,
@@ -1758,8 +1737,8 @@ pub async fn append_revision(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ManagementReviewResponse {
@@ -1789,12 +1768,12 @@ pub async fn complete(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CompleteManagementReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<ManagementReviewResponse>), CompleteReviewFailure> {
+) -> Result<(StatusCode, Json<ManagementReviewResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.expected_revision < 1 {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let binding = WriteBinding {
         workspace_id: input.workspace_id.clone(),
@@ -1811,9 +1790,9 @@ pub async fn complete(
     .bind(review_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
-        return Err(not_found().into());
+        return Err(not_found());
     }
 
     let prior = sqlx::query_as::<_, (i32, Vec<u8>)>(
@@ -1827,13 +1806,13 @@ pub async fn complete(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some((saved_rev, stored_digest)) = prior {
         if stored_digest.as_slice() != digest.as_slice()
             || saved_rev.checked_sub(1) != Some(input.expected_revision)
         {
-            return Err(conflict("request_id_reused").into());
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -1848,33 +1827,39 @@ pub async fn complete(
         .await?
         .ok_or_else(not_found)?;
         if current.status == ManagementReviewStatus::Completed {
-            return Err(conflict("management_review_completed").into());
+            return Err(conflict(ErrorCode::ManagementReviewCompleted));
         }
         if current.revision != input.expected_revision {
-            return Err(conflict("stale_revision").into());
+            return Err(conflict(ErrorCode::StaleRevision));
         }
         // Acceptance 1: every required clause 9.3.2 input must be addressed or N/A with reason.
         let missing = incomplete_input_keys(&current.inputs);
         if !missing.is_empty() {
-            return Err(CompleteReviewFailure::Incomplete(
-                ManagementReviewIncompleteError {
-                    error: "management_review_inputs_incomplete",
-                    missing_input_keys: missing,
-                },
+            let body = ManagementReviewIncompleteError {
+                error: ErrorCode::ManagementReviewInputsIncomplete,
+                missing_input_keys: missing,
+            };
+            return Err(AppError::with_payload(
+                StatusCode::CONFLICT,
+                body.error,
+                body,
             ));
         }
         if current.attendees.is_empty() {
-            return Err(CompleteReviewFailure::Incomplete(
-                ManagementReviewIncompleteError {
-                    error: "management_review_attendees_required",
-                    missing_input_keys: Vec::new(),
-                },
+            let body = ManagementReviewIncompleteError {
+                error: ErrorCode::ManagementReviewAttendeesRequired,
+                missing_input_keys: Vec::new(),
+            };
+            return Err(AppError::with_payload(
+                StatusCode::CONFLICT,
+                body.error,
+                body,
             ));
         }
         let next_rev = current
             .revision
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
         let audit_ids = sqlx::query_scalar::<_, i64>(
             "SELECT audit_id FROM management_review_revision_audits
@@ -1886,7 +1871,7 @@ pub async fn complete(
         .bind(current.revision)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let nonconformity_ids = sqlx::query_scalar::<_, i64>(
             "SELECT nonconformity_id FROM management_review_revision_nonconformities
@@ -1898,7 +1883,7 @@ pub async fn complete(
         .bind(current.revision)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let final_snapshot = NormalizedReviewInput {
             title: current.title,
@@ -1951,8 +1936,8 @@ pub async fn complete(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ManagementReviewResponse {
@@ -1982,7 +1967,7 @@ pub async fn create_action(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CreateManagementReviewAction>, JsonRejection>,
-) -> Result<(StatusCode, Json<ManagementReviewResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ManagementReviewResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -2011,7 +1996,7 @@ pub async fn create_action(
     .bind(review_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
@@ -2027,11 +2012,11 @@ pub async fn create_action(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some(stored_digest) = prior {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -2071,7 +2056,7 @@ pub async fn create_action(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
 
@@ -2084,8 +2069,8 @@ pub async fn create_action(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ManagementReviewResponse {
@@ -2116,7 +2101,7 @@ pub async fn complete_action(
     Path((id, action_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<CompleteManagementReviewAction>, JsonRejection>,
-) -> Result<Json<ManagementReviewResponse>, ApiFailure> {
+) -> Result<Json<ManagementReviewResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let review_id = positive_id(&id)?;
     let action_id = positive_id(&action_id)?;
@@ -2130,7 +2115,7 @@ pub async fn complete_action(
     .bind(review_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
@@ -2144,7 +2129,7 @@ pub async fn complete_action(
     .bind(action_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if current_status != ReviewActionStatus::Completed {
@@ -2174,7 +2159,7 @@ pub async fn complete_action(
         .bind(next_rev)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     let review = load_detail(
@@ -2186,8 +2171,8 @@ pub async fn complete_action(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ManagementReviewResponse {
         access: member,
         review,

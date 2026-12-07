@@ -12,12 +12,13 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{bind_actor, conflict, record_event, require_policy, revision_number};
+use super::{bind_actor, record_event, require_policy, revision_number};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error, check_review,
+    check_review,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
+    errors,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
@@ -143,7 +144,7 @@ pub async fn list_for_policy(
     Path((id, revision)): Path<(String, String)>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyAcknowledgementPage>, ApiFailure> {
+) -> Result<Json<PolicyAcknowledgementPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let revision = revision_number(&revision)?;
@@ -161,8 +162,8 @@ pub async fn list_for_policy(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page(member, assignments)))
 }
 
@@ -186,7 +187,7 @@ pub async fn assign(
     Path((id, revision)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<AssignPolicyAcknowledgement>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let revision = revision_number(&revision)?;
@@ -212,8 +213,9 @@ pub async fn assign(
                     Role::Participant,
                 )
                 .await
+                .map_err(AppError::from)
                 {
-                    Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
+                    Err(error) if !error.is_not_found() => return Err(error),
                     result => result,
                 };
                 require_policy(&mut tx, &member, id, true).await?;
@@ -237,24 +239,41 @@ pub async fn assign(
         .bind(&input.recipient_member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if duplicate {
-            return Err(conflict("policy_acknowledgement_already_assigned"));
+            return Err(errors::conflict(
+                ErrorCode::PolicyAcknowledgementAlreadyAssigned,
+            ));
         }
         let digest = revision_digest(&member.workspace_id, id, revision, &policy)?;
-        let created=sqlx::query_scalar::<_,i64>(
+        let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO policy_acknowledgement_assignments
                  (workspace_id,policy_id,revision,recipient_member_id,revision_digest,assigned_by_member_id,request_id)
              VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (workspace_id,assigned_by_member_id,request_id) DO NOTHING RETURNING id",
-        ).bind(&member.workspace_id).bind(id).bind(revision).bind(&input.recipient_member_id)
-          .bind(digest).bind(&member.member_id).bind(&input.request_id)
-          .fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(revision)
+        .bind(&input.recipient_member_id)
+        .bind(digest)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         if let Some(assignment_id) = created {
             sqlx::query(
                 "INSERT INTO policy_acknowledgement_grants (workspace_id,assignment_id,policy_id,revision,recipient_member_id)
                  VALUES ($1,$2,$3,$4,$5)",
-            ).bind(&member.workspace_id).bind(assignment_id).bind(id).bind(revision).bind(&input.recipient_member_id)
-              .execute(&mut *tx).await.map_err(access::unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(assignment_id)
+            .bind(id)
+            .bind(revision)
+            .bind(&input.recipient_member_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
             record_event(
                 &mut tx,
                 &member,
@@ -274,7 +293,7 @@ pub async fn assign(
             (StatusCode::OK, match_request(saved, &input, id, revision)?)
         }
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyAcknowledgementResponse {
@@ -299,17 +318,23 @@ pub async fn list_mine(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyAcknowledgementPage>, ApiFailure> {
+) -> Result<Json<PolicyAcknowledgementPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let assignments=sqlx::query_as::<_,PolicyAcknowledgementAssignment>(&format!(
+    let assignments = sqlx::query_as::<_, PolicyAcknowledgementAssignment>(&format!(
         "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2 AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
          AND {IN_FORCE}
          ORDER BY grant_row.assignment_id DESC LIMIT $4",
-    )).bind(&member.workspace_id).bind(&member.member_id).bind(before).bind((PAGE_SIZE+1) as i64)
-      .fetch_all(&mut *tx).await.map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page(member, assignments)))
 }
 
@@ -328,14 +353,14 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<PolicyAcknowledgementDetail>, ApiFailure> {
+) -> Result<Json<PolicyAcknowledgementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
     let mut assignment = assignment(&mut tx, &member, id).await?;
     people::as_seen_by(member.role, [&mut assignment]);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyAcknowledgementDetail {
         access: member,
         assignment,
@@ -362,7 +387,7 @@ pub async fn acknowledge(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AcknowledgePolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -377,7 +402,7 @@ pub async fn acknowledge(
     }
     let grant = live_assignment(&mut tx, &member, id, true).await?;
     if grant.revision_digest != input.revision_digest {
-        return Err(conflict("policy_revision_digest_mismatch"));
+        return Err(errors::conflict(ErrorCode::PolicyRevisionDigestMismatch));
     }
     pinned_text(&mut tx, &member, &grant).await?;
     let previous = sqlx::query_scalar::<_, String>(
@@ -387,15 +412,22 @@ pub async fn acknowledge(
     .bind(id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(previous) = previous {
         if previous != input.request_id {
-            return Err(conflict("policy_already_acknowledged"));
+            return Err(errors::conflict(ErrorCode::PolicyAlreadyAcknowledged));
         }
         StatusCode::OK
     } else {
-        sqlx::query("INSERT INTO policy_acknowledgements (workspace_id,assignment_id,request_id) VALUES ($1,$2,$3)")
-            .bind(&member.workspace_id).bind(id).bind(&input.request_id).execute(&mut *tx).await.map_err(access::unavailable)?;
+        sqlx::query(
+            "INSERT INTO policy_acknowledgements (workspace_id,assignment_id,request_id) VALUES ($1,$2,$3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&input.request_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         record_event(
             &mut tx,
             &member,
@@ -408,7 +440,7 @@ pub async fn acknowledge(
     };
     let mut assignment = assignment(&mut tx, &member, id).await?;
     people::as_seen_by(member.role, [&mut assignment]);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyAcknowledgementResponse {
@@ -423,14 +455,21 @@ async fn live_assignment(
     member: &Member,
     id: i64,
     write: bool,
-) -> Result<LiveAssignment, ApiFailure> {
+) -> Result<LiveAssignment, AppError> {
     let lock = if write { "UPDATE" } else { "SHARE" };
     sqlx::query_as(&format!(
         "SELECT assignment.policy_id,assignment.revision,assignment.revision_digest FROM policy_acknowledgement_grants grant_row
          JOIN policy_acknowledgement_assignments assignment ON (assignment.workspace_id,assignment.id)=(grant_row.workspace_id,grant_row.assignment_id)
          WHERE grant_row.workspace_id=$1 AND grant_row.assignment_id=$2 AND grant_row.recipient_member_id=$3 AND {IN_FORCE}
          FOR {lock} OF grant_row",
-    )).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(connection).await.map_err(access::unavailable)?.ok_or_else(not_found)
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 async fn published_text(
@@ -438,19 +477,26 @@ async fn published_text(
     member: &Member,
     id: i64,
     revision: i32,
-) -> Result<PublishedText, ApiFailure> {
+) -> Result<PublishedText, AppError> {
     sqlx::query_as(
         "SELECT draft.title,draft.content,publication.published_at FROM program_policy_publications publication
          JOIN program_policy_revisions draft USING (workspace_id,policy_id,revision)
          WHERE publication.workspace_id=$1 AND publication.policy_id=$2 AND publication.revision=$3",
-    ).bind(&member.workspace_id).bind(id).bind(revision).fetch_optional(connection).await.map_err(access::unavailable)?.ok_or_else(not_found)
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 async fn pinned_text(
     connection: &mut PgConnection,
     member: &Member,
     grant: &LiveAssignment,
-) -> Result<AssignedPolicyText, ApiFailure> {
+) -> Result<AssignedPolicyText, AppError> {
     let policy = published_text(connection, member, grant.policy_id, grant.revision).await?;
     let digest = revision_digest(
         &member.workspace_id,
@@ -459,10 +505,7 @@ async fn pinned_text(
         &policy,
     )?;
     if digest != grant.revision_digest {
-        return Err(api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "policy_revision_unavailable",
-        ));
+        return Err(AppError::internal(ErrorCode::PolicyRevisionUnavailable));
     }
     Ok(AssignedPolicyText {
         policy_id: grant.policy_id.to_string(),
@@ -479,14 +522,9 @@ fn revision_digest(
     id: i64,
     revision: i32,
     policy: &PublishedText,
-) -> Result<String, ApiFailure> {
+) -> Result<String, AppError> {
     let bytes = serde_json::to_vec(&(workspace, id, revision, &policy.title, &policy.content))
-        .map_err(|_| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "policy_revision_unavailable",
-            )
-        })?;
+        .map_err(|_| AppError::internal(ErrorCode::PolicyRevisionUnavailable))?;
     let mut digest = Sha256::new();
     digest.update(b"oc-policy-acknowledgement-v1\0");
     digest.update(bytes);
@@ -497,13 +535,13 @@ async fn assignment(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<PolicyAcknowledgementAssignment, ApiFailure> {
+) -> Result<PolicyAcknowledgementAssignment, AppError> {
     sqlx::query_as(&format!("{ASSIGNMENT_SELECT} AND assignment.id=$2"))
         .bind(&member.workspace_id)
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)
 }
 
@@ -511,7 +549,7 @@ async fn assigned_by_request(
     connection: &mut PgConnection,
     member: &Member,
     nonce: &str,
-) -> Result<Option<PolicyAcknowledgementAssignment>, ApiFailure> {
+) -> Result<Option<PolicyAcknowledgementAssignment>, AppError> {
     sqlx::query_as(&format!(
         "{ASSIGNMENT_SELECT} AND assignment.assigned_by_member_id=$2 AND assignment.request_id=$3"
     ))
@@ -520,7 +558,7 @@ async fn assigned_by_request(
     .bind(nonce)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 fn match_request(
@@ -528,12 +566,12 @@ fn match_request(
     input: &AssignPolicyAcknowledgement,
     id: i64,
     revision: i32,
-) -> Result<PolicyAcknowledgementAssignment, ApiFailure> {
+) -> Result<PolicyAcknowledgementAssignment, AppError> {
     if saved.policy_id != id.to_string()
         || saved.revision != revision
         || saved.recipient_member_id != input.recipient_member_id
     {
-        return Err(conflict("request_id_reused"));
+        return Err(errors::conflict(ErrorCode::RequestIdReused));
     }
     Ok(saved)
 }

@@ -20,8 +20,9 @@ use serde_json::json;
 use sqlx::PgConnection;
 
 use crate::{
-    ApiFailure,
-    access::{self, Member},
+    AppError,
+    access::Member,
+    errors,
     evidence_documents::{self, ImportFileError, settings::DocumentLimits, unsafe_file_name_char},
     evidence_store,
     framework_packs::catalogue,
@@ -203,7 +204,7 @@ pub(crate) async fn build_drata_plan(
     limits: &DocumentLimits,
     parsed: &ParsedDrataSnapshot,
     options: &MigrationOptions,
-) -> Result<MigrationPlan, ApiFailure> {
+) -> Result<MigrationPlan, AppError> {
     let snapshot = load_workspace_snapshot_for(
         connection,
         member,
@@ -222,7 +223,7 @@ pub(crate) fn plan_drata_with_snapshot(
     limits: &DocumentLimits,
     parsed: &ParsedDrataSnapshot,
     options: &MigrationOptions,
-) -> Result<MigrationPlan, ApiFailure> {
+) -> Result<MigrationPlan, AppError> {
     let doc = &parsed.snapshot;
     let window = options
         .observation_period
@@ -235,7 +236,9 @@ pub(crate) fn plan_drata_with_snapshot(
     let mut outside_period_evidence = Vec::new();
     let mut provenance_only_items = Vec::new();
 
-    let overflow = || access::unavailable(sqlx::Error::Protocol("migration count overflow".into()));
+    let overflow = || {
+        errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()))
+    };
 
     // 1. Index Drata users (`id -> lowercased email`) for owner resolution.
     let mut user_emails: BTreeMap<u64, String> = BTreeMap::new();

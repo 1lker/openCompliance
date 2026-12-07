@@ -352,7 +352,7 @@ impl SignIn {
                     member_id: member_id.to_owned(),
                 }))
             }
-            _ => Err(invalid()),
+            _ => Err(errors::invalid().into_legacy()),
         }
     }
 }
@@ -378,10 +378,6 @@ pub fn digest_token(token: &str) -> Option<[u8; 32]> {
 pub fn unavailable(_: sqlx::Error) -> ApiFailure {
     tracing::error!("Evidence access database operation failed");
     AppError::internal(ErrorCode::AccessUnavailable).into_legacy()
-}
-
-pub fn invalid() -> ApiFailure {
-    errors::invalid().into_legacy()
 }
 
 fn unauthorized() -> AppError {

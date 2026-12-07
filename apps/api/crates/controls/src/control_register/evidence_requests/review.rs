@@ -14,14 +14,15 @@ use super::{
     by_id, insert_request, roles,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
-        ControlActivity, evidence_schedule::periods::PersonRef, invalid, positive_id,
-        record_activity, revisions::require_control, text,
+        ControlActivity, evidence_schedule::periods::PersonRef, record_activity,
+        revisions::require_control,
     },
+    errors::{self, conflict, forbidden, invalid},
     valid_id,
+    validation::{positive_id, text},
 };
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -50,7 +51,7 @@ enum ReviewInput {
 }
 
 impl ReviewInput {
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         match self {
             Self::Accepted { reason } | Self::Returned { reason } | Self::Rejected { reason } => {
                 *reason = text(reason, 2000)?
@@ -145,8 +146,8 @@ pub async fn record(
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<ReviewEvidenceRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceRequestResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let request_id = positive_id(&request_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -198,7 +199,7 @@ pub async fn record(
         }
     };
     if let Some(request) = recorded {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceRequestResponse::seen_by(member, request)),
@@ -207,26 +208,17 @@ pub async fn record(
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     let submission = request
         .submission
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "evidence_request_not_submitted"))?;
+        .ok_or_else(|| conflict(ErrorCode::EvidenceRequestNotSubmitted))?;
     if submission.attempt != input.attempt {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "evidence_submission_changed",
-        ));
+        return Err(conflict(ErrorCode::EvidenceSubmissionChanged));
     }
     if request.review.is_some() {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "evidence_request_already_reviewed",
-        ));
+        return Err(conflict(ErrorCode::EvidenceRequestAlreadyReviewed));
     }
     if submission.submitted_by_member_id == member.member_id
         && another_reviewer(&mut tx, &member).await?
     {
-        return Err(api_error(
-            StatusCode::FORBIDDEN,
-            "evidence_review_not_independent",
-        ));
+        return Err(forbidden(ErrorCode::EvidenceReviewNotIndependent));
     }
     eligible?;
     let revision = request.control_revision;
@@ -237,7 +229,7 @@ pub async fn record(
         ReviewInput::Rejected { reason } => (ReviewDecision::Rejected, reason, None),
         ReviewInput::FollowUpRequested { reason, follow_up } => {
             let nonce = access::random_token()
-                .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+                .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
             let child = insert_request(
                 &mut tx,
                 &member,
@@ -270,7 +262,7 @@ pub async fn record(
     ).bind(&member.workspace_id).bind(control_id).bind(request_id).bind(revision).bind(evidence_id)
       .bind(decision).bind(reason).bind(&member.member_id).bind(follow_up_request_id).bind(input.request_id).bind(digest.as_slice())
       .bind(attempt)
-      .execute(&mut *tx).await.map_err(access::unavailable)?;
+      .execute(&mut *tx).await.map_err(errors::database_input)?;
     record_activity(
         &mut tx,
         &member,
@@ -280,7 +272,7 @@ pub async fn record(
     )
     .await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceRequestResponse::seen_by(member, request)),
@@ -295,9 +287,9 @@ async fn accept(
     control_id: i64,
     request_id: i64,
     attempt: i32,
-) -> Result<i64, ApiFailure> {
-    let nonce = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+) -> Result<i64, AppError> {
+    let nonce =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let (evidence_id, revision) = sqlx::query_as::<_, (i64, i32)>(
         "INSERT INTO control_manual_evidence (workspace_id,control_id,control_revision,title,
              document_reference,document_digest,evidence_on,covers_from,covers_to,valid_until,
@@ -315,7 +307,7 @@ async fn accept(
     .bind(nonce)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "UPDATE control_evidence_request_submissions SET manual_evidence_id=$5
          WHERE (workspace_id,control_id,evidence_request_id,attempt)=($1,$2,$3,$4)",
@@ -327,7 +319,7 @@ async fn accept(
     .bind(evidence_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_activity(
         connection,
         member,
@@ -345,7 +337,7 @@ async fn accept(
 async fn another_reviewer(
     connection: &mut PgConnection,
     member: &Member,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT EXISTS (SELECT 1 FROM workspace_members other
                         WHERE other.workspace_id=$1 AND other.member_id<>$2 AND {})",
@@ -355,7 +347,7 @@ async fn another_reviewer(
     .bind(&member.member_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn replay(
@@ -365,7 +357,7 @@ async fn replay(
     request_id: i64,
     nonce: &str,
     digest: &[u8],
-) -> Result<Option<EvidenceRequest>, ApiFailure> {
+) -> Result<Option<EvidenceRequest>, AppError> {
     let recorded: Option<(i64, Vec<u8>)> = sqlx::query_as(
         "SELECT evidence_request_id,request_digest FROM control_evidence_request_reviews
          WHERE workspace_id=$1 AND control_id=$2 AND reviewed_by_member_id=$3 AND request_id=$4",
@@ -376,12 +368,12 @@ async fn replay(
     .bind(nonce)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((saved_id, saved_digest)) = recorded else {
         return Ok(None);
     };
     if saved_id != request_id || saved_digest != digest {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     by_id(connection, member, control_id, request_id)
         .await

@@ -13,9 +13,9 @@ use utoipa::ToSchema;
 
 use super::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
+    errors,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -302,12 +302,12 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyPage>, ApiFailure> {
+) -> Result<Json<PolicyPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = summaries(&mut tx, &member, before, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member)))
 }
 
@@ -332,7 +332,7 @@ pub(crate) async fn summaries(
     member: &Member,
     before: Option<i64>,
     due_only: bool,
-) -> Result<PolicySummaries, ApiFailure> {
+) -> Result<PolicySummaries, AppError> {
     let mut policies = sqlx::query_as::<_, PolicySummary>(&format!(
         "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
          AND (NOT $4 OR COALESCE(schedule.review_due,false)) ORDER BY policy.id DESC LIMIT $3"
@@ -343,7 +343,7 @@ pub(crate) async fn summaries(
     .bind(due_only)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if policies.len() > PAGE_SIZE {
         policies.truncate(PAGE_SIZE);
         policies.last().map(|policy| policy.id.clone())
@@ -371,7 +371,7 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<PolicyDetail>, ApiFailure> {
+) -> Result<Json<PolicyDetail>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     require_policy(&mut tx, &member, id, false).await?;
@@ -385,7 +385,7 @@ pub async fn detail(
         Some(in_force) => Some(revision(&mut tx, &member, id, in_force).await?),
         None => None,
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyDetail {
         access: member,
         policy,
@@ -411,14 +411,22 @@ pub async fn history(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyRevisionPage>, ApiFailure> {
+) -> Result<Json<PolicyRevisionPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
-    let mut revisions=sqlx::query_as::<_,PolicyRevision>(&format!("{REVISION_SELECT} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"))
-        .bind(&member.workspace_id).bind(id).bind(before).bind((PAGE_SIZE+1) as i64).fetch_all(&mut *tx).await.map_err(access::unavailable)?;
+    let mut revisions = sqlx::query_as::<_, PolicyRevision>(&format!(
+        "{REVISION_SELECT} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions
@@ -427,7 +435,7 @@ pub async fn history(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyRevisionPage {
         access: member,
         revisions,
@@ -452,7 +460,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreatePolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -462,26 +470,38 @@ pub async fn create(
         &input.request_id,
     )?;
     let (title, content) = normalize(&input.title, &input.content)?;
-    let created=sqlx::query_scalar::<_,i64>(
+    let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
          VALUES ($1,$2,$3,$2) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
-    ).bind(&member.workspace_id).bind(&member.member_id).bind(&input.request_id)
-      .fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
     let (status, revision) = if let Some(id) = created {
         (
             StatusCode::CREATED,
             insert_revision(&mut tx, &member, id, 1, &title, &content, None).await?,
         )
     } else {
-        let id=sqlx::query_scalar::<_,i64>("SELECT id FROM program_policies WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3")
-            .bind(&member.workspace_id).bind(&member.member_id).bind(&input.request_id).fetch_one(&mut *tx).await.map_err(access::unavailable)?;
+        let id = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM program_policies WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
         let saved = revision(&mut tx, &member, id, 1).await?;
         if saved.title != title || saved.content != content {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyRevisionResponse {
@@ -510,7 +530,7 @@ pub async fn revise(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RevisePolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -535,14 +555,14 @@ pub async fn revise(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (status, revision) = if let Some(saved) = previous {
         if saved.revision - 1 != input.expected_revision
             || saved.title != title
             || saved.content != content
             || saved.change.as_ref() != Some(&change)
         {
-            return Err(conflict("request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
     } else {
@@ -550,7 +570,7 @@ pub async fn revise(
         let next = input
             .expected_revision
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
         (
             StatusCode::CREATED,
             insert_revision(
@@ -565,7 +585,7 @@ pub async fn revise(
             .await?,
         )
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(PolicyRevisionResponse {
@@ -579,7 +599,7 @@ pub fn allowed_content_char(ch: char) -> bool {
     !ch.is_control() || matches!(ch, '\n' | '\t')
 }
 
-fn normalize(title: &str, content: &str) -> Result<(String, String), ApiFailure> {
+fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
     let title = text(title, TITLE_MAX)?;
     let content = content.replace("\r\n", "\n");
     if title.chars().any(char::is_control)
@@ -592,7 +612,7 @@ fn normalize(title: &str, content: &str) -> Result<(String, String), ApiFailure>
     Ok((title, content))
 }
 
-fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, ApiFailure> {
+fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, AppError> {
     let reason = reason.map(|reason| text(reason, 2000)).transpose()?;
     if class == PolicyChangeClass::Minor && reason.is_none() {
         return Err(invalid());
@@ -600,12 +620,12 @@ fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange
     Ok(PolicyChange { class, reason })
 }
 
-fn bind_session(member: &Member, workspace: &str, actor: &str) -> Result<(), ApiFailure> {
+fn bind_session(member: &Member, workspace: &str, actor: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace {
         return Err(not_found());
     }
     if member.member_id != actor {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
 }
@@ -615,7 +635,7 @@ fn bind_actor(
     workspace: &str,
     actor: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     bind_session(member, workspace, actor)?;
     if !valid_id(request_id) {
         return Err(invalid());
@@ -628,10 +648,10 @@ async fn require_policy(
     member: &Member,
     id: i64,
     write: bool,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let retired = policy_retired(connection, member, id, write).await?;
     if write && retired {
-        return Err(conflict("policy_retired"));
+        return Err(errors::conflict(ErrorCode::PolicyRetired));
     }
     Ok(())
 }
@@ -642,7 +662,7 @@ async fn policy_retired(
     member: &Member,
     id: i64,
     write: bool,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let lock = if write { "FOR UPDATE" } else { "FOR SHARE" };
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT retired_at IS NOT NULL FROM program_policies WHERE workspace_id=$1 AND id=$2 {lock}"
@@ -651,7 +671,7 @@ async fn policy_retired(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -660,12 +680,17 @@ async fn require_current(
     member: &Member,
     id: i64,
     expected: i32,
-) -> Result<(), ApiFailure> {
-    let current=sqlx::query_scalar::<_,i32>(
+) -> Result<(), AppError> {
+    let current = sqlx::query_scalar::<_, i32>(
         "SELECT revision FROM program_policy_revisions WHERE workspace_id=$1 AND policy_id=$2 ORDER BY revision DESC LIMIT 1",
-    ).bind(&member.workspace_id).bind(id).fetch_one(connection).await.map_err(access::unavailable)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     if current != expected {
-        return Err(conflict("revision_changed"));
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     Ok(())
 }
@@ -678,15 +703,25 @@ async fn insert_revision(
     title: &str,
     content: &str,
     successor: Option<(&PolicyChange, &str)>,
-) -> Result<PolicyRevision, ApiFailure> {
+) -> Result<PolicyRevision, AppError> {
     let change = successor.map(|(change, _)| change);
     let request_id = successor.map(|(_, request_id)| request_id);
     sqlx::query(
         "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id,change_class,change_reason)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-    ).bind(&member.workspace_id).bind(id).bind(number).bind(title).bind(content).bind(&member.member_id).bind(request_id)
-     .bind(change.map(|change| change.class.as_str())).bind(change.and_then(|change| change.reason.as_deref()))
-     .execute(&mut *connection).await.map_err(access::unavailable)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .bind(title)
+    .bind(content)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(change.map(|change| change.class.as_str()))
+    .bind(change.and_then(|change| change.reason.as_deref()))
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
     record_event(connection, member, id, number, "policy_revision_recorded").await?;
     revision(connection, member, id, number).await
 }
@@ -695,13 +730,13 @@ async fn summary(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<PolicySummary, ApiFailure> {
+) -> Result<PolicySummary, AppError> {
     sqlx::query_as(&format!("{SUMMARY_SELECT} AND policy.id=$2"))
         .bind(&member.workspace_id)
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)
 }
 
@@ -710,14 +745,14 @@ async fn revision(
     member: &Member,
     id: i64,
     number: i32,
-) -> Result<PolicyRevision, ApiFailure> {
+) -> Result<PolicyRevision, AppError> {
     sqlx::query_as(&format!("{REVISION_SELECT} AND draft.revision=$3"))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(number)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)
 }
 
@@ -727,17 +762,21 @@ async fn record_event(
     id: i64,
     revision: i32,
     kind: &str,
-) -> Result<(), ApiFailure> {
-    sqlx::query("INSERT INTO access_events (workspace_id,member_id,kind,policy_id,policy_revision) VALUES ($1,$2,$3,$4,$5)")
-        .bind(&member.workspace_id).bind(&member.member_id).bind(kind).bind(id).bind(revision)
-        .execute(connection).await.map_err(access::unavailable)?;
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,policy_id,policy_revision) VALUES ($1,$2,$3,$4,$5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(id)
+    .bind(revision)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
-fn revision_number(value: &str) -> Result<i32, ApiFailure> {
+fn revision_number(value: &str) -> Result<i32, AppError> {
     i32::try_from(positive_id(value)?).map_err(|_| invalid())
-}
-
-fn conflict(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, code)
 }

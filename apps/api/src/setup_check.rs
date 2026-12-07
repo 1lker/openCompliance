@@ -4,21 +4,17 @@ use std::{
     sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tokio::sync::OnceCell;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
-    api_error,
     deployment_check::live::{self, Probe, ProbeId, Report, Status},
+    errors,
 };
 
 #[cfg(test)]
@@ -113,7 +109,7 @@ fn next_step(report: &Report, has_checks: bool) -> NextStep {
 pub(crate) async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<SetupCheck>, ApiFailure> {
+) -> Result<Json<SetupCheck>, AppError> {
     let target = live::Target::from_environment(&state.access);
     check(&state, &headers, &target).await.map(Json)
 }
@@ -122,7 +118,7 @@ async fn check(
     state: &AppState,
     headers: &HeaderMap,
     target: &live::Target,
-) -> Result<SetupCheck, ApiFailure> {
+) -> Result<SetupCheck, AppError> {
     let member = access::current_member(state, headers).await?;
     let report = WORKSPACE_RUNS
         .run(&member.workspace_id, || {
@@ -137,7 +133,7 @@ async fn check(
     // The probes run without a database lock. Recheck the same operator before disclosing them.
     let current = access::current_member(state, headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+        return Err(errors::not_found());
     }
     let has_checks = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM checks WHERE workspace_id = $1)",
@@ -145,7 +141,7 @@ async fn check(
     .bind(&member.workspace_id)
     .fetch_one(&state.pool)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(SetupCheck {
         access: member,
         checked_at: Utc::now(),

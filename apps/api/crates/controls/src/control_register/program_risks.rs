@@ -17,13 +17,13 @@ use super::{
     text,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     check_review::exceptions::{
         ExceptionState,
         undecidable::{Listed, settle},
     },
+    errors,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -147,12 +147,12 @@ pub struct CreateProgramRisk {
 }
 
 impl CreateProgramRisk {
-    fn normalize(&mut self, member: &Member) -> Result<Vec<i64>, ApiFailure> {
+    fn normalize(&mut self, member: &Member) -> Result<Vec<i64>, AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id)
             || !valid_id(&self.owner_member_id)
@@ -257,9 +257,9 @@ async fn settle_exceptions(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     risks: &mut [ProgramRisk],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let listed = risks.iter_mut().flat_map(|risk| risk.exceptions.iter_mut());
-    Ok(settle(state, tx, workspace, listed).await?)
+    settle(state, tx, workspace, listed).await
 }
 
 impl ProgramRisk {
@@ -308,7 +308,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ProgramRiskPage>, ApiFailure> {
+) -> Result<Json<ProgramRiskPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -330,7 +330,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if risks.len() > PAGE_SIZE {
         risks.truncate(PAGE_SIZE);
         risks.last().map(|risk| risk.id.clone())
@@ -338,7 +338,7 @@ pub async fn list(
         None
     };
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskPage {
         access: member,
         risks,
@@ -363,7 +363,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateProgramRisk>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     let scope_ids = input.normalize(&member)?;
@@ -390,7 +390,7 @@ pub async fn create(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         let status = if let Some(id) = created {
             sqlx::query(
                 "INSERT INTO program_risk_scope_entries (workspace_id,risk_id,scope_entry_id)
@@ -401,18 +401,18 @@ pub async fn create(
             .bind(&scope_ids)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             StatusCode::CREATED
         } else {
             StatusCode::OK
         };
         let risk = by_request(&mut tx, &member, &input.request_id)
             .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
         (status, risk)
     };
     if !risk.matches(&input, &scope_ids) {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(errors::conflict(ErrorCode::RequestIdReused));
     }
     settle_exceptions(
         &state,
@@ -421,7 +421,7 @@ pub async fn create(
         std::slice::from_mut(&mut risk),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProgramRiskResponse {
@@ -435,7 +435,7 @@ async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<ProgramRisk>, ApiFailure> {
+) -> Result<Option<ProgramRisk>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN program_risk_snapshots snapshot
@@ -448,7 +448,7 @@ async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn require_active_scope(
@@ -456,7 +456,7 @@ async fn require_active_scope(
     member: &Member,
     owner_member_id: &str,
     scope_ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access::require_workspace_role(
         connection,
         &member.workspace_id,

@@ -1,22 +1,16 @@
 use std::fmt;
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiFailure,
-    access::{self, Member, Role},
-    api_error,
+    AppError, ErrorCode,
+    access::{Member, Role},
     capabilities::Preset,
-    valid_id,
+    errors, limits, valid_id, validation,
 };
 
-/// Same bound the product uses for short record titles.
-pub(crate) const DISPLAY_NAME_MAX_CHARS: usize = 160;
-/// RFC 5321 limits a forward path, and so a usable address, to 254 characters.
-pub(crate) const CONTACT_EMAIL_MAX_CHARS: usize = 254;
 /// OIDC subjects accepted by `link-oidc-identity`.
 pub(crate) const OIDC_SUBJECT_MAX_BYTES: usize = 255;
 
@@ -59,25 +53,21 @@ impl fmt::Display for MemberError {
 
 impl std::error::Error for MemberError {}
 
-impl From<MemberError> for ApiFailure {
+impl From<MemberError> for AppError {
     fn from(error: MemberError) -> Self {
         match error {
-            MemberError::NotFound => api_error(StatusCode::NOT_FOUND, "not_found"),
-            MemberError::MemberExists => api_error(StatusCode::CONFLICT, "member_exists"),
-            MemberError::LastOperator => api_error(StatusCode::CONFLICT, "last_operator"),
-            MemberError::RoleUnchanged => api_error(StatusCode::CONFLICT, "role_unchanged"),
-            MemberError::IdentityTaken => api_error(StatusCode::CONFLICT, "identity_linked"),
+            MemberError::NotFound => errors::not_found(),
+            MemberError::MemberExists => errors::conflict(ErrorCode::MemberExists),
+            MemberError::LastOperator => errors::conflict(ErrorCode::LastOperator),
+            MemberError::RoleUnchanged => errors::conflict(ErrorCode::RoleUnchanged),
+            MemberError::IdentityTaken => errors::conflict(ErrorCode::IdentityLinked),
             MemberError::SignInMethodUnavailable => {
-                api_error(StatusCode::CONFLICT, "sign_in_method_unavailable")
+                errors::conflict(ErrorCode::SignInMethodUnavailable)
             }
-            MemberError::RequestReused => api_error(StatusCode::CONFLICT, "request_id_reused"),
-            MemberError::ExampleRosterMember => {
-                api_error(StatusCode::CONFLICT, "example_roster_member")
-            }
-            MemberError::Entropy => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
-            }
-            MemberError::Database(error) => access::unavailable(error),
+            MemberError::RequestReused => errors::conflict(ErrorCode::RequestIdReused),
+            MemberError::ExampleRosterMember => errors::conflict(ErrorCode::ExampleRosterMember),
+            MemberError::Entropy => AppError::internal(ErrorCode::AccessUnavailable),
+            MemberError::Database(error) => errors::database_input(error),
         }
     }
 }
@@ -160,15 +150,15 @@ pub struct OperatorRequest {
 
 impl OperatorRequest {
     /// Confirms the session and returns the request ID.
-    pub fn check(self, actor: &Member) -> Result<String, ApiFailure> {
+    pub fn check(self, actor: &Member) -> Result<String, AppError> {
         if self.workspace_id != actor.workspace_id {
-            return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+            return Err(errors::not_found());
         }
         if self.member_id != actor.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) {
-            return Err(access::invalid());
+            return Err(errors::invalid());
         }
         Ok(self.request_id)
     }
@@ -215,7 +205,7 @@ pub struct NewMember {
 }
 
 impl AddMember {
-    pub fn validate(self, actor: &Member) -> Result<ValidAdd, ApiFailure> {
+    pub fn validate(self, actor: &Member) -> Result<ValidAdd, AppError> {
         let request_id = OperatorRequest {
             workspace_id: self.workspace_id,
             member_id: self.member_id,
@@ -223,20 +213,20 @@ impl AddMember {
         }
         .check(actor)?;
         if !valid_id(&self.new_member_id) {
-            return Err(access::invalid());
+            return Err(errors::invalid());
         }
-        let display_name =
-            bounded_text(&self.display_name, DISPLAY_NAME_MAX_CHARS).ok_or_else(access::invalid)?;
+        let display_name = validation::single_line_text(&self.display_name, limits::TITLE_MAX)
+            .ok_or_else(errors::invalid)?;
         let contact_email = match self.contact_email.as_deref().map(str::trim) {
             None | Some("") => None,
-            Some(email) => Some(valid_email(email).ok_or_else(access::invalid)?),
+            Some(email) => Some(valid_email(email).ok_or_else(errors::invalid)?),
         };
         if self
             .oidc_subject
             .as_deref()
             .is_some_and(|subject| !valid_subject(subject))
         {
-            return Err(access::invalid());
+            return Err(errors::invalid());
         }
         let presets = valid_presets(self.role, self.presets)?;
         Ok(ValidAdd {
@@ -274,19 +264,13 @@ pub struct ChangeRole {
 pub(crate) fn valid_presets(
     role: Role,
     mut presets: Vec<Preset>,
-) -> Result<Vec<Preset>, ApiFailure> {
+) -> Result<Vec<Preset>, AppError> {
     if role != Role::Operator && !presets.is_empty() {
-        return Err(access::invalid());
+        return Err(errors::invalid());
     }
     presets.sort();
     presets.dedup();
     Ok(presets)
-}
-
-pub(crate) fn bounded_text(value: &str, maximum: usize) -> Option<String> {
-    let value = value.trim();
-    (!value.is_empty() && !value.chars().any(char::is_control) && value.chars().count() <= maximum)
-        .then(|| value.to_owned())
 }
 
 fn valid_email(value: &str) -> Option<String> {
@@ -294,7 +278,7 @@ fn valid_email(value: &str) -> Option<String> {
     (!local.is_empty()
         && !domain.is_empty()
         && !domain.contains('@')
-        && value.chars().count() <= CONTACT_EMAIL_MAX_CHARS
+        && value.chars().count() <= limits::EMAIL_MAX
         && value.chars().all(|c| !c.is_whitespace() && !c.is_control()))
     .then(|| value.to_owned())
 }

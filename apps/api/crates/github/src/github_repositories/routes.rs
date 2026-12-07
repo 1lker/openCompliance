@@ -6,16 +6,16 @@ use std::num::NonZeroU64;
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{Decision, Refusal, Report, decide, record_listing, report, select_at_upgrade};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors,
     github_inventory::{self, Gate},
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
@@ -72,10 +72,6 @@ pub struct DecisionsRequest {
     decisions: Vec<DecisionItem>,
 }
 
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
 fn decimal_id(value: &str) -> Option<u64> {
     value
         .bytes()
@@ -86,29 +82,29 @@ fn decimal_id(value: &str) -> Option<u64> {
 }
 
 impl DecisionItem {
-    fn parse(self) -> Result<(NonZeroU64, Decision), ApiFailure> {
+    fn parse(self) -> Result<(NonZeroU64, Decision), AppError> {
         let repository = decimal_id(&self.repository_id)
             .and_then(NonZeroU64::new)
-            .ok_or_else(invalid)?;
+            .ok_or_else(errors::invalid)?;
         let decision = match (self.decision, self.scope_entry_id, self.reason) {
             (DecisionKind::Selected, Some(entry), None) => Decision::Selected {
                 scope_entry_id: decimal_id(&entry)
                     .and_then(|id| i64::try_from(id).ok())
-                    .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_scope_entry"))?,
+                    .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidScopeEntry))?,
             },
             (DecisionKind::OutOfScope, None, Some(reason)) => Decision::OutOfScope { reason },
-            _ => return Err(invalid()),
+            _ => return Err(errors::invalid()),
         };
         Ok((repository, decision))
     }
 }
 
-fn refused(refusal: Refusal) -> ApiFailure {
+fn refused(refusal: Refusal) -> AppError {
     match refusal {
-        Refusal::UnknownRepository => api_error(StatusCode::NOT_FOUND, "not_found"),
-        Refusal::NotAccessible => api_error(StatusCode::CONFLICT, "repository_not_accessible"),
-        Refusal::UnknownScopeEntry => api_error(StatusCode::BAD_REQUEST, "invalid_scope_entry"),
-        Refusal::Invalid => invalid(),
+        Refusal::UnknownRepository => errors::not_found(),
+        Refusal::NotAccessible => errors::conflict(ErrorCode::RepositoryNotAccessible),
+        Refusal::UnknownScopeEntry => errors::invalid_code(ErrorCode::InvalidScopeEntry),
+        Refusal::Invalid => errors::invalid(),
     }
 }
 
@@ -127,16 +123,20 @@ fn refused(refusal: Refusal) -> ApiFailure {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Repositories>, ApiFailure> {
+) -> Result<Json<Repositories>, AppError> {
     let member = access::current_member(&state, &headers).await?;
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let report = report(&mut tx, &member.workspace_id, connection.installation_id())
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(respond(member, report)))
 }
 
@@ -169,22 +169,26 @@ pub async fn verify(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<VerifyRequest>, JsonRejection>,
-) -> Result<Json<Repositories>, ApiFailure> {
+) -> Result<Json<Repositories>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     {
-        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut database = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         if github_inventory::disconnected(&mut database, connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
     }
     let listed = tokio::time::timeout(PREPARE_TIMEOUT, connection.list_installation())
@@ -193,14 +197,18 @@ pub async fn verify(
         .and_then(|result| result.map_err(Some));
 
     // Recheck the operator before disclosing even a provider error or recording health.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     if github_inventory::gate(&mut tx, connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         == Gate::Disconnected
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     let listed = match listed {
         Ok(listed) => listed,
@@ -209,20 +217,20 @@ pub async fn verify(
                 Some(error) => (github_inventory::source_health(error), source_error(error)),
                 None => (
                     github_inventory::timeout_health(),
-                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                    AppError::bad_gateway(ErrorCode::SourceTimeout),
                 ),
             };
             github_inventory::record_health(&mut tx, &member.workspace_id, change)
                 .await
-                .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(failure);
         }
     };
     let installation = connection.installation_id();
     record_listing(&mut tx, &member.workspace_id, installation, &listed)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if let Some(bootstrap) = connection.bootstrap_name()
         && let Some(repository) = listed
             .iter()
@@ -237,7 +245,7 @@ pub async fn verify(
             Some(&member.member_id),
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     github_inventory::record_health(
         &mut tx,
@@ -245,11 +253,11 @@ pub async fn verify(
         github_inventory::verified_health(),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let report = report(&mut tx, &member.workspace_id, installation)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(respond(member, report)))
 }
 
@@ -272,17 +280,17 @@ pub async fn decisions(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<DecisionsRequest>, JsonRejection>,
-) -> Result<Json<Repositories>, ApiFailure> {
+) -> Result<Json<Repositories>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     if payload.decisions.is_empty() {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let decisions = payload
         .decisions
@@ -291,7 +299,11 @@ pub async fn decisions(
         .collect::<Result<Vec<_>, _>>()?;
 
     let installation = connection.installation_id();
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     for (repository, decision) in &decisions {
         decide(
@@ -303,7 +315,7 @@ pub async fn decisions(
             decision,
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .map_err(refused)?;
         let kind = match decision {
             Decision::Selected { .. } => SELECTED,
@@ -319,11 +331,11 @@ pub async fn decisions(
         .bind(repository.to_string())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     let report = report(&mut tx, &member.workspace_id, installation)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(respond(member, report)))
 }

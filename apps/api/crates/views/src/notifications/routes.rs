@@ -15,10 +15,10 @@ use super::{
     worker,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::PAGE_SIZE,
+    errors,
 };
 
 /// What the server is set up to send. Secrets, addresses and the webhook URL are never returned.
@@ -125,7 +125,7 @@ async fn page(
     member: Member,
     config: Option<&Config>,
     query: LogPage,
-) -> Result<Notifications, ApiFailure> {
+) -> Result<Notifications, AppError> {
     let mut deliveries = store::log(
         tx,
         &member.workspace_id,
@@ -134,10 +134,10 @@ async fn page(
         PAGE_SIZE as i64 + 1,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut last = store::last_attempts(tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let next_after = (deliveries.len() > PAGE_SIZE).then(|| {
         deliveries.truncate(PAGE_SIZE);
         deliveries
@@ -167,8 +167,8 @@ struct LogPage {
     status: Option<&'static str>,
 }
 
-fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, ApiFailure> {
-    let Query(query) = query.map_err(|_| access::invalid())?;
+fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, AppError> {
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let after = query
         .after
         .map(|after| {
@@ -176,7 +176,7 @@ fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, A
                 .parse::<i64>()
                 .ok()
                 .filter(|id| *id > 0 && after.bytes().all(|byte| byte.is_ascii_digit()))
-                .ok_or_else(access::invalid)
+                .ok_or_else(errors::invalid)
         })
         .transpose()?;
     let status = query
@@ -185,7 +185,7 @@ fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, A
             STATUSES
                 .into_iter()
                 .find(|known| *known == status)
-                .ok_or_else(access::invalid)
+                .ok_or_else(errors::invalid)
         })
         .transpose()?;
     Ok(LogPage { after, status })
@@ -211,12 +211,12 @@ pub async fn list(
     headers: HeaderMap,
     config: Option<Extension<Arc<Config>>>,
     query: Result<Query<LogQuery>, QueryRejection>,
-) -> Result<Json<Notifications>, ApiFailure> {
+) -> Result<Json<Notifications>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let query = log_page(query)?;
     let config = config.map(|Extension(config)| config);
     let response = page(&mut tx, member, config.as_deref(), query).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -235,21 +235,18 @@ pub async fn send_test(
     State(state): State<AppState>,
     headers: HeaderMap,
     config: Option<Extension<Arc<Config>>>,
-) -> Result<(StatusCode, Json<Notifications>), ApiFailure> {
+) -> Result<(StatusCode, Json<Notifications>), AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Some(Extension(config)) = config else {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "notifications_not_configured",
-        ));
+        return Err(errors::conflict(ErrorCode::NotificationsNotConfigured));
     };
     let key = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     worker::queue_test(&mut tx, &config, &member, &key)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     let response = page(&mut tx, member, Some(&config), LogPage::default()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     let workspace = response.access.workspace_id.clone();
     tokio::spawn(async move {

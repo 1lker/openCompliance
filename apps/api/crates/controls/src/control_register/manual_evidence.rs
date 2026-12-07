@@ -12,18 +12,17 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, LATEST_UTC_OFFSET_SECONDS, PAGE_SIZE, invalid, not_found,
-    positive_id, record_activity,
+    ControlActivity, ControlQuery, LATEST_UTC_OFFSET_SECONDS, PAGE_SIZE, record_activity,
     revisions::{current_revision, require_control},
-    text,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     evidence_store::validate_digest,
     people::{NamesPeople, PersonRef, person_json},
     valid_id,
+    validation::{positive_id, text},
 };
 
 /// SQL select list of a [`ManualEvidence`] from the `control_manual_evidence` row named `evidence`.
@@ -134,7 +133,7 @@ pub(crate) struct EvidenceDates {
 }
 
 impl EvidenceDates {
-    pub(crate) fn validate(&self, evidence_on: NaiveDate) -> Result<(), ApiFailure> {
+    pub(crate) fn validate(&self, evidence_on: NaiveDate) -> Result<(), AppError> {
         let in_range =
             |day: Option<NaiveDate>| day.is_none_or(|day| (1..=9999).contains(&day.year()));
         let period = match (self.covers_from, self.covers_to) {
@@ -161,17 +160,17 @@ impl EvidenceDates {
 
 /// The evidenced activity must have happened within the period the record covers: an older or
 /// later activity never evidences that period.
-pub(crate) fn evidence_outside_period() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "evidence_date_outside_period")
+pub(crate) fn evidence_outside_period() -> AppError {
+    invalid_code(ErrorCode::EvidenceDateOutsidePeriod)
 }
 
 impl RecordManualEvidence {
-    fn validate(&mut self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) || self.expected_revision < 1 {
             return Err(invalid());
@@ -191,7 +190,7 @@ pub(super) fn validate_metadata(
     document_reference: &str,
     document_digest: &str,
     evidence_on: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     *title = text(title, 160)?;
     if document_reference.is_empty()
         || document_reference.len() > DOCUMENT_REFERENCE_MAX
@@ -274,11 +273,8 @@ pub(crate) struct EvidenceAcceptance {
 }
 
 /// The evidence is about a day or a period that has not ended by the time it is uploaded.
-pub(crate) fn evidence_date_after_upload() -> ApiFailure {
-    api_error(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "evidence_date_after_upload",
-    )
+pub(crate) fn evidence_date_after_upload() -> AppError {
+    unprocessable(ErrorCode::EvidenceDateAfterUpload)
 }
 
 /// The latest calendar date that has begun anywhere at `now`: the date at UTC+14. A member east
@@ -295,7 +291,7 @@ pub fn dated_by_upload(
     uploaded_at: DateTime<Utc>,
     evidence_on: NaiveDate,
     declared_end: Option<NaiveDate>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let latest = latest_date_in_effect(uploaded_at);
     if evidence_on > latest || declared_end.is_some_and(|end| end > latest) {
         return Err(evidence_date_after_upload());
@@ -308,11 +304,11 @@ pub(crate) async fn require_dated_by_upload(
     connection: &mut PgConnection,
     evidence_on: NaiveDate,
     declared_end: Option<NaiveDate>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let uploaded_at = sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     dated_by_upload(uploaded_at, evidence_on, declared_end)
 }
 
@@ -373,8 +369,8 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ManualEvidencePage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<ManualEvidencePage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -391,14 +387,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if evidence.len() > PAGE_SIZE {
         evidence.truncate(PAGE_SIZE);
         evidence.last().map(|item| item.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ManualEvidencePage {
         access: member,
         evidence,
@@ -425,8 +421,8 @@ pub async fn record(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordManualEvidence>, JsonRejection>,
-) -> Result<(StatusCode, Json<ManualEvidenceResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ManualEvidenceResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
@@ -443,12 +439,12 @@ pub async fn record(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some(evidence) = saved {
         if !evidence.matches(&input) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(ManualEvidenceResponse {
@@ -458,7 +454,7 @@ pub async fn record(
         ));
     }
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let evidence = insert_metadata(
         &mut tx,
@@ -475,7 +471,7 @@ pub async fn record(
         },
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(ManualEvidenceResponse {
@@ -500,7 +496,7 @@ pub(super) async fn insert_metadata(
     member: &Member,
     id: i64,
     input: NewManualEvidence<'_>,
-) -> Result<ManualEvidence, ApiFailure> {
+) -> Result<ManualEvidence, AppError> {
     require_dated_by_upload(connection, input.evidence_on, None).await?;
     let evidence = sqlx::query_as(&format!(
         "INSERT INTO control_manual_evidence
@@ -524,7 +520,7 @@ pub(super) async fn insert_metadata(
     .bind(input.dates.valid_until)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_activity(
         connection,
         member,

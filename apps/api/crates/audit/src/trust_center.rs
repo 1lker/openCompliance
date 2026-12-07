@@ -17,18 +17,19 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
+    errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
+    limits::{BODY_LIMIT_16K, TEXT_MAX, TITLE_MAX},
     people::{PersonRef, person_json},
     valid_id,
+    validation::{optional_text, positive_id, text},
     vendors::{ProcessingRole, VendorStatus},
 };
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
-pub const BODY_LIMIT: usize = 16 * 1024;
+pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
 
 const DEFAULT_TITLE: &str = "Trust Center";
 const DIGEST_PREFIX: &str = "sha256:";
@@ -283,21 +284,14 @@ struct StoredDownload {
     file_name: String,
 }
 
-fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), ApiFailure> {
+fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
-}
-
-fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, ApiFailure> {
-    value
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| text(value, maximum))
-        .transpose()
 }
 
 fn public_download_path(slug: &str, id: &str) -> String {
@@ -326,7 +320,7 @@ fn document_select_sql() -> String {
 async fn load_settings(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<TrustCenterSettings, ApiFailure> {
+) -> Result<TrustCenterSettings, AppError> {
     let statement = format!(
         "SELECT s.title, s.summary, s.subprocessors_enabled, s.updated_at,
                 {updated_by} AS updated_by
@@ -338,7 +332,7 @@ async fn load_settings(
         .bind(workspace_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
@@ -362,7 +356,7 @@ async fn load_settings(
 async fn load_subprocessors(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<Vec<PublicSubprocessor>, ApiFailure> {
+) -> Result<Vec<PublicSubprocessor>, AppError> {
     sqlx::query_as::<_, PublicSubprocessor>(
         "SELECT v.name, v.processing_role, v.status
          FROM vendor_current v
@@ -374,14 +368,14 @@ async fn load_subprocessors(
     .bind(workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn load_document(
     connection: &mut PgConnection,
     workspace_id: &str,
     id: &str,
-) -> Result<Option<TrustCenterDocument>, ApiFailure> {
+) -> Result<Option<TrustCenterDocument>, AppError> {
     let statement = format!(
         "{} WHERE t.workspace_id = $1 AND t.id = $2",
         document_select_sql()
@@ -391,7 +385,7 @@ async fn load_document(
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(row.map(TrustCenterDocument::from))
 }
 
@@ -399,7 +393,7 @@ async fn load_document_by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<TrustCenterDocument>, ApiFailure> {
+) -> Result<Option<TrustCenterDocument>, AppError> {
     let statement = format!(
         "{} WHERE t.workspace_id = $1 AND t.published_by_member_id = $2 AND t.request_id = $3",
         document_select_sql()
@@ -410,7 +404,7 @@ async fn load_document_by_request(
         .bind(request_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     Ok(row.map(TrustCenterDocument::from))
 }
 
@@ -425,7 +419,7 @@ async fn load_document_by_request(
 pub async fn overview(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<TrustCenterOverview>, ApiFailure> {
+) -> Result<Json<TrustCenterOverview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let settings = load_settings(&mut tx, &member.workspace_id).await?;
     let (published_count, withdrawn_count): (i64, i64) = sqlx::query_as(
@@ -437,7 +431,7 @@ pub async fn overview(
     .bind(&member.workspace_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let list_sql = format!(
         "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC",
         document_select_sql()
@@ -446,12 +440,12 @@ pub async fn overview(
         .bind(&member.workspace_id)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .into_iter()
         .map(TrustCenterDocument::from)
         .collect();
     let subprocessors = load_subprocessors(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterOverview {
         access: member,
         document_storage_available: state.evidence_store.is_some(),
@@ -477,7 +471,7 @@ pub async fn update_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
-) -> Result<Json<TrustCenterSettingsResponse>, ApiFailure> {
+) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -488,7 +482,7 @@ pub async fn update_settings(
     .bind(&member.workspace_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (existing_title, existing_summary) =
         existing.unwrap_or_else(|| (DEFAULT_TITLE.to_owned(), None));
@@ -520,7 +514,7 @@ pub async fn update_settings(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     access::event(
         &mut tx,
@@ -530,10 +524,10 @@ pub async fn update_settings(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let settings = load_settings(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterSettingsResponse {
         access: member,
         settings,
@@ -569,7 +563,7 @@ pub async fn publish_document(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PublishTrustCenterDocument>, JsonRejection>,
-) -> Result<(StatusCode, Json<TrustCenterDocumentResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<TrustCenterDocumentResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -592,7 +586,7 @@ pub async fn publish_document(
     .bind(document_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let final_title = requested_title.unwrap_or(doc_title);
@@ -605,9 +599,9 @@ pub async fn publish_document(
             &final_title,
             requested_summary.as_deref(),
         ) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(TrustCenterDocumentResponse {
@@ -627,7 +621,7 @@ pub async fn publish_document(
         .bind(requested_version)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?,
         None => sqlx::query_as(
             "SELECT version, content_digest FROM evidence_document_versions
@@ -638,7 +632,7 @@ pub async fn publish_document(
         .bind(document_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?,
     };
 
@@ -654,16 +648,13 @@ pub async fn publish_document(
     .bind(version)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if already_published {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "document_already_published",
-        ));
+        return Err(conflict(ErrorCode::DocumentAlreadyPublished));
     }
 
     let token = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let publication_id = &token[..PUBLICATION_ID_LEN];
 
     let inserted: Option<String> = sqlx::query_scalar(
@@ -685,12 +676,12 @@ pub async fn publish_document(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let Some(inserted_id) = inserted else {
         let existing = load_document_by_request(&mut tx, &member, &input.request_id)
             .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
         if !matches_publish_request(
             &existing,
             document_id,
@@ -698,9 +689,9 @@ pub async fn publish_document(
             &final_title,
             requested_summary.as_deref(),
         ) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(TrustCenterDocumentResponse {
@@ -718,12 +709,12 @@ pub async fn publish_document(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let document = load_document(&mut tx, &member.workspace_id, &inserted_id)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(TrustCenterDocumentResponse {
@@ -750,7 +741,7 @@ pub async fn withdraw_document(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<WithdrawTrustCenterDocument>, JsonRejection>,
-) -> Result<Json<TrustCenterDocumentResponse>, ApiFailure> {
+) -> Result<Json<TrustCenterDocumentResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -769,7 +760,7 @@ pub async fn withdraw_document(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if updated.rows_affected() == 1 {
         access::event(
@@ -780,13 +771,13 @@ pub async fn withdraw_document(
             None,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
 
     let document = load_document(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterDocumentResponse {
         access: member,
         document,
@@ -805,19 +796,23 @@ pub async fn withdraw_document(
 pub async fn public_view(
     State(state): State<AppState>,
     Path(slug): Path<String>,
-) -> Result<Json<PublicTrustCenter>, ApiFailure> {
+) -> Result<Json<PublicTrustCenter>, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     let workspace_exists: Option<String> =
         sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 AND id <> $2")
             .bind(&slug)
             .bind(access::DEMO_WORKSPACE)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     if workspace_exists.is_none() {
         return Err(not_found());
     }
@@ -830,7 +825,7 @@ pub async fn public_view(
     .bind(&slug)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
         Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
@@ -850,7 +845,7 @@ pub async fn public_view(
     .bind(&slug)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
     let updated_at = match (settings_updated_at, latest_doc_published_at) {
@@ -881,7 +876,7 @@ pub async fn public_view(
         Vec::new()
     };
 
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PublicTrustCenter {
         slug,
         title,
@@ -910,7 +905,7 @@ pub async fn public_view(
 pub async fn public_download(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
         return Err(not_found());
@@ -931,13 +926,13 @@ pub async fn public_download(
     .bind(&id)
     .fetch_optional(&state.pool)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let store = evidence_documents::storage(&state)?;
     let bytes = store.read(&stored.content_digest).await.map_err(|_| {
         tracing::error!("Published Trust Center document bytes are missing or changed");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+        AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
     Ok(evidence_documents::attachment(
         &stored.content_type,

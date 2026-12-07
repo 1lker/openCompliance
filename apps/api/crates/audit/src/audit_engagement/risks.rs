@@ -8,11 +8,12 @@ use utoipa::ToSchema;
 
 use super::AuditEngagement;
 use crate::{
-    ApiFailure, access,
+    AppError,
     control_register::program_risks::{
         RiskLevel, RiskTreatment,
         acceptances::{ACCEPTANCE_SQL, RiskAcceptance},
     },
+    errors,
     people::{NamesPeople, PersonRef, person_json},
 };
 
@@ -55,7 +56,7 @@ impl NamesPeople for SelectedRisk {
 pub(super) async fn held(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT risk_id FROM audit_engagement_risks WHERE workspace_id=$1 AND engagement_id=$2",
     )
@@ -63,7 +64,7 @@ pub(super) async fn held(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Selects the risks at their current revisions. Returns false, selecting nothing, when any risk is
@@ -72,7 +73,7 @@ pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     risk_ids: &[i64],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     if risk_ids.is_empty() {
         return Ok(true);
     }
@@ -88,7 +89,7 @@ pub(super) async fn attach(
     .bind(risk_ids)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     Ok(inserted == risk_ids.len() as u64)
 }
@@ -97,7 +98,7 @@ pub(super) async fn attach(
 pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedRisk>, ApiFailure> {
+) -> Result<Vec<SelectedRisk>, AppError> {
     sqlx::query_as(&format!(
         "SELECT risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.revision,
                 snapshot.owner_member_id, {owner} AS owner, snapshot.likelihood, snapshot.impact,
@@ -119,5 +120,5 @@ pub(super) async fn selected(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

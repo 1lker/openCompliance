@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 
 pub use crate::connector_contract::exception_coverage::revision_digest;
 use crate::{
+    ErrorCode,
     access::{self, Member, Role},
     people::{self, NamesPeople, PersonRef, person_sql},
 };
@@ -18,8 +19,9 @@ const HISTORY_LIMIT: i64 = 200;
 #[derive(Debug)]
 pub enum Error {
     Storage(sqlx::Error),
+    Internal(sqlx::Error),
     NotFound,
-    Conflict(&'static str),
+    Conflict(ErrorCode),
     InvalidObservation,
 }
 
@@ -357,7 +359,7 @@ pub(crate) async fn recorded_request(
     if prior.as_slice() == action_digest(digest, action)? {
         Ok(true)
     } else {
-        Err(Error::Conflict("idempotency_conflict"))
+        Err(Error::Conflict(ErrorCode::IdempotencyConflict))
     }
 }
 
@@ -390,7 +392,7 @@ pub(crate) async fn apply(
         .fetch_one(&mut **tx)
         .await?;
         if full {
-            return Err(Error::Conflict("review_history_limit"));
+            return Err(Error::Conflict(ErrorCode::ReviewHistoryLimit));
         }
     }
 
@@ -507,7 +509,9 @@ pub(crate) async fn apply(
     .bind(adds_history)
     .execute(&mut **tx)
     .await?;
-    access::event(tx, workspace, actor, kind, Some(check_id)).await?;
+    access::event(tx, workspace, actor, kind, Some(check_id))
+        .await
+        .map_err(Error::Internal)?;
     Ok(())
 }
 
@@ -531,7 +535,7 @@ async fn lock_open_follow_up(
     .await?
     .ok_or(Error::NotFound)?;
     if resolved {
-        return Err(Error::Conflict("follow_up_resolved"));
+        return Err(Error::Conflict(ErrorCode::FollowUpResolved));
     }
     Ok(())
 }

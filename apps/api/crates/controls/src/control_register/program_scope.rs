@@ -13,9 +13,9 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
+    errors,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -143,12 +143,12 @@ pub(super) fn bind_session(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(request_id) {
         return Err(invalid());
@@ -156,7 +156,7 @@ pub(super) fn bind_session(
     Ok(())
 }
 
-pub(super) fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+pub(super) fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)
     } else {
@@ -164,14 +164,14 @@ pub(super) fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
     }
 }
 
-pub(super) fn reason(value: &str) -> Result<String, ApiFailure> {
+pub(super) fn reason(value: &str) -> Result<String, AppError> {
     if value.trim().is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "reason_required"));
+        return Err(errors::invalid_code(ErrorCode::ReasonRequired));
     }
     text(value, REASON_LIMIT)
 }
 
-pub(super) fn definition(name: &str, description: &str) -> Result<(String, String), ApiFailure> {
+pub(super) fn definition(name: &str, description: &str) -> Result<(String, String), AppError> {
     Ok((
         text(name, NAME_LIMIT)?,
         text(description, DESCRIPTION_LIMIT)?,
@@ -179,7 +179,7 @@ pub(super) fn definition(name: &str, description: &str) -> Result<(String, Strin
 }
 
 impl CreateScopeEntry {
-    fn normalize(&mut self, member: &Member) -> Result<(), ApiFailure> {
+    fn normalize(&mut self, member: &Member) -> Result<(), AppError> {
         bind_session(
             member,
             &self.workspace_id,
@@ -267,7 +267,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ScopeQuery>, QueryRejection>,
-) -> Result<Json<ScopeEntryPage>, ApiFailure> {
+) -> Result<Json<ScopeEntryPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -293,14 +293,14 @@ pub async fn list(
     .bind(period.map(|(_, until)| until))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
         entries.last().map(|entry| entry.entry.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeEntryPage {
         access: member,
         entries,
@@ -355,7 +355,7 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<ScopeEntryDetail>, ApiFailure> {
+) -> Result<Json<ScopeEntryDetail>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let entry = register_entry(&mut tx, &member, id).await?;
@@ -374,8 +374,8 @@ pub async fn detail(
     .bind(PAGE_SIZE as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeEntryDetail {
         access: member,
         entry,
@@ -401,7 +401,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateScopeEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ScopeEntryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize(&member)?;
@@ -418,7 +418,7 @@ pub async fn create(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let (status, id) = if let Some(entry) = created {
         let id = positive_id(&entry.id)?;
@@ -431,7 +431,7 @@ pub async fn create(
             .bind(day)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
         (StatusCode::CREATED, id)
     } else {
@@ -449,18 +449,18 @@ pub async fn create(
         .bind(&input.request_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if entry.kind != input.kind
             || entry.name != input.name
             || entry.description != input.description
             || input.in_scope_from.is_some_and(|day| day != first_day)
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, positive_id(&entry.id)?)
     };
     let entry = register_entry(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ScopeEntryResponse {
@@ -474,7 +474,7 @@ pub(super) async fn register_entry(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<ScopeRegisterEntry, ApiFailure> {
+) -> Result<ScopeRegisterEntry, AppError> {
     sqlx::query_as(&format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
          WHERE entry.workspace_id=$1 AND entry.id=$2"
@@ -483,7 +483,7 @@ pub(super) async fn register_entry(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -492,7 +492,7 @@ pub(super) async fn lock_for_update(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM program_scope_entries WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
     )
@@ -500,7 +500,7 @@ pub(super) async fn lock_for_update(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
@@ -510,7 +510,7 @@ pub(super) async fn lock_active_entry(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let active = sqlx::query_scalar::<_, bool>(
         "SELECT program_scope_entry_active(workspace_id, id) FROM program_scope_entries
          WHERE workspace_id=$1 AND id=$2 FOR SHARE",
@@ -519,10 +519,10 @@ pub(super) async fn lock_active_entry(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     if !active {
-        return Err(api_error(StatusCode::CONFLICT, "scope_entry_not_in_scope"));
+        return Err(errors::conflict(ErrorCode::ScopeEntryNotInScope));
     }
     Ok(())
 }
@@ -533,7 +533,7 @@ pub(super) async fn lock_active_entries(
     connection: &mut PgConnection,
     member: &Member,
     ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let entries = sqlx::query_scalar::<_, i64>(
         "SELECT id FROM program_scope_entries
          WHERE workspace_id=$1 AND id=ANY($2) AND program_scope_entry_active(workspace_id, id)
@@ -543,7 +543,7 @@ pub(super) async fn lock_active_entries(
     .bind(ids)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if entries != ids {
         return Err(not_found());
     }

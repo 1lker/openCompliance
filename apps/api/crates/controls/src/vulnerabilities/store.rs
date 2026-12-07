@@ -1,9 +1,6 @@
 //! Database queries, SQL projections, authorization helpers, and audit logging for vulnerabilities.
 
-use axum::{
-    Extension,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Extension, http::HeaderMap};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -20,11 +17,11 @@ use super::{
     },
 };
 use crate::{
-    ApiFailure, AppState,
+    AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
-    control_register::{TODAY_UTC, invalid, not_found},
+    control_register::TODAY_UTC,
+    errors::{self, conflict, forbidden, invalid, not_found},
     people::{self, PersonRef, person_sql},
     route_guard, valid_id,
 };
@@ -41,14 +38,14 @@ pub enum Reader {
 pub async fn vulnerability_reader(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
     let reader = if member.is_operator() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer
     } else {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     };
     Ok((tx, member, reader))
 }
@@ -62,12 +59,12 @@ pub fn bind_session(
     workspace_id: &str,
     member_id: &str,
     request_id: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if let Some(request_id) = request_id
         && !valid_id(request_id)
@@ -77,17 +74,13 @@ pub fn bind_session(
     Ok(())
 }
 
-pub fn request_digest(action: &str, request: &impl Serialize) -> Result<[u8; 32], ApiFailure> {
+pub fn request_digest(action: &str, request: &impl Serialize) -> Result<[u8; 32], AppError> {
     let bytes = serde_json::to_vec(request).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(action.as_bytes());
     hasher.update([0]);
     hasher.update(bytes);
     Ok(hasher.finalize().into())
-}
-
-pub fn conflict(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, code)
 }
 
 /// SQL expression for effective status of `v`, automatically returning expired acceptances to `open`.
@@ -312,25 +305,25 @@ pub struct VulnerabilityRow {
 }
 
 impl VulnerabilityRow {
-    pub fn into_vulnerability(self, reader: Reader) -> Result<Vulnerability, ApiFailure> {
+    pub fn into_vulnerability(self, reader: Reader) -> Result<Vulnerability, AppError> {
         let source = match self.source.as_str() {
             "scanner_import" => VulnerabilitySource::ScannerImport,
             "penetration_test" => VulnerabilitySource::PenetrationTest,
             "manual" => VulnerabilitySource::Manual,
-            _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
         let severity = match self.severity.as_str() {
             "critical" => VulnerabilitySeverity::Critical,
             "high" => VulnerabilitySeverity::High,
             "medium" => VulnerabilitySeverity::Medium,
             "low" => VulnerabilitySeverity::Low,
-            _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
         let severity_scale = match self.severity_scale.as_str() {
             "cvss_v3" => SeverityScale::CvssV3,
             "cvss_v4" => SeverityScale::CvssV4,
             "qualitative" => SeverityScale::Qualitative,
-            _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
         let status = match self.effective_status.as_str() {
             "open" => VulnerabilityStatus::Open,
@@ -338,7 +331,7 @@ impl VulnerabilityRow {
             "fixed" => VulnerabilityStatus::Fixed,
             "accepted" => VulnerabilityStatus::Accepted,
             "false_positive" => VulnerabilityStatus::FalsePositive,
-            _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
         let timeliness = match self.timeliness.as_str() {
             "within_deadline" => VulnerabilityTimeliness::WithinDeadline,
@@ -348,13 +341,13 @@ impl VulnerabilityRow {
             "late" => VulnerabilityTimeliness::Late,
             "accepted" => VulnerabilityTimeliness::Accepted,
             "false_positive" => VulnerabilityTimeliness::FalsePositive,
-            _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
         let closed_timeliness = match self.closed_timeliness.as_deref() {
             None => None,
             Some("on_time") => Some(ClosedTimeliness::OnTime),
             Some("late") => Some(ClosedTimeliness::Late),
-            Some(_) => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+            Some(_) => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
 
         Ok(Vulnerability {
@@ -418,7 +411,7 @@ pub async fn lock_vulnerability(
     connection: &mut PgConnection,
     workspace_id: &str,
     id: i64,
-) -> Result<LockedVulnerability, ApiFailure> {
+) -> Result<LockedVulnerability, AppError> {
     sqlx::query_as::<_, LockedVulnerability>(
         "SELECT id, status, due_date, ever_closed_late, accepted_expires_on
          FROM vulnerabilities
@@ -429,7 +422,7 @@ pub async fn lock_vulnerability(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -439,7 +432,7 @@ pub async fn materialize_expired_acceptance_if_needed(
     member: &Member,
     locked: &mut LockedVulnerability,
     today: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if locked.status == "accepted"
         && let Some(expires_on) = locked.accepted_expires_on
         && expires_on < today
@@ -455,7 +448,7 @@ pub async fn materialize_expired_acceptance_if_needed(
         .bind(locked.id)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         record_history(
             connection,
             member,
@@ -476,21 +469,21 @@ pub async fn materialize_expired_acceptance_if_needed(
 }
 
 /// Returns today's UTC date on the database clock.
-pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// Returns the latest calendar date currently started anywhere (UTC+14), matching `control_register`.
-pub async fn max_found_day(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+pub async fn max_found_day(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar::<_, NaiveDate>(
         "SELECT ((statement_timestamp() AT TIME ZONE 'UTC') + interval '14 hours')::date",
     )
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Loads one vulnerability visible to `reader`. Unselected findings for reviewers answer 404.
@@ -500,7 +493,7 @@ pub async fn load_vulnerability(
     reader: Reader,
     id: i64,
     due_soon: Option<i32>,
-) -> Result<Vulnerability, ApiFailure> {
+) -> Result<Vulnerability, AppError> {
     let fields = vulnerability_fields("$4");
     let visible = reviewer_visible_sql("$3");
     let row = sqlx::query_as::<_, VulnerabilityRow>(&format!(
@@ -517,7 +510,7 @@ pub async fn load_vulnerability(
     .bind(reader == Reader::Operator)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let mut vulnerability = row.into_vulnerability(reader)?;
     people::as_seen_by(member.role, [&mut vulnerability]);
@@ -530,7 +523,7 @@ pub async fn require_readable_vulnerability(
     member: &Member,
     reader: Reader,
     id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let visible = reviewer_visible_sql("$3");
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT true
@@ -545,7 +538,7 @@ pub async fn require_readable_vulnerability(
     .bind(reader == Reader::Operator)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
@@ -556,7 +549,7 @@ pub async fn load_history_page(
     workspace_id: &str,
     vulnerability_id: i64,
     before: Option<i64>,
-) -> Result<(Vec<VulnerabilityHistoryEntry>, Option<String>), ApiFailure> {
+) -> Result<(Vec<VulnerabilityHistoryEntry>, Option<String>), AppError> {
     let mut history = sqlx::query_as::<_, VulnerabilityHistoryEntry>(concat!(
         "SELECT h.id::text AS id, h.kind, h.summary, h.actor_member_id, ",
         person_sql!("h.workspace_id", "h.actor_member_id"),
@@ -574,7 +567,7 @@ pub async fn load_history_page(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if history.len() > PAGE_SIZE {
         history.truncate(PAGE_SIZE);
         history.last().map(|entry| entry.id.clone())
@@ -591,7 +584,7 @@ pub async fn load_detail(
     reader: Reader,
     id: i64,
     due_soon: Option<i32>,
-) -> Result<VulnerabilityDetail, ApiFailure> {
+) -> Result<VulnerabilityDetail, AppError> {
     let vulnerability = load_vulnerability(connection, member, reader, id, due_soon).await?;
 
     let mut acceptances: Vec<VulnerabilityAcceptance> =
@@ -605,7 +598,7 @@ pub async fn load_detail(
         .bind(id)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .into_iter()
         .map(|item| item.0)
         .collect();
@@ -621,7 +614,7 @@ pub async fn load_detail(
         .bind(id)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .into_iter()
         .map(|item| item.0)
         .collect();
@@ -659,7 +652,7 @@ pub async fn load_detail(
     .bind(&member.member_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     people::as_seen_by(member.role, &mut acceptances);
     people::as_seen_by(member.role, &mut false_positive_proposals);
@@ -682,7 +675,7 @@ pub async fn require_active_scope_entry(
     connection: &mut PgConnection,
     workspace_id: &str,
     scope_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let active = sqlx::query_scalar::<_, bool>(
         "SELECT program_scope_entry_active(workspace_id, id)
          FROM program_scope_entries
@@ -693,10 +686,10 @@ pub async fn require_active_scope_entry(
     .bind(scope_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     if !active {
-        return Err(api_error(StatusCode::CONFLICT, "scope_entry_not_in_scope"));
+        return Err(conflict(ErrorCode::ScopeEntryNotInScope));
     }
     Ok(())
 }
@@ -706,7 +699,7 @@ pub async fn require_evidence_document(
     connection: &mut PgConnection,
     workspace_id: &str,
     document_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM evidence_documents
          WHERE workspace_id = $1 AND id = $2
@@ -716,12 +709,12 @@ pub async fn require_evidence_document(
     .bind(document_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
 
-/// Appends one history entry; returns `Err(conflict("request_id_reused"))` if `request_id` collided.
+/// Appends one history entry; returns `Err(conflict(ErrorCode::RequestIdReused))` if `request_id` collided.
 pub async fn record_history(
     connection: &mut PgConnection,
     member: &Member,
@@ -730,7 +723,7 @@ pub async fn record_history(
     summary: &str,
     request_id: Option<&str>,
     request_digest: Option<&[u8; 32]>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let inserted = sqlx::query_scalar::<_, i64>(
         "INSERT INTO vulnerability_history
              (workspace_id, vulnerability_id, kind, summary, actor_member_id, request_id, request_digest)
@@ -748,15 +741,15 @@ pub async fn record_history(
     .bind(request_digest.map(|d| d.as_slice()))
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if inserted.is_none() {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     Ok(())
 }
 
-/// Checks whether a previous action with `(member, request_id)` already ran; returns `Some(true)` on
-/// exact replay, `Err(conflict("request_id_reused"))` on mismatch, or `Ok(None)` when fresh.
+/// Checks whether a previous action with `(member, request_id)` already ran; returns `Ok(true)` on
+/// exact replay, `Err(conflict(ErrorCode::RequestIdReused))` on mismatch, or `Ok(false)` when fresh.
 pub async fn check_history_replay(
     connection: &mut PgConnection,
     member: &Member,
@@ -764,7 +757,7 @@ pub async fn check_history_replay(
     kind: &str,
     request_id: &str,
     digest: &[u8; 32],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let prior = sqlx::query_as::<_, (i64, String, Option<Vec<u8>>)>(
         "SELECT vulnerability_id, kind, request_digest
          FROM vulnerability_history
@@ -775,7 +768,7 @@ pub async fn check_history_replay(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     match prior {
         None => Ok(false),
         Some((prior_vuln, prior_kind, Some(prior_digest)))
@@ -785,7 +778,7 @@ pub async fn check_history_replay(
         {
             Ok(true)
         }
-        Some(_) => Err(conflict("request_id_reused")),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
     }
 }
 
@@ -795,7 +788,7 @@ pub async fn record_event(
     member: &Member,
     kind: &str,
     vulnerability_id: Option<i64>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, vulnerability_id)
          VALUES ($1, $2, $3, $4)",
@@ -806,6 +799,6 @@ pub async fn record_event(
     .bind(vulnerability_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }

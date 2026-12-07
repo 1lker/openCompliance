@@ -9,11 +9,10 @@ use std::{
     sync::OnceLock,
 };
 
-use axum::http::StatusCode;
 use serde::Deserialize;
 
 use crate::{
-    ApiFailure, api_error,
+    AppError, ErrorCode,
     control_register::starter_controls::library::EntryMapping,
     framework_packs::{catalogue, format::ValidPack},
 };
@@ -228,10 +227,10 @@ fn loaded() -> &'static Result<DirectMappings, Vec<String>> {
 
 /// The shipped direct mappings. The server refuses to start when they are invalid, so this only
 /// fails in a process that skipped the startup check.
-pub fn shipped() -> Result<&'static DirectMappings, ApiFailure> {
+pub fn shipped() -> Result<&'static DirectMappings, AppError> {
     loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped test requirement mappings failed validation");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+        AppError::internal(ErrorCode::AccessUnavailable)
     })
 }
 

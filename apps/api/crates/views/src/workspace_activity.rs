@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -9,10 +9,11 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member, Role},
-    api_error, check_review,
+    check_review, errors,
     people::{PersonRef, person_json},
+    validation::positive_id,
 };
 
 const PAGE_SIZE: usize = 30;
@@ -276,9 +277,9 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ActivityQuery>, QueryRejection>,
-) -> Result<Json<ActivityPage>, ApiFailure> {
+) -> Result<Json<ActivityPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let cursor = if before.is_some() {
         "AND a.id < $3"
@@ -436,7 +437,7 @@ pub async fn list(
     let mut events = query
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -447,22 +448,10 @@ pub async fn list(
         event.retain_target_ids();
         event.name_test_setting();
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ActivityPage {
         access: member,
         events,
         next_before,
     }))
-}
-
-fn positive_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id: &i64| *id > 0 && id.to_string() == value)
-        .ok_or_else(invalid)
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }

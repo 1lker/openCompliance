@@ -2686,7 +2686,7 @@ mod routes {
         );
         let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
             .await
-            .map_err(|(status, _)| status)
+            .map_err(|err| err.status())
             .unwrap();
         serde_json::to_value(coverage).unwrap()["connectors"]
             .as_array()

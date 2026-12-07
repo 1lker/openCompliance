@@ -18,13 +18,14 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, governance_records, invalid, manual_evidence, policies,
-    prowler, risks, selected_check, selected_report, selections, team,
+    event, feedback, github_window_sample, governance_records, manual_evidence, policies, prowler,
+    risks, selected_check, selected_report, selections, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error, check_review,
+    ApiError, AppError, AppState, ErrorCode, access, check_review,
     check_review_store::Receipt,
     control_register::applicability_statements::export::ApplicabilityStatementExport,
+    errors::{self, conflict, invalid},
     evidence_documents,
     external_findings::Report,
     handoff_package::{
@@ -138,14 +139,14 @@ pub async fn export(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
     if secret.is_some() {
         signing::lock_before_first_key(&mut tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     // Feedback writes and engagement revocation take an exclusive lock on
     // this row. Keep the shared lock through serialization and the audit event.
@@ -207,7 +208,7 @@ pub async fn export(
     .bind(&id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if receipt_text_bytes > MAX_RECEIPT_TEXT_BYTES {
         return Err(too_large());
     }
@@ -242,7 +243,7 @@ pub async fn export(
                     &evidence_revision_digest,
                 )
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
                 .map(check_review::exceptions::CheckException::for_handoff);
                 let covered_by = check_review::exceptions::coverage::covering_selected(
                     &mut tx,
@@ -250,7 +251,7 @@ pub async fn export(
                     &check_id,
                 )
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
                 .map(check_review::exceptions::coverage::CoveringException::for_handoff);
                 checks.push(SelectedCheck {
                     check_id,
@@ -280,7 +281,7 @@ pub async fn export(
     let applicability_statement = applicability_statement::snapshot(&mut tx, &member, statement_id)
         .await
         .map_err(|error| {
-            if error.0 == StatusCode::UNPROCESSABLE_ENTITY {
+            if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
                 too_large()
             } else {
                 error
@@ -301,7 +302,7 @@ pub async fn export(
                 connection.installation_id(),
             )
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .for_handoff(),
         ),
         None => None,
@@ -428,7 +429,7 @@ pub async fn export(
     .bind(&member.member_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(rotate_failure)?;
@@ -457,7 +458,7 @@ pub async fn export(
     .map_err(|error| match error {
         PackageError::TooLarge => too_large(),
         PackageError::Signing(SigningError::Unreadable) => {
-            api_error(StatusCode::CONFLICT, "handoff_signing_key_unreadable")
+            conflict(ErrorCode::HandoffSigningKeyUnreadable)
         }
         PackageError::Signing(SigningError::Unavailable) | PackageError::Unavailable => {
             unavailable()
@@ -480,10 +481,10 @@ pub async fn export(
     .bind(state_at_export)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     signing::record_created_for_export(&mut tx, &member.workspace_id, &key, export_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     event(
         &mut tx,
         &member,
@@ -491,7 +492,7 @@ pub async fn export(
         AuditTarget::Engagement(&id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let length = signed.length;
     let digest =
         HeaderValue::try_from(format!("sha256:{}", signed.digest)).map_err(|_| unavailable())?;
@@ -513,11 +514,8 @@ pub async fn export(
         .into_response())
 }
 
-fn unavailable() -> ApiFailure {
-    api_error(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "audit_handoff_unavailable",
-    )
+fn unavailable() -> AppError {
+    AppError::internal(ErrorCode::AuditHandoffUnavailable)
 }
 
 struct BoundedBytes(Vec<u8>);
@@ -536,8 +534,8 @@ impl Write for BoundedBytes {
     }
 }
 
-pub(super) fn too_large() -> ApiFailure {
-    api_error(StatusCode::UNPROCESSABLE_ENTITY, "audit_handoff_too_large")
+pub(super) fn too_large() -> AppError {
+    errors::unprocessable(ErrorCode::AuditHandoffTooLarge)
 }
 
 #[cfg(test)]
