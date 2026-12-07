@@ -43,7 +43,7 @@ fn private_policy() -> AccessPolicy {
 }
 
 fn demo_policy() -> AccessPolicy {
-    AccessPolicy::new("http://localhost:3000", true, false).unwrap()
+    AccessPolicy::new("http://localhost:3000", true, true).unwrap()
 }
 
 fn assert_all_replay(workspace: &str, collected: &super::Collected) {
