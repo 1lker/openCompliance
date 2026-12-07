@@ -97,12 +97,14 @@ export interface AuditEngagementsProps {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation?: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean; back?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 
 export type ParsedEngagementParams = {
   engagementId?: string;
+  peekId?: string;
+  after?: string;
   item?: AuditSelection | "invalid";
   followUpId?: string;
 };

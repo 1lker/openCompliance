@@ -52,6 +52,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
     route: "GET /api/data-subject-requests",
     requires: "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer",
   },
+  "trust-center": { route: "GET /api/trust-center", requires: "program_management:workspace" },
 };
 
 /** What creating a control requires: `POST /api/controls`. */

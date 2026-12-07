@@ -63,21 +63,22 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  await page.goto("/?view=findings");
+  await page.goto(`/?view=findings&finding=${finding.id}`);
   await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
 
   // Asking for older reports gets a 404 and starts a session check that stays pending.
   holding = true;
-  await page.getByRole("button", { name: "Load older reports", exact: true }).click();
+  await page.getByRole("navigation", { name: "Report history pages" }).getByRole("button", { name: /next/i }).click();
   await expect.poll(() => sessionChecks).toBe(1);
 
   // A report submitted meanwhile also gets a 404.
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
-  await page.getByLabel(/Assessed on/i).fill("2026-10-21");
-  await page.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
-  await page.getByLabel(/Document SHA-256 digest/i).fill(`sha256:${"c".repeat(64)}`);
-  await page.getByLabel(/Report summary/i).fill("Retest after the configuration change.");
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record retest" });
+  await drawer.getByLabel(/Assessed on/i).fill("2026-10-21");
+  await drawer.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
+  await drawer.getByLabel(/Revision fingerprint/i).fill(`sha256:${"c".repeat(64)}`);
+  await drawer.getByLabel(/Report summary/i).fill("Retest after the configuration change.");
+  await drawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect.poll(() => notFoundAnswers).toBe(2);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 

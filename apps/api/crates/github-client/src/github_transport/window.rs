@@ -1,4 +1,7 @@
-use std::{collections::BTreeSet, num::NonZeroU64};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer};
@@ -7,9 +10,9 @@ use serde_json::json;
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, InstalledRepository,
-    PAGE_SIZE, Repository, SourceError, TokenScope, WindowCaptures, WindowSource, decode,
-    next_page, rate_limit_wait,
+    AppCredentials, CaptureError, GRAPHQL_PATH, GitHubTransport, InstallationToken,
+    InstalledRepository, PAGE_SIZE, Repository, SourceError, TokenScope, WindowCaptures,
+    WindowSource, decode, next_page, rate_limit_wait,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -187,6 +190,19 @@ impl ListingOrder {
     }
 }
 
+fn require_read_only_pull_request_permissions(
+    permissions: &BTreeMap<String, String>,
+) -> Result<(), SourceError> {
+    if permissions.len() != 2
+        || ["metadata", "pull_requests"]
+            .iter()
+            .any(|permission| permissions.get(*permission).map(String::as_str) != Some("read"))
+    {
+        return Err(SourceError::ScopeDenied);
+    }
+    Ok(())
+}
+
 impl GitHubTransport {
     pub async fn prepare_window(
         &self,
@@ -207,14 +223,23 @@ impl GitHubTransport {
         let scoped = self
             .scoped_installation_token(credentials, repository)
             .await?;
-        if scoped.permissions.len() != 2
-            || ["metadata", "pull_requests"].iter().any(|permission| {
-                scoped.permissions.get(*permission).map(String::as_str) != Some("read")
-            })
-        {
-            return Err(SourceError::ScopeDenied);
-        }
+        require_read_only_pull_request_permissions(&scoped.permissions)?;
         self.repository_id(&scoped.token, repository).await
+    }
+
+    /// Verifies one selected repository by its immutable ID: the token reaches only that
+    /// repository and grants exactly `metadata:read` and `pull_requests:read`.
+    pub async fn verify_selected(
+        &self,
+        credentials: &AppCredentials,
+        repository_id: NonZeroU64,
+    ) -> Result<(), SourceError> {
+        let scoped = self
+            .installation_token(credentials, TokenScope::Ids(&[repository_id]), true)
+            .await?;
+        require_read_only_pull_request_permissions(&scoped.permissions)?;
+        self.scoped_repository(&scoped.token, repository_id).await?;
+        Ok(())
     }
 
     async fn scoped_installation_token(
@@ -436,7 +461,11 @@ impl GitHubTransport {
                     window.failure.get_or_insert(SourceError::InvalidResponse);
                     break;
                 }
-                Err(error) => {
+                Err(CaptureError::PullRequestNotFound) => {
+                    window.failure.get_or_insert(SourceError::ScopeDenied);
+                    break;
+                }
+                Err(CaptureError::Source(error)) => {
                     window.failure.get_or_insert(error);
                     break;
                 }

@@ -12,9 +12,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { evidenceHref } from "../overview-workflow/workflowState";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -53,10 +53,11 @@ export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): nu
   return controlIds.size + detail.entry.requirements.length;
 }
 
-function PeekRunItem({ run }: { run: TestRun }) {
-  const label = run.pullRequest != null
-    ? <Link href={evidenceHref(run.checkId)} hasUnderline>Pull request #{run.pullRequest}</Link>
-    : <Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>;
+function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
+  const text = run.pullRequest != null
+    ? `Pull request #${run.pullRequest}`
+    : <DateText value={run.checkedAt} withTime />;
+  const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text type="body">{text}</Text>;
   return (
     <ListItem
       label={label}
@@ -109,6 +110,8 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
+  const recentRuns = loaded ? loaded.runs.slice(0, RECENT_RUNS_LIMIT) : [];
+  const runHref = useRunHref(access, onAccessChange, recentRuns.length > 0);
   const current = entry.versions[0];
   const summary = current ? firstSentence(current.checks) : "";
   const lastComplete = lastCompleteRun(entry.scopes);
@@ -156,8 +159,6 @@ export default function TestPeek({
     { tab: "mappings", label: "Mappings", count: mappingsCount },
     { tab: "versions", label: "Versions", count: String(entry.versions.length) },
   ];
-
-  const recentRuns = loaded ? loaded.runs.slice(0, RECENT_RUNS_LIMIT) : [];
 
   return (
     <PeekPanel
@@ -238,7 +239,7 @@ export default function TestPeek({
           )}
           {loaded && recentRuns.length > 0 && (
             <List hasDividers edge="flush" aria-label="Latest runs">
-              {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} />)}
+              {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} />)}
             </List>
           )}
         </VStack>

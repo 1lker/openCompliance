@@ -1,3 +1,4 @@
+import { hrefForViewSearch } from "../routes/paths";
 import { isProgramRecordId, type ScopeFilter } from "./transport";
 
 /** The register filter and the selected entry, as kept in the URL. */
@@ -17,4 +18,9 @@ export function buildScopeSearch({ filter, entryId }: ScopeRoute): string {
   if (filter === "retired") params.set("show", filter);
   if (entryId) params.set("entry", entryId);
   return `?${params.toString()}`;
+}
+
+/** Path URL for a Program scope view state (`/program-scope?entry=…`). */
+export function scopeHref(route: ScopeRoute): string {
+  return hrefForViewSearch(buildScopeSearch(route));
 }

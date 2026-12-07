@@ -452,6 +452,16 @@ test("the tray is one line of tokens and shows only its count, which opens the l
   expect(await drawer.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
+test("candidate checks show their human title and subject without truncated raw check identifiers", async ({ page }) => {
+  const { drawer } = await openPicker(page, { fill: false });
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+  const firstRow = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[0]!.title, exact: true }) });
+  await expect(firstRow).toContainText(seeded[0]!.title);
+  await expect(firstRow).toContainText(seeded[0]!.repository);
+  await expect(firstRow).not.toContainText("github-approval-0001");
+  await expect(firstRow).not.toContainText("github…");
+});
+
 test("the evidence source is one choice at a time, so every name reads in full at any width", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   const source = drawer.getByRole("combobox", { name: /^Evidence source/ });

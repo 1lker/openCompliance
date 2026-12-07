@@ -2,6 +2,7 @@ import { ApiError, decodeSelfReported, isCheckStatus, isOptionalSelfReported, ty
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
+import { hrefForViewSearch } from "../routes/paths";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -416,6 +417,9 @@ export function createRequestId(prefix: string): string {
 export function parseEngagementParams(search: string): ParsedEngagementParams {
   const params = new URLSearchParams(search);
   const engagementId = params.get("engagement") || undefined;
+  const peekId = engagementId ? undefined : params.get("peek") || undefined;
+  const rawAfter = engagementId ? null : params.get("after");
+  const after = rawAfter && !rawAfter.includes("\0") ? rawAfter : undefined;
   const followUpId = params.get("followUp") || undefined;
   const itemKind = params.get("item");
   let item: ParsedEngagementParams["item"];
@@ -434,20 +438,28 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   } else if (itemKind !== null) {
     item = "invalid";
   }
-  return { engagementId, item, followUpId };
+  return { engagementId, peekId, after, item, followUpId };
 }
 
 export function buildEngagementsSearch({
   engagementId,
+  peekId,
+  after,
   item,
   followUpId,
 }: {
   engagementId?: string;
+  peekId?: string;
+  after?: string;
   item?: AuditSelection;
   followUpId?: string;
 }): string {
   const params = new URLSearchParams({ view: "engagements" });
   if (engagementId) params.set("engagement", engagementId);
+  else {
+    if (after) params.set("after", after);
+    if (peekId) params.set("peek", peekId);
+  }
   if (item) {
     if (item.kind === "check") {
       params.set("item", "check");
@@ -463,10 +475,15 @@ export function buildEngagementsSearch({
   return `?${params.toString()}`;
 }
 
-export function focusNarrowHeading(heading: HTMLHeadingElement | null) {
-  if (!window.matchMedia("(min-width: 48rem)").matches) {
-    heading?.focus();
-  }
+/** Path URL for an audit engagement view, peek, record page or pinned item. */
+export function engagementHref(params: {
+  engagementId?: string;
+  peekId?: string;
+  after?: string;
+  item?: AuditSelection;
+  followUpId?: string;
+} = {}): string {
+  return hrefForViewSearch(buildEngagementsSearch(params));
 }
 
 export function isAuthError(error: unknown): error is ApiError {

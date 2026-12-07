@@ -177,14 +177,17 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
 }
 
 /**
- * The member's own task on a check, or a recorded fix on a check's task that waits for their verification, is done in a
- * drawer over the queue: it shows the check and links to it, takes the assignee's fix and program management's
- * verification. A task without an owner opens its check, where it is reassigned. Any other task opens its record, unless
- * the member cannot open it; a task with no check and no parent is an external finding's.
+ * The member's own task on a check or external finding, or a recorded fix on one that waits for
+ * their verification, is done in a drawer over the queue: it shows the check or links to the
+ * finding, takes the assignee's fix (or replacement), and takes program management's verification
+ * or send-back. A task without an owner opens its check or findings view, where it is reassigned.
+ * Any other task opens its record, unless the member cannot open it; a task with no check and no
+ * parent is an external finding's.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  if (item.checkId && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
+  const opensForFixFlow = Boolean(item.checkId) || !item.parentId;
+  if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
   return lacksViewCapability(access, taskRecordView(item));
 }
 

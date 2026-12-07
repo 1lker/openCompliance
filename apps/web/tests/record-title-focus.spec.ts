@@ -124,9 +124,9 @@ const kinds: RecordKind[] = [
     record: "/?view=engagements&engagement=eng-1",
     title: "FY2026 SOC 2 Type II",
     setup: (page) => mockOperatorWorld(page, northwindWorld()),
-    opener: (page) => page.getByRole("table", { name: "Engagements" }).getByRole("button", { name: /FY2026 SOC 2 Type II/ }),
-    // Side by side with the list from 768 px, the detail leaves focus on the row that opened it.
-    keepsFocusFrom: 768,
+    opener: (page) => page.getByRole("table", { name: "Engagements" }).getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }),
+    // From 640 px the row opens a peek over the list instead of navigating straight to the record page.
+    keepsFocusFrom: 640,
   },
 ];
 

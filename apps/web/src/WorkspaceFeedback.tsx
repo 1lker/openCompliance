@@ -43,6 +43,7 @@ const labels: Record<WorkspaceView, string> = {
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
   "data-subject-requests": "Loading data subject requests",
+  "trust-center": "Loading Trust Center",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -328,6 +329,7 @@ const layout = {
   notifications: () => <PendingRows count={6} framed />,
   "connector-coverage": () => <PendingRows count={4} framed />,
   "data-subject-requests": () => <PendingRows count={5} framed />,
+  "trust-center": () => <PendingRows count={4} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

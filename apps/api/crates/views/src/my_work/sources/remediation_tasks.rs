@@ -48,7 +48,7 @@ fn verifications() -> String {
          FROM ({open_remediations}) task
          WHERE task.fixed_at IS NOT NULL
            AND (task.fixed_by IS DISTINCT FROM $2 OR NOT {another})",
-        open_remediations = open_remediations(),
+        open_remediations = open_remediations("$10", "$11"),
         another = another_verifier("$2"),
     )
 }
@@ -63,6 +63,6 @@ pub(super) fn open(filter: &str) -> String {
                 NULL::date AS waiting_since
          FROM ({open_remediations}) task
          WHERE {filter}",
-        open_remediations = open_remediations(),
+        open_remediations = open_remediations("$10", "$11"),
     )
 }
