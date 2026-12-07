@@ -4,35 +4,61 @@ import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
 
-/** Owns the engagements list lifecycle, cursor pagination, and access-scope clearing. */
+/** Owns the engagements list lifecycle, URL-backed cursor pagination, and access-scope clearing. */
 export function useAuditEngagements({
   access,
   verifyingNavigation,
+  enabled = true,
+  urlAfter,
+  onAfterChange,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   verifyingNavigation: boolean;
+  enabled?: boolean;
+  urlAfter?: string;
+  onAfterChange: (after?: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
+  const [cursors, setCursors] = useState<string[]>(() => (urlAfter ? [urlAfter] : []));
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<string>();
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [stale, setStale] = useState(false);
   const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
   const [errorMessage, setErrorMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   const controllerRef = useRef<AbortController | null>(null);
+  const fetchIdRef = useRef(0);
   const hasLoadedRef = useRef(false);
+  const cursorsRef = useRef(cursors);
+  cursorsRef.current = cursors;
+  const committedAfterRef = useRef<string | undefined>(urlAfter);
+  const failedTurnRef = useRef<string[] | null>(null);
+  const urlAfterRef = useRef(urlAfter);
+  urlAfterRef.current = urlAfter;
+  const onAfterChangeRef = useRef(onAfterChange);
+  onAfterChangeRef.current = onAfterChange;
+  const prevEffectDepsRef = useRef<{
+    access: WorkspaceAccess;
+    attempt: number;
+    enabled: boolean;
+    verifyingNavigation: boolean;
+  } | null>(null);
 
   const clearListState = useCallback(() => {
     hasLoadedRef.current = false;
+    cursorsRef.current = [];
+    committedAfterRef.current = undefined;
+    failedTurnRef.current = null;
     setEngagements([]);
+    setCursors([]);
     setNextAfter(null);
     setLoadedAt(undefined);
-    setLoadingMore(false);
+    setLoadingPage(false);
     setStale(false);
     setErrorMessage("");
   }, []);
@@ -56,46 +82,55 @@ export function useAuditEngagements({
     controllerRef.current?.abort();
     // Operators can read every engagement in their workspace, including revoked ones.
     if (access.role === "operator") {
-      setLoadingMore(false);
+      setLoadingPage(false);
       return;
     }
     clearListState();
     setLoading(true);
   }, [access.role, clearListState, verifyingNavigation]);
 
-  useEffect(() => {
-    if (verifyingNavigation) return;
-    if (access.role === "tester") {
-      setLoading(false);
-      setUnavailableForRole(true);
-      return;
-    }
-
+  const runFetch = useCallback((targetCursors: string[], isTurn: boolean) => {
+    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
+    const fetchId = ++fetchIdRef.current;
+
+    const targetAfter = targetCursors.at(-1);
     setLoading(!hasLoadedRef.current);
+    setLoadingPage(hasLoadedRef.current);
     setErrorMessage("");
     setStale(false);
     setUnavailableForRole(false);
+    if (!isTurn) failedTurnRef.current = null;
 
     void listAuditEngagements(
-      undefined,
+      targetAfter,
       AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
     ).then(
-      (page) => {
-        if (controller.signal.aborted) return;
-        if (!sameAccess(page.access, access)) {
+      (pageData) => {
+        if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
+        if (!sameAccess(pageData.access, access)) {
           handleAuthFailure();
           return;
         }
         hasLoadedRef.current = true;
-        setEngagements(page.engagements);
-        setNextAfter(page.nextAfter ?? null);
+        cursorsRef.current = targetCursors;
+        committedAfterRef.current = targetAfter;
+        failedTurnRef.current = null;
+        setCursors(targetCursors);
+        setEngagements(pageData.engagements);
+        setNextAfter(pageData.nextAfter ?? null);
         setLoadedAt(new Date().toISOString());
         setLoading(false);
+        setLoadingPage(false);
+        setErrorMessage("");
+        setStale(false);
+        if (isTurn && targetAfter !== urlAfterRef.current) {
+          onAfterChangeRef.current(targetAfter);
+        }
       },
       (failure: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
         if (isAuthError(failure)) {
           handleAuthFailure(failure);
           return;
@@ -107,80 +142,125 @@ export function useAuditEngagements({
           return;
         }
         setLoading(false);
-        if (hasLoadedRef.current) {
+        setLoadingPage(false);
+        if (isTurn) {
+          failedTurnRef.current = targetCursors;
+          setErrorMessage("Could not load that page of audit engagements.");
+        } else if (hasLoadedRef.current) {
           setStale(true);
         } else {
           setErrorMessage("Could not load audit engagements.");
         }
       },
     );
+  }, [access, clearListState, handleAuthFailure]);
 
-    return () => controller.abort();
-  }, [access, attempt, clearListState, handleAuthFailure, verifyingNavigation]);
+  useEffect(() => {
+    const prev = prevEffectDepsRef.current;
+    const onlyUrlAfterChanged = prev !== null
+      && prev.access === access
+      && prev.attempt === attempt
+      && prev.enabled === enabled
+      && prev.verifyingNavigation === verifyingNavigation;
+    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation };
+
+    if (!enabled || verifyingNavigation) {
+      controllerRef.current?.abort();
+      setLoadingPage(false);
+      failedTurnRef.current = null;
+      return;
+    }
+    if (access.role === "tester") {
+      controllerRef.current?.abort();
+      setLoading(false);
+      setLoadingPage(false);
+      setUnavailableForRole(true);
+      return;
+    }
+    if (onlyUrlAfterChanged && hasLoadedRef.current && urlAfter === committedAfterRef.current) {
+      return;
+    }
+
+    const nextCursors = !urlAfter
+      ? []
+      : cursorsRef.current.at(-1) === urlAfter
+        ? cursorsRef.current
+        : cursorsRef.current.includes(urlAfter)
+          ? cursorsRef.current.slice(0, cursorsRef.current.indexOf(urlAfter) + 1)
+          : [urlAfter];
+    if (nextCursors !== cursorsRef.current) {
+      cursorsRef.current = nextCursors;
+      committedAfterRef.current = urlAfter;
+      setCursors(nextCursors);
+    }
+
+    runFetch(nextCursors, false);
+  }, [access, attempt, enabled, runFetch, urlAfter, verifyingNavigation]);
+
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+  }, []);
 
   const reloadEngagements = useCallback(() => {
+    failedTurnRef.current = null;
     setAttempt((value) => value + 1);
   }, []);
 
+  const retryEngagements = useCallback(() => {
+    if (failedTurnRef.current) {
+      runFetch(failedTurnRef.current, true);
+      return;
+    }
+    setAttempt((value) => value + 1);
+  }, [runFetch]);
+
   const prependEngagement = useCallback((created: AuditEngagement) => {
     hasLoadedRef.current = true;
+    cursorsRef.current = [];
+    committedAfterRef.current = undefined;
+    failedTurnRef.current = null;
+    setCursors([]);
     setEngagements((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
   }, []);
 
   const removeStaleEngagement = useCallback((missingId: string) => {
     setEngagements((prev) => {
       if (!prev.some((item) => item.id === missingId)) return prev;
+      failedTurnRef.current = null;
       setAttempt((value) => value + 1);
       return prev.filter((item) => item.id !== missingId);
     });
   }, []);
 
-  const loadMoreEngagements = useCallback(async () => {
-    const signal = controllerRef.current?.signal;
-    if (!signal || signal.aborted || !nextAfter || loadingMore) return;
-    setLoadingMore(true);
-    setErrorMessage("");
-    try {
-      const page = await listAuditEngagements(
-        nextAfter,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      );
-      if (signal.aborted) return;
-      if (!sameAccess(page.access, access)) {
-        handleAuthFailure();
-        return;
-      }
-      setEngagements((prev) => [
-        ...prev,
-        ...page.engagements.filter((item) => !prev.some((existing) => existing.id === item.id)),
-      ]);
-      setNextAfter(page.nextAfter ?? null);
-      setLoadedAt(new Date().toISOString());
-    } catch (failure: unknown) {
-      if (signal.aborted) return;
-      if (isAuthError(failure)) {
-        handleAuthFailure(failure);
-        return;
-      }
-      setErrorMessage("Could not load additional engagements.");
-    } finally {
-      if (!signal.aborted) setLoadingMore(false);
+  const page = cursors.length + 1;
+  const hasMore = nextAfter !== null;
+
+  const goToPage = useCallback((target: number) => {
+    if (loadingPage) return;
+    const currentCursors = cursorsRef.current;
+    const currentPage = currentCursors.length + 1;
+    if (target > currentPage && nextAfter) {
+      runFetch([...currentCursors, nextAfter], true);
+    } else if (target < currentPage) {
+      runFetch(currentCursors.slice(0, Math.max(0, target - 1)), true);
     }
-  }, [access, handleAuthFailure, loadingMore, nextAfter]);
+  }, [loadingPage, nextAfter, runFetch]);
 
   return {
     engagements,
-    nextAfter,
+    page,
+    hasMore,
     loadedAt,
     loading,
-    loadingMore,
+    loadingPage,
     stale,
     unavailableForRole,
     errorMessage,
     reloadEngagements,
+    retryEngagements,
     prependEngagement,
     removeStaleEngagement,
-    loadMoreEngagements,
+    goToPage,
     handleAuthFailure,
   };
 }

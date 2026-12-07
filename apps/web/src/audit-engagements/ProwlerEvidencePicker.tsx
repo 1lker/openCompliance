@@ -1,14 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
@@ -58,6 +59,7 @@ export function ProwlerEvidenceChoices({
   onRemove,
   onAuthFailure,
 }: PickerProps) {
+  const narrow = useIsNarrow();
   const { controlsState, recordsState, loadControls, loadRecords } = useProwlerEvidenceCandidates(
     access,
     onAuthFailure,
@@ -131,7 +133,6 @@ export function ProwlerEvidenceChoices({
       as="section"
       aria-label="Prowler scanner results choices"
       gap={3}
-      className="engagements-subpanel"
     >
       {controlsState.kind === "demo_workspace" && (
         <Banner
@@ -183,13 +184,12 @@ export function ProwlerEvidenceChoices({
           )}
 
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-            <Text type="label" weight="semibold">Workspace controls</Text>
+            <Text type="label">Workspace controls</Text>
             <Button
               type="button"
               label="Reload controls"
               variant="ghost"
               size="sm"
-              className="engagements-touch-action"
               isDisabled={disabled || controlsState.pagingStatus === "loading"}
               onClick={() => {
                 void loadControls(null);
@@ -201,38 +201,41 @@ export function ProwlerEvidenceChoices({
             <Text as="p" color="secondary">No controls are available in this workspace.</Text>
           )}
 
-          {controlsState.page.controls.map((control) => (
-            <VStack key={control.id} gap={2} className="engagements-picker-row">
-              <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-                <VStack gap={0.5}>
-                  <Text weight="semibold" className="engagements-prowler-title">
-                    {control.title}
-                  </Text>
-                  <HStack gap={2} wrap="wrap" vAlign="center">
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>Control {control.id}</bdi>
-                    </Code>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      Current revision {control.revision}
-                    </Text>
-                  </HStack>
-                </VStack>
-                <Button
-                  type="button"
-                  label={`Browse Prowler results for ${control.title}`}
-                  variant="secondary"
-                  size="sm"
-                  className="engagements-wrap-action"
-                  aria-current={activeControl?.id === control.id ? "true" : undefined}
-                  isDisabled={disabled}
-                  onClick={() => {
-                    setInspect(undefined);
-                    void loadRecords(control, null);
-                  }}
-                />
-              </HStack>
+          {controlsState.page.controls.length > 0 && (
+            <VStack gap={0}>
+              {controlsState.page.controls.map((control, index) => (
+                <Fragment key={control.id}>
+                  {index > 0 && <Divider />}
+                  <VStack gap={2} className="engagements-picker-row">
+                    <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+                      <VStack gap={0.5}>
+                        <Text weight="semibold" className="engagements-prowler-title">
+                          {control.title}
+                        </Text>
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
+                          Current revision {control.revision}
+                        </Text>
+                      </VStack>
+                      <Button
+                        type="button"
+                        label={`Browse Prowler results for ${control.title}`}
+                        variant="secondary"
+                        size="sm"
+                        className="engagements-wrap-action"
+                        width={narrow ? "100%" : undefined}
+                        aria-current={activeControl?.id === control.id ? "true" : undefined}
+                        isDisabled={disabled}
+                        onClick={() => {
+                          setInspect(undefined);
+                          void loadRecords(control, null);
+                        }}
+                      />
+                    </HStack>
+                  </VStack>
+                </Fragment>
+              ))}
             </VStack>
-          ))}
+          )}
 
           {controlsState.pagingStatus === "error" && (
             <Banner
@@ -252,13 +255,13 @@ export function ProwlerEvidenceChoices({
           )}
 
           {controlsState.page.nextBefore && controlsState.pagingStatus !== "error" && (
-            <VStack hAlign="start">
+            <VStack hAlign={narrow ? "stretch" : "start"}>
               <Button
                 type="button"
                 label="Load older controls"
                 variant="secondary"
                 size="sm"
-                className="engagements-touch-action"
+                width={narrow ? "100%" : undefined}
                 isLoading={controlsState.pagingStatus === "loading"}
                 isDisabled={disabled}
                 onClick={() => void loadControls(controlsState.page.nextBefore)}
@@ -306,7 +309,7 @@ export function ProwlerEvidenceChoices({
       {recordsState.kind === "ready" && (
         <VStack gap={3}>
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-            <Heading level={4} ref={resultsHeadingRef} tabIndex={-1}>
+            <Heading level={3} accessibilityLevel={3} ref={resultsHeadingRef} tabIndex={-1}>
               Retained Prowler results for {recordsState.control.title}
             </Heading>
             <Button
@@ -314,7 +317,6 @@ export function ProwlerEvidenceChoices({
               label="Reload Prowler results"
               variant="ghost"
               size="sm"
-              className="engagements-touch-action"
               isDisabled={disabled || recordsState.pagingStatus === "loading"}
               onClick={() => {
                 setInspect(undefined);
@@ -335,89 +337,83 @@ export function ProwlerEvidenceChoices({
                 </Text>
               )}
 
-              {loadedRecords.map((item) => {
-                const pinnedItem = findPinned(recordsState.control.id, item.id);
-                const revisionTag =
-                  item.controlRevision === recordsState.control.revision
-                    ? "current revision"
-                    : item.controlRevision < recordsState.control.revision
-                      ? "earlier revision"
-                      : "newer revision";
-                return (
-                  <VStack key={item.id} gap={2} className="engagements-picker-row">
-                    <HStack gap={2} wrap="wrap" justify="between" vAlign="start">
-                      <VStack gap={1.5}>
-                        <Text weight="semibold" className="engagements-prowler-title">
-                          Prowler {item.scannerVersion} · {item.checkId}
-                        </Text>
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Code color="secondary" className="engagements-code">
-                            <bdi>Control {recordsState.control.id}</bdi>
-                          </Code>
-                          <Text type="supporting" color="secondary" hasTabularNumbers>
-                            Revision {item.controlRevision} ({revisionTag})
-                          </Text>
-                          <Code color="secondary" className="engagements-code">
-                            <bdi>Result {item.id}</bdi>
-                          </Code>
-                        </HStack>
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <ScannerVerdictText verdict={item.reportedVerdict} />
-                          <ScannerCoverageText coverage={item.reportedCoverage} />
-                          <ImportFreshnessText freshness={item.freshnessAtImport} />
-                          {periodValid && <PeriodAnswerText answer={answerOf(recordsState.control.id, item)} failed={preview.failed} />}
-                          {pinnedItem && <LifecycleText kind="pin" state="pinned" />}
-                        </HStack>
-                        <Text type="supporting" color="secondary">
-                          Observed <CheckTimestamp value={item.observedAt} />
-                        </Text>
-                      </VStack>
+              <VStack gap={0}>
+                {loadedRecords.map((item, index) => {
+                  const pinnedItem = findPinned(recordsState.control.id, item.id);
+                  const revisionTag =
+                    item.controlRevision === recordsState.control.revision
+                      ? "current revision"
+                      : item.controlRevision < recordsState.control.revision
+                        ? "earlier revision"
+                        : "newer revision";
+                  return (
+                    <Fragment key={item.id}>
+                      {index > 0 && <Divider />}
+                      <VStack gap={2} className="engagements-picker-row">
+                        <HStack gap={2} wrap="wrap" justify="between" vAlign="start">
+                          <VStack gap={1.5}>
+                            <Text weight="semibold" className="engagements-prowler-title">
+                              Prowler {item.scannerVersion} · {item.checkId}
+                            </Text>
+                            <Text type="supporting" color="secondary" hasTabularNumbers>
+                              Revision {item.controlRevision} ({revisionTag}) · Observed <CheckTimestamp value={item.observedAt} />
+                            </Text>
+                            <HStack gap={2} wrap="wrap" vAlign="center">
+                              <ScannerVerdictText verdict={item.reportedVerdict} />
+                              <ScannerCoverageText coverage={item.reportedCoverage} />
+                              <ImportFreshnessText freshness={item.freshnessAtImport} />
+                              {periodValid && <PeriodAnswerText answer={answerOf(recordsState.control.id, item)} failed={preview.failed} />}
+                              {pinnedItem && <LifecycleText kind="pin" state="pinned" />}
+                            </HStack>
+                          </VStack>
 
-                      {pinnedItem ? (
-                        <Button
-                          type="button"
-                          label={`Unpin Prowler result ${item.id}`}
-                          variant="ghost"
-                          size="sm"
-                          className="engagements-touch-action"
-                          isDisabled={disabled}
-                          onClick={() => {
-                            onRemove(pinnedItem);
-                            toast.done(
-                              `Removed Prowler result ${item.id} for control ${recordsState.control.id}.`,
-                            );
-                          }}
-                        />
-                      ) : (
-                        <Button
-                          type="button"
-                          label={`Review Prowler result ${item.id}`}
-                          variant="secondary"
-                          size="sm"
-                          className="engagements-touch-action"
-                          aria-current={
-                            activeInspect?.evidence.id === item.id
-                            && activeInspect.controlId === recordsState.control.id
-                              ? "true"
-                              : undefined
-                          }
-                          isDisabled={!canPinCandidate(recordsState.control.id, item)}
-                          tooltip={periodValid && !disabled && !atLimit
-                            ? reviewBlockedReason(answerOf(recordsState.control.id, item), preview.failed)
-                            : undefined}
-                          onClick={() =>
-                            setInspect({
-                              controlId: recordsState.control.id,
-                              controlTitle: recordsState.control.title,
-                              evidence: item,
-                            })
-                          }
-                        />
-                      )}
-                    </HStack>
-                  </VStack>
-                );
-              })}
+                          {pinnedItem ? (
+                            <Button
+                              type="button"
+                              label={`Unpin Prowler result ${item.id}`}
+                              variant="ghost"
+                              size="sm"
+                              width={narrow ? "100%" : undefined}
+                              isDisabled={disabled}
+                              onClick={() => {
+                                onRemove(pinnedItem);
+                                toast.done(
+                                  `Removed Prowler result ${item.id} for control ${recordsState.control.id}.`,
+                                );
+                              }}
+                            />
+                          ) : (
+                            <Button
+                              type="button"
+                              label={`Review Prowler result ${item.id}`}
+                              variant="secondary"
+                              size="sm"
+                              width={narrow ? "100%" : undefined}
+                              aria-current={
+                                activeInspect?.evidence.id === item.id
+                                && activeInspect.controlId === recordsState.control.id
+                                  ? "true"
+                                  : undefined
+                              }
+                              isDisabled={!canPinCandidate(recordsState.control.id, item)}
+                              tooltip={periodValid && !disabled && !atLimit
+                                ? reviewBlockedReason(answerOf(recordsState.control.id, item), preview.failed)
+                                : undefined}
+                              onClick={() =>
+                                setInspect({
+                                  controlId: recordsState.control.id,
+                                  controlTitle: recordsState.control.title,
+                                  evidence: item,
+                                })
+                              }
+                            />
+                          )}
+                        </HStack>
+                      </VStack>
+                    </Fragment>
+                  );
+                })}
+              </VStack>
             </>
           )}
 
@@ -439,13 +435,13 @@ export function ProwlerEvidenceChoices({
           )}
 
           {recordsState.page.nextBefore && recordsState.pagingStatus !== "error" && (
-            <VStack hAlign="start">
+            <VStack hAlign={narrow ? "stretch" : "start"}>
               <Button
                 type="button"
                 label="Load older Prowler results"
                 variant="secondary"
                 size="sm"
-                className="engagements-touch-action"
+                width={narrow ? "100%" : undefined}
                 isLoading={recordsState.pagingStatus === "loading"}
                 isDisabled={disabled}
                 onClick={() => void loadRecords(recordsState.control, recordsState.page.nextBefore)}
@@ -456,71 +452,73 @@ export function ProwlerEvidenceChoices({
       )}
 
       {activeInspect && (
-        <VStack
-          as="section"
-          aria-labelledby="pin-prowler-evidence-heading"
-          gap={3}
-          className="engagements-card-surface"
-        >
-          <Heading level={4} id="pin-prowler-evidence-heading" ref={confirmHeadingRef} tabIndex={-1}>
-            Confirm Prowler scanner result
-          </Heading>
-          <ProwlerEvidenceMetadata
-            controlId={activeInspect.controlId}
-            controlTitle={activeInspect.controlTitle}
-            evidence={activeInspect.evidence}
-            periodAnswer={periodValid ? activeAnswer ?? null : undefined}
-            periodFailed={preview.failed}
-            showDisclaimer
-          />
-          {activeAnswer?.status === "outside_period" && (
+        <>
+          <Divider />
+          <VStack
+            as="section"
+            aria-labelledby="pin-prowler-evidence-heading"
+            gap={3}
+          >
+            <Heading level={3} accessibilityLevel={3} id="pin-prowler-evidence-heading" ref={confirmHeadingRef} tabIndex={-1}>
+              Confirm Prowler scanner result
+            </Heading>
+            <ProwlerEvidenceMetadata
+              controlId={activeInspect.controlId}
+              controlTitle={activeInspect.controlTitle}
+              evidence={activeInspect.evidence}
+              periodAnswer={periodValid ? activeAnswer ?? null : undefined}
+              periodFailed={preview.failed}
+              showDisclaimer
+            />
+            {activeAnswer?.status === "outside_period" && (
               <Banner
                 status="warning"
                 role="status"
                 title="This Prowler result is outside the selected UTC period and cannot be pinned."
               />
             )}
-          {atLimit && !findPinned(activeInspect.controlId, activeInspect.evidence.id) && (
-            <Banner
-              status="warning"
-              role="status"
-              title="Selection limit reached (50 / 50). Remove an item before pinning this result."
-            />
-          )}
-          <HStack gap={2} wrap="wrap">
-            <Button
-              type="button"
-              label="Pin Prowler result"
-              variant="secondary"
-              className="engagements-touch-action"
-              isDisabled={!canPinCandidate(activeInspect.controlId, activeInspect.evidence)}
-              onClick={() => {
-                if (!canPinCandidate(activeInspect.controlId, activeInspect.evidence)) return;
-                onPin({
-                  selection: {
-                    controlId: activeInspect.controlId,
-                    controlRevision: activeInspect.evidence.controlRevision,
-                    prowlerEvidenceId: activeInspect.evidence.id,
-                  },
-                  evidence: activeInspect.evidence,
-                  controlTitle: activeInspect.controlTitle,
-                });
-                toast.done(
-                  `Pinned Prowler result ${activeInspect.evidence.id} for control ${activeInspect.controlId} (revision ${activeInspect.evidence.controlRevision}).`,
-                );
-                setInspect(undefined);
-              }}
-            />
-            <Button
-              type="button"
-              label="Cancel review"
-              variant="ghost"
-              className="engagements-touch-action"
-              isDisabled={disabled}
-              onClick={() => setInspect(undefined)}
-            />
-          </HStack>
-        </VStack>
+            {atLimit && !findPinned(activeInspect.controlId, activeInspect.evidence.id) && (
+              <Banner
+                status="warning"
+                role="status"
+                title="Selection limit reached (50 / 50). Remove an item before pinning this result."
+              />
+            )}
+            <HStack gap={2} wrap="wrap">
+              <Button
+                type="button"
+                label="Pin Prowler result"
+                variant="secondary"
+                width={narrow ? "100%" : undefined}
+                isDisabled={!canPinCandidate(activeInspect.controlId, activeInspect.evidence)}
+                onClick={() => {
+                  if (!canPinCandidate(activeInspect.controlId, activeInspect.evidence)) return;
+                  onPin({
+                    selection: {
+                      controlId: activeInspect.controlId,
+                      controlRevision: activeInspect.evidence.controlRevision,
+                      prowlerEvidenceId: activeInspect.evidence.id,
+                    },
+                    evidence: activeInspect.evidence,
+                    controlTitle: activeInspect.controlTitle,
+                  });
+                  toast.done(
+                    `Pinned Prowler result ${activeInspect.evidence.id} for control ${activeInspect.controlId} (revision ${activeInspect.evidence.controlRevision}).`,
+                  );
+                  setInspect(undefined);
+                }}
+              />
+              <Button
+                type="button"
+                label="Cancel review"
+                variant="ghost"
+                width={narrow ? "100%" : undefined}
+                isDisabled={disabled}
+                onClick={() => setInspect(undefined)}
+              />
+            </HStack>
+          </VStack>
+        </>
       )}
 
     </VStack>
@@ -528,28 +526,40 @@ export function ProwlerEvidenceChoices({
 }
 
 export default function CreateEngagementProwler(props: PickerProps) {
+  const narrow = useIsNarrow();
   const [open, setOpen] = useState(false);
+  const heading = (
+    <Heading level={3} accessibilityLevel={2} id="create-engagement-prowler-heading">
+      Prowler scanner results{props.selected.length > 0 ? ` (${props.selected.length} selected)` : ""}
+    </Heading>
+  );
+  const choose = (
+    <Button
+      type="button"
+      label={open ? "Hide Prowler results" : "Choose Prowler results"}
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      aria-expanded={open}
+      aria-controls={open ? "create-engagement-prowler-picker" : undefined}
+      isDisabled={props.disabled}
+      onClick={() => setOpen((current) => !current)}
+    />
+  );
 
   return (
-    <VStack as="section" aria-labelledby="create-engagement-prowler-heading" gap={2}>
-      <Heading level={3} id="create-engagement-prowler-heading">
-        Prowler scanner results{props.selected.length > 0 ? ` (${props.selected.length} selected)` : ""}
-      </Heading>
-      <Text as="p" type="supporting" color="secondary">
-        Pin retained Prowler scanner results by exact control revision. Observed UTC dates must fall within the engagement period. Scanner verdicts, coverage, and freshness remain separate from control readiness and reviewer disposition.
-      </Text>
-      <VStack hAlign="start">
-        <Button
-          type="button"
-          label={open ? "Hide Prowler results" : "Choose Prowler results"}
-          variant="secondary"
-          className="engagements-touch-action"
-          aria-expanded={open}
-          aria-controls={open ? "create-engagement-prowler-picker" : undefined}
-          isDisabled={props.disabled}
-          onClick={() => setOpen((current) => !current)}
-        />
+    <VStack as="section" aria-labelledby="create-engagement-prowler-heading" gap={3}>
+      <VStack gap={1}>
+        {!narrow ? (
+          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+            {heading}
+            {choose}
+          </HStack>
+        ) : heading}
+        <Text as="p" type="supporting" color="secondary">
+          Pin retained Prowler scanner results by exact control revision. Observed UTC dates must fall within the engagement period. Scanner verdicts, coverage, and freshness remain separate from control readiness and reviewer disposition.
+        </Text>
       </VStack>
+      {narrow && choose}
       {open && (
         <VStack id="create-engagement-prowler-picker">
           <ProwlerEvidenceChoices {...props} />

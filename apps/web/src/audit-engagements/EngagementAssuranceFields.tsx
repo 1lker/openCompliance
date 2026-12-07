@@ -2,8 +2,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector, SelectorOption } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
 import {
   ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
@@ -61,6 +63,7 @@ export function EngagementAssuranceFields({
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
 }) {
+  const narrow = useIsNarrow();
   const { packs, scopeEntries, policies } = choices;
   const refusedTitles = policies.items
     .filter((policy) => refusedPolicyIds.includes(policy.id))
@@ -120,7 +123,10 @@ export function EngagementAssuranceFields({
         width="100%"
       />
       {scopeEntries.loadMore && (
-        <Button label="Load more scope entries" variant="secondary" size="sm" isDisabled={disabled} onClick={scopeEntries.loadMore} />
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load more scope entries" variant="secondary" size="sm"
+            width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={scopeEntries.loadMore} />
+        </VStack>
       )}
       <MultiSelector
         label="Policies"
@@ -140,7 +146,10 @@ export function EngagementAssuranceFields({
         width="100%"
       />
       {policies.loadMore && (
-        <Button label="Load more policies" variant="secondary" size="sm" isDisabled={disabled} onClick={policies.loadMore} />
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load more policies" variant="secondary" size="sm"
+            width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={policies.loadMore} />
+        </VStack>
       )}
     </>
   );

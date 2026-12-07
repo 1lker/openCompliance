@@ -200,15 +200,19 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    screenHeader = screenOwnsHeader && !verifyingNavigation && (
-      (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
-      || ((view === "controls" || view === "policies") && access?.role === "operator")
-      || (view === "applicability-statements" && access?.role === "operator")
-      || (view === "risk-register" && access?.role === "operator")
-      || (view === "frameworks" && access?.role === "operator")
-      || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
-      || (view === "github" && access?.role === "operator")
-      || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo"));
+    screenHeader = screenOwnsHeader && (
+      (!verifyingNavigation && (
+        (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || ((view === "controls" || view === "policies") && access?.role === "operator")
+        || (view === "applicability-statements" && access?.role === "operator")
+        || (view === "risk-register" && access?.role === "operator")
+        || (view === "frameworks" && access?.role === "operator")
+        || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+        || (view === "github" && access?.role === "operator")
+        || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+      ))
+      || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
+    );
   }
 
   return (
@@ -248,7 +252,7 @@ function WorkspaceApp({
           <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
             onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
             onClick={() => setEngagementCreateRequested(true)} />
         ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
           <NotificationsAction controller={notifications} />

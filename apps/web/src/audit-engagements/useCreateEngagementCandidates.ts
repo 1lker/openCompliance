@@ -318,11 +318,14 @@ export function useCreateEngagementCandidates({
           onAuthFailure(error);
           return;
         }
-        setFindingState((prev) => ({
-          ...prev,
-          loadingFindingId: undefined,
-          error: `Could not load reports for finding ${findingId}.`,
-        }));
+        setFindingState((prev) => {
+          const title = prev.findings.find((item) => item.id === findingId)?.title;
+          return {
+            ...prev,
+            loadingFindingId: undefined,
+            error: title ? `Could not load reports for ${title}.` : "Could not load reports for this finding.",
+          };
+        });
       }
     },
     [access.workspaceId, onAuthFailure],

@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { MemberPerson } from "../people/useMemberPeople";
+import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
@@ -36,47 +37,35 @@ export default function ProwlerEvidenceMetadata({
         <ImportFreshnessText freshness={evidence.freshnessAtImport} />
         {periodAnswer !== undefined && <PeriodAnswerText answer={periodAnswer ?? undefined} failed={periodFailed} />}
       </HStack>
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact>
+          {controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`}
+        </Fact>
+        <Fact>Revision {evidence.controlRevision}</Fact>
+        <Fact>AWS account <span className="oc-machine-text"><bdi>{evidence.accountId}</bdi></span></Fact>
+        <Fact>Observed <CheckTimestamp value={evidence.observedAt} /></Fact>
+        <Fact>Recorded <CheckTimestamp value={evidence.recordedAt} /></Fact>
+      </Text>
       {showDisclaimer && (
         <Text as="p" type="supporting" color="secondary">
           Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
         </Text>
       )}
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
-        <MetadataListItem label="Control">
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
-            <Code className="engagements-code"><bdi>{controlId}</bdi></Code>
-            {controlTitle && <Text>{controlTitle}</Text>}
-          </HStack>
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <MetadataListItem label="Resource">
+          <Code size="inherit"><bdi>{evidence.resourceId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Control revision">
-          <Text hasTabularNumbers>{evidence.controlRevision}</Text>
+        <MetadataListItem label="Scanner check">
+          <Code size="inherit"><bdi>{evidence.checkId}</bdi></Code>
         </MetadataListItem>
         <MetadataListItem label="Prowler result">
           <Identifier value={evidence.id} label="Prowler result ID" />
-        </MetadataListItem>
-        <MetadataListItem label="Scanner">
-          <Text>Prowler {evidence.scannerVersion}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Scanner check">
-          <Code className="engagements-code"><bdi>{evidence.checkId}</bdi></Code>
-        </MetadataListItem>
-        <MetadataListItem label="Observed">
-          <CheckTimestamp value={evidence.observedAt} />
-        </MetadataListItem>
-        <MetadataListItem label="AWS account">
-          <Code className="engagements-code"><bdi>{evidence.accountId}</bdi></Code>
-        </MetadataListItem>
-        <MetadataListItem label="Resource">
-          <Code className="engagements-code"><bdi>{evidence.resourceId}</bdi></Code>
         </MetadataListItem>
         <MetadataListItem label="Source fingerprint">
           <Identifier value={evidence.sourceDigest} label="source fingerprint" />
         </MetadataListItem>
         <MetadataListItem label="Submitted by">
           <MemberPerson person={evidence.submittedBy} />
-        </MetadataListItem>
-        <MetadataListItem label="Recorded">
-          <CheckTimestamp value={evidence.recordedAt} />
         </MetadataListItem>
       </MetadataList>
     </VStack>
