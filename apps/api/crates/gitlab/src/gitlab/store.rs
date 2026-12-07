@@ -2419,7 +2419,10 @@ async fn collect_mr_window(
             }
             MrEmergencyPersistence::ResolvedFailed => {
                 resolved_emergency_iids.push(mr.mr_iid);
-                if carried_open_emergencies.iter().any(|c| c.mr_iid == mr.mr_iid) {
+                if carried_open_emergencies
+                    .iter()
+                    .any(|c| c.mr_iid == mr.mr_iid)
+                {
                     failed_carry_mrs.push(mr.clone());
                 }
             }
