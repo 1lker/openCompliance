@@ -44,6 +44,8 @@ pub(crate) enum Error {
     /// Verification asked of the member who recorded the fix while another member holds program
     /// management and verifies it.
     SelfVerification,
+    /// Closing a connector task without proof while its connector is still connected.
+    ConnectorConnected,
     Storage(sqlx::Error),
 }
 
@@ -174,6 +176,18 @@ pub(crate) enum RemediationTaskStatus {
     /// verified it yet, so the task is still open.
     Fixed,
     Verified,
+    /// Closed by program management with a written reason while the task's connector was
+    /// disconnected and could not produce proof.
+    ClosedWithoutProof,
+}
+
+#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum FindingRemediationStatus {
+    Open,
+    Fixed,
+    Verified,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, ToSchema, sqlx::Type)]
@@ -189,6 +203,9 @@ pub(crate) enum ClosedBy {
     Decision,
     /// An independent reviewer recorded an effective review on the nonconformity.
     EffectivenessReview,
+    /// Program management closed a disconnected connector's task with a written reason and no
+    /// passing proof run.
+    WithoutProof,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -204,6 +221,16 @@ pub struct RemediationTask {
     target_name: Option<String>,
     /// `github` for GitHub checks; otherwise the connector; absent for findings.
     provider: Option<String>,
+    /// True when the task depends on a connector for proof and that connector is currently
+    /// disconnected.
+    connector_disconnected: bool,
+    /// When the task's connector was disconnected; null while connected or for non-connector tasks.
+    connector_disconnected_at: Option<DateTime<Utc>>,
+    /// For a task closed without proof while its connector was disconnected, the disconnect
+    /// timestamp recorded at closure (preserved even if the connector reconnects later).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    closed_connector_disconnected_at: Option<DateTime<Utc>>,
     failed_at: DateTime<Utc>,
     /// Kept when the owner loses the operator role, cleared when the owner leaves the
     /// workspace; either way `unowned` says the task needs a new owner.
@@ -319,7 +346,7 @@ pub(crate) struct VendorSource {
 #[serde(rename_all = "camelCase")]
 pub struct FindingRemediation {
     id: String,
-    status: RemediationTaskStatus,
+    status: FindingRemediationStatus,
     /// The owner by display name; `active` (still a member of the workspace) is sent to
     /// operators only.
     #[schema(required = true)]
@@ -351,6 +378,8 @@ pub(crate) enum HistoryKind {
     /// Program management sent the recorded fix back with a reason.
     Returned,
     Verified,
+    /// Program management closed a disconnected connector's task without proof and with a reason.
+    ClosedWithoutProof,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -387,8 +416,9 @@ pub(crate) struct RemediationPerson {
     active: bool,
 }
 
-/// SQL: the first check that proves the connector task `task` fixed, or null.
-const FIXED_BY: &str = "CASE WHEN task.source_kind = 'connector_check'
+/// SQL: the first check that proves the connector task `task` fixed, or null. A task already
+/// closed without proof never gains a later proof run retroactively.
+const FIXED_BY: &str = "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
 pub use crate::checks::{TASK_OPEN, follows_check};
@@ -486,6 +516,9 @@ fn task_select() -> String {
                 COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
+                connector_state.disconnected_at IS NOT NULL AS connector_disconnected,
+                connector_state.disconnected_at AS connector_disconnected_at,
+                task.closed_connector_disconnected_at,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
                          nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
@@ -494,9 +527,11 @@ fn task_select() -> String {
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
                          AND NOT {on_time}, false) AS overdue,
-                CASE WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
+                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'closed_without_proof'
+                     WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
                      WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
                 CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
+                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'without_proof'
                      WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
@@ -547,6 +582,13 @@ fn task_select() -> String {
            ON (first_failure.workspace_id, first_failure.id) = (task.workspace_id, task.first_failure_check_id)
          LEFT JOIN connector_check_records record
            ON (record.workspace_id, record.check_id) = (subject.workspace_id, subject.id)
+         CROSS JOIN LATERAL (
+             SELECT connector_disconnected_at(
+                 task.workspace_id,
+                 CASE WHEN task.source_kind = 'connector_check' THEN record.provider
+                      WHEN task.source_kind = 'github_scheduled_check' THEN 'github' END
+             ) AS disconnected_at
+         ) connector_state
          LEFT JOIN external_findings finding
            ON task.source_kind = 'external_finding' AND (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)
          LEFT JOIN vendor_findings vendor_finding
@@ -1362,8 +1404,10 @@ pub(crate) async fn verify(
     task(tx, workspace, id).await
 }
 
-/// Closes a task whose source closes by decision, with the operator's note. A replay with the
-/// same note returns the task; a different note, or a task of any other source, is refused.
+/// Closes a task whose source closes by decision, or a connector task whose connector is
+/// disconnected (without proof), with the operator's written reason. A replay with the same note
+/// returns the task; a different note, an already-proven connector task, a task whose connector is
+/// still connected, or a task of any other source is refused.
 pub(crate) async fn close(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -1379,8 +1423,18 @@ pub(crate) async fn close(
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?;
-    let (kind, recorded) = sqlx::query_as::<_, (SourceKind, Option<String>)>(
-        "SELECT source_kind, closure_note FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (kind, recorded, failure_check_id, verified_at, proof_check_id) = sqlx::query_as::<
+        _,
+        (
+            SourceKind,
+            Option<String>,
+            Option<String>,
+            Option<DateTime<Utc>>,
+            Option<String>,
+        ),
+    >(
+        "SELECT source_kind, closure_note, failure_check_id, verified_at, proof_check_id
+         FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
     .bind(id)
@@ -1394,30 +1448,220 @@ pub(crate) async fn close(
             Err(Error::Conflict)
         };
     }
-    if kind.closed_by() != ClosedBy::Decision {
-        return Err(Error::NotEligible);
+    match kind.closed_by() {
+        ClosedBy::Decision => {
+            sqlx::query(
+                "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(note)
+            .bind(&member.member_id)
+            .execute(&mut **tx)
+            .await?;
+            sqlx::query(
+                "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+                 VALUES ($1, $2, 'verified', $3, $4)",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(&member.member_id)
+            .bind(note)
+            .execute(&mut **tx)
+            .await?;
+            task(tx, workspace, id).await
+        }
+        ClosedBy::Run => {
+            if verified_at.is_some() || proof_check_id.is_some() {
+                return Err(Error::Conflict);
+            }
+            if kind == SourceKind::ConnectorCheck
+                && let Some(check_id) = failure_check_id.as_deref()
+            {
+                let proven = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT connector_check_fixed_by($1, $2)",
+                )
+                .bind(workspace)
+                .bind(check_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                if proven.is_some() {
+                    return Err(Error::Conflict);
+                }
+            }
+            let provider = match kind {
+                SourceKind::GithubScheduledCheck => Some("github".to_owned()),
+                SourceKind::ConnectorCheck => match failure_check_id.as_deref() {
+                    Some(check_id) => {
+                        sqlx::query_scalar::<_, String>(
+                            "SELECT provider FROM connector_check_records
+                             WHERE workspace_id = $1 AND check_id = $2",
+                        )
+                        .bind(workspace)
+                        .bind(check_id)
+                        .fetch_optional(&mut **tx)
+                        .await?
+                    }
+                    None => None,
+                },
+                _ => None,
+            };
+            let Some(provider) = provider else {
+                return Err(Error::ConnectorConnected);
+            };
+            let disconnected_at = if provider == "slack" {
+                let connected = sqlx::query_scalar::<_, bool>(
+                    "SELECT true FROM slack_connections WHERE workspace_id = $1 FOR SHARE",
+                )
+                .bind(workspace)
+                .fetch_optional(&mut **tx)
+                .await?;
+                if connected.is_some() {
+                    None
+                } else {
+                    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                        "SELECT connector_disconnected_at($1, 'slack')",
+                    )
+                    .bind(workspace)
+                    .fetch_one(&mut **tx)
+                    .await?
+                }
+            } else {
+                // Hold the connector inventory row FOR SHARE so a concurrent reconnect serializes
+                // with closing a task without proof.
+                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                    "SELECT disconnected_at FROM connector_inventory
+                     WHERE workspace_id = $1 AND provider = $2 FOR SHARE",
+                )
+                .bind(workspace)
+                .bind(&provider)
+                .fetch_optional(&mut **tx)
+                .await?
+                .flatten()
+            };
+            let Some(disconnected_at) = disconnected_at else {
+                return Err(Error::ConnectorConnected);
+            };
+            sqlx::query(
+                "UPDATE remediation_tasks
+                 SET closure_note = $3, closed_connector_disconnected_at = $4,
+                     verified_by = $5, verified_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(note)
+            .bind(disconnected_at)
+            .bind(&member.member_id)
+            .execute(&mut **tx)
+            .await?;
+            sqlx::query(
+                "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+                 VALUES ($1, $2, 'closed_without_proof', $3, $4)",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(&member.member_id)
+            .bind(note)
+            .execute(&mut **tx)
+            .await?;
+            access::event(
+                tx,
+                workspace,
+                &member.member_id,
+                "remediation_closed_without_proof",
+                failure_check_id.as_deref(),
+            )
+            .await?;
+            task(tx, workspace, id).await
+        }
+        _ => Err(Error::NotEligible),
     }
-    sqlx::query(
-        "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
-         WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(workspace)
-    .bind(id)
-    .bind(note)
-    .bind(&member.member_id)
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
-         VALUES ($1, $2, 'verified', $3, $4)",
-    )
-    .bind(workspace)
-    .bind(id)
-    .bind(&member.member_id)
-    .bind(note)
-    .execute(&mut **tx)
-    .await?;
-    task(tx, workspace, id).await
+}
+
+/// A connector remediation task closed without proof while its connector was disconnected,
+/// shown alongside the failed check in auditor engagement views and handoffs.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemediationClosureWithoutProof {
+    pub task_id: String,
+    pub failure_check_id: String,
+    pub failed_at: DateTime<Utc>,
+    pub opened_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub due_on: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub connector_disconnected_at: Option<DateTime<Utc>>,
+    pub closed_at: DateTime<Utc>,
+    #[sqlx(json)]
+    pub closed_by: PersonRef,
+    pub reason: String,
+}
+
+impl NamesPeople for RemediationClosureWithoutProof {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.closed_by]
+    }
+}
+
+impl RemediationClosureWithoutProof {
+    /// Strips membership status for handoff packages (matching [`CheckException::for_handoff`]).
+    pub fn for_handoff(mut self) -> Self {
+        self.closed_by.active = None;
+        self
+    }
+}
+
+/// Closed-without-proof connector remediation tasks following `check_id` in `workspace`, oldest
+/// first.
+pub async fn closures_without_proof(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Vec<RemediationClosureWithoutProof>, sqlx::Error> {
+    let sql = format!(
+        "SELECT task.id::text AS task_id,
+                task.failure_check_id,
+                COALESCE(first_failure.checked_at, failure.checked_at, task.opened_at) AS failed_at,
+                task.opened_at,
+                task.due_on,
+                task.closed_connector_disconnected_at AS connector_disconnected_at,
+                task.verified_at AS closed_at,
+                {closed_by} AS closed_by,
+                task.closure_note AS reason
+         FROM remediation_tasks task
+         JOIN checks selected
+           ON (selected.workspace_id, selected.id) = (task.workspace_id, $2)
+         LEFT JOIN checks failure
+           ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_check_id)
+         LEFT JOIN checks first_failure
+           ON (first_failure.workspace_id, first_failure.id) = (task.workspace_id, task.first_failure_check_id)
+         WHERE task.workspace_id = $1
+           AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+           AND task.closure_note IS NOT NULL
+           AND task.verified_at IS NOT NULL
+           AND task.failure_check_id IS NOT NULL
+           AND (
+               task.failure_check_id = $2
+               OR (
+                   task.source_kind = 'connector_check'
+                   AND task.source_id = connector_check_subject($1, $2)
+                   AND selected.status = 'failed'
+                   AND selected.checked_at <= task.verified_at
+                   AND (first_failure.checked_at IS NULL OR selected.checked_at >= first_failure.checked_at)
+               )
+           )
+         ORDER BY task.verified_at, task.id",
+        closed_by = person_json("$1", "task.verified_by"),
+    );
+    sqlx::query_as::<_, RemediationClosureWithoutProof>(&sql)
+        .bind(workspace)
+        .bind(check_id)
+        .fetch_all(&mut **tx)
+        .await
 }
 
 async fn task(

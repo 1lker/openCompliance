@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 42] {
+fn writers() -> [Writer; 43] {
     [
         Writer {
             name: "record a remediation fix",
@@ -55,6 +55,18 @@ fn writers() -> [Writer; 42] {
                 json!({
                     "workspaceId": workspace, "memberId": member,
                     "reason": "Upload the updated configuration export.",
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "close a remediation task",
+            method: Method::POST,
+            path: "/api/remediations/1/close",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "note": "Connector disconnected; closing without proof.",
                 })
             },
             event: None,

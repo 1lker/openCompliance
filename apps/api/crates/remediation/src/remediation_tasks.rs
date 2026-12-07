@@ -33,7 +33,10 @@ pub mod constants;
 pub mod control_reviews;
 pub mod store;
 
-pub use store::{DueDateDefaults, REMEDIATION_OWNERS, RemediationTask, Severity, SourceKind};
+pub use store::{
+    DueDateDefaults, REMEDIATION_OWNERS, RemediationClosureWithoutProof, RemediationTask, Severity,
+    SourceKind,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -501,12 +504,12 @@ async fn upload_scope(
     params(("id" = String, Path, description = "Remediation task ID")),
     request_body = CloseRemediationTask,
     responses(
-        (status = 200, description = "Task closed by decision with the note, or replayed with the same note", body = RemediationTask),
+        (status = 200, description = "Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note", body = RemediationTask),
         (status = 400, description = "Invalid request or a missing note", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace", body = ApiError),
-        (status = 409, description = "The source closes by a passing run or by fix evidence, or the task closed with another note", body = ApiError),
+        (status = 409, description = "The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note", body = ApiError),
         (status = 500, description = "Closure could not be recorded", body = ApiError)
     )
 )]
@@ -577,6 +580,7 @@ fn store_error(error: store::Error) -> ApiFailure {
         store::Error::SelfVerification => {
             api_error(StatusCode::CONFLICT, "remediation_self_verification")
         }
+        store::Error::ConnectorConnected => api_error(StatusCode::CONFLICT, "connector_connected"),
         store::Error::Storage(error) => access::unavailable(error),
     }
 }

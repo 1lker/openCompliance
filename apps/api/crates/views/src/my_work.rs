@@ -234,6 +234,14 @@ struct WorkItem {
     /// Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     self_reported: bool,
+    /// True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    connector_disconnected: bool,
+    /// When a remediation task's connector was disconnected; present when `connector_disconnected` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    connector_disconnected_at: Option<DateTime<Utc>>,
 }
 
 impl WorkItem {
@@ -417,16 +425,27 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported
+    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
+    NULL::timestamptz AS connector_disconnected_at
     WHERE false AND $9::bigint[] IS NULL AND $10::text[] IS NULL AND $11::text IS NULL";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported)";
+    'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
+    'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at)";
 
 /// SQL: whether the check of a check result item is one a script pushed for a custom rule.
 const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
     WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
+
+/// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
+const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str = "(SELECT connector_disconnected_at(task.workspace_id,
+    CASE WHEN task.source_kind='connector_check' THEN record.provider
+         WHEN task.source_kind='github_scheduled_check' THEN 'github' END)
+    FROM remediation_tasks task
+    LEFT JOIN connector_check_records record
+      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
+    WHERE task.workspace_id=$1 AND task.id::text=item.id)";
 
 /// The sources that ask this member, in source order.
 fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
@@ -450,7 +469,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
         .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported}
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
@@ -459,6 +478,11 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
                     SELF_REPORTED_CHECK
                 } else {
                     "FALSE"
+                },
+                disconnected_at = if matches!(source.kind, WorkKind::RemediationTask) {
+                    REMEDIATION_CONNECTOR_DISCONNECTED_AT
+                } else {
+                    "NULL::timestamptz"
                 },
             )
         });

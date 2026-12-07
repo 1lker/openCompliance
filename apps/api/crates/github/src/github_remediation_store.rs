@@ -145,6 +145,7 @@ const TASK_SELECT: &str = concat!(
                     proof_check_id, recorded_at
              FROM github_remediation_history
              WHERE (workspace_id, task_id) = (task.workspace_id, task.id)
+               AND kind IN ('assigned', 'verified')
              ORDER BY id DESC LIMIT ($2 + 1)
          ) entry
      ) history
@@ -438,8 +439,8 @@ pub(crate) async fn verify(
     id: i64,
     input: Proof,
 ) -> Result<Task, Error> {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM github_remediations WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let verified_at = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+        "SELECT verified_at FROM github_remediations WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
     .bind(id)
@@ -454,6 +455,9 @@ pub(crate) async fn verify(
         } else {
             Err(Error::Conflict)
         };
+    }
+    if verified_at.is_some() {
+        return Err(Error::Conflict);
     }
 
     // Confirm the scoped run and check links before reading stored evidence.
