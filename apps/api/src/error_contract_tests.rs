@@ -2717,7 +2717,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             table: "rippling_check_schedules",
             check_expr: ws_reject.clone(),
             method: Method::POST,
-            path: "/api/connectors/rippling/run",
+            path: "/api/connectors/rippling/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,
@@ -2736,7 +2736,7 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             table: "okta_check_schedules",
             check_expr: ws_reject.clone(),
             method: Method::POST,
-            path: "/api/connectors/okta/run",
+            path: "/api/connectors/okta/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,
