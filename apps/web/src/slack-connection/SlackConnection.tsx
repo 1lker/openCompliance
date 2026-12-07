@@ -1,34 +1,39 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
+import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import {
+  Facts,
+  InlineRow,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -39,6 +44,8 @@ import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
 } from "./transport";
+
+const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
 const TEST_NAMES: Record<string, string> = {
   "slack.admins-2fa-or-sso": "Owners and admins use two-factor authentication",
@@ -190,76 +197,71 @@ function buildTestRows(results: readonly SlackTestResult[]): TestRow[] {
 function ResultsTable({
   results,
   finishedAt,
-  narrow,
 }: {
   results: readonly SlackTestResult[];
   finishedAt: string | null;
-  narrow: boolean;
 }) {
   const rows = buildTestRows(results);
-  const columns: TableColumn<TestRow>[] = narrow
-    ? [{
+  const narrowColumns: TableColumn<TestRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => (
+      <TightStack>
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        {row.result && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+        <InlineRow>
+          <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
+          {row.result && finishedAt && (
+            <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
+          )}
+          {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+        </InlineRow>
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<TestRow>[] = [
+    {
       key: "test",
       header: "Test",
-      width: proportional(1),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (row) => (
-        <VStack gap={1}>
+        <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
           {row.result && <Text type="supporting" color="secondary">{row.result.description}</Text>}
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
-            {row.result && finishedAt && (
-              <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
-            )}
-            {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
-          </HStack>
-        </VStack>
+        </TightStack>
       ),
-    }]
-    : [
-      {
-        key: "test",
-        header: "Test",
-        width: proportional(2.4, { minWidth: 0 }),
-        renderCell: (row) => (
-          <VStack gap={0.5}>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-            {row.result && <Text type="supporting" color="secondary">{row.result.description}</Text>}
-          </VStack>
-        ),
-      },
-      {
-        key: "result",
-        header: "Result",
-        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-        renderCell: (row) => <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />,
-      },
-      {
-        key: "checked",
-        header: "Checked",
-        width: proportional(1.1, { minWidth: 0 }),
-        renderCell: (row) => (
-          row.result && finishedAt ? (
-            <VStack gap={0.5}>
-              <DateText value={finishedAt} withTime />
-              <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
-            </VStack>
-          ) : (
-            <Text color="secondary">Not run yet</Text>
-          )
-        ),
-      },
-    ];
+    },
+    {
+      key: "result",
+      header: "Result",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (row) => <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />,
+    },
+    {
+      key: "checked",
+      header: "Checked",
+      width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (row) => (
+        row.result && finishedAt ? (
+          <TightStack>
+            <DateText value={finishedAt} withTime />
+            <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
+          </TightStack>
+        ) : (
+          <Text color="secondary">Not run yet</Text>
+        )
+      ),
+    },
+  ];
   return (
-    <Table
+    <RegisterTable
+      kind="log"
       aria-label="Slack tests"
       data={rows}
       idKey="ruleId"
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
       columns={columns}
+      narrowColumns={narrowColumns}
     />
   );
 }
@@ -274,9 +276,8 @@ const OUTCOMES: Record<Exclude<Busy, "">, { done: string; failed: string }> = {
 };
 
 /** The Slack connection: its state, team and plan, and the latest result of each Slack test. */
-export default function SlackConnection({ access, onHeaderAction, installError, onInstallErrorShown }: {
+export default function SlackConnection({ access, installError, onInstallErrorShown }: {
   access: WorkspaceAccess;
-  onHeaderAction: (action: ReactNode) => void;
   /** Why the install that just came back from Slack did not connect, if it did not. */
   installError?: string | null;
   onInstallErrorShown?: () => void;
@@ -284,8 +285,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
   const key = slackConnectionKeys.connection(access);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const headingId = usePageHeadingId();
-  const narrow = useIsNarrow();
+  const headingId = useId();
   const read = useQuery(slackConnectionQuery(access));
   const connection = read.data ?? null;
   const failed = read.isError && !read.data;
@@ -324,81 +324,72 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
     }
   };
 
-  const configured = connection?.configured ?? false;
-  const connected = connection?.connection ?? null;
-  const hasLatestRun = connection?.latestRun !== null && connection?.latestRun !== undefined;
-  const runLabel = hasLatestRun ? "Run again" : "Run now";
-
-  useEffect(() => {
-    if (!configured) {
-      onHeaderAction(null);
-      return;
-    }
-    const linksOut = [
-      { label: "Open Setup check", href: views["setup-check"].href },
-      { label: "Manage connectors", href: views.connectors.href },
-    ];
-    if (!connected) {
-      onHeaderAction(
-        <>
-          <Button
-            label="Connect Slack"
-            variant="primary"
-            isDisabled={busy !== ""}
-            onClick={() => { setDrawerError(""); setDrawer("connect"); }}
-          />
-          <PageHeaderMenu label="Slack connection actions" items={linksOut} />
-        </>,
-      );
-      return;
-    }
-    onHeaderAction(
-      <>
-        <Button
-          label={runLabel}
-          variant="secondary"
-          isLoading={busy === "run"}
-          isDisabled={busy !== ""}
-          onClick={() => { mutate({ kind: "run", action: runSlackTests }); }}
-        />
-        <PageHeaderMenu
-          label="Slack connection actions"
-          items={[
-            { label: "Verify connection", isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
-            { label: "Edit schedule", isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
-            { type: "divider" as const },
-            ...linksOut,
-            { type: "divider" as const },
-            { label: "Disconnect", variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
-          ]}
-        />
-      </>,
-    );
-  }, [configured, connected, runLabel, busy, mutate, onHeaderAction]);
-  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
-
   if (connection === null && !failed) return <WorkspacePending view="slack" />;
   if (connection === null) {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load Slack</Heading>}
-        description="The connection could not be read. Try again."
-        endContent={<Button label="Retry" onClick={() => void read.refetch()} />}
-      />
+      <Page type="connection" mark={SLACK_MARK} actions={null}>
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load Slack</Heading>}
+          description="The connection could not be read. Try again."
+          endContent={<Button label="Retry" onClick={() => void read.refetch()} />}
+        />
+      </Page>
     );
   }
   if (!connection.configured) {
     return (
-      <NotSetUp
-        capability="Slack"
-        labelledBy={headingId}
-        access={access}
-        consequence="Slack tests cannot run until the server has a Slack app set up for this workspace."
-      />
+      <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null}>
+        <NotSetUp
+          capability="Slack"
+          labelledBy={headingId}
+          access={access}
+          consequence="Slack tests cannot run until the server has a Slack app set up for this workspace."
+        />
+      </Page>
     );
   }
+
+  const connected = connection.connection ?? null;
+  const hasLatestRun = connection.latestRun !== null && connection.latestRun !== undefined;
+  const runLabel = hasLatestRun ? "Run again" : "Run now";
+  const linksOut = [
+    { label: "Open Setup check", href: views["setup-check"].href },
+    { label: "Manage connectors", href: views.connectors.href },
+  ];
+  const headerActions = !connected ? (
+    <>
+      <Button
+        label="Connect Slack"
+        variant="primary"
+        isDisabled={busy !== ""}
+        onClick={() => { setDrawerError(""); setDrawer("connect"); }}
+      />
+      <PageHeaderMenu label="Slack connection actions" items={linksOut} />
+    </>
+  ) : (
+    <>
+      <Button
+        label={runLabel}
+        variant="secondary"
+        isLoading={busy === "run"}
+        isDisabled={busy !== ""}
+        onClick={() => { mutate({ kind: "run", action: runSlackTests }); }}
+      />
+      <PageHeaderMenu
+        label="Slack connection actions"
+        items={[
+          { label: "Verify connection", isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
+          { label: "Edit schedule", isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
+          { type: "divider" as const },
+          ...linksOut,
+          { type: "divider" as const },
+          { label: "Disconnect", variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
+        ]}
+      />
+    </>
+  );
 
   const save = (schedule: SlackSchedule) => {
     if (drawer === "schedule") {
@@ -423,120 +414,47 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
     : connection.requiredScopes;
   const missingSet = new Set(connected?.missingScopes ?? []);
 
-  return (
-    <VStack gap={6}>
-      <PageHeaderStatus>
-        <ConnectorHealthText state={connected ? connection.health : "not_configured"} />
-      </PageHeaderStatus>
-      {connected?.enterpriseScopeMissing && enterpriseOffered ? (
-        <Banner
-          status="warning"
-          title="Reconnect through the Enterprise install"
-          description="This workspace belongs to an Enterprise organization, but the connection cannot read two-factor and SSO state. Reconnect so the two-factor tests can fail on real facts."
-          endContent={(
-            <Button
-              label="Reconnect"
-              variant="secondary"
-              isDisabled={busy !== ""}
-              onClick={() => setDrawer("reconnect")}
-            />
-          )}
-        />
-      ) : connected && connected.missingScopes.length > 0 ? (
-        <Banner
-          status="warning"
-          role="status"
-          title={`Slack did not grant ${connected.missingScopes.join(", ")}`}
-          description="Tests that need missing scopes record insufficient evidence until Slack grants them."
-        />
-      ) : null}
-
-      {connected?.enterpriseScopeMissing && !enterpriseOffered && (
-        <NotSetUp
-          capability="Slack Enterprise install"
-          access={access}
-          headingLevel={2}
-          consequence="Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts."
+  const notice = connected?.enterpriseScopeMissing && enterpriseOffered ? (
+    <Banner
+      status="warning"
+      title="Reconnect through the Enterprise install"
+      description="This workspace belongs to an Enterprise organization, but the connection cannot read two-factor and SSO state. Reconnect so the two-factor tests can fail on real facts."
+      endContent={(
+        <Button
+          label="Reconnect"
+          variant="secondary"
+          isDisabled={busy !== ""}
+          onClick={() => setDrawer("reconnect")}
         />
       )}
+    />
+  ) : connected && connected.missingScopes.length > 0 ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={`Slack did not grant ${connected.missingScopes.join(", ")}`}
+      description="Tests that need missing scopes record insufficient evidence until Slack grants them."
+    />
+  ) : undefined;
 
-      {connected ? (
-        <>
-          <Panel>
-            <ConnectionFacts>
-              <MetadataListItem label="Workspace">{connected.teamName}</MetadataListItem>
-              <MetadataListItem label="Schedule">{intervalText(connected.intervalHours)}</MetadataListItem>
-              <MetadataListItem label="Latest run">
-                {connection.latestRun
-                  ? <DateText value={connection.latestRun.finishedAt} withTime />
-                  : "No run yet"}
-              </MetadataListItem>
-              <MetadataListItem label="Next run">
-                <DateText value={connected.nextRunAt} withTime />
-              </MetadataListItem>
-              <MetadataListItem label="Plan">{PLAN_NAMES[connected.plan] ?? connected.plan}</MetadataListItem>
-            </ConnectionFacts>
-          </Panel>
+  const facts = connected ? (
+    <Facts placement="page">
+      <MetadataListItem label="Workspace">{connected.teamName}</MetadataListItem>
+      <MetadataListItem label="Schedule">{intervalText(connected.intervalHours)}</MetadataListItem>
+      <MetadataListItem label="Latest run">
+        {connection.latestRun
+          ? <DateText value={connection.latestRun.finishedAt} withTime />
+          : "No run yet"}
+      </MetadataListItem>
+      <MetadataListItem label="Next run">
+        <DateText value={connected.nextRunAt} withTime />
+      </MetadataListItem>
+      <MetadataListItem label="Plan">{PLAN_NAMES[connected.plan] ?? connected.plan}</MetadataListItem>
+    </Facts>
+  ) : undefined;
 
-          <Region
-            title="Tests"
-            description={!connected.enterpriseInstall
-              ? "Slack shows SSO sign-in only to an Enterprise organization install, so here the two-factor tests can pass or record insufficient evidence, but cannot fail."
-              : undefined}
-          >
-            <ResultsTable
-              results={results}
-              finishedAt={connection.latestRun?.finishedAt ?? null}
-              narrow={narrow}
-            />
-          </Region>
-
-          <Region
-            title="Access"
-            description="Open Compliance reads the member list only and writes nothing to Slack."
-          >
-            <VStack gap={3}>
-              <Panel>
-                <ConnectionFacts>
-                  <MetadataListItem label="Install">
-                    {connected.enterpriseInstall ? "Enterprise organization" : "Workspace"}
-                  </MetadataListItem>
-                  {connected.enterpriseInstall && (
-                    <MetadataListItem label="Tests read">
-                      The {connected.teamName} workspace only; other workspaces of the organization are not read
-                    </MetadataListItem>
-                  )}
-                  <MetadataListItem label="Connected by">
-                    <Person person={connected.connectedBy} />
-                  </MetadataListItem>
-                </ConnectionFacts>
-              </Panel>
-              {scopes.length > 0 && (
-                <Panel as="ul" layout="rows" aria-label="Slack permissions">
-                  {scopes.map((scope) => (
-                    <li key={scope}>
-                      <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-                        <Text className="oc-machine-text">{scope}</Text>
-                        <LifecycleText
-                          kind="connector_scope"
-                          state={missingSet.has(scope) ? "missing" : "granted"}
-                        />
-                      </HStack>
-                    </li>
-                  ))}
-                </Panel>
-              )}
-            </VStack>
-          </Region>
-        </>
-      ) : (
-        <EmptyState
-          headingLevel={2}
-          title="Connect Slack"
-          description="Connect installs the read-only Open Compliance app in your Slack workspace. It reads the member list and nothing else."
-        />
-      )}
-
+  const overlays = (
+    <>
       <ScheduleForm
         connection={connected}
         enterpriseOffered={enterpriseOffered}
@@ -548,16 +466,93 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
       />
 
       {confirming && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && busy !== "disconnect") setConfirming(false); }}
+        <ConfirmDialog
+          onClose={() => setConfirming(false)}
           title={`Disconnect ${connected?.teamName ?? "Slack"}?`}
           description="The connector's Slack token is revoked and deleted. Scheduled Slack tests stop until you connect again. Recorded results stay."
           actionLabel="Disconnect"
-          isActionLoading={busy === "disconnect"}
-          onAction={() => void act("disconnect", disconnectSlack).then(() => setConfirming(false))}
+          isBusy={busy === "disconnect"}
+          onConfirm={() => void act("disconnect", disconnectSlack).then(() => setConfirming(false))}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="connection"
+      mark={SLACK_MARK}
+      status={<ConnectorHealthText state={connected ? connection.health : "not_configured"} />}
+      actions={headerActions}
+      notice={notice}
+      facts={facts}
+      overlays={overlays}
+    >
+      {connected?.enterpriseScopeMissing && !enterpriseOffered && (
+        <NotSetUp
+          capability="Slack Enterprise install"
+          access={access}
+          headingLevel={2}
+          consequence="Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts."
+        />
+      )}
+
+      {connected ? (
+        <>
+          <Region
+            title="Tests"
+            description={!connected.enterpriseInstall
+              ? "Slack shows SSO sign-in only to an Enterprise organization install, so here the two-factor tests can pass or record insufficient evidence, but cannot fail."
+              : undefined}
+          >
+            <ResultsTable
+              results={results}
+              finishedAt={connection.latestRun?.finishedAt ?? null}
+            />
+          </Region>
+
+          <Region
+            title="Access"
+            description="Open Compliance reads the member list only and writes nothing to Slack."
+          >
+            <Facts placement="page">
+              <MetadataListItem label="Install">
+                {connected.enterpriseInstall ? "Enterprise organization" : "Workspace"}
+              </MetadataListItem>
+              {connected.enterpriseInstall && (
+                <MetadataListItem label="Tests read">
+                  The {connected.teamName} workspace only; other workspaces of the organization are not read
+                </MetadataListItem>
+              )}
+              <MetadataListItem label="Connected by">
+                <Person person={connected.connectedBy} />
+              </MetadataListItem>
+            </Facts>
+            {scopes.length > 0 && (
+              <Rows aria-label="Slack permissions">
+                {scopes.map((scope) => (
+                  <ListItem
+                    key={scope}
+                    label={<MachineText>{scope}</MachineText>}
+                    endContent={(
+                      <LifecycleText
+                        kind="connector_scope"
+                        state={missingSet.has(scope) ? "missing" : "granted"}
+                      />
+                    )}
+                  />
+                ))}
+              </Rows>
+            )}
+          </Region>
+        </>
+      ) : (
+        <EmptyState
+          headingLevel={2}
+          title="Connect Slack"
+          description="Connect installs the read-only Open Compliance app in your Slack workspace. It reads the member list and nothing else."
+        />
+      )}
+    </Page>
   );
 }

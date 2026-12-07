@@ -96,7 +96,7 @@ export default function AcceptanceDecisionForm({
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
           endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
-      <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
+      <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
         description={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {

@@ -24,18 +24,14 @@ export default function EvidenceScreen() {
 
   if (session.evidenceDocuments && readsDocuments) {
     return (
-      <Page type="register">
-        <EvidenceDocuments key={sessionKey} access={access} search={search}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-      </Page>
+      <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
   if (session.evidenceRequests && access?.role === "operator" && reachesSection(access, "evidenceRegister")) {
     return (
-      <Page type="register">
-        <EvidenceRegister key={sessionKey} access={access} search={search}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-      </Page>
+      <EvidenceRegister key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
   if (session.focusedException && access?.role === "operator") {

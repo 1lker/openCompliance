@@ -1,25 +1,22 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { isProgramRecordId } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
+import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DsrApiError, dsrKeys, getDataSubjectRequest } from "./api";
 import {
   AnonymiseRequestDialog,
@@ -66,15 +63,6 @@ function canPauseForVerification(request: DataSubjectRequestDetail): boolean {
   );
 }
 
-/** Astryx `detail-page` capped mixed-content frame (960 px column aligned on the left content edge). */
-function DetailFrame({ children }: { children: ReactNode }) {
-  return (
-    <VStack gap={6} maxWidth={960}>
-      {children}
-    </VStack>
-  );
-}
-
 export type DataSubjectRequestDetailPageProps = {
   access: WorkspaceAccess;
   requestId: string;
@@ -99,7 +87,6 @@ export function DataSubjectRequestDetailPage({
   const validId = isProgramRecordId(requestId);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const narrow = useIsNarrow();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [editing, setEditing] = useState(false);
@@ -146,33 +133,35 @@ export function DataSubjectRequestDetailPage({
 
   if (isMissing) {
     return (
-      <DetailFrame>
-        {crumbs}
-        <EmptyState
-          headingLevel={1}
-          title="Request not found"
-          description="It may not exist in this workspace, or it may not be shared with your engagement."
-          actions={(
-            <Button
-              label="Back to data subject requests"
-              variant="secondary"
-              href={backHref}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onBack();
-              }}
-            />
-          )}
-        />
-      </DetailFrame>
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs}
+          <EmptyState
+            headingLevel={1}
+            title="Request not found"
+            description="It may not exist in this workspace, or it may not be shared with your engagement."
+            actions={(
+              <Button
+                label="Back to data subject requests"
+                variant="secondary"
+                href={backHref}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onBack();
+                }}
+              />
+            )}
+          />
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!detailResponse || !request) {
     return (
-      <DetailFrame>
-        <VStack gap={4} aria-busy={query.isLoading ? "true" : undefined} aria-label="Loading data subject request">
+      <Page type="record" hideHeader>
+        <ContentStack aria-busy={query.isLoading || undefined}>
           {crumbs}
           {query.isError ? (
             <Banner
@@ -182,17 +171,10 @@ export function DataSubjectRequestDetailPage({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
             />
           ) : (
-            <VStack gap={6}>
-              <Skeleton width="45%" height="var(--spacing-10)" />
-              <Skeleton width="100%" height="var(--spacing-12)" />
-              <Divider />
-              <Skeleton width="100%" height="var(--spacing-12)" />
-              <Divider />
-              <Skeleton width="100%" height="var(--spacing-12)" />
-            </VStack>
+            <PageSkeleton kind="record" label="Loading data subject request" />
           )}
-        </VStack>
-      </DetailFrame>
+        </ContentStack>
+      </Page>
     );
   }
 
@@ -238,119 +220,8 @@ export function DataSubjectRequestDetailPage({
   const description = request.summary.trim()
     || `Data subject request received ${formatDate(request.receivedOn)}.`;
 
-  return (
-    <DetailFrame>
-      <VStack gap={2}>
-        {crumbs}
-        <PageHeader
-          title={dsrDisplayTitle(request)}
-          description={description}
-          headingRef={headingRef}
-          primaryAction={primary ? (
-            <Button
-              label={PRIMARY_LABELS[primary]}
-              variant="primary"
-              onClick={() => setDialog(primary)}
-            />
-          ) : undefined}
-          secondaryActions={menuItems.length > 0 ? (
-            <PageHeaderMenu
-              label={`More actions for ${request.requesterRef}`}
-              items={menuItems}
-            />
-          ) : undefined}
-        />
-      </VStack>
-
-      {query.isError && (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>This data subject request could not be refreshed.</Heading>}
-          description="Showing the last loaded record."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
-        />
-      )}
-
-      <MetadataList
-        columns="multi"
-        orientation={narrow ? "vertical" : "horizontal"}
-        label={{ position: "top" }}
-        aria-label="Request summary facts"
-      >
-        <MetadataListItem label="Status">
-          <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
-        </MetadataListItem>
-        <MetadataListItem label="Request type">
-          <Text>{formatRightTypes(request.requestTypes)}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Statutory deadline">
-          <DsrDeadlineText request={request} />
-        </MetadataListItem>
-        <MetadataListItem label="Identity verification">
-          <DsrVerificationText
-            status={request.identityVerificationStatus}
-            detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
-          />
-        </MetadataListItem>
-        <MetadataListItem label="Owner">
-          <Person person={request.owner} />
-        </MetadataListItem>
-      </MetadataList>
-
-      <Divider />
-
-      <DsrDetailDeadlineSection
-        request={request}
-        canManage={canManage}
-        narrow={narrow}
-        onPauseClock={() => setDialog("pause")}
-        onResumeClock={() => setDialog("resume")}
-        onExtendDeadline={() => setDialog("extend")}
-      />
-
-      <Divider />
-
-      <DsrDetailRequesterSection
-        request={request}
-        canReadRequesterDetails={canReadRequesterDetails}
-        canManage={canManage}
-        narrow={narrow}
-        onVerifyIdentity={() => setDialog("identity")}
-      />
-
-      <Divider />
-
-      <DsrDetailWorkflowSection
-        access={access}
-        request={request}
-        canManage={canManage}
-        narrow={narrow}
-        onSaved={handleSaved}
-        onAccessChange={onAccessChange}
-      />
-
-      <Divider />
-
-      <DsrDetailOutcomeSection
-        request={request}
-        canManage={canManage}
-        narrow={narrow}
-        showHeadingAction={primary !== "response"}
-        onRecordResponse={() => setDialog("response")}
-      />
-
-      <Divider />
-
-      <DsrDetailRetentionSection
-        key={request.id}
-        access={access}
-        request={request}
-        settings={settings}
-        narrow={narrow}
-        onAccessChange={onAccessChange}
-      />
-
+  const overlays = (
+    <>
       <DsrFormDrawer
         access={access}
         request={request}
@@ -423,6 +294,99 @@ export function DataSubjectRequestDetailPage({
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
       />
-    </DetailFrame>
+    </>
+  );
+
+  return (
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={dsrDisplayTitle(request)}
+      description={description}
+      headingRef={headingRef}
+      primaryAction={primary ? (
+        <Button
+          label={PRIMARY_LABELS[primary]}
+          variant="primary"
+          onClick={() => setDialog(primary)}
+        />
+      ) : undefined}
+      secondaryActions={menuItems.length > 0 ? (
+        <PageHeaderMenu
+          label={`More actions for ${request.requesterRef}`}
+          items={menuItems}
+        />
+      ) : undefined}
+      notice={query.isError ? (
+        <Banner
+          status="warning"
+          role="status"
+          title={<Heading level={2}>This data subject request could not be refreshed.</Heading>}
+          description="Showing the last loaded record."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+        />
+      ) : undefined}
+      facts={(
+        <Facts placement="page" aria-label="Request summary facts">
+          <MetadataListItem label="Status">
+            <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
+          </MetadataListItem>
+          <MetadataListItem label="Request type">
+            <Text>{formatRightTypes(request.requestTypes)}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Statutory deadline">
+            <DsrDeadlineText request={request} />
+          </MetadataListItem>
+          <MetadataListItem label="Identity verification">
+            <DsrVerificationText
+              status={request.identityVerificationStatus}
+              detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
+            />
+          </MetadataListItem>
+          <MetadataListItem label="Owner">
+            <Person person={request.owner} />
+          </MetadataListItem>
+        </Facts>
+      )}
+      overlays={overlays}
+    >
+      <DsrDetailDeadlineSection
+        request={request}
+        canManage={canManage}
+        onPauseClock={() => setDialog("pause")}
+        onResumeClock={() => setDialog("resume")}
+        onExtendDeadline={() => setDialog("extend")}
+      />
+
+      <DsrDetailRequesterSection
+        request={request}
+        canReadRequesterDetails={canReadRequesterDetails}
+        canManage={canManage}
+        onVerifyIdentity={() => setDialog("identity")}
+      />
+
+      <DsrDetailWorkflowSection
+        access={access}
+        request={request}
+        canManage={canManage}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+
+      <DsrDetailOutcomeSection
+        request={request}
+        canManage={canManage}
+        showHeadingAction={primary !== "response"}
+        onRecordResponse={() => setDialog("response")}
+      />
+
+      <DsrDetailRetentionSection
+        key={request.id}
+        access={access}
+        request={request}
+        settings={settings}
+        onAccessChange={onAccessChange}
+      />
+    </Page>
   );
 }

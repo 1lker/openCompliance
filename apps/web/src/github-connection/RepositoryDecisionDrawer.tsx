@@ -1,15 +1,15 @@
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
 import { listScopeEntries, scopeKinds, trimProgramText } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
+import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   REASON_MAX_CHARS,
@@ -51,7 +51,7 @@ function RepositoryDetails({ repository }: { repository: Repository }) {
   const { decidedBy, decidedAt, decidedAtUpgrade, lastWindow, checkpoint } = repository;
   if (!decidedBy && !decidedAtUpgrade && !lastWindow && !checkpoint) return null;
   return (
-    <MetadataList label={{ position: "top" }}>
+    <Facts placement="peek">
       {(decidedBy || decidedAtUpgrade) && (
         <MetadataListItem label="Current decision">
           {decidedBy ? (
@@ -61,13 +61,13 @@ function RepositoryDetails({ repository }: { repository: Repository }) {
       )}
       {lastWindow && (
         <MetadataListItem label="Last window">
-          <VStack gap={0.5}>
+          <TightStack>
             <Text>
               <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime />
             </Text>
             <Text type="supporting">Recorded <DateText value={lastWindow.recordedAt} withTime /></Text>
             {!lastWindow.complete && <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>}
-          </VStack>
+          </TightStack>
         </MetadataListItem>
       )}
       {checkpoint && (
@@ -75,7 +75,7 @@ function RepositoryDetails({ repository }: { repository: Repository }) {
           <DateText value={checkpoint} withTime />
         </MetadataListItem>
       )}
-    </MetadataList>
+    </Facts>
   );
 }
 
@@ -152,7 +152,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       {decision === "selected" && (
         <>
           {items.length > 0 && (
-            <Selector label="Program scope entry" value={chosen?.id} isRequired isDisabled={busy} width="100%"
+            <Selector label="Program scope entry" value={chosen?.id} isRequired isDisabled={busy}
               description="Entries that are in scope today."
               options={items.map((entry) => ({
                 value: entry.id, label: entry.name, description: scopeKinds[entry.kind],

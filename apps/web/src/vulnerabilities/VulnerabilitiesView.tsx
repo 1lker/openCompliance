@@ -2,29 +2,37 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
-import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  FilterBar,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  Page,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   severityLabels,
   sourceLabels,
@@ -66,9 +74,6 @@ import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 
-/** DESIGN.md 4.8: stacked rows below 640 px, desktop columns at 640 px and up. */
-const STACKED_QUERY = "(width < 40rem)";
-const COMPACT_DESKTOP_QUERY = "(width < 64rem)";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateInputValue(value: string | undefined): DateInputProps["value"] {
@@ -83,11 +88,9 @@ const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ va
 function SummaryStrip({
   summary,
   route,
-  stacked,
 }: {
   summary: VulnerabilitySummary;
   route: VulnerabilityRegisterRoute;
-  stacked: boolean;
 }) {
   const filterHref = (patch: Partial<VulnerabilityListFilters>) =>
     vulnerabilityRegisterHref({
@@ -98,55 +101,53 @@ function SummaryStrip({
     });
 
   return (
-    <VStack as="section" aria-label="Vulnerability summary">
-      <MetadataList columns={stacked ? 2 : 5} orientation="vertical" label={{ position: "top" }}>
-        <MetadataListItem label="Open">
-          <Link
-            href={filterHref({ status: "open", timeliness: undefined })}
-            aria-label={`Open: ${summary.open}`}
-            hasUnderline
-          >
-            {summary.open}
-          </Link>
-        </MetadataListItem>
-        <MetadataListItem label="Open past due">
-          <Link
-            href={filterHref({ timeliness: "open_past_due", status: undefined })}
-            aria-label={`Open past due: ${summary.openPastDue}`}
-            hasUnderline
-          >
-            {summary.openPastDue}
-          </Link>
-        </MetadataListItem>
-        <MetadataListItem label="Fixed on time">
-          <Link
-            href={filterHref({ timeliness: "on_time", status: undefined })}
-            aria-label={`Fixed on time: ${summary.fixedOnTime}`}
-            hasUnderline
-          >
-            {summary.fixedOnTime}
-          </Link>
-        </MetadataListItem>
-        <MetadataListItem label="Fixed late">
-          <Link
-            href={filterHref({ timeliness: "late", status: undefined })}
-            aria-label={`Fixed late: ${summary.fixedLate}`}
-            hasUnderline
-          >
-            {summary.fixedLate}
-          </Link>
-        </MetadataListItem>
-        <MetadataListItem label="Accepted">
-          <Link
-            href={filterHref({ status: "accepted", timeliness: undefined })}
-            aria-label={`Accepted: ${summary.accepted}`}
-            hasUnderline
-          >
-            {summary.accepted}
-          </Link>
-        </MetadataListItem>
-      </MetadataList>
-    </VStack>
+    <Facts placement="page" aria-label="Vulnerability summary">
+      <MetadataListItem label="Open">
+        <Link
+          href={filterHref({ status: "open", timeliness: undefined })}
+          aria-label={`Open: ${summary.open}`}
+          hasUnderline
+        >
+          {summary.open}
+        </Link>
+      </MetadataListItem>
+      <MetadataListItem label="Open past due">
+        <Link
+          href={filterHref({ timeliness: "open_past_due", status: undefined })}
+          aria-label={`Open past due: ${summary.openPastDue}`}
+          hasUnderline
+        >
+          {summary.openPastDue}
+        </Link>
+      </MetadataListItem>
+      <MetadataListItem label="Fixed on time">
+        <Link
+          href={filterHref({ timeliness: "on_time", status: undefined })}
+          aria-label={`Fixed on time: ${summary.fixedOnTime}`}
+          hasUnderline
+        >
+          {summary.fixedOnTime}
+        </Link>
+      </MetadataListItem>
+      <MetadataListItem label="Fixed late">
+        <Link
+          href={filterHref({ timeliness: "late", status: undefined })}
+          aria-label={`Fixed late: ${summary.fixedLate}`}
+          hasUnderline
+        >
+          {summary.fixedLate}
+        </Link>
+      </MetadataListItem>
+      <MetadataListItem label="Accepted">
+        <Link
+          href={filterHref({ status: "accepted", timeliness: undefined })}
+          aria-label={`Accepted: ${summary.accepted}`}
+          hasUnderline
+        >
+          {summary.accepted}
+        </Link>
+      </MetadataListItem>
+    </Facts>
   );
 }
 
@@ -165,8 +166,8 @@ export default function VulnerabilitiesView({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const compactDesktop = useMediaQuery(COMPACT_DESKTOP_QUERY);
+  const stacked = useIsNarrow();
+  const compactDesktop = useIsCompact();
   const showOwnerColumn = !stacked && !compactDesktop;
   const operator = access.role === "operator";
   const route = useMemo(() => parseVulnerabilityRegisterRoute(search), [search]);
@@ -254,27 +255,6 @@ export default function VulnerabilitiesView({
 
   const modalActive = formModal !== null || policyOpen || importOpen || closureAction !== null;
 
-  const headerActions = operator ? (
-    <PageHeaderActions>
-      <Button
-        label="Import CSV"
-        variant="secondary"
-        onClick={() => setImportOpen(true)}
-      />
-      <Button
-        label="Add vulnerability"
-        variant="primary"
-        onClick={() => setFormModal("create")}
-      />
-      <PageHeaderMenu
-        label="More vulnerability register actions"
-        items={[
-          { label: "Deadline policy", onClick: () => setPolicyOpen(true) },
-        ]}
-      />
-    </PageHeaderActions>
-  ) : null;
-
   const rowMenuItems = (item: Vulnerability) =>
     buildVulnerabilityMenuItems({
       access,
@@ -349,7 +329,7 @@ export default function VulnerabilitiesView({
   );
 
   const dateRangeInputs = (
-    <HStack gap={3} wrap="wrap" vAlign="end">
+    <InlineRow vAlign="end">
       <DateField
         label="Found from (UTC)"
         value={dateInputValue(route.filters.foundFrom)}
@@ -360,81 +340,277 @@ export default function VulnerabilitiesView({
         value={dateInputValue(route.filters.foundTo)}
         onChange={(value) => updateFilters({ foundTo: value || undefined })}
       />
-    </HStack>
+    </InlineRow>
   );
 
   const countText = pageData
     ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"} shown · ${pageData.summary.total} total`
     : undefined;
 
+  const desktopColumns: TableColumn<Vulnerability>[] = [
+    {
+      key: "vulnerability",
+      header: "Vulnerability",
+      width: proportional(2),
+      renderCell: (item) => {
+        const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
+        const isCurrent = route.peekId === item.id;
+        return (
+          <ItemLines
+            lead={(
+              <Link
+                href={peekHref}
+                hasUnderline
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                  event.preventDefault();
+                  openPeek(item.id, false);
+                }}
+              >
+                {item.title}
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts>
+                <InlineFact>{sourceLabels[item.source]}</InlineFact>
+                {!showOwnerColumn && <InlineFact><bdi>{personName(item.owner)}</bdi></InlineFact>}
+                {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
+                {showOwnerColumn && item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
+              </InlineFacts>
+            )}
+          />
+        );
+      },
+    },
+    {
+      key: "severity",
+      header: "Severity",
+      width: pixel(140),
+      renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
+    },
+    ...(showOwnerColumn ? [{
+      key: "owner",
+      header: "Owner",
+      width: proportional(1),
+      renderCell: (item: Vulnerability) => <Person person={item.owner} operator={item.ownerActive} />,
+    }] : []),
+    {
+      key: "status",
+      header: "Status",
+      width: pixel(140),
+      renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
+    },
+    {
+      key: "deadline",
+      header: "Deadline",
+      width: pixel(170),
+      renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
+    },
+    ...(operator ? [{
+      key: "actions",
+      header: "Actions",
+      width: pixel(64),
+      renderCell: (item: Vulnerability) => (
+        <MoreMenu
+          label={`More actions for ${item.title}`}
+          size="sm"
+          alignment="end"
+          items={rowMenuItems(item)}
+        />
+      ),
+    }] : []),
+  ];
+
+  const narrowColumns: TableColumn<Vulnerability>[] = [
+    {
+      key: "vulnerability",
+      header: "Vulnerability",
+      width: proportional(1),
+      renderCell: (item) => {
+        const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
+        return (
+          <ItemLines
+            lead={<Link href={recordHref} hasUnderline>{item.title}</Link>}
+            supporting={(
+              <InlineFacts>
+                <InlineFact>{severityLabels[item.severity]}</InlineFact>
+                <InlineFact><bdi>{personName(item.owner)}</bdi></InlineFact>
+                {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
+              </InlineFacts>
+            )}
+            body={(
+              <InlineRow>
+                <VulnerabilityStatusText status={item.status} />
+                <VulnerabilityDueCell vulnerability={item} />
+              </InlineRow>
+            )}
+          />
+        );
+      },
+    },
+  ];
+
+  const toolbar = stacked ? (
+    <TightStack>
+      <FilterBar label="Filter vulnerabilities">
+        {searchInput}
+      </FilterBar>
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={(
+          <Text as="span" type="supporting" color="secondary">
+            {secondaryFilterCount > 0 ? `More filters (${secondaryFilterCount})` : "More filters"}
+          </Text>
+        )}
+      >
+        <ContentStack>
+          <InlineRow>{facetSelectors}</InlineRow>
+          {dateRangeInputs}
+        </ContentStack>
+      </Collapsible>
+    </TightStack>
+  ) : (
+    <TightStack>
+      <FilterBar label="Filter vulnerabilities">
+        {searchInput}
+        {facetSelectors}
+      </FilterBar>
+      <Collapsible
+        key={hasDateFilter ? "dates-open" : "dates-closed"}
+        defaultIsOpen={hasDateFilter}
+        trigger={(
+          <Text as="span" type="supporting" color="secondary">
+            {hasDateFilter ? "Found date range (active)" : "Filter by found date"}
+          </Text>
+        )}
+      >
+        {dateRangeInputs}
+      </Collapsible>
+    </TightStack>
+  );
+
   if (list.unavailable) {
     return (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Vulnerabilities unavailable</Heading>}
-        description="Could not confirm workspace access for vulnerabilities."
-        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-      />
+      <Page type="register">
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>Vulnerabilities unavailable</Heading>}
+          description="Could not confirm workspace access for vulnerabilities."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
     );
   }
 
   return (
-    <VStack gap={6}>
-      {headerActions}
-
-      {pageData && (
+    <Page
+      type="register"
+      primaryAction={operator ? (
+        <Button
+          label="Add vulnerability"
+          variant="primary"
+          onClick={() => setFormModal("create")}
+        />
+      ) : undefined}
+      secondaryActions={operator ? (
         <>
-          <SummaryStrip summary={pageData.summary} route={route} stacked={stacked} />
-          <Divider />
+          <Button
+            label="Import CSV"
+            variant="secondary"
+            onClick={() => setImportOpen(true)}
+          />
+          <PageHeaderMenu
+            label="More vulnerability register actions"
+            items={[
+              { label: "Deadline policy", onClick: () => setPolicyOpen(true) },
+            ]}
+          />
+        </>
+      ) : undefined}
+      toolbar={toolbar}
+      facts={pageData ? <SummaryStrip summary={pageData.summary} route={route} /> : undefined}
+      overlays={(
+        <>
+          <VulnerabilityPeek
+            access={access}
+            vulnerabilityId={modalActive ? null : route.peekId}
+            listed={peekListed}
+            fromSearch={fromSearch}
+            previousId={previousId}
+            nextId={nextId}
+            keyboardPaused={modalActive}
+            onSelectSibling={(id) => openPeek(id, true)}
+            onClose={closePeek}
+            onEdit={(vulnerability) => setFormModal(vulnerability)}
+            onClosureAction={(action) => setClosureAction(action)}
+            onAccessChange={onAccessChange}
+          />
+
+          {operator && (
+            <>
+              <VulnerabilityFormDrawer
+                access={access}
+                vulnerability={formModal === "create" ? null : formModal}
+                policy={policyQuery.data?.policy ?? null}
+                isOpen={formModal !== null}
+                onClose={() => setFormModal(null)}
+                onSaved={(saved, mode) => {
+                  setFormModal(null);
+                  list.patchVulnerabilityInLists(saved);
+                  list.invalidateLists();
+                  if (mode === "create" && !stacked) openPeek(saved.id, false);
+                }}
+                onAccessChange={onAccessChange}
+              />
+
+              <VulnerabilityClosureDrawers
+                access={access}
+                action={closureAction}
+                onClose={() => setClosureAction(null)}
+                onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
+                  list.patchVulnerabilityInLists(updated);
+                  list.invalidateLists();
+                  if (nextDetail) {
+                    setClosureAction((current) =>
+                      current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
+                        ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
+                        : current,
+                    );
+                  }
+                }}
+                onAccessChange={onAccessChange}
+              />
+
+              <VulnerabilityPolicyDrawer
+                access={access}
+                isOpen={policyOpen}
+                onClose={() => setPolicyOpen(false)}
+                onSaved={() => setPolicyOpen(false)}
+                onAccessChange={onAccessChange}
+              />
+
+              <VulnerabilityImportDrawer
+                access={access}
+                isOpen={importOpen}
+                onClose={() => setImportOpen(false)}
+                onImported={() => {
+                  list.invalidateLists();
+                }}
+                onAccessChange={onAccessChange}
+              />
+            </>
+          )}
         </>
       )}
-
+    >
       <Region
         title="Recorded vulnerabilities"
         meta={countText}
         actions={hasFilters ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
       >
-        <VStack gap={4}>
-          {stacked ? (
-            <VStack gap={2}>
-              {searchInput}
-              <Collapsible
-                defaultIsOpen={false}
-                trigger={(
-                  <Text as="span" type="supporting" color="secondary">
-                    {secondaryFilterCount > 0 ? `More filters (${secondaryFilterCount})` : "More filters"}
-                  </Text>
-                )}
-              >
-                <VStack gap={3}>
-                  <HStack gap={2} wrap="wrap" vAlign="center">
-                    {facetSelectors}
-                  </HStack>
-                  {dateRangeInputs}
-                </VStack>
-              </Collapsible>
-            </VStack>
-          ) : (
-            <VStack gap={2}>
-              <HStack gap={3} wrap="wrap" vAlign="center">
-                {searchInput}
-                {facetSelectors}
-              </HStack>
-              <Collapsible
-                key={hasDateFilter ? "dates-open" : "dates-closed"}
-                defaultIsOpen={hasDateFilter}
-                trigger={(
-                  <Text as="span" type="supporting" color="secondary">
-                    {hasDateFilter ? "Found date range (active)" : "Filter by found date"}
-                  </Text>
-                )}
-              >
-                {dateRangeInputs}
-              </Collapsible>
-            </VStack>
-          )}
-
+        <ContentStack>
           {list.failure && pageData && (
             <Banner
               status="warning"
@@ -459,111 +635,17 @@ export default function VulnerabilitiesView({
               endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           ) : !pageData ? (
-            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading vulnerabilities">
-              {[0, 1, 2, 3].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-            </VStack>
+            <RegionSkeleton label="Loading vulnerabilities" rows={4} />
           ) : rows.length > 0 ? (
-            <VStack gap={3} className="oc-whole-times">
-              <Table
-                aria-label="Vulnerabilities"
-                density="compact"
-                dividers="rows"
-                hasHover
-                verticalAlign="middle"
-              >
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell scope="col">Vulnerability</TableHeaderCell>
-                    {!stacked && (
-                      <>
-                        <TableHeaderCell scope="col">Severity</TableHeaderCell>
-                        {showOwnerColumn && <TableHeaderCell scope="col">Owner</TableHeaderCell>}
-                        <TableHeaderCell scope="col">Status</TableHeaderCell>
-                        <TableHeaderCell scope="col">Deadline</TableHeaderCell>
-                        {operator && <TableHeaderCell scope="col" aria-label="Actions" />}
-                      </>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((item) => {
-                    if (stacked) {
-                      const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
-                      return (
-                        <TableRow key={item.id}>
-                          <TableCell>
-                            <VStack gap={1}>
-                              <Link href={recordHref} hasUnderline>{item.title}</Link>
-                              <Text type="supporting" color="secondary" className="oc-facts-line">
-                                <Fact>{severityLabels[item.severity]}</Fact>
-                                <Fact><bdi>{personName(item.owner)}</bdi></Fact>
-                                {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
-                              </Text>
-                              <HStack gap={3} wrap="wrap" vAlign="center">
-                                <VulnerabilityStatusText status={item.status} />
-                                <VulnerabilityDueCell vulnerability={item} />
-                              </HStack>
-                            </VStack>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }
-                    const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
-                    const isCurrent = route.peekId === item.id;
-                    return (
-                      <TableRow key={item.id}>
-                        <TableCell>
-                          <VStack gap={0.5}>
-                            <Link
-                              href={peekHref}
-                              hasUnderline
-                              aria-current={isCurrent ? "true" : undefined}
-                              onClick={(event) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                                event.preventDefault();
-                                openPeek(item.id, false);
-                              }}
-                            >
-                              {item.title}
-                            </Link>
-                            <Text type="supporting" color="secondary" className="oc-facts-line">
-                              <Fact>{sourceLabels[item.source]}</Fact>
-                              {!showOwnerColumn && <Fact><bdi>{personName(item.owner)}</bdi></Fact>}
-                              {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
-                              {showOwnerColumn && item.scannerName && <Fact>{item.scannerName}</Fact>}
-                            </Text>
-                          </VStack>
-                        </TableCell>
-                        <TableCell>
-                          <VulnerabilitySeverityText vulnerability={item} />
-                        </TableCell>
-                        {showOwnerColumn && (
-                          <TableCell>
-                            <Person person={item.owner} operator={item.ownerActive} />
-                          </TableCell>
-                        )}
-                        <TableCell>
-                          <VulnerabilityStatusText status={item.status} />
-                        </TableCell>
-                        <TableCell>
-                          <VulnerabilityDueCell vulnerability={item} />
-                        </TableCell>
-                        {operator && (
-                          <TableCell>
-                            <MoreMenu
-                              label={`More actions for ${item.title}`}
-                              size="sm"
-                              alignment="end"
-                              items={rowMenuItems(item)}
-                            />
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-              {(route.page > 1 || nextBefore !== null) && (
+            <RegisterTable
+              kind="records"
+              aria-label="Vulnerabilities"
+              data={rows}
+              idKey="id"
+              columns={desktopColumns}
+              narrowColumns={narrowColumns}
+              verticalAlign="middle"
+              pagination={(route.page > 1 || nextBefore !== null) ? (
                 <Pagination
                   variant="none"
                   label="Vulnerability pages"
@@ -573,8 +655,8 @@ export default function VulnerabilitiesView({
                   getPageHref={getPageHref}
                   isDisabled={!list.settled}
                 />
-              )}
-            </VStack>
+              ) : undefined}
+            />
           ) : hasFilters ? (
             <EmptyState
               isCompact
@@ -596,78 +678,8 @@ export default function VulnerabilitiesView({
                 : undefined}
             />
           )}
-        </VStack>
+        </ContentStack>
       </Region>
-
-      <VulnerabilityPeek
-        access={access}
-        vulnerabilityId={modalActive ? null : route.peekId}
-        listed={peekListed}
-        fromSearch={fromSearch}
-        previousId={previousId}
-        nextId={nextId}
-        keyboardPaused={modalActive}
-        onSelectSibling={(id) => openPeek(id, true)}
-        onClose={closePeek}
-        onEdit={(vulnerability) => setFormModal(vulnerability)}
-        onClosureAction={(action) => setClosureAction(action)}
-        onAccessChange={onAccessChange}
-      />
-
-      {operator && (
-        <>
-          <VulnerabilityFormDrawer
-            access={access}
-            vulnerability={formModal === "create" ? null : formModal}
-            policy={policyQuery.data?.policy ?? null}
-            isOpen={formModal !== null}
-            onClose={() => setFormModal(null)}
-            onSaved={(saved, mode) => {
-              setFormModal(null);
-              list.patchVulnerabilityInLists(saved);
-              list.invalidateLists();
-              if (mode === "create" && !stacked) openPeek(saved.id, false);
-            }}
-            onAccessChange={onAccessChange}
-          />
-
-          <VulnerabilityClosureDrawers
-            access={access}
-            action={closureAction}
-            onClose={() => setClosureAction(null)}
-            onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
-              list.patchVulnerabilityInLists(updated);
-              list.invalidateLists();
-              if (nextDetail) {
-                setClosureAction((current) =>
-                  current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
-                    ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
-                    : current,
-                );
-              }
-            }}
-            onAccessChange={onAccessChange}
-          />
-
-          <VulnerabilityPolicyDrawer
-            access={access}
-            isOpen={policyOpen}
-            onClose={() => setPolicyOpen(false)}
-            onSaved={() => setPolicyOpen(false)}
-            onAccessChange={onAccessChange}
-          />
-
-          <VulnerabilityImportDrawer
-            access={access}
-            isOpen={importOpen}
-            onClose={() => setImportOpen(false)}
-            onImported={() => {
-              list.invalidateLists();
-            }}
-            onAccessChange={onAccessChange}
-          />
-        </>
-      )}
-    </VStack>
+    </Page>
   );
 }

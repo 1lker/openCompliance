@@ -36,7 +36,6 @@ export function RepositorySelect({ selected, value, onChange, isDisabled }: {
       onChange={onChange}
       isRequired
       isDisabled={isDisabled}
-      width="100%"
     />
   );
 }

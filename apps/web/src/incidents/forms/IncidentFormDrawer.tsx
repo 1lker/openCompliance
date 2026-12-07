@@ -453,7 +453,6 @@ export function IncidentFormDrawer({
         onBlur={() => blurText("title")}
         hasAutoFocus
         isDisabled={write.busy}
-        width="100%"
         status={fieldStatus(problem, "title")}
       />
 
@@ -497,7 +496,6 @@ export function IncidentFormDrawer({
           if (isSeverity(value)) setDraft((current) => ({ ...current, severity: value }));
         }}
         isDisabled={write.busy}
-        width="100%"
       />
 
       <PersonPicker
@@ -510,7 +508,6 @@ export function IncidentFormDrawer({
         isRequired
         isDisabled={write.busy}
         knownPeople={knownOwners}
-        width="100%"
         status={fieldStatus(problem, "owner")}
       />
 
@@ -525,7 +522,6 @@ export function IncidentFormDrawer({
         isOptional={!isEditing}
         isDisabled={write.busy}
         knownPeople={knownReporters}
-        width="100%"
         status={fieldStatus(problem, "reporter")}
       />
 
@@ -559,7 +555,6 @@ export function IncidentFormDrawer({
         hasClear
         isOptional
         isDisabled={write.busy}
-        width="100%"
       />
 
       {showInitialBreach && (
@@ -577,7 +572,6 @@ export function IncidentFormDrawer({
               if (isProcessingRole(value)) setDraft((current) => ({ ...current, processingRole: value }));
             }}
             isDisabled={write.busy}
-            width="100%"
           />
           <UtcDateTimeField
             label="Awareness"

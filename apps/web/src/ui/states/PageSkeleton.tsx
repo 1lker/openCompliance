@@ -190,7 +190,7 @@ export function RegionSkeleton({
   if (as === "ul" || as === "ol") {
     return (
       <>
-        <VisuallyHidden role="status">{label}</VisuallyHidden>
+        <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
         <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows">
           {Array.from({ length: rows }, (_, index) => (
             <li key={index}><Bar height={10} /></li>
@@ -201,7 +201,7 @@ export function RegionSkeleton({
   }
   return (
     <VStack gap={2} aria-busy="true" aria-label={label}>
-      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
       {Array.from({ length: rows }, (_, index) => (
         <Bar key={index} height={10} />
       ))}

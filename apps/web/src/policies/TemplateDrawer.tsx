@@ -1,12 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -14,8 +11,10 @@ import { ControlApiError } from "../controls/transport";
 import { newRequestId } from "../framework-packs/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import type { StarterLibrary } from "../starter-controls/transport";
+import { ContentStack, Facts, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads } from "./queries";
 import { planTemplate, type SkippedControl } from "./templatePlan";
@@ -137,7 +136,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         onChange={(value) => { setChosen(value ?? undefined); setError(""); }}
         hasSearch searchPlaceholder="Search templates by title" isDisabled={create.isPending || !templates.data}
         isLoading={!templates.data && !failed(templates)}
-        placeholder={templates.data ? "Choose a template" : "Loading templates"} emptyText="No templates match." width="100%" />
+        placeholder={templates.data ? "Choose a template" : "Loading templates"} emptyText="No templates match." />
       {template && plan && <TemplateSummary template={template} plan={plan} />}
     </FormDrawer>
   );
@@ -146,56 +145,58 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
 function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: ReturnType<typeof planTemplate> }) {
   const count = template.placeholders.length;
   return (
-    <VStack gap={4}>
+    <ContentStack>
       <Text as="p" dir="auto">{template.purpose}</Text>
-      <MetadataList>
-        <MetadataListItem label="Placeholders to fill in">{count}</MetadataListItem>
-        <MetadataListItem label="Active frameworks">
-          {plan.frameworks.length === 0 ? (
-            <Text as="span" color="secondary">None lists this policy</Text>
-          ) : (
-            <VStack gap={2}>
-              {plan.frameworks.map((served) => (
-                <Text as="span" key={`${served.framework}/${served.edition}`}>
-                  <Mark kind="framework" id={served.framework}><Text as="span">{served.name}</Text></Mark>
-                  <Text as="span" type="supporting" color="secondary"> {served.codes.join(", ")}</Text>
-                </Text>
-              ))}
-            </VStack>
-          )}
-        </MetadataListItem>
-      </MetadataList>
+      <Facts
+        placement="peek"
+        items={[
+          { label: "Placeholders to fill in", value: count },
+          {
+            label: "Active frameworks",
+            value: plan.frameworks.length === 0 ? (
+              <Text as="span" color="secondary">None lists this policy</Text>
+            ) : (
+              <TightStack>
+                {plan.frameworks.map((served) => (
+                  <Text as="span" key={`${served.framework}/${served.edition}`}>
+                    <Mark kind="framework" id={served.framework}><Text as="span">{served.name}</Text></Mark>
+                    <Text as="span" type="supporting" color="secondary"> {served.codes.join(", ")}</Text>
+                  </Text>
+                ))}
+              </TightStack>
+            ),
+          },
+        ]}
+      />
       {count > 0 && (
         <Text as="p" type="supporting" color="secondary">
           The draft can be saved with placeholders left. It cannot be submitted for review until each one is replaced.
         </Text>
       )}
       <Divider />
-      <VStack gap={2}>
-        <Heading level={3} accessibilityLevel={2}>Linked to</Heading>
+      <PeekBlock title="Linked to">
         {plan.links.length === 0 ? (
           <Text as="p" color="secondary">The draft is linked to no control.</Text>
         ) : (
-          <List aria-label="Controls the draft is linked to" hasDividers edge="flush">
+          <Rows aria-label="Controls the draft is linked to">
             {plan.links.map((link) => <ListItem key={link.controlId} label={<Text dir="auto">{link.title}</Text>} />)}
-          </List>
+          </Rows>
         )}
-      </VStack>
+      </PeekBlock>
       {plan.skipped.length > 0 && (
         <>
           <Divider />
-          <VStack gap={2}>
-            <Heading level={3} accessibilityLevel={2}>Not linked</Heading>
+          <PeekBlock title="Not linked">
             <Text as="p" type="supporting" color="secondary">
               {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
                 : "These controls are not added yet. Add them, then link the policy to them."}
             </Text>
-            <List aria-label="Controls the draft is not linked to" hasDividers edge="flush">
+            <Rows aria-label="Controls the draft is not linked to">
               {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
-            </List>
-          </VStack>
+            </Rows>
+          </PeekBlock>
         </>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

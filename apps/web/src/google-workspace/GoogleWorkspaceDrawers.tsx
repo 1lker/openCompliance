@@ -1,12 +1,11 @@
-import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useState } from "react";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import GoogleAccountName from "./GoogleAccountName";
@@ -60,7 +59,7 @@ export function ConsentDrawer({
       onSubmit={onContinue}
       onClose={onClose}
     >
-      <VStack gap={2}>
+      <ContentStack>
         <Text as="p">
           {unattended
             ? "Open Compliance keeps an encrypted refresh token from this approval so scheduled collections run without a browser. The token is never shown, logged or exported. Disconnecting revokes it at Google and deletes it."
@@ -69,10 +68,10 @@ export function ConsentDrawer({
         <Text as="p" color="secondary">
           Sign in with a Google Workspace administrator account. Google shows these read-only permissions:
         </Text>
-        <div tabIndex={0} role="region" aria-label="Read-only permissions">
+        <ContentStack as="section" aria-label="Read-only permissions">
           <GoogleScopeList scopes={scopes} />
-        </div>
-      </VStack>
+        </ContentStack>
+      </ContentStack>
     </FormDrawer>
   );
 }
@@ -85,25 +84,22 @@ function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecis
   const headingId = useId();
   if (decisions.length === 0) return null;
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={3} id={headingId}>
-        Earlier decisions
-      </Heading>
-      <List hasDividers aria-labelledby={headingId}>
+    <Region level={3} title="Earlier decisions" headingId={headingId}>
+      <Rows aria-labelledby={headingId}>
         {decisions.map((record) => (
           <ListItem
             key={`${record.decidedAt}-${record.decision}`}
             label={RECORDED_DECISION_LABELS[record.decision]}
             description={(
-              <VStack gap={1}>
+              <TightStack>
                 <Text as="span">{record.reason}</Text>
                 <Person person={record.decidedBy} secondary={<DateText value={record.decidedAt} withTime />} />
-              </VStack>
+              </TightStack>
             )}
           />
         ))}
-      </List>
-    </VStack>
+      </Rows>
+    </Region>
   );
 }
 

@@ -1,12 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
+import { ContentStack, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { isAuthError, isNotFoundError, pinnedManualEvidenceLabel, sameAccess } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
@@ -101,8 +101,8 @@ export default function PinnedManualEvidence({
       level={headingLevel}
       isFocusTarget
     >
-      <VStack gap={3}>
-        <List hasDividers edge="flush" aria-label="Pinned manual evidence items">
+      <ContentStack>
+        <Rows aria-label="Pinned manual evidence items">
           {selections.map((selection) => {
             const key = selectionKey(selection);
             const label = pinnedManualEvidenceLabel(selection);
@@ -124,7 +124,7 @@ export default function PinnedManualEvidence({
               />
             );
           })}
-        </List>
+        </Rows>
         {active?.result.kind === "loading" && <Spinner label="Loading pinned manual evidence" />}
         {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
         {active?.result.kind === "error" && (
@@ -135,7 +135,7 @@ export default function PinnedManualEvidence({
             endContent={<Button label="Retry" variant="secondary" onClick={() => void inspect(active.selection, active.target)} />}
           />
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

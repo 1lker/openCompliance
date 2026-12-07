@@ -1,6 +1,6 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode, type Ref } from "react";
 import "../ui.css";
 
 /**
@@ -79,16 +79,37 @@ export function InlineFacts({
 export function InlineRow({
   justify = "start",
   vAlign = "center",
+  role,
+  tabIndex,
+  containerRef,
   "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
   children,
 }: {
   justify?: "start" | "between" | "end" | "center";
   vAlign?: "start" | "center" | "end" | "stretch";
+  role?: "group" | "region" | "status";
+  tabIndex?: number;
+  containerRef?: Ref<HTMLDivElement>;
   "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
   children?: ReactNode;
 }) {
   return (
-    <HStack gap={2} wrap="wrap" vAlign={vAlign} justify={justify} aria-label={ariaLabel}>
+    <HStack
+      ref={containerRef}
+      gap={2}
+      wrap="wrap"
+      vAlign={vAlign}
+      justify={justify}
+      role={role}
+      tabIndex={tabIndex}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
+    >
       {children}
     </HStack>
   );

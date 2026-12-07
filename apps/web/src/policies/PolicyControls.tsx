@@ -1,32 +1,26 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlHref } from "../controls/links";
 import { newRequestId } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { bounded } from "../program-scope/useScopeRecords";
-import { controlHref } from "../controls/links";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import LinkControlsDrawer from "./LinkControlsDrawer";
 import { listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
-import { useNarrowViewport } from "./useNarrowViewport";
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
 export default function PolicyControls({ access, policy, canWrite, onAccessChange }: {
@@ -50,7 +44,6 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
       unlinkPolicyControl(access, link, requestId, signal),
     onSuccess: (ended) => invalidateLinkReads(queryClient, access, policy.id, [ended]),
   });
-  const narrow = useNarrowViewport();
   const toast = useActionToast();
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState("");
@@ -77,46 +70,52 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   }
 
   const control = (link: PolicyControlLink) => (
-    <VStack gap={1}>
+    <TightStack>
       <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
       <RequirementCodes requirements={link.requirements} />
-    </VStack>
+    </TightStack>
   );
   const linked = (link: PolicyControlLink) => (
-    <HStack gap={1} wrap="wrap" vAlign="center">
-      <Text as="span" type="supporting"><DateText value={link.linkedAt} /> by</Text>
+    <InlineRow>
+      <Text as="span" type="supporting" color="secondary"><DateText value={link.linkedAt} /> by</Text>
       <MemberPerson person={link.linkedBy} />
-      <Text as="span" type="supporting">at revision {link.policyRevision}</Text>
-    </HStack>
+      <Text as="span" type="supporting" color="secondary">at revision {link.policyRevision}</Text>
+    </InlineRow>
   );
   const menu = (link: PolicyControlLink) => (
     <MoreMenu label={`More actions for ${link.controlTitle}`}
       items={[{ label: "Unlink", variant: "destructive", isDisabled: !canWrite || busy, onClick: () => void unlink(link) }]} />
   );
-  const columns: TableColumn<PolicyControlLink>[] = narrow ? [
-    { key: "control", header: "Control", width: proportional(1), renderCell: (link) => (
-      <HStack gap={2} justify="between" vAlign="start"><VStack gap={1}>{control(link)}{linked(link)}</VStack>{menu(link)}</HStack>
-    ) },
-  ] : [
+  const wideColumns: TableColumn<PolicyControlLink>[] = [
     { key: "control", header: "Control", width: proportional(2, { minWidth: 220 }), renderCell: control },
     { key: "linked", header: "Linked", width: proportional(1, { minWidth: 200 }), renderCell: linked },
     { key: "actions", header: "Actions", width: pixel(80), renderCell: menu },
   ];
+  const narrowColumns: TableColumn<PolicyControlLink>[] = [
+    {
+      key: "control",
+      header: "Control",
+      width: proportional(1),
+      renderCell: (link) => (
+        <InlineRow justify="between" vAlign="start">
+          <TightStack>{control(link)}{linked(link)}</TightStack>
+          {menu(link)}
+        </InlineRow>
+      ),
+    },
+  ];
 
   return (
-    <ActionRegion
+    <Region
       title="Controls this policy supports"
       actions={(
         <Button label="Link controls" variant="secondary" isDisabled={!canWrite || retired || !links.data}
           onClick={() => setLinking(true)} />
       )}
     >
-      <VStack gap={4}>
+      <ContentStack>
         {links.status === "loading" && !links.data && (
-          <VStack gap={2} aria-busy="true">
-            <VisuallyHidden role="status">Loading linked controls</VisuallyHidden>
-            <Skeleton width="100%" height="var(--spacing-12)" radius={1} />
-          </VStack>
+          <RegionSkeleton label="Loading linked controls" rows={2} />
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         {links.status === "error" && (
@@ -128,31 +127,34 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
             description={retired ? "This policy is retired." : "Link the controls this policy supports. It then counts for the requirements they are mapped to."} />
         )}
         {current.length > 0 && (
-          <Panel layout="flush">
-            <Table aria-label="Linked controls" data={current} idKey="id" density="compact" dividers="rows" hasHover verticalAlign="middle"
-              emptyState={false} columns={columns} />
-          </Panel>
+          <RegisterTable
+            kind="records"
+            aria-label="Linked controls"
+            data={current}
+            idKey="id"
+            emptyState={false}
+            columns={wideColumns}
+            narrowColumns={narrowColumns}
+          />
         )}
         {ended.length > 0 && (
           <Region title="Earlier links" headingId="policy-controls-ended-heading" level={3}>
-            <Panel as="ul" layout="rows">
+            <DividerRows>
               {ended.map((link) => (
-                <li key={link.id}>
-                  <VStack gap={1}>
-                    <Text as="span" dir="auto">{link.controlTitle}</Text>
-                    <HStack gap={1} wrap="wrap" vAlign="center">
-                      <Text as="span" type="supporting" color="secondary">
-                        Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
-                      </Text>
-                      <MemberPerson person={link.unlinkedBy} />
-                    </HStack>
-                  </VStack>
-                </li>
+                <TightStack key={link.id}>
+                  <Text as="span" dir="auto">{link.controlTitle}</Text>
+                  <InlineRow>
+                    <Text as="span" type="supporting" color="secondary">
+                      Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
+                    </Text>
+                    <MemberPerson person={link.unlinkedBy} />
+                  </InlineRow>
+                </TightStack>
               ))}
-            </Panel>
+            </DividerRows>
           </Region>
         )}
-      </VStack>
+      </ContentStack>
       <LinkControlsDrawer access={access} isOpen={linking}
         start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
         onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
@@ -160,6 +162,6 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
           setLinking(false);
           toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
         }} />
-    </ActionRegion>
+    </Region>
   );
 }

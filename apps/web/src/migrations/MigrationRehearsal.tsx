@@ -6,25 +6,21 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { classificationLabels, formatBytes, type Classification } from "../evidence-documents/transport";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, Page, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderActions, PageWithHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import {
   fileInputDescription,
   formatObservationPeriod,
@@ -38,7 +34,7 @@ import {
   totalUnresolved,
   type MigrationLimitSettings,
 } from "./labels";
-import { FindingsTable, MigrationFacts, PreservedRecordsTable, WIDE_QUERY } from "./MigrationTables";
+import { FindingsTable, PreservedRecordsTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import {
   MigrationApiError,
@@ -114,7 +110,7 @@ export default function MigrationRehearsal({
   onCompleted: (report: MigrationReportResponse) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const isWide = useMediaQuery(WIDE_QUERY);
+  const isWide = !useIsCompact();
   const toast = useActionToast();
   const {
     previewMutation,
@@ -246,7 +242,6 @@ export default function MigrationRehearsal({
       activeStep={activeStep}
       label="Migration steps"
       orientation={isWide ? "horizontal" : "vertical"}
-      density="compact"
       onStepClick={(stepIndex) => {
         if (stepIndex === 0 && preview && !confirmMutation.isPending) {
           setPreview(null);
@@ -261,343 +256,326 @@ export default function MigrationRehearsal({
   );
 
   if (!preview) {
+    const notice = uploadProgress ? (
+      <UploadProgressBanner
+        progress={uploadProgress}
+        onCancel={() => {
+          if (cancelActiveUpload()) setServerError("");
+        }}
+      />
+    ) : serverError ? (
+      <Banner
+        status="error"
+        role="alert"
+        collapsible={false}
+        title={serverError}
+        endContent={file ? (
+          <Button
+            label="Retry"
+            variant="secondary"
+            isDisabled={previewMutation.isPending}
+            onClick={() => void runPreview()}
+          />
+        ) : undefined}
+      />
+    ) : undefined;
+
     return (
-      <VStack gap={5}>
-        <VStack gap={2}>
-          {breadcrumbs}
-          <PageWithHeader
-            header={{
-              title: "New migration",
-              description: "Upload a CISO Assistant backup or Drata snapshot to preview what carries over.",
-              headingRef,
-            }}
-          >
-            <PageHeaderActions>
-              <Button
-                label="Cancel"
-                variant="ghost"
-                isDisabled={previewMutation.isPending}
-                onClick={() => {
-                  clearStagedUpload();
-                  onCancel();
-                }}
-              />
-              <Button
-                label="Preview migration"
-                variant="primary"
-                isLoading={previewMutation.isPending}
-                onClick={() => void runPreview()}
-              />
-            </PageHeaderActions>
-          </PageWithHeader>
-        </VStack>
-
-        {stepper}
-
-        {uploadProgress ? (
-          <UploadProgressBanner
-            progress={uploadProgress}
-            onCancel={() => {
-              if (cancelActiveUpload()) setServerError("");
-            }}
-          />
-        ) : serverError ? (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
-            title={serverError}
-            endContent={file ? (
-              <Button
-                label="Retry"
-                variant="secondary"
-                isDisabled={previewMutation.isPending}
-                onClick={() => void runPreview()}
-              />
-            ) : undefined}
-          />
-        ) : null}
-
+      <Page
+        type="settings"
+        title="New migration"
+        description="Upload a CISO Assistant backup or Drata snapshot to preview what carries over."
+        breadcrumbs={breadcrumbs}
+        headingRef={headingRef}
+        toolbar={stepper}
+        notice={notice}
+        actions={(
+          <>
+            <Button
+              label="Cancel"
+              variant="ghost"
+              isDisabled={previewMutation.isPending}
+              onClick={() => {
+                clearStagedUpload();
+                onCancel();
+              }}
+            />
+            <Button
+              label="Preview migration"
+              variant="primary"
+              isLoading={previewMutation.isPending}
+              onClick={() => void runPreview()}
+            />
+          </>
+        )}
+      >
         {settings && !settings.documentStorageAvailable && (
-          <VStack as="section" aria-label="Document storage">
-            <Panel layout="padded">
-              <NotSetUp
-                capability="Document storage"
-                consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview an export or import controls and policies."
-                access={access}
-                headingLevel={2}
-              />
-            </Panel>
-          </VStack>
+          <ContentStack as="section" aria-label="Document storage">
+            <NotSetUp
+              capability="Document storage"
+              consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview an export or import controls and policies."
+              access={access}
+              headingLevel={2}
+            />
+          </ContentStack>
         )}
 
         <Region
           title="Upload export"
           description="Rehearsal reads the export without changing any controls, policies, evidence, or checks."
         >
-          <Panel layout="padded">
-            <form noValidate onSubmit={handleUploadSubmit}>
-              <FormLayout defaultOptionality="required">
-                <RadioList
-                  label="Source platform"
-                  value={sourcePlatform}
-                  onChange={(value) => {
-                    if ((value === "ciso_assistant" || value === "drata") && value !== sourcePlatform) {
-                      clearStagedUpload();
-                      setSourcePlatform(value);
-                      setFile(null);
-                      setFieldErrors((current) => ({ ...current, file: undefined }));
-                      markInputsChanged();
-                    }
-                  }}
-                  isDisabled={previewMutation.isPending}
-                >
-                  <RadioListItem
-                    value="ciso_assistant"
-                    label="CISO Assistant (backup-full .tar.gz)"
-                    description="Reads backup.json.gz, optional backup-manifest.jsonl, and evidence revision attachments."
-                  />
-                  <RadioListItem
-                    value="drata"
-                    label="Drata (API v2 snapshot .tar.gz or .json)"
-                    description="Reads a recorded Drata v2 snapshot bundle with optional evidence files and policy HTML."
-                  />
-                </RadioList>
-
-                <FileInput
-                  label={sourcePlatformFileLabel[sourcePlatform]}
-                  value={file}
-                  accept={sourcePlatformFileAccept[sourcePlatform]}
-                  description={fileInputDescription(sourcePlatform, settings)}
-                  isDisabled={previewMutation.isPending}
-                  status={fieldErrors.file ? { type: "error", message: fieldErrors.file } : undefined}
-                  onChange={(value) => {
+          <form noValidate onSubmit={handleUploadSubmit}>
+            <FormLayout defaultOptionality="required">
+              <RadioList
+                label="Source platform"
+                value={sourcePlatform}
+                onChange={(value) => {
+                  if ((value === "ciso_assistant" || value === "drata") && value !== sourcePlatform) {
                     clearStagedUpload();
-                    setFile(Array.isArray(value) ? value[0] ?? null : value);
+                    setSourcePlatform(value);
+                    setFile(null);
                     setFieldErrors((current) => ({ ...current, file: undefined }));
                     markInputsChanged();
-                  }}
+                  }
+                }}
+                isDisabled={previewMutation.isPending}
+              >
+                <RadioListItem
+                  value="ciso_assistant"
+                  label="CISO Assistant (backup-full .tar.gz)"
+                  description="Reads backup.json.gz, optional backup-manifest.jsonl, and evidence revision attachments."
                 />
+                <RadioListItem
+                  value="drata"
+                  label="Drata (API v2 snapshot .tar.gz or .json)"
+                  description="Reads a recorded Drata v2 snapshot bundle with optional evidence files and policy HTML."
+                />
+              </RadioList>
 
-                <RadioList
-                  label="Observation period"
-                  value={periodMode}
-                  orientation={isWide ? "horizontal" : "vertical"}
-                  isDisabled={previewMutation.isPending}
-                  onChange={(value) => {
-                    const next = value === "period" || value === "as_of" ? value : "none";
-                    setPeriodMode(next);
-                    setFieldErrors((current) => ({ ...current, periodFrom: undefined, periodUntil: undefined, asOfOn: undefined }));
-                    markInputsChanged();
-                  }}
-                >
-                  <RadioListItem value="none" label="All dates" />
-                  <RadioListItem value="period" label="Date range (UTC)" />
-                  <RadioListItem value="as_of" label="Point in time (UTC)" />
-                </RadioList>
+              <FileInput
+                label={sourcePlatformFileLabel[sourcePlatform]}
+                value={file}
+                accept={sourcePlatformFileAccept[sourcePlatform]}
+                description={fileInputDescription(sourcePlatform, settings)}
+                isDisabled={previewMutation.isPending}
+                status={fieldErrors.file ? { type: "error", message: fieldErrors.file } : undefined}
+                onChange={(value) => {
+                  clearStagedUpload();
+                  setFile(Array.isArray(value) ? value[0] ?? null : value);
+                  setFieldErrors((current) => ({ ...current, file: undefined }));
+                  markInputsChanged();
+                }}
+              />
 
-                {periodMode === "period" && (
-                  <>
-                    <DateField
-                      label="Period start (UTC)"
-                      description="Included first day of the observation period."
-                      value={periodFrom}
-                      isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodFrom ? { type: "error", message: fieldErrors.periodFrom } : undefined}
-                      onChange={(value) => {
-                        setPeriodFrom(value);
-                        setFieldErrors((current) => ({ ...current, periodFrom: undefined }));
-                        markInputsChanged();
-                      }}
-                    />
-                    <DateField
-                      label="Period end (UTC)"
-                      description="First excluded UTC date (half-open interval)."
-                      value={periodUntil}
-                      isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodUntil ? { type: "error", message: fieldErrors.periodUntil } : undefined}
-                      onChange={(value) => {
-                        setPeriodUntil(value);
-                        setFieldErrors((current) => ({ ...current, periodUntil: undefined }));
-                        markInputsChanged();
-                      }}
-                    />
-                  </>
-                )}
+              <RadioList
+                label="Observation period"
+                value={periodMode}
+                orientation={isWide ? "horizontal" : "vertical"}
+                isDisabled={previewMutation.isPending}
+                onChange={(value) => {
+                  const next = value === "period" || value === "as_of" ? value : "none";
+                  setPeriodMode(next);
+                  setFieldErrors((current) => ({ ...current, periodFrom: undefined, periodUntil: undefined, asOfOn: undefined }));
+                  markInputsChanged();
+                }}
+              >
+                <RadioListItem value="none" label="All dates" />
+                <RadioListItem value="period" label="Date range (UTC)" />
+                <RadioListItem value="as_of" label="Point in time (UTC)" />
+              </RadioList>
 
-                {periodMode === "as_of" && (
+              {periodMode === "period" && (
+                <>
                   <DateField
-                    label="As of date (UTC)"
-                    description="Evidence dated on or before this UTC date is inside the period."
-                    value={asOfOn}
+                    label="Period start (UTC)"
+                    description="Included first day of the observation period."
+                    value={periodFrom}
                     isDisabled={previewMutation.isPending}
-                    status={fieldErrors.asOfOn ? { type: "error", message: fieldErrors.asOfOn } : undefined}
+                    status={fieldErrors.periodFrom ? { type: "error", message: fieldErrors.periodFrom } : undefined}
                     onChange={(value) => {
-                      setAsOfOn(value);
-                      setFieldErrors((current) => ({ ...current, asOfOn: undefined }));
+                      setPeriodFrom(value);
+                      setFieldErrors((current) => ({ ...current, periodFrom: undefined }));
                       markInputsChanged();
                     }}
                   />
-                )}
-
-                {periodMode !== "none" && (
-                  <CheckboxInput
-                    label="Import evidence dated outside the observation period into the workspace document register"
-                    description="Outside-period evidence is still flagged in the preview and report."
-                    value={includeOutsidePeriodEvidence}
+                  <DateField
+                    label="Period end (UTC)"
+                    description="First excluded UTC date (half-open interval)."
+                    value={periodUntil}
                     isDisabled={previewMutation.isPending}
+                    status={fieldErrors.periodUntil ? { type: "error", message: fieldErrors.periodUntil } : undefined}
                     onChange={(value) => {
-                      setIncludeOutsidePeriodEvidence(value);
+                      setPeriodUntil(value);
+                      setFieldErrors((current) => ({ ...current, periodUntil: undefined }));
                       markInputsChanged();
                     }}
                   />
-                )}
+                </>
+              )}
 
-                <Selector
-                  label="Default document classification"
-                  value={defaultClassification}
-                  options={CLASSIFICATION_OPTIONS}
-                  width="100%"
-                  isDisabled={previewMutation.isPending}
-                  onChange={(value) => {
-                    if (value === "internal" || value === "confidential" || value === "restricted") {
-                      setDefaultClassification(value);
-                      markInputsChanged();
-                    }
-                  }}
-                />
-
+              {periodMode === "as_of" && (
                 <DateField
-                  label="Default next review date (UTC)"
-                  description="Used for migrated controls that do not carry a review date."
-                  value={defaultNextReviewOn}
+                  label="As of date (UTC)"
+                  description="Evidence dated on or before this UTC date is inside the period."
+                  value={asOfOn}
                   isDisabled={previewMutation.isPending}
-                  status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldErrors.defaultNextReviewOn } : undefined}
+                  status={fieldErrors.asOfOn ? { type: "error", message: fieldErrors.asOfOn } : undefined}
                   onChange={(value) => {
-                    setDefaultNextReviewOn(value ?? todayUtc());
-                    setFieldErrors((current) => ({ ...current, defaultNextReviewOn: undefined }));
+                    setAsOfOn(value);
+                    setFieldErrors((current) => ({ ...current, asOfOn: undefined }));
                     markInputsChanged();
                   }}
                 />
-              </FormLayout>
-            </form>
-          </Panel>
+              )}
+
+              {periodMode !== "none" && (
+                <CheckboxInput
+                  label="Import evidence dated outside the observation period into the workspace document register"
+                  description="Outside-period evidence is still flagged in the preview and report."
+                  value={includeOutsidePeriodEvidence}
+                  isDisabled={previewMutation.isPending}
+                  onChange={(value) => {
+                    setIncludeOutsidePeriodEvidence(value);
+                    markInputsChanged();
+                  }}
+                />
+              )}
+
+              <Selector
+                label="Default document classification"
+                value={defaultClassification}
+                options={CLASSIFICATION_OPTIONS}
+                isDisabled={previewMutation.isPending}
+                onChange={(value) => {
+                  if (value === "internal" || value === "confidential" || value === "restricted") {
+                    setDefaultClassification(value);
+                    markInputsChanged();
+                  }
+                }}
+              />
+
+              <DateField
+                label="Default next review date (UTC)"
+                description="Used for migrated controls that do not carry a review date."
+                value={defaultNextReviewOn}
+                isDisabled={previewMutation.isPending}
+                status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldErrors.defaultNextReviewOn } : undefined}
+                onChange={(value) => {
+                  setDefaultNextReviewOn(value ?? todayUtc());
+                  setFieldErrors((current) => ({ ...current, defaultNextReviewOn: undefined }));
+                  markInputsChanged();
+                }}
+              />
+            </FormLayout>
+          </form>
         </Region>
-      </VStack>
+      </Page>
     );
   }
 
   const preservedTotal = totalPreserved(preview.counts);
   const unresolvedTotal = totalUnresolved(preview.counts);
-
-  return (
-    <VStack gap={5}>
-      <VStack gap={2}>
-        {breadcrumbs}
-        <PageWithHeader
-          header={{
-            title: "Preview migration",
-            description: "Review preserved records, missing links, unsupported items, and period boundaries before confirming.",
-            headingRef,
-          }}
-        >
-          <PageHeaderActions>
-            <Button
-              label="Back to upload"
-              variant="secondary"
-              isDisabled={confirmMutation.isPending}
-              onClick={() => {
-                setPreview(null);
-                setServerError("");
-              }}
-            />
-            <Button
-              label="Confirm import"
-              variant="primary"
-              isLoading={confirmMutation.isPending}
-              isDisabled={storageBlockedOnPreview}
-              onClick={() => void runConfirm()}
-            />
-          </PageHeaderActions>
-        </PageWithHeader>
-      </VStack>
-
-      {stepper}
-
-      {uploadProgress ? (
-        <UploadProgressBanner
-          progress={uploadProgress}
-          onCancel={() => {
-            if (cancelActiveUpload()) setServerError("");
-          }}
+  const previewNotice = uploadProgress ? (
+    <UploadProgressBanner
+      progress={uploadProgress}
+      onCancel={() => {
+        if (cancelActiveUpload()) setServerError("");
+      }}
+    />
+  ) : serverError ? (
+    <Banner
+      status="error"
+      role="alert"
+      collapsible={false}
+      title={serverError}
+      endContent={(
+        <Button
+          label="Retry"
+          variant="secondary"
+          isDisabled={confirmMutation.isPending || storageBlockedOnPreview}
+          onClick={() => void runConfirm()}
         />
-      ) : serverError ? (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
-          title={serverError}
-          endContent={(
-            <Button
-              label="Retry"
-              variant="secondary"
-              isDisabled={confirmMutation.isPending || storageBlockedOnPreview}
-              onClick={() => void runConfirm()}
-            />
-          )}
-        />
-      ) : preview.alreadyImported ? (
-        <Banner
-          status="info"
-          role="status"
-          title="This export was already imported."
-          description={(
+      )}
+    />
+  ) : preview.alreadyImported ? (
+    <Banner
+      status="info"
+      role="status"
+      title="This export was already imported."
+      description={(
+        <>
+          Confirming again reuses existing records and does not duplicate evidence.
+          {preview.existingImportId && (
             <>
-              Confirming again reuses existing records and does not duplicate evidence.
-              {preview.existingImportId && (
-                <>
-                  {" "}
-                  <Link href={migrationHref({ kind: "report", importId: preview.existingImportId })} hasUnderline>
-                    Open existing report
-                  </Link>
-                </>
-              )}
+              {" "}
+              <Link href={migrationHref({ kind: "report", importId: preview.existingImportId })} hasUnderline>
+                Open existing report
+              </Link>
             </>
           )}
-        />
-      ) : null}
+        </>
+      )}
+    />
+  ) : undefined;
 
-      <MigrationFacts>
-        <MetadataListItem label="Source">
-          {preview.sourceWorkspaceName
+  const previewFacts = (
+    <Facts
+      placement="page"
+      items={[
+        {
+          label: "Source",
+          value: preview.sourceWorkspaceName
             ? `${sourcePlatformLabels[preview.sourcePlatform]} · ${preview.sourceWorkspaceName}`
-            : sourcePlatformLabels[preview.sourcePlatform]}
-        </MetadataListItem>
-        <MetadataListItem label="Observation period">
-          {formatObservationPeriod(preview.observationPeriod)}
-        </MetadataListItem>
-        <MetadataListItem label="Preserved">
-          {preservedTotal === 1 ? "1 record" : `${preservedTotal} records`}
-        </MetadataListItem>
-        <MetadataListItem label="Unresolved & provenance">
-          {unresolvedTotal === 1 ? "1 item" : `${unresolvedTotal} items`}
-        </MetadataListItem>
-        <MetadataListItem label="Archive fingerprint">
-          <Identifier value={preview.archiveDigest} label="archive fingerprint" />
-        </MetadataListItem>
-      </MigrationFacts>
+            : sourcePlatformLabels[preview.sourcePlatform],
+        },
+        { label: "Observation period", value: formatObservationPeriod(preview.observationPeriod) },
+        { label: "Preserved", value: preservedTotal === 1 ? "1 record" : `${preservedTotal} records` },
+        { label: "Unresolved & provenance", value: unresolvedTotal === 1 ? "1 item" : `${unresolvedTotal} items` },
+        { label: "Archive fingerprint", value: <Identifier value={preview.archiveDigest} label="archive fingerprint" /> },
+      ]}
+    />
+  );
 
+  return (
+    <Page
+      type="settings"
+      title="Preview migration"
+      description="Review preserved records, missing links, unsupported items, and period boundaries before confirming."
+      breadcrumbs={breadcrumbs}
+      headingRef={headingRef}
+      toolbar={stepper}
+      notice={previewNotice}
+      facts={previewFacts}
+      actions={(
+        <>
+          <Button
+            label="Back to upload"
+            variant="secondary"
+            isDisabled={confirmMutation.isPending}
+            onClick={() => {
+              setPreview(null);
+              setServerError("");
+            }}
+          />
+          <Button
+            label="Confirm import"
+            variant="primary"
+            isLoading={confirmMutation.isPending}
+            isDisabled={storageBlockedOnPreview}
+            onClick={() => void runConfirm()}
+          />
+        </>
+      )}
+    >
       {storageBlockedOnPreview && (
-        <VStack as="section" aria-label="Document storage">
-          <Panel layout="padded">
-            <NotSetUp
-              capability="Document storage"
-              consequence="This export includes evidence files to store, which requires private document storage before confirming."
-              access={access}
-              headingLevel={2}
-            />
-          </Panel>
-        </VStack>
+        <ContentStack as="section" aria-label="Document storage">
+          <NotSetUp
+            capability="Document storage"
+            consequence="This export includes evidence files to store, which requires private document storage before confirming."
+            access={access}
+            headingLevel={2}
+          />
+        </ContentStack>
       )}
 
       <Region
@@ -608,14 +586,12 @@ export default function MigrationRehearsal({
         {preview.preservedRecords.length > 0 ? (
           <PreservedRecordsTable items={preview.preservedRecords} />
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No preserved records"
-              description="No controls, evidence files, or policies in this export passed validation for import."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No preserved records"
+            description="No controls, evidence files, or policies in this export passed validation for import."
+          />
         )}
       </Region>
 
@@ -627,14 +603,12 @@ export default function MigrationRehearsal({
         {preview.missingLinks.length > 0 ? (
           <FindingsTable items={preview.missingLinks} ariaLabel="Missing links" />
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No missing links"
-              description="Every framework mapping, attachment reference, and link in this export resolved."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No missing links"
+            description="Every framework mapping, attachment reference, and link in this export resolved."
+          />
         )}
       </Region>
 
@@ -646,14 +620,12 @@ export default function MigrationRehearsal({
         {preview.unsupportedItems.length > 0 ? (
           <FindingsTable items={preview.unsupportedItems} ariaLabel="Unsupported fields and files" />
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No unsupported fields or files"
-              description="Every file and field in this export fits Open Compliance's supported formats."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No unsupported fields or files"
+            description="Every file and field in this export fits Open Compliance's supported formats."
+          />
         )}
       </Region>
 
@@ -669,18 +641,16 @@ export default function MigrationRehearsal({
         {preview.outsidePeriodEvidence.length > 0 ? (
           <FindingsTable items={preview.outsidePeriodEvidence} ariaLabel="Evidence outside the observation period" />
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No evidence outside the observation period"
-              description={
-                preview.observationPeriod
-                  ? "Every dated evidence file in this export falls within the selected observation period."
-                  : "Choose a date range or cutoff date on the upload step to filter evidence by observation period."
-              }
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No evidence outside the observation period"
+            description={
+              preview.observationPeriod
+                ? "Every dated evidence file in this export falls within the selected observation period."
+                : "Choose a date range or cutoff date on the upload step to filter evidence by observation period."
+            }
+          />
         )}
       </Region>
 
@@ -692,16 +662,14 @@ export default function MigrationRehearsal({
         {preview.provenanceOnlyItems.length > 0 ? (
           <FindingsTable items={preview.provenanceOnlyItems} ariaLabel="Provenance only items" />
         ) : (
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No provenance-only items"
-              description="No source test verdicts or completed task results were present in this export."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No provenance-only items"
+            description="No source test verdicts or completed task results were present in this export."
+          />
         )}
       </Region>
-    </VStack>
+    </Page>
   );
 }

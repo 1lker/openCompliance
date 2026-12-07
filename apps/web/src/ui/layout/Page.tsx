@@ -48,6 +48,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   isBusy?: boolean;
   /** Landmark role for standalone pages outside `AppShell`; omit inside `AppShell` which owns `<main>`. */
   contentRole?: "main";
+  /** Optional DOM id attached to the page frame wrapper (e.g. `#engagement-detail`, `#finding-detail`). */
+  id?: string;
   children?: ReactNode;
 };
 
@@ -83,6 +85,7 @@ export function Page({
   hideHeader = false,
   isBusy,
   contentRole,
+  id,
   children,
 }: PageProps) {
   const shell = useShellPageContext();
@@ -135,16 +138,20 @@ export function Page({
     </LayoutContent>
   );
 
+  const layout = (
+    <Layout
+      height="fill"
+      contentWidth={contentWidth}
+      defaultHasDividers={isRecord || undefined}
+      header={headerSlot}
+      content={contentSlot}
+    />
+  );
+
   return (
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
-        <Layout
-          height="fill"
-          contentWidth={contentWidth}
-          defaultHasDividers={isRecord || undefined}
-          header={headerSlot}
-          content={contentSlot}
-        />
+        {id ? <div id={id} className="oc-page-root">{layout}</div> : layout}
         {overlays}
       </HeaderAreasContext.Provider>
     </InsidePageContext.Provider>

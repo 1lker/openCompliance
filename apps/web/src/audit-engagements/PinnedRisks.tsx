@@ -1,14 +1,12 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
 import { riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { ContentStack, DividerRows, Facts, InlineFacts, TightStack } from "../ui/layout";
 import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
@@ -29,41 +27,44 @@ function AcceptanceState({ acceptance }: { acceptance: RiskAcceptance | null }) 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
   const { decision } = acceptance;
   return (
-    <VStack gap={3}>
-      <VStack gap={1}>
+    <ContentStack>
+      <TightStack>
         <Text type="label">Proposal</Text>
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact>{named(acceptance.proposedBy)}</Fact>
-          <Fact><DateText value={acceptance.proposedAt} withTime /></Fact>
-        </Text>
+        <InlineFacts
+          items={[
+            named(acceptance.proposedBy),
+            <DateText value={acceptance.proposedAt} withTime />,
+          ]}
+        />
         <WrittenText as="p"><bdi>{acceptance.reason}</bdi></WrittenText>
-      </VStack>
+      </TightStack>
       {decision && (
-        <VStack gap={1}>
+        <TightStack>
           <Text type="label">{decision.decision === "approved" ? "Decision: Approved" : "Decision: Rejected"}</Text>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{named(decision.decidedBy)}</Fact>
-            <Fact><DateText value={decision.decidedAt} withTime /></Fact>
-            <Fact>{decision.singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver"}</Fact>
-          </Text>
+          <InlineFacts
+            items={[
+              named(decision.decidedBy),
+              <DateText value={decision.decidedAt} withTime />,
+              decision.singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver",
+            ]}
+          />
           <WrittenText as="p"><bdi>{decision.reason}</bdi></WrittenText>
-        </VStack>
+        </TightStack>
       )}
-    </VStack>
+    </ContentStack>
   );
 }
 
-function PinnedRisk({ risk, separated }: { risk: SelectedRisk; separated: boolean }) {
+function PinnedRisk({ risk }: { risk: SelectedRisk }) {
   const { acceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
   return (
-    <VStack as="li" gap={3}>
-      {separated && <Divider />}
-      <VStack gap={1}>
+    <ContentStack>
+      <TightStack>
         <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
         <AcceptanceState acceptance={acceptance} />
-      </VStack>
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+      </TightStack>
+      <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={risk.owner} /></MetadataListItem>
         <MetadataListItem label="Likelihood">{risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}</MetadataListItem>
         <MetadataListItem label="Impact">{risk.impact ? riskLevels[risk.impact] : "Not assessed"}</MetadataListItem>
@@ -72,9 +73,9 @@ function PinnedRisk({ risk, separated }: { risk: SelectedRisk; separated: boolea
         ) : (
           <MetadataListItem label="Treatment">{risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "Not set"}</MetadataListItem>
         )}
-      </MetadataList>
+      </Facts>
       {acceptance && <Acceptance acceptance={acceptance} />}
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -94,9 +95,9 @@ export default function PinnedRisks({ items, headingLevel = 2 }: {
       level={headingLevel}
       description="Risks from the risk register at the revision the engagement holds, each with the acceptance it holds."
     >
-      <VStack as="ul" gap={4} aria-label="Selected risks">
-        {items.map((risk, index) => <PinnedRisk key={risk.id} risk={risk} separated={index > 0} />)}
-      </VStack>
+      <DividerRows aria-label="Selected risks">
+        {items.map((risk) => <PinnedRisk key={risk.id} risk={risk} />)}
+      </DividerRows>
     </Region>
   );
 }

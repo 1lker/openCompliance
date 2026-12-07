@@ -1,13 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -16,6 +12,8 @@ import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { Facts, MachineText } from "../ui/layout";
+import { InfoDialog } from "../ui/overlay/Dialogs";
 import { exportStatement } from "./statementExport";
 import type { Statement, StatementEntry } from "./transport";
 
@@ -101,81 +99,72 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="info">
-      <Layout
-        header={<DialogHeader title="Export statement" subtitle={statement.title} />}
-        content={(
-          <LayoutContent>
-            <VStack gap={4}>
-              {error && (
-                <Banner
-                  status="error"
-                  role="alert"
-                  title={error}
-                  collapsible={false}
-                  endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
-                />
-              )}
-              <MetadataList label={{ position: "top" }}>
-                <MetadataListItem label="Format">JSON (format version 1)</MetadataListItem>
-                <MetadataListItem label="Controls">
-                  <Text hasTabularNumbers>
-                    {statement.entryCount} {statement.entryCount === 1 ? "pinned control revision" : "pinned control revisions"}
-                  </Text>
-                </MetadataListItem>
-                <MetadataListItem label="Recorded">
-                  <Text className="oc-whole-times"><DateText value={statement.createdAt} withTime /></Text>
-                </MetadataListItem>
-                <MetadataListItem label="File name">
-                  <Text className="oc-machine-text">{expectedFilename}</Text>
-                </MetadataListItem>
-              </MetadataList>
-              <Text type="supporting" color="secondary">
-                Includes the statement header, each pinned control revision, its scope, applicability, framework citations,
-                rationale and implementation status. This export records your workspace's statement; any compliance or
-                certification decision belongs to the independent auditor.
-              </Text>
-              {ready && (
-                <>
-                  <Divider />
-                  <MetadataList label={{ position: "top" }}>
-                    <MetadataListItem label="Ready file">
-                      <Link ref={downloadLink} href={ready.url} download={ready.filename} hasUnderline>
-                        Download {ready.filename}
-                      </Link>
-                    </MetadataListItem>
-                    <MetadataListItem label="Size">{formatBytes(ready.size)}</MetadataListItem>
-                    <MetadataListItem label="Exported">
-                      <Text className="oc-whole-times"><DateText value={ready.exportedAt} withTime /></Text>
-                    </MetadataListItem>
-                    {ready.digest && (
-                      <MetadataListItem label="Digest">
-                        <Identifier value={ready.digest} label="export digest" />
-                      </MetadataListItem>
-                    )}
-                  </MetadataList>
-                </>
-              )}
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} justify="end" wrap="wrap">
-              {ready ? (
-                <Button label="Close" variant="primary" onClick={close} />
-              ) : (
-                <>
-                  <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                  <Button label="Download JSON" variant="primary" isLoading={busy} isDisabled={busy}
-                    onClick={() => void download()} />
-                </>
-              )}
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Dialog>
+    <InfoDialog
+      isOpen
+      onClose={close}
+      title="Export statement"
+      subtitle={statement.title}
+      hasHeaderClose={false}
+      footer={ready ? (
+        <Button label="Close" variant="primary" onClick={close} />
+      ) : (
+        <>
+          <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
+          <Button label="Download JSON" variant="primary" isLoading={busy} isDisabled={busy}
+            onClick={() => void download()} />
+        </>
+      )}
+    >
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title={error}
+          collapsible={false}
+          endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
+        />
+      )}
+      <Facts placement="page">
+        <MetadataListItem label="Format">JSON (format version 1)</MetadataListItem>
+        <MetadataListItem label="Controls">
+          <Text hasTabularNumbers>
+            {statement.entryCount} {statement.entryCount === 1 ? "pinned control revision" : "pinned control revisions"}
+          </Text>
+        </MetadataListItem>
+        <MetadataListItem label="Recorded">
+          <DateText value={statement.createdAt} withTime />
+        </MetadataListItem>
+        <MetadataListItem label="File name">
+          <MachineText>{expectedFilename}</MachineText>
+        </MetadataListItem>
+      </Facts>
+      <Text type="supporting" color="secondary">
+        Includes the statement header, each pinned control revision, its scope, applicability, framework citations,
+        rationale and implementation status. This export records your workspace's statement; any compliance or
+        certification decision belongs to the independent auditor.
+      </Text>
+      {ready && (
+        <>
+          <Divider />
+          <Facts placement="page">
+            <MetadataListItem label="Ready file">
+              <Link ref={downloadLink} href={ready.url} download={ready.filename} hasUnderline>
+                Download {ready.filename}
+              </Link>
+            </MetadataListItem>
+            <MetadataListItem label="Size">{formatBytes(ready.size)}</MetadataListItem>
+            <MetadataListItem label="Exported">
+              <DateText value={ready.exportedAt} withTime />
+            </MetadataListItem>
+            {ready.digest && (
+              <MetadataListItem label="Digest">
+                <Identifier value={ready.digest} label="export digest" />
+              </MetadataListItem>
+            )}
+          </Facts>
+        </>
+      )}
+    </InfoDialog>
   );
 }
 

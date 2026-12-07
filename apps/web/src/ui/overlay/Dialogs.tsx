@@ -127,6 +127,7 @@ export type ConfirmDialogProps = {
   /** Consequence sentence(s) describing what changes and what stays. */
   description: string;
   actionLabel: string;
+  actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
   isBusy?: boolean;
   /** Optional error message prepended to the description when a confirm action fails. */
@@ -144,6 +145,7 @@ export function ConfirmDialog({
   title,
   description,
   actionLabel,
+  actionVariant,
   cancelLabel = "Cancel",
   isBusy = false,
   error,
@@ -156,6 +158,7 @@ export function ConfirmDialog({
       title={title}
       description={error ? `${error} ${description}` : description}
       actionLabel={actionLabel}
+      actionVariant={actionVariant}
       cancelLabel={cancelLabel}
       isActionLoading={isBusy}
       onAction={onConfirm}

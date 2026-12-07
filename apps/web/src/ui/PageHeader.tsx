@@ -139,20 +139,6 @@ export function useHeaderAreasController(providedHeadingId?: string, active = tr
 
 export { HeaderAreasContext };
 
-/**
- * Legacy compatibility wrapper while screens migrate to `Page` (LAYOUT-SPEC §3).
- * Deleted once every screen mounts `Page` directly.
- */
-export function PageWithHeader({ header, children }: { header?: PageHeaderProps; children: ReactNode }) {
-  const { headingId, areas, areaRefs } = useHeaderAreasController(header?.headingId, header !== undefined);
-  return (
-    <HeaderAreasContext.Provider value={areas}>
-      {header && <PageHeader {...header} headingId={headingId} areaRefs={areaRefs} />}
-      {children}
-    </HeaderAreasContext.Provider>
-  );
-}
-
 type HeaderAreaSlot = "status" | "description" | "actions";
 
 function HeaderArea({ area, children }: { area: HeaderAreaSlot; children: ReactNode }) {

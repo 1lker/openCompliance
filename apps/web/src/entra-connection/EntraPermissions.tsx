@@ -1,12 +1,9 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
+import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { Identifier } from "../ui/Identifier";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { Facts, Region, Rows, TightStack } from "../ui/layout";
 import { CoverageText } from "../ui/status/CoverageText";
 import type { NotObservedRead } from "./notObserved";
 import type { EntraCredentialSource, EntraPermission } from "./transport";
@@ -40,39 +37,36 @@ export default function EntraPermissions({ permissions, description, notObserved
       meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
       description={description}
     >
-      <VStack gap={3}>
-        {hasAppFacts && (
-          <Panel>
-            <ConnectionFacts>
-              {clientId && (
-                <MetadataListItem label="Application">
-                  <Identifier value={clientId} label="application client ID" />
-                </MetadataListItem>
+      {hasAppFacts && (
+        <Facts placement="page">
+          {clientId && (
+            <MetadataListItem label="Application">
+              <Identifier value={clientId} label="application client ID" />
+            </MetadataListItem>
+          )}
+          {credentialSource && (
+            <MetadataListItem label="Signs in with">{credentialLabels[credentialSource]}</MetadataListItem>
+          )}
+        </Facts>
+      )}
+      <Rows aria-label="Microsoft Entra ID permissions">
+        {permissions.map((item) => {
+          const missed = notObserved.find((read) => read.permission === item.permission);
+          return (
+            <ListItem
+              key={item.permission}
+              label={<Code size="inherit">{item.permission}</Code>}
+              description={(
+                <TightStack>
+                  <Text type="supporting" color="secondary">{item.unlocks}</Text>
+                  {missed && <NotObservedState state={missed.state} />}
+                </TightStack>
               )}
-              {credentialSource && (
-                <MetadataListItem label="Signs in with">{credentialLabels[credentialSource]}</MetadataListItem>
-              )}
-            </ConnectionFacts>
-          </Panel>
-        )}
-        <Panel as="ul" layout="rows" aria-label="Microsoft Entra ID permissions">
-          {permissions.map((item) => {
-            const missed = notObserved.find((read) => read.permission === item.permission);
-            return (
-              <li key={item.permission}>
-                <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-                  <VStack gap={0.5}>
-                    <Text><Code size="inherit">{item.permission}</Code></Text>
-                    <Text type="supporting" color="secondary">{item.unlocks}</Text>
-                    {missed && <NotObservedState state={missed.state} />}
-                  </VStack>
-                  <Text type="supporting" color="secondary">{item.licence ?? "No licence needed"}</Text>
-                </HStack>
-              </li>
-            );
-          })}
-        </Panel>
-      </VStack>
+              endContent={<Text type="supporting" color="secondary">{item.licence ?? "No licence needed"}</Text>}
+            />
+          );
+        })}
+      </Rows>
     </Region>
   );
 }

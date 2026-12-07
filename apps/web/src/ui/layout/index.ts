@@ -26,6 +26,8 @@ export {
   MachineText,
   NavigationRoot,
   SelectionToolbarFrame,
+  SettingCode,
+  TabPanel,
   TableRowButton,
   TightStack,
 } from "./TextHelpers";

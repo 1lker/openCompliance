@@ -1,7 +1,8 @@
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { partialReadReason, requirementsByFramework } from "../test-catalog/display";
+import { MachineText, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
@@ -108,22 +109,22 @@ export function notCountedReason(connector: CoverageConnector, test: CoverageTes
 /** Requirement codes grouped under the framework that defines them, the codes in monospace. */
 export function RequirementCodes({ requirements }: { requirements: CoverageRequirement[] }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       {requirementsByFramework(requirements).map((group) => (
         <Mark key={group.key} kind="framework" id={group.framework}>
           <Text>
             <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
             <Text as="span" type="supporting">
               {group.codes.map((requirement, index) => (
-                <span key={requirement.identifier}>
+                <Fragment key={requirement.identifier}>
                   {index > 0 && ", "}
-                  <span className="oc-machine-text">{requirement.identifier}</span>
-                </span>
+                  <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+                </Fragment>
               ))}
             </Text>
           </Text>
         </Mark>
       ))}
-    </VStack>
+    </TightStack>
   );
 }

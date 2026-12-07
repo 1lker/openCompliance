@@ -111,7 +111,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedTesterIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        width="100%"
         description="Provisioned tester in this workspace."
         status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
       />
@@ -124,7 +123,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedOwnerIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        width="100%"
         description="Provisioned operator in this workspace."
         status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
       />

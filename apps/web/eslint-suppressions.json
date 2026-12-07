@@ -1,12 +1,1 @@
-{
-  "src/policy-acknowledgements/AssignedPolicies.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/program-scope/ScopeAssignmentForm.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  }
-}
+{}

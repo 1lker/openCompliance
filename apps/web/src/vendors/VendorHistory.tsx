@@ -1,19 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Grid } from "@astryxdesign/core/Grid";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { StackItem } from "@astryxdesign/core/Stack";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import {
   changeLabels,
@@ -44,7 +39,7 @@ function textRow(label: string, read: (vendor: Vendor) => string | null): FieldR
 function linkRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
   return {
     key: label, label, read,
-    show: (vendor) => { const value = read(vendor); return value && <span className="oc-break-at-separators"><BreakAtSeparators value={value} /></span>; },
+    show: (vendor) => { const value = read(vendor); return value && <BreakAtSeparators value={value} />; },
   };
 }
 
@@ -142,15 +137,12 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
   return { revisions, hasMore: cursor !== null, loading, failed, load };
 }
 
-function historyLabel(narrow: boolean) {
-  return narrow ? { position: "top" as const } : { position: "start" as const, width: "25%" };
-}
-
-function Facts({ vendor, rows, narrow }: { vendor: Vendor; rows: FieldRow[]; narrow: boolean }) {
+function RevisionFacts({ vendor, rows }: { vendor: Vendor; rows: FieldRow[] }) {
   return (
-    <MetadataList label={historyLabel(narrow)}>
-      {rows.map((row) => <MetadataListItem key={row.key} label={row.label}>{row.show(vendor)}</MetadataListItem>)}
-    </MetadataList>
+    <Facts
+      placement="page"
+      items={rows.map((row) => ({ label: row.label, value: row.show(vendor) }))}
+    />
   );
 }
 
@@ -158,43 +150,41 @@ function Absent() {
   return <Text color="secondary">None</Text>;
 }
 
-function Revision({ revision, previous, rows, narrow }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[]; narrow: boolean }) {
+function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
     <ListItem
       label={<Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>}
       description={(
-        <VStack gap={2}>
+        <ContentStack>
           <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
           {previous && changed.length > 0 && (
-            <MetadataList label={historyLabel(narrow)}>
-              {changed.map((row) => (
-                <MetadataListItem key={row.key} label={row.label}>
-                  <Grid columns={narrow ? 1 : 2} gap={narrow ? 1 : 4} align="start">
-                    <StackItem>
-                      <VStack gap={0.5}>
-                        <Text type="supporting" color="secondary">Was</Text>
-                        {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                      </VStack>
-                    </StackItem>
-                    <StackItem>
-                      <VStack gap={0.5}>
-                        <Text type="supporting" color="secondary">Now</Text>
-                        {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                      </VStack>
-                    </StackItem>
-                  </Grid>
-                </MetadataListItem>
-              ))}
-            </MetadataList>
+            <Facts
+              placement="page"
+              items={changed.map((row) => ({
+                label: row.label,
+                value: (
+                  <InlineRow vAlign="start">
+                    <TightStack>
+                      <Text type="supporting" color="secondary">Was</Text>
+                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                    </TightStack>
+                    <TightStack>
+                      <Text type="supporting" color="secondary">Now</Text>
+                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                    </TightStack>
+                  </InlineRow>
+                ),
+              }))}
+            />
           )}
           {unchanged.length > 0 && (
             <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-              <Facts vendor={revision} rows={unchanged} narrow={narrow} />
+              <RevisionFacts vendor={revision} rows={unchanged} />
             </Collapsible>
           )}
-        </VStack>
+        </ContentStack>
       )} />
   );
 }
@@ -208,24 +198,23 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   onAccessChange: (error?: ApiError) => void;
 }) {
   const rows = useMemo(() => fieldRows(tiering), [tiering]);
-  const narrow = useIsNarrow();
   const older = useOlderRevisions(vendorId, nextBefore, onAccessChange);
   const all = useMemo(() => [
     ...revisions,
     ...older.revisions.filter((item) => !revisions.some(({ revision }) => revision === item.revision)),
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
-    <VStack gap={3}>
-      <List aria-label="Revisions" hasDividers edge="flush">
+    <ContentStack>
+      <Rows aria-label="Revisions">
         {all.map((revision) => (
-          <Revision key={revision.revision} revision={revision} rows={rows} narrow={narrow}
+          <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
-      </List>
+      </Rows>
       {older.failed && <Banner status="error" role="alert" title="Earlier revisions could not be loaded." />}
       {older.hasMore && (
-        <HStack><Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} /></HStack>
+        <Actions><Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} /></Actions>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

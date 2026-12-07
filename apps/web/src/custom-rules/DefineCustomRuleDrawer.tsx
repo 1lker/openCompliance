@@ -98,11 +98,11 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
       onClose={onClose} onSubmit={submit} submitLabel="Define rule" isSubmitting={busy}
       isDirty={Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined || cadenceRejected)}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
-      <TextInput label="Identifier" value={id} isDisabled={busy} width="100%" hasAutoFocus
+      <TextInput label="Identifier" value={id} isDisabled={busy} hasAutoFocus
         description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
         onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
         status={fieldStatus(shown, "id")} />
-      <TextInput label="Title" value={title} isDisabled={busy} width="100%"
+      <TextInput label="Title" value={title} isDisabled={busy}
         onChange={(value) => { setTitle(value); clear("title"); }} onBlur={() => blur("title", Boolean(title.trim()))}
         status={fieldStatus(shown, "title")} />
       <TextArea label="What it checks" value={description} isDisabled={busy}

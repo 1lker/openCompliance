@@ -11,28 +11,6 @@ export function isScopeFailure(failure: unknown) {
     || (failure instanceof ApiError && [401, 403, 404].includes(failure.status));
 }
 
-function useMedia(query: string) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useLayoutEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [query]);
-  return matches;
-}
-
-/** True below the width where the register table stacks its secondary columns under the name. */
-export function useIsNarrow() {
-  return useMedia("(max-width: 767px)");
-}
-
-/** True below the width where the app shell shows its rail, so a wide table has less room. */
-export function useIsBelowWide() {
-  return useMedia("(width < 64rem)");
-}
-
 /** Loads one framework-pack resource, keeping the last good result and its load time through a failed refresh. */
 export function useFrameworkResource<T>(
   read: (signal: AbortSignal) => Promise<T>,

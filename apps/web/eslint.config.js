@@ -12,30 +12,8 @@ import { posix } from "node:path";
 // zero violations across `src`, zero `oc-layout/*` suppressions, and zero CSS files outside
 // `src/ui`.
 
-/**
- * Legacy module CSS allowlist. Entries are deleted as each feature folder moves to src/ui
- * wrappers; by the end of IAN-473 this object is empty.
- */
-const moduleCss = {
-  "src/audit-engagements/audit-engagements.css": ["src/AuditEngagements.tsx"],
-  "src/auditor-review/auditor-review.css": ["src/auditor-review/AuditorReview.tsx"],
-  "src/check-drafts/check-drafts.css": ["src/check-drafts/FollowUpDraft.tsx"],
-  "src/check-exceptions/check-exceptions.css": ["src/check-exceptions/ExceptionGovernance.tsx"],
-  "src/framework-packs/framework-packs.css": [
-    "src/framework-packs/FrameworkPacks.tsx",
-    "src/framework-packs/GapView.tsx",
-  ],
-  "src/google-workspace/google-workspace.css": ["src/google-workspace/GoogleWorkspaceConnector.tsx"],
-  "src/members/members.css": ["src/members/MembersView.tsx"],
-  "src/my-work/my-work.css": ["src/my-work/MyWork.tsx"],
-  "src/policies/policies.css": ["src/policies/PolicyLibrary.tsx"],
-  "src/remediation/remediation.css": [
-    "src/remediation/EvidenceRemediationWorkflow.tsx",
-  ],
-  "src/setup-check/setup-check.css": ["src/setup-check/SetupCheck.tsx"],
-  "src/starter-controls/starter-controls.css": ["src/starter-controls/StarterControlsDrawer.tsx"],
-  "src/test-catalog/test-catalog.css": ["src/test-catalog/TestCatalog.tsx"],
-};
+/** Module CSS allowlist: empty as of IAN-473 — zero stylesheets exist outside src/ui. */
+const moduleCss = {};
 
 const stylesheetExtensions = ["css", "pcss", "postcss", "sss", "scss", "sass", "less", "styl", "stylus"];
 const stylesheetGroups = stylesheetExtensions.flatMap((extension) => [`**/*.${extension}`, `**/*.${extension}?*`]);

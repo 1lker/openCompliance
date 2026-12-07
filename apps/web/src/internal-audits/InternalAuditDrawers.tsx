@@ -1,13 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
@@ -15,7 +13,9 @@ import { listControls } from "../controls/transport";
 import { listScopeEntries } from "../program-scope/transport";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
+import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
@@ -357,7 +357,6 @@ export function InternalAuditFormDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <Selector
         label="Status"
@@ -367,14 +366,12 @@ export function InternalAuditFormDrawer({
           if (value === "planned" || value === "in_progress" || value === "completed") setStatus(value);
         }}
         isDisabled={busy}
-        width="100%"
       />
       <DateField
         label="Planned date (UTC)"
         value={toDateValue(plannedDate)}
         onChange={(value) => setPlannedDate(value ?? "")}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Audit scope"
@@ -402,7 +399,6 @@ export function InternalAuditFormDrawer({
         status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
         isOptional
         isDisabled={busy}
-        width="100%"
       />
       <MultiSelector
         label="Audited controls"
@@ -418,7 +414,6 @@ export function InternalAuditFormDrawer({
         isOptional
         isLoading={loadingOptions}
         isDisabled={busy}
-        width="100%"
       />
       <MultiSelector
         label="Program scope entries"
@@ -430,11 +425,10 @@ export function InternalAuditFormDrawer({
         isOptional
         isLoading={loadingOptions}
         isDisabled={busy}
-        width="100%"
       />
       <Divider />
-      <VStack gap={3}>
-        <Heading level={3} accessibilityLevel={2}>Auditor and independence</Heading>
+      <PeekBlock title="Auditor and independence">
+        <ContentStack>
         <PersonPicker
           access={access}
           role="operator"
@@ -454,7 +448,6 @@ export function InternalAuditFormDrawer({
           onChange={setAuditorName}
           status={auditorNameTooLong ? { type: "error", message: `Keep the auditor's name within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
           isDisabled={busy}
-          width="100%"
         />
         <TextInput
           label="Auditor affiliation"
@@ -464,7 +457,6 @@ export function InternalAuditFormDrawer({
           status={auditorAffiliationTooLong ? { type: "error", message: `Keep the auditor affiliation within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
           isOptional
           isDisabled={busy}
-          width="100%"
         />
         <TextArea
           label="Independence note"
@@ -476,7 +468,7 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
         {hasConflict && (
-          <VStack gap={3}>
+          <ContentStack>
             <Banner
               status="warning"
               role="alert"
@@ -492,7 +484,7 @@ export function InternalAuditFormDrawer({
               maxLength={GOVERNANCE_TEXT_MAX}
               isDisabled={busy}
             />
-          </VStack>
+          </ContentStack>
         )}
         <TextArea
           label="Safe testing boundaries"
@@ -504,10 +496,11 @@ export function InternalAuditFormDrawer({
           isOptional
           isDisabled={busy}
         />
-      </VStack>
+        </ContentStack>
+      </PeekBlock>
       <Divider />
-      <VStack gap={3}>
-        <Heading level={3} accessibilityLevel={2}>Audit fieldwork record</Heading>
+      <PeekBlock title="Audit fieldwork record">
+        <ContentStack>
         <Text type="supporting" color="secondary">
           Required when marking the audit completed.
         </Text>
@@ -517,7 +510,6 @@ export function InternalAuditFormDrawer({
           onChange={(value) => setAuditDate(value ?? "")}
           isOptional={status !== "completed"}
           isDisabled={busy}
-          width="100%"
         />
         <TextArea
           label="Areas covered"
@@ -546,7 +538,8 @@ export function InternalAuditFormDrawer({
           isOptional
           isDisabled={busy}
         />
-      </VStack>
+        </ContentStack>
+      </PeekBlock>
     </FormDrawer>
   );
 }
@@ -662,7 +655,6 @@ export function RecordFindingDrawer({
           }
         }}
         isDisabled={busy}
-        width="100%"
       />
       <TextInput
         label="Finding title"
@@ -670,7 +662,6 @@ export function RecordFindingDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Description"
@@ -688,7 +679,6 @@ export function RecordFindingDrawer({
           onChange={(value) => setControlId(value ?? "")}
           isOptional
           isDisabled={busy}
-          width="100%"
         />
       )}
       <TextInput
@@ -699,7 +689,6 @@ export function RecordFindingDrawer({
         status={clauseRefTooLong ? { type: "error", message: `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.` } : undefined}
         isOptional
         isDisabled={busy}
-        width="100%"
       />
     </FormDrawer>
   );

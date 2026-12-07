@@ -1,12 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { useActionToast } from "../ui/feedback";
+import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
 import { isAuthError, isNotFoundError, isValidFeedbackText, selectionKey } from "./helpers";
@@ -33,7 +31,6 @@ export function ReviewerFeedbackForms({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawer>(null);
 
@@ -211,7 +208,6 @@ export function ReviewerFeedbackForms({
     <Button
       label="Record disposition"
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       onClick={() => {
         setDispositionError("");
         setActiveDrawer("disposition");
@@ -222,7 +218,6 @@ export function ReviewerFeedbackForms({
     <Button
       label="Open follow-up"
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       onClick={() => {
         setFollowUpError("");
         setActiveDrawer("follow_up");
@@ -236,19 +231,13 @@ export function ReviewerFeedbackForms({
       headingId="reviewer-feedback-heading"
       level={headingLevel}
       description="Record a disposition or open a follow-up question on the selected item."
-      actions={!narrow ? (
-        <HStack gap={2} wrap="wrap">
+      actions={(
+        <Actions stretchBelow="narrow">
           {recordButton}
           {followUpButton}
-        </HStack>
-      ) : undefined}
-    >
-      {narrow && (
-        <VStack gap={2}>
-          {recordButton}
-          {followUpButton}
-        </VStack>
+        </Actions>
       )}
+    >
 
       <FormDrawer
         title="Record disposition"

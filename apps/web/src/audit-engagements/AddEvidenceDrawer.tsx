@@ -2,10 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -15,10 +13,10 @@ import {
   listManagementReviews,
   listNonconformities,
 } from "../internal-audits/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { listPolicies } from "../policies/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { listRisks } from "../risk-register/transport";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
 import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
@@ -149,7 +147,7 @@ function GovernanceEvidenceSelectors({
     .map((item) => ({ value: item.id, label: item.title }));
 
   return (
-    <VStack gap={3}>
+    <ContentStack>
       <ReadFailure read={audits} noun="Internal audits" />
       <MultiSelector
         label="Internal audits"
@@ -159,7 +157,6 @@ function GovernanceEvidenceSelectors({
         onChange={onChangeInternalAudits}
         isLoading={audits.status === "loading"}
         isDisabled={busy || audits.status !== "ready"}
-        width="100%"
       />
       <ReadFailure read={reviews} noun="Management reviews" />
       <MultiSelector
@@ -170,7 +167,6 @@ function GovernanceEvidenceSelectors({
         onChange={onChangeManagementReviews}
         isLoading={reviews.status === "loading"}
         isDisabled={busy || reviews.status !== "ready"}
-        width="100%"
       />
       <ReadFailure read={nonconformities} noun="Corrective actions" />
       <MultiSelector
@@ -181,9 +177,8 @@ function GovernanceEvidenceSelectors({
         onChange={onChangeNonconformities}
         isLoading={nonconformities.status === "loading"}
         isDisabled={busy || nonconformities.status !== "ready"}
-        width="100%"
       />
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -223,7 +218,6 @@ export default function AddEvidenceDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const readPolicies = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
   const readRisks = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
   const policies = useEveryRecord(assuranceChoiceKeys.policies(access), readPolicies, onAuthFailure);
@@ -282,13 +276,14 @@ export default function AddEvidenceDrawer({
   }
 
   const browseGovernanceButton = !browsingGovernance && (
-    <Button
-      label="Browse governance records"
-      variant="secondary"
-      width={narrow ? "100%" : undefined}
-      isDisabled={busy}
-      onClick={() => setBrowsingGovernance(true)}
-    />
+    <Actions stretchBelow="narrow">
+      <Button
+        label="Browse governance records"
+        variant="secondary"
+        isDisabled={busy}
+        onClick={() => setBrowsingGovernance(true)}
+      />
+    </Actions>
   );
 
   return (
@@ -297,13 +292,13 @@ export default function AddEvidenceDrawer({
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Add evidence" isSubmitting={busy}
       isDirty={chosen > 0} error={error || undefined}
       disabledReason={chosen === 0 ? "Choose at least one record to add." : undefined}>
-      <VStack as="section" gap={3} aria-labelledby="add-evidence-policies-heading">
-        <VStack gap={1}>
+      <ContentStack as="section" aria-labelledby="add-evidence-policies-heading">
+        <TightStack>
           <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
           <Text as="p" type="supporting" color="secondary">
             Published policies with a revision in force on this engagement's dates.
           </Text>
-        </VStack>
+        </TightStack>
         <ReadFailure read={policies} noun="Policies" />
         <MultiSelector
           label="Policies"
@@ -318,17 +313,16 @@ export default function AddEvidenceDrawer({
           )}
           isLoading={policies.status === "loading"}
           isDisabled={busy || policies.status !== "ready"}
-          width="100%"
         />
-      </VStack>
+      </ContentStack>
       <Divider />
-      <VStack as="section" gap={3} aria-labelledby="add-evidence-risks-heading">
-        <VStack gap={1}>
+      <ContentStack as="section" aria-labelledby="add-evidence-risks-heading">
+        <TightStack>
           <Heading level={3} accessibilityLevel={2} id="add-evidence-risks-heading">Risks</Heading>
           <Text as="p" type="supporting" color="secondary">
             Risks from the risk register. Each is added at its current revision with the acceptance it holds.
           </Text>
-        </VStack>
+        </TightStack>
         <ReadFailure read={risks} noun="Risks" />
         <MultiSelector
           label="Risks"
@@ -343,9 +337,8 @@ export default function AddEvidenceDrawer({
           )}
           isLoading={risks.status === "loading"}
           isDisabled={busy || risks.status !== "ready"}
-          width="100%"
         />
-      </VStack>
+      </ContentStack>
       <Divider />
       <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
         <DocumentVersionPicker
@@ -363,14 +356,13 @@ export default function AddEvidenceDrawer({
         />
       </AsOfDateContext.Provider>
       <Divider />
-      <VStack as="section" gap={3} aria-labelledby="add-evidence-governance-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+      <ContentStack as="section" aria-labelledby="add-evidence-governance-heading">
+        <InlineRow justify="between">
           <Heading level={3} accessibilityLevel={2} id="add-evidence-governance-heading">
             Internal audits, management reviews and corrective actions
           </Heading>
-          {!narrow && browseGovernanceButton}
-        </HStack>
-        {narrow && browseGovernanceButton}
+          {browseGovernanceButton}
+        </InlineRow>
         <Text as="p" color="secondary">
           Pinned at their current revision so external auditors can review internal assurance and corrective actions.
         </Text>
@@ -405,7 +397,7 @@ export default function AddEvidenceDrawer({
             onAuthFailure={onAuthFailure}
           />
         )}
-      </VStack>
+      </ContentStack>
     </FormDrawer>
   );
 }

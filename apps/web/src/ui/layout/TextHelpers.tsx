@@ -1,10 +1,28 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import { Fragment, type MouseEvent, type ReactNode, type Ref } from "react";
 import "../ui.css";
+
+/** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
+export function SettingCode({ value }: { value: string }) {
+  const parts = value.split("_");
+  return (
+    <Code size="inherit" className="oc-setting-code">
+      <bdi>
+        {parts.map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && <>_<wbr /></>}
+            {part}
+          </Fragment>
+        ))}
+      </bdi>
+    </Code>
+  );
+}
 
 /** Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). */
 export function MachineText({
@@ -32,26 +50,67 @@ export function MachineText({
 export function ContentStack({
   as,
   id,
+  role,
+  tabIndex,
+  containerRef,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
   "aria-busy": ariaBusy,
   children,
 }: {
   as?: "div" | "section" | "article";
   id?: string;
+  role?: "tabpanel" | "region" | "group" | "status";
+  tabIndex?: number;
+  containerRef?: Ref<HTMLDivElement>;
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  "aria-describedby"?: string;
   "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
   return (
     <VStack
+      ref={containerRef}
       as={as}
       id={id}
+      role={role}
+      tabIndex={tabIndex}
       gap={4}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       aria-busy={ariaBusy || undefined}
+    >
+      {children}
+    </VStack>
+  );
+}
+
+/**
+ * Tab panel inside a tabbed `Page`: provides `role="tabpanel"` while keeping the page's
+ * `gap={6}` + automatic region divider rhythm across child `<Region>`s.
+ */
+export function TabPanel({
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  children,
+}: {
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <VStack
+      role="tabpanel"
+      id={id}
+      gap={6}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      className="oc-page-regions"
     >
       {children}
     </VStack>

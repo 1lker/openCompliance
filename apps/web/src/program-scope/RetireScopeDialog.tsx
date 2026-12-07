@@ -1,22 +1,18 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
+import { ContentStack, Rows } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { ScopeDay } from "./ScopeStatus";
-import { isScopeDay, trimProgramText, type ScopeRegisterEntry, type ScopeOpenWork } from "./transport";
-
+import { isScopeDay, trimProgramText, type ScopeOpenWork, type ScopeRegisterEntry } from "./transport";
 
 /**
  * Confirmation for retiring an entry. Names the entry, the effective day, what stops and what is kept,
@@ -49,68 +45,61 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
     : retiredOn < entry.inScopeFrom ? "Choose a day on or after the day the entry entered scope." : "";
   const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (!busy && !dayError && !reasonError) confirm({ retiredOn, reason: trimmed });
   }
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) close(); }} purpose="form">
-      <form noValidate onSubmit={submit}>
-        <Layout
-          header={<DialogHeader title={`Retire ${entry.name}?`} />}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" title={error} />}
-                <Text as="p">
-                  From the chosen day, {entry.name} is no longer in program scope: it leaves the active register, cannot be
-                  assigned to controls or risks, and its scoped readiness is no longer asked for. Its in-scope period,
-                  assignments and collected evidence stay recorded, so earlier periods still show it in scope.
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <DateField label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
-                    value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
-                    description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
-                    status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
-                  <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
-                    status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
-                </FormLayout>
-                <VStack as="section" gap={2} aria-labelledby="retire-scope-open-work-heading">
-                  <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
-                  {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
-                  {openWork === "error" && <Text type="supporting">Open evidence requests are not available right now.</Text>}
-                  {typeof openWork === "object" && (openWork.total === 0
-                    ? <Text type="supporting">None. Nothing else needs closing.</Text>
-                    : (
-                      <>
-                        <Text type="supporting">
-                          {openWork.total} open {openWork.total === 1 ? "request stays" : "requests stay"} open. Close or keep
-                          {openWork.total === 1 ? " it" : " them"} from the control.
-                        </Text>
-                        <List aria-label="Open evidence requests" hasDividers edge="flush">
-                          {openWork.requests.map((request) => (
-                            <ListItem key={request.id} label={request.controlTitle}
-                              description={<>Due <ScopeDay value={request.dueOn} /> · {request.prompt}</>} />
-                          ))}
-                        </List>
-                      </>
-                    ))}
-                </VStack>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} data-autofocus />
-                <Button type="submit" label="Retire entry" variant="destructive" isLoading={busy} isDisabled={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      isOpen={isOpen}
+      onClose={close}
+      title={`Retire ${entry.name}?`}
+      onSubmit={submit}
+      isSubmitting={busy}
+      error={error || undefined}
+      useFormLayout={false}
+      footer={(
+        <>
+          <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} data-autofocus />
+          <Button type="submit" label="Retire entry" variant="destructive" isLoading={busy} isDisabled={busy} />
+        </>
+      )}
+    >
+      <Text as="p">
+        From the chosen day, {entry.name} is no longer in program scope: it leaves the active register, cannot be
+        assigned to controls or risks, and its scoped readiness is no longer asked for. Its in-scope period,
+        assignments and collected evidence stay recorded, so earlier periods still show it in scope.
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <DateField label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
+          value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
+          description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
+          status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
+        <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
+          status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+      </FormLayout>
+      <ContentStack as="section" aria-labelledby="retire-scope-open-work-heading">
+        <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
+        {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
+        {openWork === "error" && <Text type="supporting">Open evidence requests are not available right now.</Text>}
+        {typeof openWork === "object" && (openWork.total === 0
+          ? <Text type="supporting">None. Nothing else needs closing.</Text>
+          : (
+            <>
+              <Text type="supporting">
+                {openWork.total} open {openWork.total === 1 ? "request stays" : "requests stay"} open. Close or keep
+                {openWork.total === 1 ? " it" : " them"} from the control.
+              </Text>
+              <Rows aria-label="Open evidence requests">
+                {openWork.requests.map((request) => (
+                  <ListItem key={request.id} label={request.controlTitle}
+                    description={<>Due <ScopeDay value={request.dueOn} /> · {request.prompt}</>} />
+                ))}
+              </Rows>
+            </>
+          ))}
+      </ContentStack>
+    </FormDialog>
   );
 }

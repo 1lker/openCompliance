@@ -126,7 +126,7 @@ export default function ExceptionForm({
         onChange={(value) => { setOwner(value); clear("owner"); }}
         onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isDisabled={busy}
         status={fieldStatus(problem, "owner")} />
-      <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy} width="100%"
+      <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy}
         status={fieldStatus(problem, "reasonCode")}
         onChange={(value) => {
           if (isExceptionReasonCode(value)) {
@@ -147,15 +147,14 @@ export default function ExceptionForm({
           }
         }}
         rows={3} isDisabled={busy} status={fieldStatus(problem, "rationale")} />
-      <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isDisabled={busy} status={fieldStatus(problem, "expiry")}
+      <Field label="Expires at (UTC)" inputID={expiryId} isDisabled={busy} status={fieldStatus(problem, "expiry")}
         description={latestExpiresAt
           ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
             formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
           : undefined}>
         <input id={expiryId} type="datetime-local" value={expiry}
           onChange={(event) => { setExpiry(event.target.value); clear("expiry"); }}
-          max={latest} required disabled={busy} aria-invalid={problem?.field === "expiry" || undefined}
-          className="exception-expiry-input" />
+          max={latest} required disabled={busy} aria-invalid={problem?.field === "expiry" || undefined} />
       </Field>
       <CompensatingControlPicker access={access} pinned={control} disabled={busy}
         onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />

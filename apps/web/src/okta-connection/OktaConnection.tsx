@@ -1,35 +1,41 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
+import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  Facts,
+  InlineRow,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+} from "../ui/layout";
+import { NotSetUp } from "../ui/NotSetUp";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -49,6 +55,8 @@ import {
   type OktaRosterEntry,
   type OktaRun,
 } from "./transport";
+
+const OKTA_MARK = { kind: "connector", id: "okta" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type Exclusion = { reason: string; expiresOn: string };
@@ -267,10 +275,10 @@ function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
       isDirty={reason.trim() !== (current?.reason ?? "") || expiry !== (current?.expiresOn ?? "")} error={error}
       disabledReason={disabledReason} onSubmit={() => onSave(reason.trim(), expiry)} onClose={onClose}>
       {account && (
-        <VStack gap={0.5}>
+        <TightStack>
           <Text weight="semibold">{accountName(account)}</Text>
           <Text type="supporting" color="secondary">{roleNames(account)}</Text>
-        </VStack>
+        </TightStack>
       )}
       <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={REASON_LIMIT} isDisabled={busy} />
       <DateField label="Excluded until (UTC)" value={expiresOn} onChange={setExpiresOn} isDisabled={busy}
@@ -280,19 +288,18 @@ function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
 }
 
 function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolean }) {
-  const isNarrow = useIsNarrow();
   const rows: OktaTestRow[] = [{ ruleId: ADMIN_MFA_RULE_ID, title: ADMIN_MFA_TITLE, run }];
   const resultCell = (row: OktaTestRow) => {
     if (!row.run) return <CheckResultBadge result="not_run" />;
     const { assessment } = row.run.receipt;
     return (
-      <VStack gap={0.5}>
+      <TightStack>
         <CheckResultBadge result={row.run.outcome} />
         <CoverageText
           coverage={COVERAGE_KINDS[assessment.coverage]}
           detail={assessment.coverageReasons.length > 0 ? reasonText(assessment.coverageReasons) : undefined}
         />
-      </VStack>
+      </TightStack>
     );
   };
   const checkedTime = (row: OktaTestRow) => (
@@ -304,30 +311,31 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
   );
   const checkedCell = (row: OktaTestRow) => (
     row.run ? (
-      <VStack gap={0.5}>
+      <TightStack>
         <DateText value={row.run.finishedAt} withTime />
         <Link href={evidenceHref(row.run.checkId)} hasUnderline>Open check</Link>
-      </VStack>
+      </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
-  const columns: TableColumn<OktaTestRow>[] = isNarrow ? [{
+  const narrowColumns: TableColumn<OktaTestRow>[] = [{
     key: "test",
     header: "Test",
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
       return (
-        <VStack gap={1}>
+        <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
-          <HStack gap={3} vAlign="center" wrap="wrap">
+          <InlineRow>
             {resultCell(row)}
             {row.run && <Link href={evidenceHref(row.run.checkId)} hasUnderline>Open check</Link>}
-          </HStack>
-        </VStack>
+          </InlineRow>
+        </TightStack>
       );
     },
-  }] : [
+  }];
+  const columns: TableColumn<OktaTestRow>[] = [
     {
       key: "test",
       header: "Test",
@@ -338,8 +346,14 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
     { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
-    <Table aria-label="Okta tests" data={rows} idKey="ruleId"
-      density="compact" dividers="rows" hasHover verticalAlign="middle" columns={columns} />
+    <RegisterTable
+      kind="log"
+      aria-label="Okta tests"
+      data={rows}
+      idKey="ruleId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -350,31 +364,30 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   busy: boolean;
   onDecide: (account: Account, change: OktaRosterChange) => void;
 }) {
-  const isNarrow = useIsNarrow();
   const entries = new Map(roster.map((entry) => [entry.userId, entry]));
   // Only a run that listed the roles can say an account holds none.
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const name = (account: Account) => (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text weight="semibold">{accountName(account)}</Text>
       <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && "No admin role"), pendingDecision(account, entries.get(account.userId))]} />
       <StandingText account={account} />
-    </VStack>
+    </TightStack>
   );
   const menu = (account: Account) => (
     <MoreMenu label={`Roster actions for ${accountName(account)}`} size="lg" alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
-  const columns: TableColumn<Account>[] = isNarrow ? [{
+  const narrowColumns: TableColumn<Account>[] = [{
     key: "userId",
     header: "Administrator",
     width: proportional(1),
     renderCell: (account) => (
-      <VStack gap={2}>
-        <HStack gap={2} justify="between" vAlign="start">
+      <TightStack>
+        <InlineRow justify="between" vAlign="start">
           {name(account)}
           {menu(account)}
-        </HStack>
+        </InlineRow>
         {account.standing === "evaluated" && (
           <>
             <EnrollmentCell account={account} />
@@ -382,9 +395,10 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
             <ResultCell account={account} />
           </>
         )}
-      </VStack>
+      </TightStack>
     ),
-  }] : [
+  }];
+  const columns: TableColumn<Account>[] = [
     { key: "userId", header: "Administrator", width: proportional(1.6), renderCell: name },
     { key: "enrollment", header: "Enrollment", renderCell: (account) => <EnrollmentCell account={account} /> },
     { key: "enforcement", header: "Enforcement", renderCell: (account) => <EnforcementCell account={account} /> },
@@ -392,7 +406,14 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     { key: "actions", header: "Actions", width: pixel(72), renderCell: menu },
   ];
   return (
-    <Table aria-label="Okta administrators" data={[...accounts]} idKey="userId" density="compact" dividers="rows" columns={columns} />
+    <RegisterTable
+      kind="log"
+      aria-label="Okta administrators"
+      data={accounts}
+      idKey="userId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -419,7 +440,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
   if (connection.disconnected) {
     return (
       <Banner status="warning" role="status" title="Okta is disconnected"
-        description={<span>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</span>} />
+        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</>} />
     );
   }
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
@@ -440,11 +461,10 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
 }
 
 /** The Okta org this workspace reads through an API service app, its tests, administrators and access. */
-export default function OktaConnection({ access, onHeaderAction }: {
+export default function OktaConnection({ access }: {
   access: WorkspaceAccess;
-  onHeaderAction: (action: ReactNode) => void;
 }) {
-  const headingId = usePageHeadingId();
+  const headingId = useId();
   const toast = useActionToast();
   const [excluding, setExcluding] = useState<Account | null>(null);
   const [excludeError, setExcludeError] = useState("");
@@ -553,54 +573,6 @@ export default function OktaConnection({ access, onHeaderAction }: {
     });
   }, [mutateConnection, toast]);
 
-  const configured = load.kind === "ready" && load.connection.configured;
-  const running = load.kind === "ready" && load.connection.running;
-  const disconnected = load.kind === "ready" && load.connection.disconnected;
-  const schedule = load.kind === "ready" ? load.connection.schedule : null;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = load.kind === "ready" && load.connection.latestRun ? "Run again" : "Run now";
-  useEffect(() => {
-    // While the schedule is off, Enable schedule is a visible secondary action; once on, Edit schedule and
-    // Disable schedule sit in the header menu alongside links out and Disconnect (DESIGN.md pattern 18).
-    onHeaderAction(configured ? (
-      <>
-        {!scheduleOn && (
-          <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
-        )}
-        <Button label={runLabel} variant="secondary" isLoading={starting || running}
-          isDisabled={starting || running || disconnected} onClick={runNow} />
-        <PageHeaderMenu label="Okta connection actions" items={[
-          ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
-            {
-              label: "Disable schedule", isDisabled: savingSchedule,
-              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
-            },
-            { type: "divider" as const },
-          ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
-          { type: "divider" as const },
-          ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
-            : [{
-              label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
-              onClick: () => {
-                setDisconnectError("");
-                setConfirmingDisconnect(true);
-              },
-            }]),
-        ]} />
-      </>
-    ) : null);
-  }, [
-    configured, starting, running, disconnected, runNow, runLabel, onHeaderAction,
-    scheduleOn, savingSchedule, intervalHours, openSchedule, changeSchedule, togglingConnection, reconnect,
-  ]);
-  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
-
   function decide(account: Account, change: OktaRosterChange, exclusion?: Exclusion) {
     if (change === "excluded" && !exclusion) {
       setExcludeError("");
@@ -625,19 +597,61 @@ export default function OktaConnection({ access, onHeaderAction }: {
   if (load.kind === "loading") return <WorkspacePending view="okta" />;
   if (load.kind === "error") {
     return (
-      <Banner status="error" role="alert" title={<Heading level={2}>Could not load the Okta connection</Heading>}
-        description="The connection and the latest result could not be read. Try again."
-        endContent={<Button label="Retry" onClick={() => refresh()} />} />
+      <Page type="connection" mark={OKTA_MARK} actions={null}>
+        <Banner status="error" role="alert" title={<Heading level={2}>Could not load the Okta connection</Heading>}
+          description="The connection and the latest result could not be read. Try again."
+          endContent={<Button label="Retry" onClick={() => refresh()} />} />
+      </Page>
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <NotSetUp capability="Okta" labelledBy={headingId} access={access}
-        consequence="The administrator multi-factor check cannot run until the server administrator connects an Okta org through a read-only API service app." />
+      <Page type="connection" mark={OKTA_MARK} headingId={headingId} actions={null}>
+        <NotSetUp capability="Okta" labelledBy={headingId} access={access}
+          consequence="The administrator multi-factor check cannot run until the server administrator connects an Okta org through a read-only API service app." />
+      </Page>
     );
   }
+
+  const { running, disconnected, schedule } = connection;
+  const scheduleOn = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  // DESIGN.md pattern 18: Run now before the first run, Run again after it.
+  const runLabel = connection.latestRun ? "Run again" : "Run now";
+
+  const headerActions = (
+    <>
+      {!scheduleOn && (
+        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+      )}
+      <Button label={runLabel} variant="secondary" isLoading={starting || running}
+        isDisabled={starting || running || disconnected} onClick={runNow} />
+      <PageHeaderMenu label="Okta connection actions" items={[
+        ...(scheduleOn ? [
+          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          {
+            label: "Disable schedule", isDisabled: savingSchedule,
+            onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+          },
+          { type: "divider" as const },
+        ] : []),
+        { label: "Open Setup check", href: views["setup-check"].href },
+        { label: "Manage connectors", href: views.connectors.href },
+        { type: "divider" as const },
+        ...(disconnected
+          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          : [{
+            label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+            onClick: () => {
+              setDisconnectError("");
+              setConfirmingDisconnect(true);
+            },
+          }]),
+      ]} />
+    </>
+  );
 
   const run = connection.latestRun;
   const assessment = run?.receipt.assessment;
@@ -645,36 +659,70 @@ export default function OktaConnection({ access, onHeaderAction }: {
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
   const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
+
+  const notice = (
+    <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
+      refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
+  );
+
+  const facts = (
+    <ContentStack as="section" aria-label="Connection">
+      <Facts placement="page">
+        <MetadataListItem label="Org">
+          {connection.org ? <MachineText>{connection.org}</MachineText> : "Not available"}
+        </MetadataListItem>
+        <MetadataListItem label="Schedule">
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        </MetadataListItem>
+        <MetadataListItem label="Latest run">
+          {connection.running ? <LifecycleText kind="connector_run" state="running" />
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+        </MetadataListItem>
+        <MetadataListItem label="Next run">
+          {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
+            : connection.disconnected ? "Stopped" : "Not scheduled"}
+        </MetadataListItem>
+      </Facts>
+    </ContentStack>
+  );
+
+  const overlays = (
+    <>
+      {editingSchedule && (
+        <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
+          subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
+          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
+          onClose={() => setEditingSchedule(false)} />
+      )}
+
+      {confirmingDisconnect && (
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title="Disconnect Okta?"
+          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
+          actionLabel="Disconnect"
+          isBusy={togglingConnection}
+          error={disconnectError || undefined}
+          onConfirm={confirmDisconnect}
+        />
+      )}
+
+      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
+        onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
+        onClose={() => setExcluding(null)} />
+    </>
+  );
+
   return (
-    <VStack gap={6}>
-      <PageHeaderStatus>
-        <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
-      </PageHeaderStatus>
-
-      <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
-        refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
-
-      <section aria-label="Connection">
-        <Panel>
-          <ConnectionFacts>
-            <MetadataListItem label="Org">
-              {connection.org ? <Text className="oc-machine-text">{connection.org}</Text> : "Not available"}
-            </MetadataListItem>
-            <MetadataListItem label="Schedule">
-              {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
-            </MetadataListItem>
-            <MetadataListItem label="Latest run">
-              {connection.running ? <LifecycleText kind="connector_run" state="running" />
-                : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
-            </MetadataListItem>
-            <MetadataListItem label="Next run">
-              {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-                : connection.disconnected ? "Stopped" : "Not scheduled"}
-            </MetadataListItem>
-          </ConnectionFacts>
-        </Panel>
-      </section>
-
+    <Page
+      type="connection"
+      mark={OKTA_MARK}
+      status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
+      actions={headerActions}
+      notice={notice}
+      facts={facts}
+      overlays={overlays}
+    >
       <Region title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={run === null
@@ -690,62 +738,29 @@ export default function OktaConnection({ access, onHeaderAction }: {
       {assessment && (
         <Region title="Administrators"
           description="Enrollment and enforcement are decided separately for every administrator in the roster.">
-          <VStack gap={4}>
-            <Panel>
-              <ConnectionFacts>
-                <MetadataListItem label="Enrollment">{partText(assessment.enrollment, "enrolled")}</MetadataListItem>
-                <MetadataListItem label="Enforcement">{partText(assessment.enforcement, "enforced")}</MetadataListItem>
-              </ConnectionFacts>
-            </Panel>
-            {assessment.accounts.length > 0 && (
-              <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
-                onDecide={(account, change) => decide(account, change)} />
-            )}
-          </VStack>
+          <Facts placement="page">
+            <MetadataListItem label="Enrollment">{partText(assessment.enrollment, "enrolled")}</MetadataListItem>
+            <MetadataListItem label="Enforcement">{partText(assessment.enforcement, "enforced")}</MetadataListItem>
+          </Facts>
+          {assessment.accounts.length > 0 && (
+            <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
+              onDecide={(account, change) => decide(account, change)} />
+          )}
         </Region>
       )}
 
       <Region title="Access" description="The read-only scopes the service app needs, and whether the latest run's token held each one.">
-        <Panel as="ul" layout="rows" aria-label="Okta access">
+        <Rows aria-label="Okta access">
           {connection.scopes.map((scope) => (
-            <li key={scope.scope}>
-              <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-                <VStack gap={1}>
-                  <Text className="oc-machine-text">{scope.scope}</Text>
-                  <Text type="supporting" color="secondary">{scope.purpose}</Text>
-                </VStack>
-                <LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
-              </HStack>
-            </li>
+            <ListItem
+              key={scope.scope}
+              label={<MachineText>{scope.scope}</MachineText>}
+              description={scope.purpose}
+              endContent={<LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />}
+            />
           ))}
-        </Panel>
+        </Rows>
       </Region>
-
-      {editingSchedule && (
-        <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
-          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-          onClose={() => setEditingSchedule(false)} />
-      )}
-
-      {confirmingDisconnect && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !togglingConnection) setConfirmingDisconnect(false); }}
-          title="Disconnect Okta?"
-          description={[
-            disconnectError,
-            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
-          ].filter(Boolean).join(" ")}
-          actionLabel="Disconnect"
-          isActionLoading={togglingConnection}
-          onAction={confirmDisconnect}
-        />
-      )}
-
-      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
-        onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
-        onClose={() => setExcluding(null)} />
-    </VStack>
+    </Page>
   );
 }

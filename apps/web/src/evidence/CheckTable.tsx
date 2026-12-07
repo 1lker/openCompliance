@@ -45,9 +45,11 @@ export function CheckTable({
                 type="label"
                 weight="semibold"
                 color={selected ? "accent" : "primary"}
+                display="block"
               >
                 {check.title}
               </Text>
+              {" "}
               {isGitHubRepo ? (
                 <MachineText
                   as="span"
@@ -61,6 +63,7 @@ export function CheckTable({
                   as="span"
                   type="supporting"
                   color={selected ? "primary" : "secondary"}
+                  display="block"
                 >
                   {checkSubjectText(check)}
                 </Text>

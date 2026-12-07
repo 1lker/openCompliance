@@ -1,18 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { isControlDate } from "../controls/transport";
@@ -22,6 +16,8 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { Facts } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { useCreateProcessingExportMutation, useSelectEngagementExportMutation } from "./queries";
 import { downloadSavedProcessingExport, exportProcessingActivitiesRegister } from "./transport";
 import {
@@ -142,12 +138,8 @@ export default function ProcessingActivityExportDialog({
   );
 
   const asOf = buildAsOfParam(asOfDate, asOfTime);
-  const close = () => {
-    if (!busy) onClose();
-  };
 
-  async function runExport(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function runExport() {
     setSubmitted(true);
     setError("");
     if (busy) return;
@@ -233,167 +225,145 @@ export default function ProcessingActivityExportDialog({
   }
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form ref={formRef} noValidate onSubmit={(event) => void runExport(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Export processing register"
-              subtitle="Deterministic GDPR Article 30 register view"
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" collapsible={false} title={error} />}
-                <FormLayout defaultOptionality="required">
-                  <RadioList
-                    label="Register view"
-                    value={role}
-                    isDisabled={busy}
-                    onChange={(value) => { setRole(value === "processor" ? "processor" : "controller"); setError(""); }}
-                  >
-                    <RadioListItem
-                      value="controller"
-                      label={processingRoleArticleLabels.controller}
-                      description="Includes controller activities with legal basis, data categories, recipients, transfers, retention and security measures."
-                      align="first-line"
-                    />
-                    <RadioListItem
-                      value="processor"
-                      label={processingRoleArticleLabels.processor}
-                      description="Includes processor activities only, limited to Article 30(2) fields."
-                      align="first-line"
-                    />
-                  </RadioList>
+    <FormDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Export processing register"
+      subtitle="Deterministic GDPR Article 30 register view"
+      onSubmit={() => void runExport()}
+      submitLabel={engagementId ? "Save and select export" : "Download export"}
+      cancelLabel="Close"
+      isSubmitting={busy}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <FormLayout defaultOptionality="required">
+        <RadioList
+          label="Register view"
+          value={role}
+          isDisabled={busy}
+          onChange={(value) => { setRole(value === "processor" ? "processor" : "controller"); setError(""); }}
+        >
+          <RadioListItem
+            value="controller"
+            label={processingRoleArticleLabels.controller}
+            description="Includes controller activities with legal basis, data categories, recipients, transfers, retention and security measures."
+            align="first-line"
+          />
+          <RadioListItem
+            value="processor"
+            label={processingRoleArticleLabels.processor}
+            description="Includes processor activities only, limited to Article 30(2) fields."
+            align="first-line"
+          />
+        </RadioList>
 
-                  <RadioList
-                    label="Format"
-                    value={format}
-                    orientation="horizontal"
-                    isDisabled={busy}
-                    onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); setError(""); }}
-                  >
-                    <RadioListItem value="csv" label="CSV" />
-                    <RadioListItem value="json" label="JSON" />
-                  </RadioList>
+        <RadioList
+          label="Format"
+          value={format}
+          orientation="horizontal"
+          isDisabled={busy}
+          onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); setError(""); }}
+        >
+          <RadioListItem value="csv" label="CSV" />
+          <RadioListItem value="json" label="JSON" />
+        </RadioList>
 
-                  <DateField
-                    label="As-of date (UTC)"
-                    description="Leave empty for the current register state. Earlier dates export the revisions active at that point in time."
-                    isOptional
-                    value={asOfDate}
-                    onChange={(value) => {
-                      committedDate.current.value = value;
-                      setAsOfDate(value);
-                      if (!value) setAsOfTime("");
-                      setDateError(undefined);
-                      setError("");
-                    }}
-                    onEntryErrorChange={(entry) => {
-                      committedDate.current.rejected = entry !== null;
-                      setDateRejected(entry !== null);
-                      if (entry === null) setDateError(undefined);
-                    }}
-                    onBlur={() => {
-                      const { value, rejected } = committedDate.current;
-                      if (rejected || (value !== undefined && !isControlDate(value))) {
-                        setDateError("Enter a valid calendar date.");
-                      } else {
-                        setDateError(undefined);
-                      }
-                    }}
-                    status={dateError ? { type: "error", message: dateError } : undefined}
-                    isDisabled={busy}
-                  />
-
-                  {asOfDate && (
-                    <TextInput
-                      label="As-of time (UTC)"
-                      description="Optional 24-hour UTC time (HH:MM or HH:MM:SS). Defaults to end of day UTC."
-                      placeholder="23:59:59"
-                      isOptional
-                      value={asOfTime}
-                      onChange={(value) => { setAsOfTime(value); setError(""); }}
-                      isDisabled={busy}
-                      status={submitted && asOf.error ? { type: "error", message: asOf.error } : undefined}
-                      width="100%"
-                    />
-                  )}
-
-                  {openEngagements.length > 0 && (
-                    <Selector
-                      label="Audit engagement"
-                      description="Saves a snapshot and selects it so the engagement's reviewer can download this export."
-                      placeholder="Download only"
-                      isOptional
-                      hasClear
-                      value={engagementId || null}
-                      options={openEngagements.map((engagement) => ({
-                        value: engagement.id,
-                        label: engagement.title,
-                      }))}
-                      onChange={(value) => { setEngagementId(value ?? ""); setError(""); }}
-                      isDisabled={busy}
-                      width="100%"
-                    />
-                  )}
-                </FormLayout>
-
-                <Text type="supporting" color="secondary">
-                  This export organises recorded processing activities for review and does not determine legal compliance.
-                </Text>
-
-                {receipt && (
-                  <>
-                    <Divider />
-                    <MetadataList label={{ position: "top" }}>
-                      <MetadataListItem label="File">
-                        <Text>{receipt.filename}</Text>
-                      </MetadataListItem>
-                      <MetadataListItem label="Scope">
-                        <Text>
-                          {receipt.article}
-                          {receipt.activityCount !== undefined ? ` · ${receipt.activityCount} ${receipt.activityCount === 1 ? "activity" : "activities"}` : ""}
-                          {receipt.asOf ? <> · As of <DateText value={receipt.asOf} withTime={receipt.asOf.includes("T")} /></> : " · Current state"}
-                        </Text>
-                      </MetadataListItem>
-                      <MetadataListItem label="Size">
-                        <Text>{formatBytes(receipt.byteSize)}</Text>
-                      </MetadataListItem>
-                      {receipt.contentDigest && (
-                        <MetadataListItem label="Digest">
-                          <Identifier value={receipt.contentDigest} label="export digest" />
-                        </MetadataListItem>
-                      )}
-                      {receipt.engagementTitle && (
-                        <MetadataListItem label="Selected in engagement">
-                          <Text>{receipt.engagementTitle}</Text>
-                        </MetadataListItem>
-                      )}
-                    </MetadataList>
-                  </>
-                )}
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button label="Close" variant="ghost" isDisabled={busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label={engagementId ? "Save and select export" : "Download export"}
-                  variant="primary"
-                  isLoading={busy}
-                  isDisabled={busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+        <DateField
+          label="As-of date (UTC)"
+          description="Leave empty for the current register state. Earlier dates export the revisions active at that point in time."
+          isOptional
+          value={asOfDate}
+          onChange={(value) => {
+            committedDate.current.value = value;
+            setAsOfDate(value);
+            if (!value) setAsOfTime("");
+            setDateError(undefined);
+            setError("");
+          }}
+          onEntryErrorChange={(entry) => {
+            committedDate.current.rejected = entry !== null;
+            setDateRejected(entry !== null);
+            if (entry === null) setDateError(undefined);
+          }}
+          onBlur={() => {
+            const { value, rejected } = committedDate.current;
+            if (rejected || (value !== undefined && !isControlDate(value))) {
+              setDateError("Enter a valid calendar date.");
+            } else {
+              setDateError(undefined);
+            }
+          }}
+          status={dateError ? { type: "error", message: dateError } : undefined}
+          isDisabled={busy}
         />
-      </form>
-    </Dialog>
+
+        {asOfDate && (
+          <TextInput
+            label="As-of time (UTC)"
+            description="Optional 24-hour UTC time (HH:MM or HH:MM:SS). Defaults to end of day UTC."
+            placeholder="23:59:59"
+            isOptional
+            value={asOfTime}
+            onChange={(value) => { setAsOfTime(value); setError(""); }}
+            isDisabled={busy}
+            status={submitted && asOf.error ? { type: "error", message: asOf.error } : undefined}
+          />
+        )}
+
+        {openEngagements.length > 0 && (
+          <Selector
+            label="Audit engagement"
+            description="Saves a snapshot and selects it so the engagement's reviewer can download this export."
+            placeholder="Download only"
+            isOptional
+            hasClear
+            value={engagementId || null}
+            options={openEngagements.map((engagement) => ({
+              value: engagement.id,
+              label: engagement.title,
+            }))}
+            onChange={(value) => { setEngagementId(value ?? ""); setError(""); }}
+            isDisabled={busy}
+          />
+        )}
+      </FormLayout>
+
+      <Text type="supporting" color="secondary">
+        This export organises recorded processing activities for review and does not determine legal compliance.
+      </Text>
+
+      {receipt && (
+        <>
+          <Divider />
+          <Facts placement="peek">
+            <MetadataListItem label="File">
+              <Text>{receipt.filename}</Text>
+            </MetadataListItem>
+            <MetadataListItem label="Scope">
+              <Text>
+                {receipt.article}
+                {receipt.activityCount !== undefined ? ` · ${receipt.activityCount} ${receipt.activityCount === 1 ? "activity" : "activities"}` : ""}
+                {receipt.asOf ? <> · As of <DateText value={receipt.asOf} withTime={receipt.asOf.includes("T")} /></> : " · Current state"}
+              </Text>
+            </MetadataListItem>
+            <MetadataListItem label="Size">
+              <Text>{formatBytes(receipt.byteSize)}</Text>
+            </MetadataListItem>
+            {receipt.contentDigest && (
+              <MetadataListItem label="Digest">
+                <Identifier value={receipt.contentDigest} label="export digest" />
+              </MetadataListItem>
+            )}
+            {receipt.engagementTitle && (
+              <MetadataListItem label="Selected in engagement">
+                <Text>{receipt.engagementTitle}</Text>
+              </MetadataListItem>
+            )}
+          </Facts>
+        </>
+      )}
+    </FormDialog>
   );
 }
