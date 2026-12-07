@@ -296,6 +296,14 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let (status, before_adopt) =
+        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{before_adopt}");
+    assert_eq!(
+        before_adopt["starterControls"][0]["entryId"],
+        "malware-protection"
+    );
+
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     let (status, adopted) = post(
         &deployment,
@@ -313,13 +321,9 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-
-    let (status, catalog_detail) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
-    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
-    let control_id = catalog_detail["intendedControls"][0]["controlId"]
+    let control_id = adopted["adoption"]["created"][0]["controlId"]
         .as_str()
-        .expect("malware-protection control should be an intended control")
+        .expect("malware-protection adoption should create a control")
         .to_owned();
 
     // Run Rippling first so the workspace's shared device_rosters row is populated.

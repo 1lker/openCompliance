@@ -241,6 +241,18 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let (status, before_adopt) =
+        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    assert_eq!(status, StatusCode::OK, "{before_adopt}");
+    assert_eq!(
+        before_adopt["starterControls"][0]["entryId"],
+        "malware-protection"
+    );
+    assert_eq!(
+        before_adopt["settings"][0]["default"]["value"]["days"],
+        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN
+    );
+
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     let (status, adopted) = post(
         &deployment,
@@ -258,18 +270,10 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-
-    let (status, catalog_detail) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
-    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
-    let control_id = catalog_detail["intendedControls"][0]["controlId"]
+    let control_id = adopted["adoption"]["created"][0]["controlId"]
         .as_str()
-        .expect("malware-protection control should be an intended control")
+        .expect("malware-protection adoption should create a control")
         .to_owned();
-    assert_eq!(
-        catalog_detail["settings"][0]["default"]["value"]["days"],
-        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN
-    );
 
     // Seed an Intune/Jamf-shaped device roster (stored via Provider::Rippling in Round 1).
     let mut conn = pool.acquire().await.unwrap();
