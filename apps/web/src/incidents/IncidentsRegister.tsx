@@ -99,9 +99,9 @@ function RegisterSkeleton() {
  * Real-incident summary strip built on the Astryx table-page facts pattern (no Panel frame).
  * Exercise records are strictly excluded from these totals per IAN-98 Acceptance #4.
  */
-function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
+function SummaryFacts({ summary, narrow }: { summary: IncidentRegisterSummary; narrow: boolean }) {
   return (
-    <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+    <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
       <MetadataListItem label="Incidents">
         <Text hasTabularNumbers>{summary.totalIncidents}</Text>
       </MetadataListItem>
@@ -462,7 +462,7 @@ export default function IncidentsRegister({
 
       {page && (
         <>
-          <SummaryFacts summary={page.summary} />
+          <SummaryFacts summary={page.summary} narrow={narrow} />
           <Divider />
         </>
       )}

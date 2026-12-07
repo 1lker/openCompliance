@@ -27,7 +27,6 @@ import { useIsNarrow } from "../my-work/useIsNarrow";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
 import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
@@ -101,7 +100,11 @@ function DetailFrame({ children }: { children: ReactNode }) {
       padding={0}
       content={(
         <LayoutContent padding={0} isScrollable={false}>
-          {children}
+          <VStack width="100%" hAlign="center">
+            <VStack width="100%" maxWidth={960}>
+              {children}
+            </VStack>
+          </VStack>
         </LayoutContent>
       )}
     />
@@ -228,23 +231,17 @@ function CompleteFollowUpDialog({
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
   const supportingKind = entry.csfFunction
-    ? `${TIMELINE_KIND_LABELS[entry.entryKind]} · ${CSF_FUNCTION_LABELS[entry.csfFunction]}`
+    ? `${TIMELINE_KIND_LABELS[entry.entryKind]} (${CSF_FUNCTION_LABELS[entry.csfFunction]})`
     : TIMELINE_KIND_LABELS[entry.entryKind];
   return (
     <ListItem
-      label={(
-        <HStack gap={2} wrap="wrap" vAlign="center" justify="between">
-          <Heading level={3}>{entry.summary}</Heading>
-          <Text type="supporting" color="secondary">{supportingKind}</Text>
-        </HStack>
-      )}
+      label={<Heading level={3}>{entry.summary}</Heading>}
       description={(
         <VStack gap={1}>
           <HStack gap={2} wrap="wrap" vAlign="center">
             <Person person={entry.author} inline />
             <Text type="supporting" color="secondary">
-              · <DateText value={entry.occurredAt} withTime />
-              {entry.correctionOfEntryId ? " · Correction" : ""}
+              · <DateText value={entry.occurredAt} withTime /> · {supportingKind}
             </Text>
           </HStack>
           {entry.redacted ? (
@@ -401,7 +398,7 @@ function BreachAssessmentTab({
         title="Notification clock and scope"
         actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
       >
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
           <MetadataListItem label="Awareness time">
             {assessment.awareAt
               ? <DateText value={assessment.awareAt} withTime />
@@ -760,15 +757,27 @@ function DetailsTab({
           <MetadataListItem label="Reporter">
             <Person person={incident.reporter} emptyLabel="No reporter recorded" />
           </MetadataListItem>
-          <MetadataListItem label="Timestamps">
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>Detected <DateText value={incident.detectedAt} withTime /></Fact>
-              <Fact>Reported <DateText value={incident.reportedAt} withTime /></Fact>
-              {incident.containedAt && <Fact>Contained <DateText value={incident.containedAt} withTime /></Fact>}
-              {incident.resolvedAt && <Fact>Resolved <DateText value={incident.resolvedAt} withTime /></Fact>}
-              {incident.closedAt && <Fact>Closed <DateText value={incident.closedAt} withTime /></Fact>}
-            </Text>
+          <MetadataListItem label="Detected">
+            <DateText value={incident.detectedAt} withTime />
           </MetadataListItem>
+          <MetadataListItem label="Reported">
+            <DateText value={incident.reportedAt} withTime />
+          </MetadataListItem>
+          {incident.containedAt && (
+            <MetadataListItem label="Contained">
+              <DateText value={incident.containedAt} withTime />
+            </MetadataListItem>
+          )}
+          {incident.resolvedAt && (
+            <MetadataListItem label="Resolved">
+              <DateText value={incident.resolvedAt} withTime />
+            </MetadataListItem>
+          )}
+          {incident.closedAt && (
+            <MetadataListItem label="Closed">
+              <DateText value={incident.closedAt} withTime />
+            </MetadataListItem>
+          )}
         </MetadataList>
       </Region>
 
@@ -1190,7 +1199,7 @@ export default function IncidentDetailPage({
           </>
         )}
 
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
           <MetadataListItem label="Status">
             <IncidentStateText state={incident.state} />
           </MetadataListItem>
