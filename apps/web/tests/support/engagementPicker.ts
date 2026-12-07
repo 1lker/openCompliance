@@ -39,7 +39,7 @@ export async function prepareCheckPicker(
 /** Opens the create drawer from the page header and returns the time just before the press. */
 export async function openEngagementDrawer(page: Page) {
   const openedAt = Date.now();
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
   return openedAt;
 }

@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
@@ -29,6 +29,8 @@ import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
+import { isPublicTrustCenterPath } from "./routes/paths";
+import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -198,15 +200,21 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    screenHeader = screenOwnsHeader && !verifyingNavigation && (
-      (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
-      || ((view === "controls" || view === "policies") && access?.role === "operator")
-      || (view === "applicability-statements" && access?.role === "operator")
-      || (view === "risk-register" && access?.role === "operator")
-      || (view === "frameworks" && access?.role === "operator")
-      || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
-      || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
-      || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo"));
+    screenHeader = screenOwnsHeader && (
+      (!verifyingNavigation && (
+        (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || ((view === "controls" || view === "policies") && access?.role === "operator")
+        || (view === "applicability-statements" && access?.role === "operator")
+        || (view === "risk-register" && access?.role === "operator")
+        || (view === "frameworks" && access?.role === "operator")
+        || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+        || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
+        || (view === "github" && access?.role === "operator")
+        || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
+      ))
+      || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
+    );
   }
 
   return (
@@ -246,7 +254,7 @@ function WorkspaceApp({
           <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
             onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
             onClick={() => setEngagementCreateRequested(true)} />
         ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
           <NotificationsAction controller={notifications} />
@@ -290,13 +298,26 @@ function WorkspaceApp({
 
 function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  const isPublicTrustCenter = useRouterState({
+    select: (state) => isPublicTrustCenterPath(state.location.pathname),
+  });
+  if (isPublicTrustCenter) {
+    return (
+      <Theme theme={theme} mode={appearance.mode}>
+        <LayerProvider>
+          <PublicAppearanceProvider menu={appearanceMenu}>
+            <Outlet />
+          </PublicAppearanceProvider>
+        </LayerProvider>
+      </Theme>
+    );
+  }
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <LayerProvider>
         <WorkspaceSessionProvider>
-          <WorkspaceApp
-            appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-          />
+          <WorkspaceApp appearanceMenu={appearanceMenu} />
         </WorkspaceSessionProvider>
       </LayerProvider>
     </Theme>

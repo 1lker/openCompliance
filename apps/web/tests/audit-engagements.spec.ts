@@ -291,10 +291,10 @@ test("operator creates engagement with period checks, stable requestId retry, im
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
   await page.getByLabel("Engagement title").fill("January sample");
@@ -340,15 +340,9 @@ test("operator creates engagement with period checks, stable requestId retry, im
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
-  // Create form retires immediately even when the subsequent list GET refresh fails
+  // Create form retires immediately and opens the record page even if the list refresh later fails
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "January sample" })).toBeVisible();
-  await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
-
-  await page.getByRole("button", { name: "Retry" }).click();
-  expect(listCalls).toBeGreaterThanOrEqual(2);
-  await page.getByRole("button", { name: "Load more engagements" }).click();
-  await expect(page.getByRole("button", { name: /Prior Q4 engagement/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "January sample", level: 1 })).toBeVisible();
 
   // Export a signed handoff package from its panel, then revoke while retaining operator read-only inspection
   await page.getByRole("button", { name: "Export handoff" }).focus();
@@ -378,6 +372,15 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+
+  // Return to the register via Breadcrumbs: handles list refresh failure, retries, and pages with Pagination
+  await page.getByRole("navigation", { name: "Audit engagement navigation" }).getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  expect(listCalls).toBeGreaterThanOrEqual(2);
+  const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
+  await pager.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
 });
 
 test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
@@ -596,14 +599,14 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
   // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
   const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
-  await expect(selectedEvidence.getByRole("button", { name: "Production change approval", exact: true })).toBeVisible();
-  await expect(selectedEvidence.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
-  await expect(selectedEvidence.getByRole("button", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);
+  await expect(selectedEvidence.getByRole("link", { name: "Production change approval", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("link", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);
   // The receipt shows its digest the way the report panel does: shortened, with a copy button.
   await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
   await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
@@ -618,38 +621,41 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata
-  await page.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true }).click();
+  await selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
 
-  // Disposition retry keeps same requestId, rotates on input change, and retires form immediately before refresh
-  await page.getByLabel("Disposition rationale").fill("First rationale");
-  await page.getByRole("button", { name: "Record disposition" }).click();
-  await expect(page.getByText("Could not record disposition. Try again.")).toBeVisible();
-  await page.getByLabel("Disposition rationale").fill("Verified pinned external report.");
-  await page.getByRole("button", { name: "Record disposition" }).click();
+  // Disposition retry keeps same requestId, rotates on input change, and retires drawer immediately before refresh
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await dispDrawer.getByLabel("Disposition rationale").fill("First rationale");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(dispDrawer.getByText("Could not record disposition. Try again.")).toBeVisible();
+  await dispDrawer.getByLabel("Disposition rationale").fill("Verified pinned external report.");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   expect(feedbackPosts).toHaveLength(2);
   expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
 
-  // Committed disposition form is immediately retired even though GET /feedback refresh failed
+  // Committed disposition drawer closes immediately even though GET /feedback refresh failed
+  await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Record another disposition" })).toBeVisible();
   await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
   // Feedback pagination
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
-  // The ledger names each item by the same title.
+  // The ledger names each item by the same title, with row actions in MoreMenu.
   const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
-  await expect(ledger).toContainText("Item: External report · External API penetration test, revision 1");
-  await expect(ledger).toContainText("Item: Production change approval");
+  await expect(ledger).toContainText("External report · External API penetration test, revision 1");
+  await expect(ledger).toContainText("Production change approval");
   await expect(ledger).not.toContainText("check-1");
   await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
-  await page.getByRole("button", { name: "Open thread 10" }).click();
+  await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
+  await page.getByRole("menuitem", { name: "Open thread 10" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
   await page.getByRole("button", { name: "Load older replies" }).click();
   await expect(page.getByText("Checking test harness logs.")).toBeVisible();
@@ -663,19 +669,9 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 
-  // Narrow viewport back-to-engagements focus restore
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    const backButton = page.getByRole("button", { name: "Back to engagements" });
-    await expect(backButton).toBeVisible();
-    const box = await backButton.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    await backButton.click();
-    await expect(page.getByRole("button", { name: /January audit/ })).toBeFocused();
-  }
-
   // Revocation while open -> clears stale detail and displays clean unavailable state
   revoked = true;
-  await page.getByRole("button", { name: /January audit/ }).click();
+  await page.reload();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(page.getByText("Production change approval")).toHaveCount(0);
   expect(forbiddenCalls).toBe(0);
@@ -742,7 +738,7 @@ test("shows a reviewer with nothing assigned one empty state and no empty list",
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Engagements", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Create engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
   await expectAccessible(page);
 });
 
@@ -766,6 +762,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
   const holdRefresh = new Promise<void>((resolve) => { release = resolve; });
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await routeContinuity(page, reviewerScope);
   await page.route("**/api/audit-engagements", async (route) => {
     if (narrowedScope) await holdRefresh;
     await route.fulfill({
@@ -775,24 +772,35 @@ test("withholds cached engagements until the new same-session scope is loaded", 
   await page.route("**/api/audit-engagements/eng-permitted", (route) => route.fulfill({
     json: { access: reviewerScope, engagement: permitted, selections: [] },
   }));
-  await page.route("**/api/audit-engagements/eng-permitted/feedback", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements/eng-permitted/feedback*", (route) => route.fulfill({
     json: { access: reviewerScope, entries: [], nextBefore: null },
   }));
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: /Revoked engagement/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Revoked engagement", exact: true })).toBeVisible();
   narrowedScope = true;
 
+  const detailRequest = page.waitForRequest((candidate) => new URL(candidate.url()).pathname === "/api/audit-engagements/eng-permitted");
+  await page.getByRole("link", { name: "Permitted engagement", exact: true }).click();
+  await detailRequest;
+  await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
+
+  const listRefreshRequest = page.waitForRequest((candidate) => new URL(candidate.url()).pathname === "/api/audit-engagements");
+  const listRefreshResponse = page.waitForResponse((candidate) => new URL(candidate.url()).pathname === "/api/audit-engagements");
   try {
-    const request = page.waitForRequest((candidate) => new URL(candidate.url()).pathname === "/api/audit-engagements");
-    await page.getByRole("button", { name: /Permitted engagement/ }).click();
-    await request;
-    await expect(page.getByText("Loading audit engagements", { exact: true })).toBeAttached();
+    await page
+      .getByRole("navigation", { name: "Audit engagement navigation" })
+      .getByRole("link", { name: "Audit engagements", exact: true })
+      .click();
+    await listRefreshRequest;
     await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toHaveCount(1);
   } finally {
     release();
   }
 
+  const refresh = await listRefreshResponse;
+  expect(refresh.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
   await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
 });
@@ -853,4 +861,273 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await page.waitForTimeout(300);
   expect(evidenceCalls).toBe(2);
   expect(detailCalls).toBe(settledDetailCalls + 1);
+});
+
+test("in-record evidence, GitHub sample, and follow-up navigation keeps the engagement mounted without header flash or detail refetch", async ({ page }) => {
+  const engagement = {
+    id: "eng-inrecord",
+    workspaceId: operatorAccess.workspaceId,
+    title: "Q1 SOC 2 audit",
+    ...releasedTeam,
+    periodFrom: "2026-01-10",
+    periodUntil: "2026-01-20",
+    createdByMemberId: operatorAccess.memberId,
+    createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  const githubWindowSample = {
+    window: {
+      collectionRunId: "18",
+      installationId: "991234",
+      repositoryId: "770011",
+      windowFrom: "2026-01-12T00:00:00Z",
+      windowUntil: "2026-01-13T00:00:00Z",
+      recordedAt: "2026-01-14T12:00:00Z",
+      populationCount: 2,
+      sourceCoverage: "complete",
+    },
+    samples: [{ checkId: "check-1", evidenceRevisionDigest: digestA }],
+  };
+  const followUp = {
+    id: "10",
+    kind: "follow_up",
+    selection: { kind: "report", findingId: "finding-1", reportId: "report-1" },
+    followUpId: null,
+    disposition: null,
+    message: "Confirm scope of external report.",
+    authorMemberId: "auditor",
+    authorDisplayName: "Daniel Okafor",
+    authorRole: "reviewer",
+    recordedAt: "2026-01-15T11:00:00Z",
+  };
+
+  let detailCalls = 0;
+  let trackingNav = false;
+  let sessionCallsAfterOpen = 0;
+
+  await page.route("**/api/session", async (route) => {
+    if (trackingNav) {
+      sessionCallsAfterOpen += 1;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    await route.fulfill({ json: operatorAccess });
+  });
+  await routeContinuity(page, operatorAccess);
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-inrecord", (route) => {
+    detailCalls += 1;
+    return route.fulfill({
+      json: {
+        access: operatorAccess,
+        engagement,
+        reviewers: [],
+        selections: [pinnedCheck, pinnedReport],
+        reviewSummary: { accepted: 0, waitingForReview: 2, flagged: 0 },
+        githubWindowSample,
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-inrecord/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      evidenceRevisionDigest: digestA,
+      captureDigest: null,
+      evidence: sampleCheck,
+      exception: null,
+      coveredBy: null,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-inrecord/findings/finding-1/reports/report-1", (route) => route.fulfill({
+    json: { access: operatorAccess, report: inPeriodReport },
+  }));
+  await page.route("**/api/audit-engagements/eng-inrecord/feedback/10*", (route) => route.fulfill({
+    json: { access: operatorAccess, followUp, resolved: false, entries: [], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-inrecord/feedback*", (route) => route.fulfill({
+    json: { access: operatorAccess, entries: [followUp], nextBefore: null },
+  }));
+
+  await page.goto("/audit-engagements?engagement=eng-inrecord");
+  await expect(page.getByRole("heading", { name: engagement.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
+
+  const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
+  await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+
+  const initialDetailCalls = detailCalls;
+  trackingNav = true;
+
+  await page.evaluate(() => {
+    type FlashProbe = {
+      registerHeader: boolean;
+      newEngagement: boolean;
+      listSkeleton: boolean;
+      disconnect: () => void;
+    };
+    const probe: FlashProbe = {
+      registerHeader: false,
+      newEngagement: false,
+      listSkeleton: false,
+      disconnect: () => {},
+    };
+    const scan = () => {
+      for (const h1 of document.querySelectorAll("h1")) {
+        if (h1.textContent?.trim() === "Audit engagements") probe.registerHeader = true;
+      }
+      for (const button of document.querySelectorAll("button")) {
+        if (button.textContent?.trim() === "New engagement") probe.newEngagement = true;
+      }
+      for (const status of document.querySelectorAll("[role='status']")) {
+        if (status.textContent?.trim() === "Verifying workspace access") probe.listSkeleton = true;
+      }
+    };
+    const observer = new MutationObserver(scan);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    probe.disconnect = () => observer.disconnect();
+    (globalThis as { __inrecordProbe?: FlashProbe }).__inrecordProbe = probe;
+  });
+
+  // 1. Switch pinned items via Selected evidence link.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
+  await selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  expect(detailCalls).toBe(initialDetailCalls);
+  expect(sessionCallsAfterOpen).toBe(0);
+
+  // 2. Inspect sampled GitHub check from Pinned GitHub collection window.
+  await ghWindow.getByRole("button", { name: "Inspect sample Production change approval", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
+  await expect(selectedEvidence.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeFocused();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "check");
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  expect(detailCalls).toBe(initialDetailCalls);
+  expect(sessionCallsAfterOpen).toBe(0);
+
+  // 3. Browser Back between pinned items of the same open engagement.
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  expect(detailCalls).toBe(initialDetailCalls);
+  expect(sessionCallsAfterOpen).toBe(0);
+
+  // 4. Open follow-up thread from the feedback ledger.
+  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
+  await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("followUp") === "10");
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  expect(detailCalls).toBe(initialDetailCalls);
+  expect(sessionCallsAfterOpen).toBe(0);
+
+  // 5. Close follow-up thread.
+  await page.getByRole("button", { name: "Close thread", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Follow-up thread" })).toHaveCount(0);
+  await expect(page).toHaveURL((url) => !url.searchParams.has("followUp"));
+  await expect(ghWindow.getByText("18", { exact: true })).toBeVisible();
+  expect(detailCalls).toBe(initialDetailCalls);
+  expect(sessionCallsAfterOpen).toBe(0);
+
+  const observed = await page.evaluate(() => {
+    const probe = (globalThis as {
+      __inrecordProbe?: {
+        registerHeader: boolean;
+        newEngagement: boolean;
+        listSkeleton: boolean;
+        disconnect: () => void;
+      };
+    }).__inrecordProbe;
+    probe?.disconnect();
+    return {
+      registerHeader: probe?.registerHeader ?? false,
+      newEngagement: probe?.newEngagement ?? false,
+      listSkeleton: probe?.listSkeleton ?? false,
+    };
+  });
+  expect(observed).toEqual({ registerHeader: false, newEngagement: false, listSkeleton: false });
+});
+
+test("shows a record-shaped loading skeleton without register header flash while verifying access into an engagement record", async ({ page }) => {
+  const engagement = {
+    id: "eng-record-skeleton",
+    workspaceId: operatorAccess.workspaceId,
+    title: "FY2026 SOC 2 Type II",
+    ...releasedTeam,
+    periodFrom: "2026-01-10",
+    periodUntil: "2026-01-20",
+    createdByMemberId: operatorAccess.memberId,
+    createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+
+  let holdSession = false;
+  let markSessionStarted = () => {};
+  const sessionStarted = new Promise<void>((resolve) => { markSessionStarted = resolve; });
+  let releaseSession = () => {};
+  const sessionGate = new Promise<void>((resolve) => { releaseSession = resolve; });
+
+  await page.route("**/api/session", async (route) => {
+    if (holdSession) {
+      markSessionStarted();
+      await sessionGate;
+    }
+    await route.fulfill({ json: operatorAccess });
+  });
+  await routeContinuity(page, operatorAccess);
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-record-skeleton", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      engagement,
+      reviewers: [],
+      selections: [pinnedCheck],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-record-skeleton/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      evidenceRevisionDigest: digestA,
+      captureDigest: null,
+      evidence: sampleCheck,
+      exception: null,
+      coveredBy: null,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-record-skeleton/feedback*", (route) => route.fulfill({
+    json: { access: operatorAccess, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/audit-engagements");
+  await page.getByRole("table", { name: "Engagements" }).getByRole("link", { name: engagement.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: engagement.title });
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
+
+  holdSession = true;
+  try {
+    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+    await sessionStarted;
+    await expect(page.getByRole("navigation", { name: "Audit engagement navigation" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Verifying engagement access" })).toHaveCount(1);
+    await expect(page.locator("[aria-busy='true']")).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Verifying workspace access" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Audit engagements", level: 1 })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
+  } finally {
+    releaseSession();
+  }
+
+  await expect(page.getByRole("heading", { name: engagement.title, level: 1 })).toBeVisible();
 });

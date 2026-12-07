@@ -3785,6 +3785,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicTrustCenter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/documents/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadPublicTrustCenterDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -3907,6 +3939,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["recordRemediationFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remediations/{id}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendBackRemediationFix"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4066,6 +4114,70 @@ export interface paths {
         };
         get?: never;
         put: operations["changeTestSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTrustCenter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishTrustCenterDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/documents/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawTrustCenterDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateTrustCenterSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8250,6 +8362,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
+            latestOutcome?: null | components["schemas"]["ReportOutcome"];
             /** @description The remediation owner by display name. */
             remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
@@ -9066,7 +9179,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "fixed" | "verified";
+        HistoryKind: "assigned" | "fixed" | "returned" | "verified";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -10978,6 +11091,39 @@ export interface components {
             controlRevision: number;
             prowlerEvidenceId: string;
         };
+        /**
+         * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
+         *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+         */
+        PublicSubprocessor: {
+            name: string;
+            processingRole: components["schemas"]["ProcessingRole"];
+            status: components["schemas"]["VendorStatus"];
+        };
+        /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
+        PublicTrustCenter: {
+            documents: components["schemas"]["PublicTrustCenterDocument"][];
+            slug: string;
+            subprocessors: components["schemas"]["PublicSubprocessor"][];
+            subprocessorsEnabled: boolean;
+            summary: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        /** @description One currently published document as anonymous Trust Center visitors see it. */
+        PublicTrustCenterDocument: {
+            contentType: string;
+            downloadPath: string;
+            fileName: string;
+            id: string;
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            summary: string | null;
+            title: string;
+        };
         PublishPolicy: {
             /**
              * Format: date
@@ -10991,6 +11137,22 @@ export interface components {
              */
             nextReviewOn?: string | null;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description Request body to publish an existing workspace evidence document on the Trust Center. */
+        PublishTrustCenterDocument: {
+            documentId: string;
+            memberId: string;
+            /** @description Optional public description shown alongside the document, up to 2,000 characters. */
+            publicSummary?: string | null;
+            /** @description Public display title, up to 160 characters; defaults to the evidence document's title. */
+            publicTitle?: string | null;
+            requestId: string;
+            /**
+             * Format: int32
+             * @description Specific evidence document version to publish; defaults to the document's latest version.
+             */
+            version?: number | null;
             workspaceId: string;
         };
         PushResult: {
@@ -11383,8 +11545,9 @@ export interface components {
             /** Format: date */
             dueOn?: string | null;
             dueReason?: string | null;
+            fixDocument?: null | components["schemas"]["FixDocument"];
             kind: components["schemas"]["HistoryKind"];
-            /** @description On a closure by decision: the note recorded with it. */
+            /** @description On a returned fix or a closure by decision: the reason or note recorded with it. */
             note?: string | null;
             owner?: null | components["schemas"]["RemediationPerson"];
             /** Format: date-time */
@@ -12582,6 +12745,12 @@ export interface components {
             ruleTitle: string;
             tokenName: string;
         };
+        SendBackRemediationFix: {
+            memberId: string;
+            /** @description Why the recorded fix is sent back to the assignee, up to 2,000 characters. */
+            reason: string;
+            workspaceId: string;
+        };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
@@ -13377,6 +13546,66 @@ export interface components {
             access: components["schemas"]["Member"];
             link: components["schemas"]["TreatmentControlLink"];
         };
+        /** @description One Trust Center disclosure record for an evidence document version, as operators see it. */
+        TrustCenterDocument: {
+            contentType: string;
+            /** @description SHA-256 frozen when the version was published, prefixed with `sha256:`. */
+            digest: string;
+            documentId: string;
+            documentTitle: string;
+            /** Format: int32 */
+            documentVersion: number;
+            fileName: string;
+            id: string;
+            publicSummary: string | null;
+            publicTitle: string;
+            /** Format: date-time */
+            publishedAt: string;
+            publishedBy: components["schemas"]["PersonRef"];
+            /** Format: int64 */
+            sizeBytes: number;
+            status: components["schemas"]["TrustCenterDocumentStatus"];
+            /** Format: date-time */
+            withdrawnAt: string | null;
+            withdrawnBy: null | components["schemas"]["PersonRef"];
+        };
+        /** @description Response after publishing or withdrawing a Trust Center document. */
+        TrustCenterDocumentResponse: {
+            access: components["schemas"]["Member"];
+            document: components["schemas"]["TrustCenterDocument"];
+        };
+        /**
+         * @description Whether a Trust Center document publication is currently served publicly.
+         * @enum {string}
+         */
+        TrustCenterDocumentStatus: "published" | "withdrawn";
+        /** @description Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview. */
+        TrustCenterOverview: {
+            access: components["schemas"]["Member"];
+            documentStorageAvailable: boolean;
+            documents: components["schemas"]["TrustCenterDocument"][];
+            /** Format: int64 */
+            publishedCount: number;
+            settings: components["schemas"]["TrustCenterSettings"];
+            subprocessors: components["schemas"]["PublicSubprocessor"][];
+            /** Format: int64 */
+            withdrawnCount: number;
+        };
+        /** @description Workspace Trust Center display and subprocessor publication settings. */
+        TrustCenterSettings: {
+            slug: string;
+            subprocessorsEnabled: boolean;
+            summary: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+        };
+        /** @description Response after updating Trust Center settings. */
+        TrustCenterSettingsResponse: {
+            access: components["schemas"]["Member"];
+            settings: components["schemas"]["TrustCenterSettings"];
+        };
         /**
          * @description A policy an active framework's pack lists whose starter control the workspace has not
          *     adopted, including one it declined when the control was offered.
@@ -13427,6 +13656,16 @@ export interface components {
              * @description Months between reviews; used for the next review date when an approval does not give one.
              */
             reviewIntervalMonths?: number | null;
+            workspaceId: string;
+        };
+        /** @description Request body to update Trust Center display settings and toggle the subprocessor list. */
+        UpdateTrustCenterSettings: {
+            memberId: string;
+            subprocessorsEnabled: boolean;
+            /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
+            summary?: string | null;
+            /** @description Public Trust Center heading, up to 160 characters; omitted preserves the current title. */
+            title?: string | null;
             workspaceId: string;
         };
         /** @description A file a token uploaded, and where it went. */
@@ -13760,6 +13999,11 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        /** @description Request body to withdraw a published Trust Center document immediately. */
+        WithdrawTrustCenterDocument: {
+            memberId: string;
+            workspaceId: string;
+        };
         WithdrawnDocumentVersion: {
             access: components["schemas"]["Member"];
             selection: components["schemas"]["SelectedDocumentVersion"];
@@ -19512,6 +19756,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The GitHub connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub rate limited the listing */
             429: {
                 headers: {
@@ -19890,6 +20143,15 @@ export interface operations {
             };
             /** @description No connection in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GitHub connector is disconnected */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21024,7 +21286,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Which selected resources the current credential reaches and which permissions are missing */
+            /** @description Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34345,6 +34607,99 @@ export interface operations {
             };
         };
     };
+    getPublicTrustCenter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public Trust Center view with currently published documents and, when enabled, the read-only subprocessor list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTrustCenter"];
+                };
+            };
+            /** @description Trust Center not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadPublicTrustCenterDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+                /** @description Published Trust Center document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published document bytes as an attachment, verified against the frozen digest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Published document not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match the frozen digest */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -35029,7 +35384,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload */
+            /** @description The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35092,7 +35447,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
+            /** @description Fix recorded or replaced with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -35137,7 +35492,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix) */
+            /** @description The source closes only by a later complete passing run, the task was already verified with other evidence, or the member is not the task's assignee (who records the fix) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35147,6 +35502,87 @@ export interface operations {
                 };
             };
             /** @description Fix could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendBackRemediationFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendBackRemediationFix"];
+            };
+        };
+        responses: {
+            /** @description The recorded fix sent back with its reason; the task returns to open while history keeps the returned fix */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request or a missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No fix is recorded yet, the task is already verified, or the source closes by a passing run or a decision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Send-back could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -36073,6 +36509,290 @@ export interface operations {
                 };
             };
             /** @description The setting could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTrustCenter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trust Center settings, published and withdrawn document history, and live subprocessor preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterOverview"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishTrustCenterDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTrustCenterDocument"];
+            };
+        };
+        responses: {
+            /** @description Original publication for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterDocumentResponse"];
+                };
+            };
+            /** @description Document version published on the Trust Center and recorded in Activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterDocumentResponse"];
+                };
+            };
+            /** @description Invalid publication request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different inputs, or this document version is already published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be published */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawTrustCenterDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Published Trust Center document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawTrustCenterDocument"];
+            };
+        };
+        responses: {
+            /** @description Document withdrawn immediately from public Trust Center access and recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterDocumentResponse"];
+                };
+            };
+            /** @description Invalid withdrawal request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Published Trust Center document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be withdrawn */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateTrustCenterSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTrustCenterSettings"];
+            };
+        };
+        responses: {
+            /** @description Trust Center settings updated and recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterSettingsResponse"];
+                };
+            };
+            /** @description Invalid Trust Center settings */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center settings could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

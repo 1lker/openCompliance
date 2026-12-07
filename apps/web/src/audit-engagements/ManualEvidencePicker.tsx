@@ -1,19 +1,20 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
-import type { SelectedManualEvidence } from "./types";
+import type { PeriodRecord, SelectedManualEvidence } from "./types";
 import { useManualEvidenceCandidates } from "./useManualEvidenceCandidates";
 import { usePeriodPreview } from "./usePeriodPreview";
-import type { PeriodRecord } from "./types";
 
 export default function ManualEvidencePicker({
   access,
@@ -34,6 +35,7 @@ export default function ManualEvidencePicker({
   onPin: (item: SelectedManualEvidence) => void;
   onAuthFailure: (failure?: ApiError) => void;
 }) {
+  const narrow = useIsNarrow();
   const candidates = useManualEvidenceCandidates(access, onAuthFailure);
   const [inspect, setInspect] = useState<ManualEvidence>();
   const control = candidates.selectedControl;
@@ -49,7 +51,7 @@ export default function ManualEvidencePicker({
     && !selected.some(({ selection }) => selection.controlId === control?.id && selection.manualEvidenceId === item.id);
 
   return (
-    <VStack as="section" aria-label="Manual evidence choices" gap={3} className="engagements-subpanel">
+    <VStack as="section" aria-label="Manual evidence choices" gap={3}>
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
       {candidates.loadingControls && <Spinner label="Loading controls" />}
       {candidates.controlsError && (
@@ -59,22 +61,35 @@ export default function ManualEvidencePicker({
       {!candidates.loadingControls && candidates.controls?.controls.length === 0 && (
         <Text as="p" color="secondary">No controls are available.</Text>
       )}
-      {candidates.controls?.controls.map((item) => (
-        <HStack key={item.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
-          <Text weight="semibold">{item.title}</Text>
-          <Button
-            label={`Browse manual evidence for ${item.title}`}
-            variant="secondary"
-            className="engagements-touch-action"
-            aria-current={control?.id === item.id ? "true" : undefined}
-            isDisabled={disabled}
-            onClick={() => { setInspect(undefined); void candidates.loadRecords(item); }}
-          />
-        </HStack>
-      ))}
+      {candidates.controls && candidates.controls.controls.length > 0 && (
+        <VStack gap={0}>
+          {candidates.controls.controls.map((item, index) => (
+            <Fragment key={item.id}>
+              {index > 0 && <Divider />}
+              <VStack gap={2} className="engagements-picker-row">
+                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+                  <Text weight="semibold">{item.title}</Text>
+                  <Button
+                    label={`Browse manual evidence for ${item.title}`}
+                    variant="secondary"
+                    className="engagements-wrap-action"
+                    width={narrow ? "100%" : undefined}
+                    aria-current={control?.id === item.id ? "true" : undefined}
+                    isDisabled={disabled}
+                    onClick={() => { setInspect(undefined); void candidates.loadRecords(item); }}
+                  />
+                </HStack>
+              </VStack>
+            </Fragment>
+          ))}
+        </VStack>
+      )}
       {candidates.controls?.nextBefore && !candidates.controlsError && (
-        <Button label="Load older controls" variant="secondary" isDisabled={disabled || candidates.loadingControls}
-          onClick={() => void candidates.loadControls(candidates.controls?.nextBefore)} />
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load older controls" variant="secondary" width={narrow ? "100%" : undefined}
+            isDisabled={disabled || candidates.loadingControls}
+            onClick={() => void candidates.loadControls(candidates.controls?.nextBefore)} />
+        </VStack>
       )}
       {candidates.loadingRecords && <Spinner label="Loading manual evidence" />}
       {candidates.recordsError && control && (
@@ -84,36 +99,54 @@ export default function ManualEvidencePicker({
       {!candidates.loadingRecords && candidates.records?.evidence.length === 0 && (
         <Text as="p" color="secondary">No manual evidence has been recorded for this control.</Text>
       )}
-      {candidates.records?.evidence.map((item) => (
-        <HStack key={item.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
-          <VStack gap={1}>
-            <Text weight="semibold">{item.title}</Text>
-            {preview.periodValid && <PeriodAnswerText answer={answerOf(item)} failed={preview.failed} />}
-          </VStack>
-          <Button label={`Review ${item.title}`} variant="secondary" className="engagements-touch-action"
-            isDisabled={!canPin(item)} onClick={() => setInspect(item)}
-            tooltip={preview.periodValid && !disabled ? reviewBlockedReason(answerOf(item), preview.failed) : undefined} />
-        </HStack>
-      ))}
+      {candidates.records && candidates.records.evidence.length > 0 && (
+        <VStack gap={0}>
+          {candidates.records.evidence.map((item, index) => (
+            <Fragment key={item.id}>
+              {index > 0 && <Divider />}
+              <VStack gap={2} className="engagements-picker-row">
+                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+                  <VStack gap={1}>
+                    <Text weight="semibold">{item.title}</Text>
+                    {preview.periodValid && <PeriodAnswerText answer={answerOf(item)} failed={preview.failed} />}
+                  </VStack>
+                  <Button label={`Review ${item.title}`} variant="secondary" className="engagements-wrap-action"
+                    width={narrow ? "100%" : undefined} isDisabled={!canPin(item)} onClick={() => setInspect(item)}
+                    tooltip={preview.periodValid && !disabled ? reviewBlockedReason(answerOf(item), preview.failed) : undefined} />
+                </HStack>
+              </VStack>
+            </Fragment>
+          ))}
+        </VStack>
+      )}
       {candidates.records?.nextBefore && !candidates.recordsError && control && (
-        <Button label="Load older manual evidence" variant="secondary" isDisabled={disabled || candidates.loadingRecords}
-          onClick={() => void candidates.loadRecords(control, candidates.records?.nextBefore)} />
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load older manual evidence" variant="secondary" width={narrow ? "100%" : undefined}
+            isDisabled={disabled || candidates.loadingRecords}
+            onClick={() => void candidates.loadRecords(control, candidates.records?.nextBefore)} />
+        </VStack>
       )}
       {inspect && control && (
-        <VStack as="section" aria-labelledby="pin-manual-evidence-heading" gap={3} className="engagements-card-surface">
-          <Heading level={4} id="pin-manual-evidence-heading">Confirm manual evidence</Heading>
-          <ManualEvidenceMetadata evidence={inspect} canDownload={access.role === "operator"} />
-          <Button
-            label="Pin manual evidence"
-            className="engagements-touch-action"
-            isDisabled={!canPin(inspect)}
-            onClick={() => {
-              if (!canPin(inspect)) return;
-              onPin({ selection: { controlId: control.id, manualEvidenceId: inspect.id }, evidence: inspect });
-              setInspect(undefined);
-            }}
-          />
-        </VStack>
+        <>
+          <Divider />
+          <VStack as="section" aria-labelledby="pin-manual-evidence-heading" gap={3}>
+            <Heading level={3} accessibilityLevel={3} id="pin-manual-evidence-heading">Confirm manual evidence</Heading>
+            <ManualEvidenceMetadata evidence={inspect} canDownload={access.role === "operator"} />
+            <VStack hAlign={narrow ? "stretch" : "start"}>
+              <Button
+                label="Pin manual evidence"
+                variant="secondary"
+                width={narrow ? "100%" : undefined}
+                isDisabled={!canPin(inspect)}
+                onClick={() => {
+                  if (!canPin(inspect)) return;
+                  onPin({ selection: { controlId: control.id, manualEvidenceId: inspect.id }, evidence: inspect });
+                  setInspect(undefined);
+                }}
+              />
+            </VStack>
+          </VStack>
+        </>
       )}
     </VStack>
   );

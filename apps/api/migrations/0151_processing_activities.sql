@@ -250,6 +250,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
     'oidc_policy_invalidated', 'sign_in_throttled',
+    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_settings_updated',
     'processing_activity_created', 'processing_activity_revised', 'processing_activity_reviewed',
     'processing_dpia_screened', 'processing_dpia_recorded', 'processing_register_exported',
     'audit_processing_export_selected', 'audit_processing_export_removed',

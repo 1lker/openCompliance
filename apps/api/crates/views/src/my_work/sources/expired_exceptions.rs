@@ -1,6 +1,6 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    control_register::member_admitted, needs_attention::EXPIRED_EXCEPTIONS,
+    control_register::member_admitted, needs_attention::expired_exceptions,
     route_guard::MANAGE_PROGRAM,
 };
 
@@ -24,8 +24,9 @@ fn items() -> String {
                 expired.check_id AS check_id,expired.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(expired.title,expired.check_id) AS title,NULL::text AS detail,
                 (expired.expires_at AT TIME ZONE 'UTC')::date AS due_on,NULL::date AS waiting_since
-         FROM ({EXPIRED_EXCEPTIONS}) expired
+         FROM ({expired}) expired
          WHERE expired.owner_member_id=$2 OR NOT {follows_up}",
+        expired = expired_exceptions("$10", "$11"),
         follows_up = member_admitted(MANAGE_PROGRAM),
     )
 }

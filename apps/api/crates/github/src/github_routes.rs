@@ -21,14 +21,15 @@ use crate::{
     access::{self, AccessPolicy, Member},
     api_error,
     config::setting,
+    connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
     github_approval::Outcome,
-    github_inventory::{Gate, reload_unreadable_key},
+    github_inventory::{self, Gate, reload_unreadable_key},
     github_repositories::{self, SelectedRepository},
     github_store,
     github_transport::{
-        AppCredentials, GitHubTransport, InstalledRepository, Repository, SourceError,
-        WindowCaptures, WindowSource,
+        AppCredentials, CaptureError, GitHubTransport, InstalledRepository, Repository,
+        SourceError, WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
 };
@@ -743,6 +744,7 @@ pub async fn status(
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
         (status = 404, description = "No connection in this scope", body = ApiError),
+        (status = 409, description = "The GitHub connector is disconnected", body = ApiError),
         (status = 429, description = "GitHub rate limited the verification", body = ApiError),
         (status = 502, description = "GitHub could not verify the configured repository or read scopes", body = ApiError),
         (status = 500, description = "The current session or recorded coverage could not be read", body = ApiError)
@@ -762,54 +764,205 @@ pub async fn verify(
         return Err(denied());
     }
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
-    let repository = connection
-        .repository()
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    let credentials = connection.credentials().map_err(source_error)?;
-    let observation_order = coverage::reserve_observation_order(&state.pool).await?;
-    let outcome = tokio::time::timeout(
-        Duration::from_secs(30),
-        connection
-            .transport
-            .verify_repository(&credentials, &repository),
-    )
-    .await;
+    {
+        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        if github_inventory::disconnected(&mut database, connection)
+            .await
+            .map_err(access::unavailable)?
+        {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+    }
+    if let Some(repository) = connection.repository() {
+        let observation_order = coverage::reserve_observation_order(&state.pool).await?;
+        let outcome = match connection.credentials() {
+            Ok(credentials) => tokio::time::timeout(
+                Duration::from_secs(30),
+                connection
+                    .transport
+                    .verify_repository(&credentials, &repository),
+            )
+            .await
+            .map_err(|_| None)
+            .and_then(|result| result.map_err(Some)),
+            Err(error) => Err(Some(error)),
+        };
 
-    // Recheck the operator before disclosing even a provider error.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let repository_id = outcome
-        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-        .map_err(source_error)?;
-    let coverage = coverage::record_observation(
-        &mut tx,
-        &state.access,
-        &member,
-        connection,
-        repository_id,
-        observation_order,
-    )
-    .await?;
-    // The first verification after the upgrade selects the bootstrap repository by its ID.
-    if let Some(name) = connection.bootstrap_name() {
-        github_repositories::select_at_upgrade(
+        // Recheck the operator before disclosing even a provider error or recording health.
+        let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+        access::require_same_member(&mut tx, &state, &headers, &member).await?;
+        if github_inventory::gate(&mut tx, connection)
+            .await
+            .map_err(access::unavailable)?
+            == Gate::Disconnected
+        {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+        let repository_id = match outcome {
+            Ok(repository_id) => repository_id,
+            Err(error) => {
+                let (change, failure) = match error {
+                    Some(error) => (github_inventory::source_health(error), source_error(error)),
+                    None => (
+                        github_inventory::timeout_health(),
+                        api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                    ),
+                };
+                github_inventory::record_health(&mut tx, &member.workspace_id, change)
+                    .await
+                    .map_err(access::unavailable)?;
+                tx.commit().await.map_err(access::unavailable)?;
+                return Err(failure);
+            }
+        };
+        let coverage = coverage::record_observation(
+            &mut tx,
+            &state.access,
+            &member,
+            connection,
+            repository_id,
+            observation_order,
+        )
+        .await?;
+        // The first verification after the upgrade selects the bootstrap repository by its ID.
+        if let Some(name) = connection.bootstrap_name() {
+            github_repositories::select_at_upgrade(
+                &mut tx,
+                &member.workspace_id,
+                connection.installation_id(),
+                repository_id,
+                &name,
+                Some(&member.member_id),
+            )
+            .await
+            .map_err(access::unavailable)?;
+        }
+        github_inventory::record_health(
             &mut tx,
             &member.workspace_id,
-            connection.installation_id(),
-            repository_id,
-            &name,
-            Some(&member.member_id),
+            github_inventory::verified_health(),
         )
         .await
         .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok(Json(ConnectionVerification {
+            workspace_id: member.workspace_id,
+            member_id: member.member_id,
+            reachability: Reachability::Reachable,
+            coverage,
+        }));
     }
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(ConnectionVerification {
-        workspace_id: member.workspace_id,
-        member_id: member.member_id,
-        reachability: Reachability::Reachable,
-        coverage,
-    }))
+
+    // Without the legacy bootstrap repository setting, verify every selected repository or, when
+    // none is selected yet, the installation itself.
+    let selected = {
+        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        github_repositories::selected(
+            &mut database,
+            &member.workspace_id,
+            connection.installation_id(),
+        )
+        .await
+        .map_err(access::unavailable)?
+    };
+    let outcome = match connection.credentials() {
+        Err(error) => Err((github_inventory::source_health(error), source_error(error))),
+        Ok(credentials) if selected.is_empty() => {
+            match tokio::time::timeout(
+                Duration::from_secs(30),
+                connection.transport.list_installation(&credentials),
+            )
+            .await
+            {
+                Ok(Ok(_)) => Ok(()),
+                Ok(Err(error)) => {
+                    Err((github_inventory::source_health(error), source_error(error)))
+                }
+                Err(_) => Err((
+                    github_inventory::timeout_health(),
+                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                )),
+            }
+        }
+        Ok(credentials) => {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+            let mut reached = false;
+            let mut errors = Vec::new();
+            let mut timed_out = false;
+            for repository in &selected {
+                match tokio::time::timeout_at(
+                    deadline,
+                    connection
+                        .transport
+                        .verify_selected(&credentials, repository.id),
+                )
+                .await
+                {
+                    Ok(Ok(())) => reached = true,
+                    Ok(Err(error)) => errors.push(error),
+                    Err(_) => {
+                        timed_out = true;
+                        errors.push(SourceError::Unavailable);
+                        break;
+                    }
+                }
+            }
+            if errors.is_empty() {
+                Ok(())
+            } else {
+                let change = github_inventory::probe_health(&errors, reached);
+                let failure =
+                    if timed_out && errors.iter().all(|err| *err == SourceError::Unavailable) {
+                        api_error(StatusCode::BAD_GATEWAY, "source_timeout")
+                    } else {
+                        source_error(github_inventory::worst_source_error(&errors))
+                    };
+                Err((change, failure))
+            }
+        }
+    };
+
+    // Recheck the operator before disclosing even a provider error or recording health.
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if github_inventory::gate(&mut tx, connection)
+        .await
+        .map_err(access::unavailable)?
+        == Gate::Disconnected
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    match outcome {
+        Ok(()) => {
+            github_inventory::record_health(
+                &mut tx,
+                &member.workspace_id,
+                github_inventory::verified_health(),
+            )
+            .await
+            .map_err(access::unavailable)?;
+            let coverage = coverage::selected_coverage(
+                &mut tx,
+                &member.workspace_id,
+                connection.installation_id(),
+            )
+            .await?;
+            tx.commit().await.map_err(access::unavailable)?;
+            Ok(Json(ConnectionVerification {
+                workspace_id: member.workspace_id,
+                member_id: member.member_id,
+                reachability: Reachability::Reachable,
+                coverage,
+            }))
+        }
+        Err((change, failure)) => {
+            github_inventory::record_health(&mut tx, &member.workspace_id, change)
+                .await
+                .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            Err(failure)
+        }
+    }
 }
 
 #[utoipa::path(
@@ -848,37 +1001,85 @@ pub async fn capture(
     )
     .await?;
     may_collect(&state.pool, connection, &target).await?;
-    let credentials = connection.credentials().map_err(source_error)?;
-    let (captured, full_name) = tokio::time::timeout(Duration::from_secs(30), async {
-        match &target {
-            Target::Bootstrap => {
-                let repository = connection.repository().ok_or(SourceError::Configuration)?;
-                let full_name = format!("{}/{}", repository.owner, repository.name);
-                let captured = connection
-                    .transport
-                    .capture(&credentials, repository, number)
-                    .await?;
-                Ok((captured, full_name))
+    let upstream = match connection.credentials() {
+        Ok(credentials) => tokio::time::timeout(Duration::from_secs(30), async {
+            match &target {
+                Target::Bootstrap => {
+                    let repository = connection
+                        .repository()
+                        .ok_or(CaptureError::Source(SourceError::Configuration))?;
+                    let full_name = format!("{}/{}", repository.owner, repository.name);
+                    let captured = connection
+                        .transport
+                        .capture(&credentials, repository, number)
+                        .await?;
+                    Ok((captured, full_name))
+                }
+                Target::Selected(selected) => {
+                    let source = connection
+                        .prepare_selected(selected.id)
+                        .await
+                        .map_err(CaptureError::Source)?;
+                    let captured = connection.transport.capture_from(&source, number).await?;
+                    Ok((captured, source.full_name().to_owned()))
+                }
             }
-            Target::Selected(selected) => {
-                let source = connection.prepare_selected(selected.id).await?;
-                let captured = connection.transport.capture_from(&source, number).await?;
-                Ok((captured, source.full_name().to_owned()))
-            }
-        }
-    })
-    .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(source_error)?;
-    let (owner, name) = full_name
-        .split_once('/')
-        .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
-    let repository = Repository { owner, name };
+        })
+        .await
+        .map_err(|_| None)
+        .and_then(|result: Result<_, CaptureError>| result.map_err(Some)),
+        Err(error) => Err(Some(CaptureError::Source(error))),
+    };
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
+    let (captured, full_name) = match upstream {
+        Ok(result) => result,
+        Err(Some(CaptureError::PullRequestNotFound)) => {
+            return Err(source_error(SourceError::ScopeDenied));
+        }
+        Err(Some(CaptureError::Source(error))) => {
+            github_inventory::record_health(
+                &mut tx,
+                &member.workspace_id,
+                github_inventory::source_health(error),
+            )
+            .await
+            .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(source_error(error));
+        }
+        Err(None) => {
+            github_inventory::record_health(
+                &mut tx,
+                &member.workspace_id,
+                github_inventory::timeout_health(),
+            )
+            .await
+            .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(api_error(StatusCode::BAD_GATEWAY, "source_timeout"));
+        }
+    };
+    let Some((owner, name)) = full_name.split_once('/') else {
+        github_inventory::record_health(
+            &mut tx,
+            &member.workspace_id,
+            github_inventory::source_health(SourceError::InvalidResponse),
+        )
+        .await
+        .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Err(source_error(SourceError::InvalidResponse));
+    };
+    let repository = Repository { owner, name };
+    let partial_errors: Vec<SourceError> = [captured.review_failure, captured.dismissal_failure]
+        .into_iter()
+        .flatten()
+        .collect();
+    let health_change = github_inventory::partial_source_health(&partial_errors);
     let stored = github_store::store_capture(
         &mut tx,
         state.evidence_store.as_ref(),
@@ -889,6 +1090,9 @@ pub async fn capture(
     )
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "capture_unavailable"))?;
+    github_inventory::record_health(&mut tx, &member.workspace_id, health_change)
+        .await
+        .map_err(access::unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -992,13 +1196,30 @@ pub async fn capture_window(
         }
     })
     .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(source_error)?;
-    let full_name = prepared.full_name().to_owned();
+    .map_err(|_| None)
+    .and_then(|result| result.map_err(Some));
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            let (change, failure) = match error {
+                Some(error) => (github_inventory::source_health(error), source_error(error)),
+                None => (
+                    github_inventory::timeout_health(),
+                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                ),
+            };
+            github_inventory::record_health(&mut tx, &member.workspace_id, change)
+                .await
+                .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(failure);
+        }
+    };
+    let full_name = prepared.full_name().to_owned();
     if backfill
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
@@ -1028,15 +1249,40 @@ pub async fn capture_window(
         connection.capture_window(prepared, payload.from, payload.until),
     )
     .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(source_error)?;
-    let (owner, name) = full_name
-        .split_once('/')
-        .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
-    let repository = Repository { owner, name };
+    .map_err(|_| None)
+    .and_then(|result| result.map_err(Some));
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            let (change, failure) = match error {
+                Some(error) => (github_inventory::source_health(error), source_error(error)),
+                None => (
+                    github_inventory::timeout_health(),
+                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                ),
+            };
+            github_inventory::record_health(&mut tx, &member.workspace_id, change)
+                .await
+                .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(failure);
+        }
+    };
+    let Some((owner, name)) = full_name.split_once('/') else {
+        github_inventory::record_health(
+            &mut tx,
+            &member.workspace_id,
+            github_inventory::source_health(SourceError::InvalidResponse),
+        )
+        .await
+        .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Err(source_error(SourceError::InvalidResponse));
+    };
+    let repository = Repository { owner, name };
     let outcome = github_window_store::record(
         &mut tx,
         state.evidence_store.as_ref(),
@@ -1122,6 +1368,14 @@ async fn finish_window(
     member: &Member,
     outcome: WindowOutcome,
 ) -> Result<WindowReply, ApiFailure> {
+    let reason = outcome.failure.map(|error| source_status(error).1);
+    let mut health_change = github_inventory::run_health(outcome.complete, reason);
+    if !outcome.complete && outcome.captured > 0 && health_change.state == HealthState::Revoked {
+        health_change.state = HealthState::Degraded;
+    }
+    github_inventory::record_health(&mut tx, &member.workspace_id, health_change)
+        .await
+        .map_err(access::unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -1142,7 +1396,7 @@ async fn finish_window(
             },
             checkpoint: outcome.checkpoint,
             captured: outcome.captured,
-            reason: outcome.failure.map(|error| source_status(error).1),
+            reason,
         })),
     ))
 }

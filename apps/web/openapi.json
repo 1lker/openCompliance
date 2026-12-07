@@ -7074,6 +7074,16 @@
               }
             }
           },
+          "409": {
+            "description": "The GitHub connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited the listing",
             "content": {
@@ -7510,6 +7520,16 @@
           },
           "404": {
             "description": "No connection in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The GitHub connector is disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -8769,7 +8789,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Which selected resources the current credential reaches and which permissions are missing",
+            "description": "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected",
             "content": {
               "application/json": {
                 "schema": {
@@ -25659,6 +25679,134 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/public/trust-center/{slug}": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getPublicTrustCenter",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public Trust Center view with currently published documents and, when enabled, the read-only subprocessor list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTrustCenter"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trust Center not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Trust Center could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/documents/{id}/download": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "downloadPublicTrustCenterDocument",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published Trust Center document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The published document bytes as an attachment, verified against the frozen digest",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the frozen digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -26563,7 +26711,7 @@
             }
           },
           "409": {
-            "description": "The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload",
+            "description": "The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload",
             "content": {
               "application/json": {
                 "schema": {
@@ -26645,7 +26793,7 @@
         },
         "responses": {
           "200": {
-            "description": "Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it",
+            "description": "Fix recorded or replaced with its evidence document, or replayed with the same version; the task stays open until program management verifies it",
             "content": {
               "application/json": {
                 "schema": {
@@ -26695,7 +26843,7 @@
             }
           },
           "409": {
-            "description": "The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix)",
+            "description": "The source closes only by a later complete passing run, the task was already verified with other evidence, or the member is not the task's assignee (who records the fix)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26716,6 +26864,108 @@
           }
         },
         "x-required-capability": "contribution:assigned_work"
+      }
+    },
+    "/api/remediations/{id}/send-back": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "sendBackRemediationFix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendBackRemediationFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The recorded fix sent back with its reason; the task returns to open while history keeps the returned fix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or a missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No fix is recorded yet, the task is already verified, or the source closes by a passing run or a decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Send-back could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/remediations/{id}/verify": {
@@ -27812,6 +28062,341 @@
           }
         },
         "x-required-capability": "test_settings:workspace"
+      }
+    },
+    "/api/trust-center": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getTrustCenter",
+        "responses": {
+          "200": {
+            "description": "Trust Center settings, published and withdrawn document history, and live subprocessor preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trust Center unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Trust Center could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/documents": {
+      "post": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "publishTrustCenterDocument",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTrustCenterDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original publication for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Document version published on the Trust Center and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid publication request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different inputs, or this document version is already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/documents/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "withdrawTrustCenterDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published Trust Center document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawTrustCenterDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Document withdrawn immediately from public Trust Center access and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid withdrawal request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published Trust Center document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/settings": {
+      "put": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "updateTrustCenterSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTrustCenterSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Trust Center settings updated and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Trust Center settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Trust Center settings could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/v1/controls/{controlId}/files": {
@@ -43198,6 +43783,17 @@
           "id": {
             "type": "string"
           },
+          "latestOutcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportOutcome",
+                "description": "Outcome of the newest report on this finding; absent before the first report."
+              }
+            ]
+          },
           "remediationOwner": {
             "$ref": "#/components/schemas/PersonRef",
             "description": "The remediation owner by display name."
@@ -46165,6 +46761,7 @@
         "enum": [
           "assigned",
           "fixed",
+          "returned",
           "verified"
         ]
       },
@@ -52848,6 +53445,120 @@
         },
         "additionalProperties": false
       },
+      "PublicSubprocessor": {
+        "type": "object",
+        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
+        "required": [
+          "name",
+          "processingRole",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VendorStatus"
+          }
+        }
+      },
+      "PublicTrustCenter": {
+        "type": "object",
+        "description": "Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors.",
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "updatedAt",
+          "documents",
+          "subprocessorsEnabled",
+          "subprocessors"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTrustCenterDocument"
+            }
+          },
+          "slug": {
+            "type": "string"
+          },
+          "subprocessors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSubprocessor"
+            }
+          },
+          "subprocessorsEnabled": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicTrustCenterDocument": {
+        "type": "object",
+        "description": "One currently published document as anonymous Trust Center visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "publishedAt",
+          "downloadPath"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "downloadPath": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PublishPolicy": {
         "type": "object",
         "required": [
@@ -52877,6 +53588,56 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishTrustCenterDocument": {
+        "type": "object",
+        "description": "Request body to publish an existing workspace evidence document on the Trust Center.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "documentId"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional public description shown alongside the document, up to 2,000 characters."
+          },
+          "publicTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public display title, up to 160 characters; defaults to the evidence document's title."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Specific evidence document version to publish; defaults to the document's latest version."
           },
           "workspaceId": {
             "type": "string"
@@ -54190,6 +54951,17 @@
               "null"
             ]
           },
+          "fixDocument": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FixDocument",
+                "description": "On a recorded, returned or verified fix: the evidence document named on that step."
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/HistoryKind"
           },
@@ -54198,7 +54970,7 @@
               "string",
               "null"
             ],
-            "description": "On a closure by decision: the note recorded with it."
+            "description": "On a returned fix or a closure by decision: the reason or note recorded with it."
           },
           "owner": {
             "oneOf": [
@@ -58159,6 +58931,27 @@
           }
         }
       },
+      "SendBackRemediationFix": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the recorded fix is sent back to the assignee, up to 2,000 characters."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetActivation": {
         "allOf": [
           {
@@ -60775,6 +61568,222 @@
           }
         }
       },
+      "TrustCenterDocument": {
+        "type": "object",
+        "description": "One Trust Center disclosure record for an evidence document version, as operators see it.",
+        "required": [
+          "id",
+          "documentId",
+          "documentTitle",
+          "documentVersion",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "digest",
+          "publicTitle",
+          "publicSummary",
+          "status",
+          "publishedAt",
+          "publishedBy",
+          "withdrawnAt",
+          "withdrawnBy"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 frozen when the version was published, prefixed with `sha256:`."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publicTitle": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrustCenterDocumentStatus"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterDocumentResponse": {
+        "type": "object",
+        "description": "Response after publishing or withdrawing a Trust Center document.",
+        "required": [
+          "access",
+          "document"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "document": {
+            "$ref": "#/components/schemas/TrustCenterDocument"
+          }
+        }
+      },
+      "TrustCenterDocumentStatus": {
+        "type": "string",
+        "description": "Whether a Trust Center document publication is currently served publicly.",
+        "enum": [
+          "published",
+          "withdrawn"
+        ]
+      },
+      "TrustCenterOverview": {
+        "type": "object",
+        "description": "Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.",
+        "required": [
+          "access",
+          "documentStorageAvailable",
+          "settings",
+          "documents",
+          "publishedCount",
+          "withdrawnCount",
+          "subprocessors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documentStorageAvailable": {
+            "type": "boolean"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterDocument"
+            }
+          },
+          "publishedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TrustCenterSettings"
+          },
+          "subprocessors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSubprocessor"
+            }
+          },
+          "withdrawnCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrustCenterSettings": {
+        "type": "object",
+        "description": "Workspace Trust Center display and subprocessor publication settings.",
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "subprocessorsEnabled",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "subprocessorsEnabled": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterSettingsResponse": {
+        "type": "object",
+        "description": "Response after updating Trust Center settings.",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TrustCenterSettings"
+          }
+        }
+      },
       "UnadoptedRequiredPolicy": {
         "type": "object",
         "description": "A policy an active framework's pack lists whose starter control the workspace has not\nadopted, including one it declined when the control was offered.",
@@ -60937,6 +61946,41 @@
             ],
             "format": "int32",
             "description": "Months between reviews; used for the next review date when an approval does not give one."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTrustCenterSettings": {
+        "type": "object",
+        "description": "Request body to update Trust Center display settings and toggle the subprocessor list.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "subprocessorsEnabled"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "subprocessorsEnabled": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public Trust Center heading, up to 160 characters; omitted preserves the current title."
           },
           "workspaceId": {
             "type": "string"
@@ -62215,6 +63259,23 @@
           "complete",
           "incomplete"
         ]
+      },
+      "WithdrawTrustCenterDocument": {
+        "type": "object",
+        "description": "Request body to withdraw a published Trust Center document immediately.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WithdrawnDocumentVersion": {
         "type": "object",

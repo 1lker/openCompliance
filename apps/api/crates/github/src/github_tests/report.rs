@@ -122,7 +122,7 @@ fn order(results: &mut [TestResult], rules: &[RuleIdentity]) {
 }
 
 /// The latest result of each settings rule on each target the workspace recorded: every
-/// repository rule, and the organization rules read through `installation`.
+/// repository rule on `selected`, and the organization rules read through `installation`.
 pub async fn read(
     database: &mut PgConnection,
     workspace: &str,
@@ -133,6 +133,10 @@ pub async fn read(
         REPOSITORY_RULES.into_iter().chain(JUDGED_RULES).collect();
     let repository_rules: Vec<&str> = every_repository_rule.iter().map(|rule| rule.id).collect();
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
+    let selected_ids: Vec<String> = selected
+        .iter()
+        .map(|repository| repository.id.to_string())
+        .collect();
     let rows = sqlx::query_as::<_, Row>(
         "SELECT DISTINCT ON (record.rule_id, record.target_id)
                 record.rule_id, record.target_id, record.target_name, item.status,
@@ -148,7 +152,7 @@ pub async fn read(
          LEFT JOIN github_organization_reads link
            ON link.workspace_id = record.workspace_id AND link.check_id = record.check_id
          WHERE record.workspace_id = $1 AND record.provider = 'github'
-           AND (record.rule_id = ANY($2)
+           AND ((record.rule_id = ANY($2) AND record.target_id = ANY($6))
                 OR (record.rule_id = ANY($4) AND link.installation_id = $5::text::numeric))
          ORDER BY record.rule_id, record.target_id, item.checked_at DESC, record.check_id DESC",
     )
@@ -157,33 +161,33 @@ pub async fn read(
     .bind(MISSING_PERMISSION_KEY)
     .bind(&organization_rules)
     .bind(installation.to_string())
+    .bind(&selected_ids)
     .fetch_all(&mut *database)
     .await?;
 
-    let mut by_target: BTreeMap<String, (String, Vec<TestResult>)> = BTreeMap::new();
-    let mut last_run_at = None;
+    let mut repositories_by_target: BTreeMap<String, Vec<TestResult>> = BTreeMap::new();
+    let mut organizations_by_target: BTreeMap<String, (String, Vec<TestResult>)> = BTreeMap::new();
     for (target, name, result) in rows.into_iter().filter_map(result) {
-        last_run_at = last_run_at.max(Some(result.checked_at));
-        let entry = by_target
-            .entry(target)
-            .or_insert_with(|| (name, Vec::new()));
-        entry.1.push(result);
+        if repository_rules.contains(&result.rule_id) {
+            if selected_ids.iter().any(|id| id == &target) {
+                repositories_by_target
+                    .entry(target)
+                    .or_default()
+                    .push(result);
+            }
+        } else if organization_rules.contains(&result.rule_id) {
+            let entry = organizations_by_target
+                .entry(target)
+                .or_insert_with(|| (name, Vec::new()));
+            entry.1.push(result);
+        }
     }
 
     let repositories: Vec<TargetTests> = selected
         .iter()
         .map(|repository| {
             let id = repository.id.to_string();
-            let mut tests = by_target
-                .get(&id)
-                .map(|(_, tests)| {
-                    tests
-                        .iter()
-                        .filter(|test| repository_rules.contains(&test.rule_id))
-                        .cloned()
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+            let mut tests = repositories_by_target.get(&id).cloned().unwrap_or_default();
             order(&mut tests, &every_repository_rule);
             TargetTests {
                 target_id: id,
@@ -193,18 +197,9 @@ pub async fn read(
         })
         .collect();
 
-    let organization = by_target
-        .iter()
+    let organization = organizations_by_target
+        .into_iter()
         .filter_map(|(id, (name, tests))| {
-            let tests: Vec<TestResult> = tests
-                .iter()
-                .filter(|test| {
-                    ORGANIZATION_RULES
-                        .iter()
-                        .any(|rule| rule.id == test.rule_id)
-                })
-                .cloned()
-                .collect();
             let latest = tests.iter().map(|test| test.checked_at).max()?;
             Some((latest, id, name, tests))
         })
@@ -212,11 +207,18 @@ pub async fn read(
         .map(|(_, id, name, mut tests)| {
             order(&mut tests, &ORGANIZATION_RULES);
             TargetTests {
-                target_id: id.clone(),
-                name: name.clone(),
+                target_id: id,
+                name,
                 tests,
             }
         });
+
+    let last_run_at = repositories
+        .iter()
+        .chain(organization.iter())
+        .flat_map(|target| &target.tests)
+        .map(|test| test.checked_at)
+        .max();
 
     let mut missing: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
     for test in repositories

@@ -417,6 +417,10 @@ async fn code_scanning(
                     Some("not-configured") => Ok(false),
                     _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 },
+                Ok(Answer::NotFound) => Err(Gap::answered(
+                    CoverageReason::SourceUnavailable,
+                    "GitHub answered that code scanning default setup was not found",
+                )),
                 Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
                 Err(error) => Err(gap(error)),
             }

@@ -3,7 +3,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../external-findings/helpers";
 import { RemediationApiError } from "../remediation/transport";
 import {
-  assignTask, loadCheckTasks, loadDueDates, verifyTaskFix, type DueDateDefaults, type RemediationTask, type Severity,
+  assignTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
+  type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
 import { useActionToast } from "../ui/feedback";
 
@@ -125,5 +126,35 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     }
   }, [access, authFailure, load, toast]);
 
-  return { state, reload: load, assign, dueDates, verify, verifying };
+  const [sendingBack, setSendingBack] = useState(false);
+  const sendBackRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => sendBackRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Sends a fixed task's fix back to its assignee with a reason; refreshes on 404/409 so stale actions clear. */
+  const sendBack = useCallback(async (taskId: string, reason: string): Promise<"sent" | "closed" | "failed"> => {
+    sendBackRequest.current?.abort();
+    const controller = new AbortController();
+    sendBackRequest.current = controller;
+    setSendingBack(true);
+    try {
+      const task = await sendBackTaskFix(access, taskId, reason, controller.signal);
+      if (controller.signal.aborted) return "closed";
+      setState((current) => ({
+        phase: "ready",
+        tasks: current.phase === "loading" ? [task] : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item)),
+      }));
+      toast.done("Fix sent back. The task returned to its assignee.");
+      return "sent";
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return "closed";
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void load();
+        return "closed";
+      }
+      return "failed";
+    } finally {
+      if (!controller.signal.aborted) setSendingBack(false);
+    }
+  }, [access, authFailure, load, toast]);
+
+  return { state, reload: load, assign, dueDates, verify, verifying, sendBack, sendingBack };
 }

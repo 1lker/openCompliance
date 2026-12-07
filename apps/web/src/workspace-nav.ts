@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -45,6 +45,7 @@ export const views = {
   tests: { label: "Tests", href: workspaceHref("tests") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
+  "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -80,6 +81,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
   migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
+  "trust-center": "Published security documents and the public subprocessor list for external readers.",
   "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
   "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",
   slack: "What Open Compliance reads from Slack, when it runs and how its tests ran.",
@@ -90,6 +92,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
   "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
+  github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {
@@ -133,6 +136,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
     "processing-activities",
+    "trust-center",
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
   tester: ["my-work", "findings"],
@@ -172,7 +176,7 @@ export const workflowNavGroups = [
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
+    items: ["engagements", "findings", "trust-center", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
   },
 ] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
 
@@ -203,6 +207,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   tests: TestsIcon,
   "connector-coverage": ConnectorCoverageIcon,
   "processing-activities": ProcessingActivitiesIcon,
+  "trust-center": TrustCenterIcon,
 };
 
 export type ResolvedNavItem = {

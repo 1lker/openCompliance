@@ -414,3 +414,118 @@ test("a remediation closed with a token-uploaded fix document names the token, a
   await page.reload();
   await expect(section(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
 });
+
+test("a check disposition remediation task with a returned history entry renders its returned fix and reason on Evidence", async ({ page }) => {
+  const reason = "The screenshot cuts off the super admin policy toggle.";
+  const returnedDoc = { id: "81", version: 1, title: "Initial 2SV enforcement screenshot" };
+  const replacementDoc = { id: "82", version: 1, title: "Full 2SV policy export" };
+  const openAfterReturn = {
+    ...task,
+    id: "51",
+    sourceKind: "review_disposition",
+    status: "open",
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    history: [
+      { kind: "assigned", actor: verifier, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high" },
+      { kind: "fixed", actor: owner, owner: null, recordedAt: "2026-12-03T10:00:00Z", fixDocument: returnedDoc },
+      { kind: "returned", actor: verifier, owner: null, recordedAt: "2026-12-03T11:15:00Z", fixDocument: returnedDoc, note: reason },
+    ],
+  } as unknown as RemediationTask;
+
+  await workspace(page, complianceManager, () => openAfterReturn);
+  await page.goto(route);
+
+  const remediation = section(page);
+  const historyList = remediation.getByRole("list", { name: "Task history" });
+  await expect(historyList).toBeVisible();
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(historyList).toContainText("Fix sent back");
+  await expect(historyList).toContainText(verifier.displayName);
+  await expect(historyList).toContainText(reason);
+  await expect(historyList.getByRole("link", { name: returnedDoc.title, exact: true }).first())
+    .toHaveAttribute("href", /document=81/);
+
+  // A later replacement fix still preserves the earlier returned entry in task history.
+  const refixed = {
+    ...openAfterReturn,
+    status: "fixed",
+    fixDocument: replacementDoc,
+    fixedAt: "2026-12-04T09:00:00Z",
+    fixedBy: owner,
+    history: [
+      ...(openAfterReturn.history as unknown[]),
+      { kind: "fixed", actor: owner, owner: null, recordedAt: "2026-12-04T09:00:00Z", fixDocument: replacementDoc },
+    ],
+  } as unknown as RemediationTask;
+  await page.unrouteAll();
+  await workspace(page, complianceManager, () => refixed);
+  await page.reload();
+
+  const updatedSection = section(page);
+  await expect(updatedSection.getByRole("alert")).toHaveCount(0);
+  const updatedHistory = updatedSection.getByRole("list", { name: "Task history" });
+  await expect(updatedHistory).toContainText("Fix sent back");
+  await expect(updatedHistory).toContainText(reason);
+  await expect(updatedHistory.getByRole("link", { name: replacementDoc.title, exact: true }))
+    .toHaveAttribute("href", /document=82/);
+});
+
+test("program management can send back a check disposition fix from Evidence and preserve the returned entry", async ({ page }) => {
+  const initialDoc = { id: "81", version: 1, title: "Super admin enforcement settings" };
+  let current = {
+    ...fixedTask(),
+    history: [
+      { kind: "assigned", actor: verifier, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high" },
+      { kind: "fixed", actor: owner, owner: null, recordedAt: "2026-12-03T10:00:00Z", fixDocument: initialDoc },
+    ],
+  } as unknown as RemediationTask;
+  const sentBack: unknown[] = [];
+
+  await workspace(page, complianceManager, () => current);
+  await page.route("**/api/remediations/51/send-back", (request) => {
+    const body = request.request().postDataJSON() as { workspaceId: string; memberId: string; reason: string };
+    sentBack.push(body);
+    current = {
+      ...current,
+      status: "open",
+      fixDocument: null,
+      fixedAt: null,
+      fixedBy: null,
+      history: [
+        ...(current.history as unknown[]),
+        { kind: "returned", actor: verifier, owner: null, recordedAt: "2026-12-04T10:30:00Z", fixDocument: initialDoc, note: body.reason },
+      ],
+    } as unknown as RemediationTask;
+    return request.fulfill({ json: current });
+  });
+
+  await page.goto(route);
+  const remediation = section(page);
+  await remediation.getByRole("button", { name: "Send back", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Send fix back" });
+  await expect(dialog).toBeVisible();
+
+  const reasonField = dialog.getByLabel("Reason");
+  await reasonField.focus();
+  await reasonField.blur();
+  await expect(reasonField).toHaveAttribute("aria-invalid", "true");
+
+  const reason = "Attach the tenant-wide 2SV enforcement export rather than one account.";
+  await reasonField.fill(reason);
+  await dialog.getByRole("button", { name: "Send back", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(sentBack).toEqual([{
+    workspaceId: complianceManager.workspaceId,
+    memberId: complianceManager.memberId,
+    reason,
+  }]);
+  const historyList = remediation.getByRole("list", { name: "Task history" });
+  await expect(historyList).toContainText("Fix sent back");
+  await expect(historyList).toContainText(reason);
+  await expect(historyList.getByRole("link", { name: initialDoc.title, exact: true }).first())
+    .toHaveAttribute("href", /document=81/);
+  await expect(remediation.getByRole("button", { name: "Send back", exact: true })).toHaveCount(0);
+});
