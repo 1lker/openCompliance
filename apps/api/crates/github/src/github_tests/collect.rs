@@ -682,9 +682,7 @@ pub async fn organization_owners(
     installation: &Installation,
     limit: Duration,
 ) -> Source<Vec<Account>> {
-    if let Err(gap) = require(installation, MEMBERS) {
-        return Err(gap);
-    }
+    require(installation, MEMBERS)?;
     let token = match tokio::time::timeout(
         limit,
         transport.settings_token(credentials, None, &[MEMBERS]),
@@ -716,9 +714,7 @@ pub async fn organization_invitations(
     installation: &Installation,
     limit: Duration,
 ) -> Source<Vec<linked_people::Invitation>> {
-    if let Err(gap) = require(installation, MEMBERS) {
-        return Err(gap);
-    }
+    require(installation, MEMBERS)?;
     let token = match tokio::time::timeout(
         limit,
         transport.settings_token(credentials, None, &[MEMBERS]),

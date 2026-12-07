@@ -1216,7 +1216,7 @@ async fn run_now_judges_security_issues_with_test_page_settings_and_replays_offl
         assert_eq!(status, StatusCode::OK, "{report}");
         outcome_by_rule(&report["repositories"][0])[rule].clone()
     };
-    let set = |parameter: &str, change: Value| async move {
+    let set = |parameter: &'static str, change: Value| async move {
         let (status, body) = call(
             &test.router,
             &test.operator,

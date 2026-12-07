@@ -653,9 +653,7 @@ fn decide_inputs(
             // Approved as a service account.
         } else if entry.roster != RosterMatch::NotOnRoster {
             apply_roster(entry.roster, parsed.grace, today, &mut failed, &mut undecided);
-        } else if linked.is_some() {
-            failed = true;
-        } else if parsed.service_accounts.is_none() {
+        } else if linked.is_none() && parsed.service_accounts.is_none() {
             undecided = true;
         } else {
             failed = true;
@@ -1345,10 +1343,11 @@ pub fn result(
                 match matched {
                     RosterMatch::Current => inputs.email_current += 1,
                     RosterMatch::NotOnRoster => inputs.email_unmatched += 1,
-                    RosterMatch::Ambiguous | RosterMatch::UnmappedStatus => {
+                    RosterMatch::Ambiguous
+                    | RosterMatch::UnmappedStatus
+                    | RosterMatch::Leaver { end_date: None } => {
                         inputs.email_undecided += 1;
                     }
-                    RosterMatch::Leaver { end_date: None } => inputs.email_undecided += 1,
                     RosterMatch::Leaver {
                         end_date: Some(end),
                     } => {
@@ -1384,9 +1383,9 @@ pub fn result(
                     (Standing::ConflictingSettings, None, None)
                 } else if linked.is_some_and(|emails| emails.len() > 1) {
                     (Standing::AmbiguousLink, None, None)
-                } else if linked.is_some_and(|emails| emails[0] != email_lower) {
-                    (Standing::ConflictingIdentity, None, None)
-                } else if is_service && matched != RosterMatch::NotOnRoster {
+                } else if linked.is_some_and(|emails| emails[0] != email_lower)
+                    || (is_service && matched != RosterMatch::NotOnRoster)
+                {
                     (Standing::ConflictingIdentity, None, None)
                 } else if is_service {
                     (Standing::ApprovedServiceAccount, None, None)
