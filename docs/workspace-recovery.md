@@ -9,9 +9,16 @@ Keep snapshots in private encrypted storage. They contain evidence and account m
 - **External PostgreSQL via Compose** (`compose.yaml` + `compose.external-postgres.yaml`, or an external `DATABASE_URL` / `DATABASE_URL_FILE`)
 - **Direct external PostgreSQL** (`--database-url-file PATH`, optionally with `--evidence-dir PATH`, requiring `psql`, `pg_dump`, `pg_restore`, and Python 3 without Docker Compose)
 
+### Supported external PostgreSQL major versions
+
+PostgreSQL requires `pg_dump` to be the same or a newer major version than the server it backs up ([PostgreSQL `pg_dump` documentation](https://www.postgresql.org/docs/current/app-pgdump.html)). Before writing any backup files or modifying a restore target, `scripts/workspace-recovery.sh` reads `SHOW server_version_num` from the external server, selects a matching client, and refuses clearly if no compatible client is available.
+
+- **Supported external PostgreSQL major versions (Compose Docker client):** **15, 16, 17, and 18** (all actively supported releases per the [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning/)). In Compose external mode, the script runs the matching `postgres:<major>-alpine` client image (and mounts any `sslrootcert`, `sslcert`, or `sslkey` files configured on `services.app` read-only into that container).
+- **Host PostgreSQL client (direct mode or loopback external hosts):** requires host `psql`, `pg_dump`, and `pg_restore` of the server's major version or newer.
+
 ## Take a backup
 
-Run the helper on the deployment host with Python 3 and the same project, Compose files, and environment used to start the deployment. PostgreSQL takes a consistent snapshot while the app continues running. [PostgreSQL backup documentation](https://www.postgresql.org/docs/16/app-pgdump.html)
+Run the helper on the deployment host with Python 3 and the same project, Compose files, and environment used to start the deployment. PostgreSQL takes a consistent snapshot while the app continues running. [PostgreSQL backup documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
 
 ### Bundled Compose PostgreSQL
 
@@ -82,7 +89,7 @@ scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
   --database-url-file /secure/secrets/target_database_url
 ```
 
-Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and `evidence.tar`), rejects archived transient sign-in tables (`sessions`, `access_codes`, `oidc_login_attempts`), verifies the target database is empty, applies `pg_restore --single-transaction --no-owner --no-privileges`, marks `installation_identity` as `unconfirmed` with the backup timestamp, and prints any `secretReferences` from the manifest that are missing on the target (names only, never secret values).
+Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and `evidence.tar`), rejects archived transient sign-in tables (`sessions`, `access_codes`, `oidc_login_attempts`), checks external PostgreSQL major-version compatibility before writing anything, verifies the target database is empty, applies `pg_restore --no-owner --no-privileges` and records the paused `unconfirmed` state (with backup timestamp and digest) atomically inside one `psql --single-transaction` transaction, and prints any `secretReferences` from the manifest that are missing on the target (names only, never secret values; unmounted target `*_FILE` paths fail safe and are reported missing). Because restore and pause commit in the same transaction, no concurrent reader can observe the restored copy as active `production`, and any error rolls back the entire restore.
 
 ## Verify an isolated restore
 
@@ -103,9 +110,10 @@ open-compliance-api instance-identity
 ```
 
 Only a workspace administrator (or an operator with database CLI access) can confirm whether the restored instance is `production` or a `drill` copy:
-- **Drill copy (keeps collection paused):**
+- **Drill copy (keeps collection paused permanently):**
   - CLI: `open-compliance-api confirm-instance drill`
   - API: `POST /api/installation/identity` with `{"workspaceId": "...", "memberId": "...", "mode": "drill"}` (requires `workspace_administration:workspace`)
+  - Drill mode is final: a database confirmed as `drill` stays paused permanently and refuses any later `production` confirmation (`409 drill_mode_permanent`, CLI exit 1). To obtain a production copy, restore the backup again into a clean target database and confirm it as `production`.
 - **Production cutover (resumes collection):**
   - First stop the old production instance so only one instance collects.
   - CLI: `open-compliance-api confirm-instance production`
@@ -122,6 +130,6 @@ After running a restore drill and `verify-recovery`, an administrator can record
 
 ## Testing recovery
 
-- `scripts/test-workspace-recovery.sh` tests bundled PostgreSQL upgrade, manifest checks, transient credential rejection, paused post-restore state, and CLI confirmation in disposable Docker projects.
-- `scripts/test-separated-evidence-recovery.sh` tests split database + evidence volume recovery and offline replay.
-- `apps/api/tests/cli/installation_recovery.rs` exercises external PostgreSQL backup/restore via `scripts/workspace-recovery.sh --database-url-file`, SHA-256 refusal, missing secret reference reporting, `instance-identity`, and `confirm-instance` against live PostgreSQL.
+- `scripts/test-workspace-recovery.sh` tests bundled PostgreSQL upgrade, manifest checks, transient credential rejection, paused post-restore state, permanent `drill` confirmation refusal, external PostgreSQL overlay recovery, and starting a restored Compose project against a synthetic outbound source to assert its request log stays empty until confirmation.
+- `scripts/test-separated-evidence-recovery.sh` tests split database + evidence volume recovery, external PostgreSQL separated-evidence recovery, and offline replay.
+- `apps/api/tests/cli/installation_recovery.rs` and `apps/api/tests/cli/recovery_script_fixes.rs` exercise external PostgreSQL backup/restore via `scripts/workspace-recovery.sh`, atomic restore-pause transaction isolation, secret-manifest coverage against `apps/api`, TLS mount resolution, Docker network handling, malformed URL redaction, direct evidence-store parity, and unsupported PostgreSQL major-version refusal.

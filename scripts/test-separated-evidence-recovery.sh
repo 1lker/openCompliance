@@ -591,7 +591,8 @@ volumes:
             raise TestFailure("Disposable external PostgreSQL container did not become ready")
         ext_url_file = scratch / "ext-sep-db-url"
         ext_url_file.write_text(f"postgres://extuser:{ext_secret_pw}@{ext_pg}:5432/extsep\n")
-        ext_url_file.chmod(0o600)
+        # Readable by container UID 10001 (Dockerfile USER 10001:10001) inside the 0700 scratch dir.
+        ext_url_file.chmod(0o644)
         ext_override = scratch / "ext-sep-override.yaml"
         ext_override.write_text(f"""services:
   app:

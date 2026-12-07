@@ -62,6 +62,8 @@ fi
 
 work_dir=$(mktemp -d)
 pg_service_file="$work_dir/pg_service.conf"
+pg_host_service_file="$work_dir/pg_host_service.conf"
+pg_mounts_file="$work_dir/pg_client_mounts.json"
 target_meta_file="$work_dir/target_meta.json"
 backup_tmp_created=0
 
@@ -84,87 +86,140 @@ format_v1=open-compliance-postgres-v1
 format_v2=open-compliance-postgres-evidence-v2
 format_v3=open-compliance-postgres-v3
 
+# Authoritative manifest of every secret environment variable read by `apps/api` and its SDK
+# credential chains, derived directly from code (verified by `apps/api/tests/cli/recovery_script_fixes.rs`).
+# Names only; secret values are never written to backup manifests or printed.
+# BEGIN_SECRET_ENV_MANIFEST
+SECRET_ENV_MANIFEST='
+AWS_CONTAINER_AUTHORIZATION_TOKEN
+AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
+AWS_SECRET_ACCESS_KEY
+AWS_SESSION_TOKEN
+AWS_SHARED_CREDENTIALS_FILE
+AWS_WEB_IDENTITY_TOKEN_FILE
+DATABASE_URL
+DATABASE_URL_FILE
+DRATA_API_TOKEN
+GOOGLE_APPLICATION_CREDENTIALS
+OPEN_COMPLIANCE_AWS_EXTERNAL_ID
+OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE
+OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY
+OPEN_COMPLIANCE_DRAFT_MODEL_TOKEN
+OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
+OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE
+OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE
+OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_METRICS_TOKEN_FILE
+OPEN_COMPLIANCE_OIDC_CLIENT_SECRET
+OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE
+OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE
+OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_SLACK_TOKEN_FILE
+OPEN_COMPLIANCE_SMTP_PASSWORD_FILE
+OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE
+'
+# END_SECRET_ENV_MANIFEST
+
 # Inspect deployment target (direct external PG, bundled Compose PG, or external Compose PG).
-# Sensitive URLs and credentials are written ONLY to the mode-0600 pg_service_file, never stdout/argv.
+# Sensitive URLs and credentials are written ONLY to mode-0600 pg_service files, never stdout/argv.
 if [ "$direct_mode" -eq 1 ]; then
     command -v psql >/dev/null 2>&1 || fail 'Install psql for external PostgreSQL recovery.'
     command -v pg_dump >/dev/null 2>&1 || fail 'Install pg_dump for external PostgreSQL recovery.'
     command -v pg_restore >/dev/null 2>&1 || fail 'Install pg_restore for external PostgreSQL recovery.'
 
-    python3 - "$database_url_file" "$direct_evidence_dir" "$pg_service_file" "$target_meta_file" "$extra_secret_refs" <<'PY'
+    python3 - "$database_url_file" "$direct_evidence_dir" "$pg_service_file" "$pg_host_service_file" "$pg_mounts_file" "$target_meta_file" "$extra_secret_refs" "$SECRET_ENV_MANIFEST" <<'PY'
 import json
 import os
 import re
 import sys
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-url_file, evidence_dir, service_file, meta_file, extra_refs_raw = sys.argv[1:6]
+(
+    url_file,
+    evidence_dir,
+    service_file,
+    host_service_file,
+    mounts_file,
+    meta_file,
+    extra_refs_raw,
+    manifest_raw,
+) = sys.argv[1:9]
 
-SECRET_ENV_NAMES = {
-    "DATABASE_URL_FILE",
-    "OPEN_COMPLIANCE_ENCRYPTION_SECRET",
-    "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-    "OPEN_COMPLIANCE_OIDC_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE",
-    "GITHUB_APP_PRIVATE_KEY",
-    "GITHUB_APP_PRIVATE_KEY_FILE",
-    "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_GOOGLE_CLOUD_CREDENTIALS_FILE",
-    "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CERTIFICATE_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
-    "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
-    "OPEN_COMPLIANCE_RIPPLING_API_TOKEN_FILE",
-    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
-    "GOOGLE_APPLICATION_CREDENTIALS",
-    "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_SLACK_SIGNING_SECRET_FILE",
-    "OPEN_COMPLIANCE_SMTP_PASSWORD_FILE",
-    "OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE",
-    "OPEN_COMPLIANCE_METRICS_TOKEN",
-    "OPEN_COMPLIANCE_METRICS_TOKEN_FILE",
-    "OPEN_COMPLIANCE_CHECK_DRAFT_API_KEY_FILE",
-    "OPEN_COMPLIANCE_HANDOFF_SIGNING_KEY_FILE",
+SECRET_ENV_NAMES = {line.strip() for line in manifest_raw.splitlines() if line.strip()}
+SECRET_DIR_ENV_NAMES = {"OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY"}
+SECRET_FILE_ENV_NAMES = {
+    name
+    for name in SECRET_ENV_NAMES
+    if name.endswith("_FILE") or name == "GOOGLE_APPLICATION_CREDENTIALS"
 }
 SECRET_PATTERN = re.compile(
-    r"(SECRET|PASSWORD|PRIVATE_KEY|API_KEY|API_TOKEN|METRICS_TOKEN|CREDENTIALS|TLS_KEY|TLS_CERT)(_FILE)?$"
+    r"(SECRET|PASSWORD|PRIVATE_KEY|SIGNING_KEY|API_KEY|API_TOKEN|METRICS_TOKEN|MODEL_TOKEN|SESSION_TOKEN|CREDENTIALS|CLIENT_CERTIFICATE|EXTERNAL_ID|TLS_KEY|TLS_CERT)(_FILE)?$"
 )
-APP_ENV_PREFIXES = ("OPEN_COMPLIANCE_", "GITHUB_APP_", "DATABASE_URL")
+APP_ENV_PREFIXES = (
+    "OPEN_COMPLIANCE_",
+    "DATABASE_URL",
+    "AWS_",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "DRATA_",
+)
 
+# PostgreSQL libpq connection URI & connection service file format:
+# - https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING-URIS
+# - https://www.postgresql.org/docs/current/libpq-pgservice.html
 def write_pg_service(url_value: str, path: str) -> None:
-    parsed = urlsplit(url_value.strip())
-    if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
-        sys.exit("Invalid PostgreSQL URL in --database-url-file.")
-    dbname = unquote(parsed.path.lstrip("/"))
+    invalid_msg = "Invalid PostgreSQL URL in --database-url-file."
+    try:
+        parsed = urlsplit(url_value.strip())
+        scheme = parsed.scheme
+        hostname = parsed.hostname
+        port = parsed.port
+        username = parsed.username
+        password = parsed.password
+        url_path = parsed.path
+        query = parsed.query
+        fragment = parsed.fragment
+    except ValueError:
+        sys.exit(invalid_msg)
+    if scheme not in ("postgres", "postgresql") or not hostname or fragment:
+        sys.exit(invalid_msg)
+    dbname = unquote(url_path.lstrip("/"))
     if not dbname:
         sys.exit("PostgreSQL URL in --database-url-file must include a database name.")
-    params = [("host", parsed.hostname), ("dbname", dbname)]
-    if parsed.port is not None:
-        params.append(("port", str(parsed.port)))
-    if parsed.username is not None:
-        params.append(("user", unquote(parsed.username)))
-    if parsed.password is not None:
-        params.append(("password", unquote(parsed.password)))
-    for key, value in parse_qsl(parsed.query, keep_blank_values=False):
+    params = [("host", hostname), ("dbname", dbname)]
+    if port is not None:
+        params.append(("port", str(port)))
+    if username is not None:
+        params.append(("user", unquote(username)))
+    if password is not None:
+        params.append(("password", unquote(password)))
+    for key, value in parse_qsl(query, keep_blank_values=False):
         if re.fullmatch(r"[a-z_]+", key):
             params.append((key, value))
+    for _, value in params:
+        if "\n" in value or "\r" in value or "\0" in value:
+            sys.exit("Invalid control character in PostgreSQL connection parameter.")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write("[oc_recovery]\n")
         for key, value in params:
-            if "\n" in value or "\r" in value or "\0" in value:
-                sys.exit("Invalid control character in PostgreSQL connection parameter.")
             handle.write(f"{key}={value}\n")
 
-with open(url_file, "r", encoding="utf-8") as handle:
-    raw_url = handle.read().strip()
+try:
+    with open(url_file, "r", encoding="utf-8") as handle:
+        raw_url = handle.read().strip()
+except (OSError, UnicodeError):
+    sys.exit("Could not read --database-url-file.")
 if not raw_url:
     sys.exit("The --database-url-file is empty.")
 write_pg_service(raw_url, service_file)
+write_pg_service(raw_url, host_service_file)
+with open(mounts_file, "w", encoding="utf-8") as handle:
+    json.dump([], handle)
 
 secret_refs = []
 seen = set()
@@ -194,12 +249,19 @@ for extra_name in extra_refs_raw.splitlines():
 
 target_env_presence = {}
 for env_name, env_value in os.environ.items():
-    if env_value:
-        if env_name.endswith("_FILE") or env_name == "GOOGLE_APPLICATION_CREDENTIALS":
-            target_env_presence[env_name] = os.path.isfile(env_value) and os.path.getsize(env_value) > 0
-        else:
-            target_env_presence[env_name] = True
+    if not env_value:
+        continue
+    if env_name in SECRET_DIR_ENV_NAMES:
+        target_env_presence[env_name] = os.path.isdir(env_value)
+    elif env_name in SECRET_FILE_ENV_NAMES or env_name.endswith("_FILE"):
+        target_env_presence[env_name] = os.path.isfile(env_value) and os.path.getsize(env_value) > 0
+    else:
+        target_env_presence[env_name] = True
 target_env_presence["DATABASE_URL_FILE"] = os.path.isfile(url_file) and os.path.getsize(url_file) > 0
+
+secret_dir = os.environ.get("OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY") or ""
+if not os.path.isdir(secret_dir):
+    secret_dir = ""
 
 meta = {
     "dbMode": "direct_external",
@@ -211,55 +273,48 @@ meta = {
     "secretReferences": secret_refs,
     "targetEnvPresence": target_env_presence,
     "targetComposeSecrets": {},
+    "targetSecretDir": secret_dir,
+    "targetAppBindMounts": [],
+    "targetAppSecrets": {},
 }
 with open(meta_file, "w", encoding="utf-8") as handle:
     json.dump(meta, handle)
 PY
 else
-    python3 - "$operation" "$pg_service_file" "$target_meta_file" "$@" <<'PY'
+    python3 - "$operation" "$pg_service_file" "$pg_host_service_file" "$pg_mounts_file" "$target_meta_file" "$SECRET_ENV_MANIFEST" "$@" <<'PY'
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-operation, service_file, meta_file, *options = sys.argv[1:]
+(
+    operation,
+    service_file,
+    host_service_file,
+    mounts_file,
+    meta_file,
+    manifest_raw,
+    *options,
+) = sys.argv[1:]
 
-SECRET_ENV_NAMES = {
-    "DATABASE_URL_FILE",
-    "OPEN_COMPLIANCE_ENCRYPTION_SECRET",
-    "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-    "OPEN_COMPLIANCE_OIDC_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE",
-    "GITHUB_APP_PRIVATE_KEY",
-    "GITHUB_APP_PRIVATE_KEY_FILE",
-    "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_GOOGLE_CLOUD_CREDENTIALS_FILE",
-    "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CERTIFICATE_FILE",
-    "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
-    "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
-    "OPEN_COMPLIANCE_RIPPLING_API_TOKEN_FILE",
-    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
-    "GOOGLE_APPLICATION_CREDENTIALS",
-    "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
-    "OPEN_COMPLIANCE_SLACK_SIGNING_SECRET_FILE",
-    "OPEN_COMPLIANCE_SMTP_PASSWORD_FILE",
-    "OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE",
-    "OPEN_COMPLIANCE_METRICS_TOKEN",
-    "OPEN_COMPLIANCE_METRICS_TOKEN_FILE",
-    "OPEN_COMPLIANCE_CHECK_DRAFT_API_KEY_FILE",
-    "OPEN_COMPLIANCE_HANDOFF_SIGNING_KEY_FILE",
+SECRET_ENV_NAMES = {line.strip() for line in manifest_raw.splitlines() if line.strip()}
+SECRET_DIR_ENV_NAMES = {"OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY"}
+SECRET_FILE_ENV_NAMES = {
+    name
+    for name in SECRET_ENV_NAMES
+    if name.endswith("_FILE") or name == "GOOGLE_APPLICATION_CREDENTIALS"
 }
 SECRET_PATTERN = re.compile(
-    r"(SECRET|PASSWORD|PRIVATE_KEY|API_KEY|API_TOKEN|METRICS_TOKEN|CREDENTIALS|TLS_KEY|TLS_CERT)(_FILE)?$"
+    r"(SECRET|PASSWORD|PRIVATE_KEY|SIGNING_KEY|API_KEY|API_TOKEN|METRICS_TOKEN|MODEL_TOKEN|SESSION_TOKEN|CREDENTIALS|CLIENT_CERTIFICATE|EXTERNAL_ID|TLS_KEY|TLS_CERT)(_FILE)?$"
 )
+# PostgreSQL libpq TLS file parameters:
+# - https://www.postgresql.org/docs/current/libpq-ssl.html
+# - https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-PARAMKEYWORDS
+TLS_FILE_PARAMS = ("sslrootcert", "sslcert", "sslkey", "sslcrl")
 
 def docker(*args):
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=True).stdout
@@ -271,43 +326,87 @@ def container_env(container):
     values = json.loads(docker("inspect", "--format", "{{json .Config.Env}}", container))
     return dict(value.split("=", 1) for value in values if "=" in value)
 
+def docker_network_exists(name: str) -> bool:
+    if not name:
+        return False
+    # Docker Compose creates the default `<project>_default` network only when services start.
+    # On a fresh external-PostgreSQL project (`compose.external-postgres.yaml`), `db` is disabled
+    # and `app` is stopped, so `<project>_default` does not exist yet. Verify network existence
+    # with `docker network inspect` before passing `--network` to `docker run`; omitting `--network`
+    # attaches the ephemeral client container to Docker's default bridge network.
+    # Docs:
+    # - https://docs.docker.com/compose/networking/
+    # - https://docs.docker.com/reference/cli/docker/network/inspect/
+    # - https://docs.docker.com/reference/cli/docker/container/run/#network
+    return (
+        subprocess.run(
+            ["docker", "network", "inspect", name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+
 def points_to_bundled_database(value, database):
-    url = urlsplit(value)
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        return False
     return (
         url.scheme in ("postgres", "postgresql")
         and url.hostname == "db"
-        and url.port in (None, 5432)
+        and port in (None, 5432)
         and unquote(url.path) == "/" + database
         and not (url.query or url.fragment)
     )
 
-def write_pg_service(url_value: str, path: str) -> str:
-    parsed = urlsplit(url_value.strip())
-    if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
-        sys.exit("Invalid external PostgreSQL URL configured for app.")
-    dbname = unquote(parsed.path.lstrip("/"))
-    if not dbname:
-        sys.exit("External PostgreSQL URL must include a database name.")
-    params = [("host", parsed.hostname), ("dbname", dbname)]
-    if parsed.port is not None:
-        params.append(("port", str(parsed.port)))
-    if parsed.username is not None:
-        params.append(("user", unquote(parsed.username)))
-    if parsed.password is not None:
-        params.append(("password", unquote(parsed.password)))
-    for key, value in parse_qsl(parsed.query, keep_blank_values=False):
-        if re.fullmatch(r"[a-z_]+", key):
-            params.append((key, value))
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write("[oc_recovery]\n")
-        for key, value in params:
-            if "\n" in value or "\r" in value or "\0" in value:
-                sys.exit("Invalid control character in PostgreSQL connection parameter.")
-            handle.write(f"{key}={value}\n")
-    return parsed.hostname
+def extract_app_mounts(model, service):
+    top_secrets = model.get("secrets") or {}
+    secret_targets = {}
+    for entry in service.get("secrets") or []:
+        if isinstance(entry, str):
+            source = entry
+            target = f"/run/secrets/{entry}"
+        else:
+            source = entry.get("source")
+            target = entry.get("target") or (f"/run/secrets/{source}" if source else None)
+        if target and source in top_secrets:
+            host_file = top_secrets[source].get("file")
+            if host_file:
+                secret_targets[posixpath.normpath(target)] = host_file
+    bind_mounts = []
+    for mount in service.get("volumes") or []:
+        if mount.get("type") == "bind" and mount.get("source") and mount.get("target"):
+            bind_mounts.append(
+                {"source": mount["source"], "target": posixpath.normpath(mount["target"])}
+            )
+    return secret_targets, bind_mounts
 
 def resolve_container_file_path(model, service, container_path):
+    if not container_path or not container_path.startswith("/"):
+        return None
+    norm_path = posixpath.normpath(container_path)
+    secret_targets, bind_mounts = extract_app_mounts(model, service)
+    if norm_path in secret_targets:
+        return secret_targets[norm_path]
+    best_match = None
+    best_len = -1
+    for mount in bind_mounts:
+        target = mount["target"]
+        if norm_path == target:
+            return mount["source"]
+        if target == "/" or norm_path.startswith(target + "/"):
+            if len(target) > best_len:
+                rel = norm_path[len(target):].lstrip("/")
+                best_len = len(target)
+                best_match = os.path.join(mount["source"], rel)
+    return best_match
+
+def is_env_backed_compose_secret(model, service, container_path):
+    if not container_path or not container_path.startswith("/"):
+        return False
+    norm_path = posixpath.normpath(container_path)
     top_secrets = model.get("secrets") or {}
     for entry in service.get("secrets") or []:
         if isinstance(entry, str):
@@ -316,14 +415,80 @@ def resolve_container_file_path(model, service, container_path):
         else:
             source = entry.get("source")
             target = entry.get("target") or (f"/run/secrets/{source}" if source else None)
-        if target == container_path and source in top_secrets:
-            host_file = top_secrets[source].get("file")
-            if host_file:
-                return host_file
-    for mount in service.get("volumes") or []:
-        if mount.get("type") == "bind" and mount.get("target") == container_path and mount.get("source"):
-            return mount["source"]
-    return None
+        if target and posixpath.normpath(target) == norm_path and source in top_secrets:
+            sec_cfg = top_secrets[source] or {}
+            if sec_cfg.get("environment"):
+                return bool(os.environ.get(sec_cfg["environment"]))
+    return False
+
+# PostgreSQL libpq connection URI, service file, and TLS client parameters:
+# - https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING-URIS
+# - https://www.postgresql.org/docs/current/libpq-pgservice.html
+# - https://www.postgresql.org/docs/current/libpq-ssl.html
+def parse_pg_url(url_value: str):
+    invalid_msg = "Invalid external PostgreSQL URL configured for app."
+    try:
+        parsed = urlsplit(url_value.strip())
+        scheme = parsed.scheme
+        hostname = parsed.hostname
+        port = parsed.port
+        username = parsed.username
+        password = parsed.password
+        url_path = parsed.path
+        query = parsed.query
+        fragment = parsed.fragment
+    except ValueError:
+        sys.exit(invalid_msg)
+    if scheme not in ("postgres", "postgresql") or not hostname or fragment:
+        sys.exit(invalid_msg)
+    dbname = unquote(url_path.lstrip("/"))
+    if not dbname:
+        sys.exit("External PostgreSQL URL must include a database name.")
+    params = [("host", hostname), ("dbname", dbname)]
+    if port is not None:
+        params.append(("port", str(port)))
+    if username is not None:
+        params.append(("user", unquote(username)))
+    if password is not None:
+        params.append(("password", unquote(password)))
+    for key, value in parse_qsl(query, keep_blank_values=False):
+        if re.fullmatch(r"[a-z_]+", key):
+            params.append((key, value))
+    for _, value in params:
+        if "\n" in value or "\r" in value or "\0" in value:
+            sys.exit("Invalid control character in PostgreSQL connection parameter.")
+    return hostname, params
+
+def write_service_file(params, path: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("[oc_recovery]\n")
+        for key, value in params:
+            if "\n" in value or "\r" in value or "\0" in value:
+                sys.exit("Invalid control character in PostgreSQL connection parameter.")
+            handle.write(f"{key}={value}\n")
+
+def resolve_tls_params(model, app, params):
+    container_params = []
+    host_params = []
+    docker_mounts = []
+    seen_targets = set()
+    for key, value in params:
+        if key in TLS_FILE_PARAMS and value.startswith("/") and not (key == "sslrootcert" and value == "system"):
+            host_path = resolve_container_file_path(model, app, value)
+            if host_path is not None:
+                if not os.path.isfile(host_path):
+                    sys.exit("Configured PostgreSQL TLS file does not exist on the host.")
+                norm_target = posixpath.normpath(value)
+                container_params.append((key, norm_target))
+                host_params.append((key, host_path))
+                if norm_target not in seen_targets:
+                    seen_targets.add(norm_target)
+                    docker_mounts.append({"source": host_path, "target": norm_target})
+                continue
+        container_params.append((key, value))
+        host_params.append((key, value))
+    return container_params, host_params, docker_mounts
 
 def collect_secret_references(model, services, app_env):
     refs = []
@@ -362,24 +527,30 @@ def collect_secret_references(model, services, app_env):
                 "name": source,
                 "target": target,
             })
-            host_file = (top_secrets.get(source) or {}).get("file")
+            sec_cfg = top_secrets.get(source) or {}
+            host_file = sec_cfg.get("file")
             if host_file:
                 present = os.path.isfile(host_file) and os.path.getsize(host_file) > 0
+            elif sec_cfg.get("environment"):
+                present = bool(os.environ.get(sec_cfg["environment"]))
             else:
-                # External or env-backed Compose secret declared in the Compose model.
-                present = source in top_secrets
+                present = bool(sec_cfg.get("external"))
             target_compose_secrets[f"{svc_name}:{source}"] = present
 
     target_env_presence = {}
     for key, value in app_env.items():
         if value is None or value == "":
             continue
-        if key.endswith("_FILE") or key == "GOOGLE_APPLICATION_CREDENTIALS":
+        if key in SECRET_DIR_ENV_NAMES:
+            host_path = resolve_container_file_path(model, services["app"], value)
+            target_env_presence[key] = bool(host_path and os.path.isdir(host_path))
+        elif key in SECRET_FILE_ENV_NAMES or key.endswith("_FILE"):
             host_path = resolve_container_file_path(model, services["app"], value)
             if host_path is not None:
                 target_env_presence[key] = os.path.isfile(host_path) and os.path.getsize(host_path) > 0
             else:
-                target_env_presence[key] = True
+                # Fail safe: an unmounted container path cannot be verified on disk, so report missing.
+                target_env_presence[key] = is_env_backed_compose_secret(model, services["app"], value)
         else:
             target_env_presence[key] = True
     return refs, target_env_presence, target_compose_secrets
@@ -415,6 +586,15 @@ try:
     secret_refs, target_env_presence, target_compose_secrets = collect_secret_references(
         model, services, environment
     )
+    app_secret_targets, app_bind_mounts = extract_app_mounts(model, app)
+    configured_secret_dir = environment.get("OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY") or ""
+    resolved_secret_dir = (
+        resolve_container_file_path(model, app, configured_secret_dir)
+        if configured_secret_dir
+        else ""
+    ) or ""
+    if resolved_secret_dir and not os.path.isdir(resolved_secret_dir):
+        resolved_secret_dir = ""
 
     if is_bundled:
         for container in compose("ps", "-aq", "app").split():
@@ -436,6 +616,8 @@ try:
             sys.exit("Start one bundled Compose db container before backup or restore.")
         if container_env(containers[0]).get("POSTGRES_DB") != bundled_db_name:
             sys.exit("The deployed db does not match the configured Compose database.")
+        with open(mounts_file, "w", encoding="utf-8") as handle:
+            json.dump([], handle)
         meta = {
             "dbMode": "bundled",
             "databaseContainer": containers[0],
@@ -446,6 +628,9 @@ try:
             "secretReferences": secret_refs,
             "targetEnvPresence": target_env_presence,
             "targetComposeSecrets": target_compose_secrets,
+            "targetSecretDir": resolved_secret_dir,
+            "targetAppBindMounts": app_bind_mounts,
+            "targetAppSecrets": app_secret_targets,
         }
     else:
         # External PostgreSQL configured via Compose (DATABASE_URL_FILE secret or external DATABASE_URL).
@@ -453,8 +638,11 @@ try:
             host_url_file = resolve_container_file_path(model, app, configured_url_file)
             if not host_url_file or not os.path.isfile(host_url_file):
                 sys.exit("Could not locate the host file for Compose DATABASE_URL_FILE.")
-            with open(host_url_file, "r", encoding="utf-8") as handle:
-                resolved_url = handle.read().strip()
+            try:
+                with open(host_url_file, "r", encoding="utf-8") as handle:
+                    resolved_url = handle.read().strip()
+            except (OSError, UnicodeError):
+                sys.exit("Could not read the host file for Compose DATABASE_URL_FILE.")
             if not resolved_url:
                 sys.exit("The configured Compose DATABASE_URL_FILE is empty.")
         elif configured_url:
@@ -478,21 +666,35 @@ try:
                     if not any(m.get("Destination") == directory and m.get("Name") == volume_name for m in actual):
                         sys.exit("The deployed private evidence volume does not match the Compose configuration.")
 
-        hostname = write_pg_service(resolved_url, service_file)
+        hostname, url_params = parse_pg_url(resolved_url)
+        container_params, host_params, docker_mounts = resolve_tls_params(model, app, url_params)
+        write_service_file(container_params, service_file)
+        write_service_file(host_params, host_service_file)
+        with open(mounts_file, "w", encoding="utf-8") as handle:
+            json.dump(docker_mounts, handle)
+
         has_host_pg = all(shutil.which(cmd) for cmd in ("psql", "pg_dump", "pg_restore"))
         compose_networks = model.get("networks") or {}
         app_networks = list((app.get("networks") or {}).keys())
-        network_name = ""
-        # Prefer an explicitly external network when app attaches to multiple networks (typical for external PG).
+        candidate_networks = []
+        # Prefer explicitly external networks attached to app, then app networks, then Compose default.
         for net_key in app_networks:
             net_cfg = compose_networks.get(net_key) or {}
             if net_cfg.get("external") and net_cfg.get("name"):
-                network_name = net_cfg["name"]
+                candidate_networks.append(net_cfg["name"])
+        for net_key in app_networks:
+            net_cfg = compose_networks.get(net_key) or {}
+            if net_cfg.get("name") and net_cfg["name"] not in candidate_networks:
+                candidate_networks.append(net_cfg["name"])
+        default_net_name = (compose_networks.get("default") or {}).get("name")
+        if default_net_name and default_net_name not in candidate_networks:
+            candidate_networks.append(default_net_name)
+
+        network_name = ""
+        for candidate in candidate_networks:
+            if docker_network_exists(candidate):
+                network_name = candidate
                 break
-        if not network_name and app_networks and app_networks[0] in compose_networks:
-            network_name = compose_networks[app_networks[0]].get("name") or ""
-        elif not network_name and "default" in compose_networks:
-            network_name = compose_networks["default"].get("name") or ""
 
         use_host_client = has_host_pg and hostname in ("127.0.0.1", "localhost", "::1")
         meta = {
@@ -505,11 +707,14 @@ try:
             "secretReferences": secret_refs,
             "targetEnvPresence": target_env_presence,
             "targetComposeSecrets": target_compose_secrets,
+            "targetSecretDir": resolved_secret_dir,
+            "targetAppBindMounts": app_bind_mounts,
+            "targetAppSecrets": app_secret_targets,
         }
 
     with open(meta_file, "w", encoding="utf-8") as handle:
         json.dump(meta, handle)
-except (KeyError, TypeError, ValueError, subprocess.CalledProcessError):
+except (KeyError, TypeError, ValueError, OSError, UnicodeError, subprocess.CalledProcessError):
     sys.exit("Could not verify the configured and deployed Compose database. Check the project and Compose files.")
 PY
 fi
@@ -546,22 +751,46 @@ sha256() {
     printf '%s' "${checksum%% *}"
 }
 
-POSTGRES_CLIENT_IMAGE="postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+# Supported PostgreSQL major versions per PostgreSQL's versioning policy (15, 16, 17, 18):
+# - https://www.postgresql.org/support/versioning/
+# - https://www.postgresql.org/docs/current/app-pgdump.html (pg_dump requires same or newer major version than server)
+# - https://www.postgresql.org/docs/current/app-pgrestore.html
+# - https://www.postgresql.org/docs/current/runtime-config-preset.html (server_version_num = major * 10000 + minor)
+POSTGRES_IMAGE_15="postgres:15-alpine"
+POSTGRES_IMAGE_16="postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+POSTGRES_IMAGE_17="postgres:17-alpine"
+POSTGRES_IMAGE_18="postgres:18-alpine"
+POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_16"
 
 pg_docker_exec() {
-    if [ -n "$compose_network" ]; then
-        docker run --rm -i --network "$compose_network" \
-            -v "$pg_service_file:/tmp/pg_service.conf:ro" \
-            -e PGSERVICEFILE=/tmp/pg_service.conf \
-            -e PGSERVICE=oc_recovery \
-            "$POSTGRES_CLIENT_IMAGE" "$@"
-    else
-        docker run --rm -i \
-            -v "$pg_service_file:/tmp/pg_service.conf:ro" \
-            -e PGSERVICEFILE=/tmp/pg_service.conf \
-            -e PGSERVICE=oc_recovery \
-            "$POSTGRES_CLIENT_IMAGE" "$@"
-    fi
+    # Invoke docker run via Python execvp without consuming stdin so redirected dump/SQL streams work.
+    # Mounts pg_service.conf and any resolved TLS certificate/key files from services.app read-only.
+    # Docs:
+    # - https://docs.docker.com/reference/cli/docker/container/run/#network
+    # - https://www.postgresql.org/docs/current/libpq-ssl.html
+    python3 -c '
+import json, os, sys
+network, service_file, mounts_file, image = sys.argv[1:5]
+cmd = sys.argv[5:]
+argv = ["docker", "run", "--rm", "-i"]
+if network:
+    argv.extend(["--network", network])
+argv.extend(["-v", f"{service_file}:/tmp/pg_service.conf:ro"])
+if mounts_file and os.path.isfile(mounts_file):
+    with open(mounts_file, "r", encoding="utf-8") as handle:
+        mounts = json.load(handle)
+    for item in mounts:
+        src = item["source"]
+        dst = item["target"]
+        argv.extend(["-v", src + ":" + dst + ":ro"])
+argv.extend([
+    "-e", "PGSERVICEFILE=/tmp/pg_service.conf",
+    "-e", "PGSERVICE=oc_recovery",
+    image,
+    *cmd,
+])
+os.execvp("docker", argv)
+' "$compose_network" "$pg_service_file" "$pg_mounts_file" "$POSTGRES_CLIENT_IMAGE" "$@"
 }
 
 run_psql_scalar() {
@@ -575,13 +804,83 @@ run_psql_scalar() {
             ' sh "$sql_cmd"
             ;;
         host)
-            PGSERVICEFILE="$pg_service_file" \
+            PGSERVICEFILE="$pg_host_service_file" \
                 psql -X -qAt --no-password --dbname="service=oc_recovery" --set=ON_ERROR_STOP=1 --command="$sql_cmd"
             ;;
         docker_postgres)
             pg_docker_exec psql -X -qAt --no-password --dbname="service=oc_recovery" --set=ON_ERROR_STOP=1 --command="$sql_cmd"
             ;;
     esac
+}
+
+host_tool_major() {
+    tool_name=$1
+    command -v "$tool_name" >/dev/null 2>&1 || return 1
+    version_out=$("$tool_name" --version 2>/dev/null) || return 1
+    python3 -c '
+import re, sys
+text = sys.argv[1]
+match = re.search(r"\(PostgreSQL\)\s+(\d+)", text) or re.search(r"\b(\d+)\.\d+", text)
+if not match:
+    sys.exit(1)
+print(int(match.group(1)))
+' "$version_out"
+}
+
+select_external_pg_client() {
+    # Bundled Compose runs pg_dump/pg_restore inside the bundled db container itself.
+    [ "$db_mode" != "bundled" ] || return 0
+
+    # Read server_version_num first (before writing any files or modifying the target) and select
+    # a matching or newer major-version client per PostgreSQL pg_dump documentation:
+    # - https://www.postgresql.org/docs/current/runtime-config-preset.html
+    # - https://www.postgresql.org/docs/current/app-pgdump.html
+    # - https://www.postgresql.org/support/versioning/
+    server_version_num=$(run_psql_scalar "SHOW server_version_num") \
+        || fail 'Could not read external PostgreSQL server version.'
+    case "$server_version_num" in
+        ''|*[!0-9]*)
+            fail 'Could not parse external PostgreSQL server_version_num.'
+            ;;
+    esac
+    server_major=$((server_version_num / 10000))
+    [ "$server_major" -gt 0 ] || fail 'Could not determine external PostgreSQL server major version.'
+
+    if [ "$pg_client" = "host" ]; then
+        if [ "$operation" = "backup" ]; then
+            dump_major=$(host_tool_major pg_dump) \
+                || fail 'Could not determine installed host pg_dump major version.'
+            if [ "$dump_major" -lt "$server_major" ]; then
+                fail "External PostgreSQL server is major version ${server_major}, which requires pg_dump major version ${server_major} or newer (installed host pg_dump is major version ${dump_major}). Supported Docker client major versions are 15, 16, 17, and 18."
+            fi
+        fi
+        restore_major=$(host_tool_major pg_restore) \
+            || fail 'Could not determine installed host pg_restore major version.'
+        if [ "$restore_major" -lt "$server_major" ]; then
+            fail "External PostgreSQL server is major version ${server_major}, which requires pg_restore major version ${server_major} or newer (installed host pg_restore is major version ${restore_major}). Supported Docker client major versions are 15, 16, 17, and 18."
+        fi
+        return 0
+    fi
+
+    # Compose external PostgreSQL mode using docker_postgres: select exact supported major image,
+    # or fall back to compatible host utilities when no Docker-only network is required.
+    case "$server_major" in
+        15) POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_15"; return 0 ;;
+        16) POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_16"; return 0 ;;
+        17) POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_17"; return 0 ;;
+        18) POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_18"; return 0 ;;
+    esac
+
+    if [ -z "$compose_network" ] && command -v psql >/dev/null 2>&1 && command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then
+        host_dump_major=$(host_tool_major pg_dump || printf '0')
+        host_restore_major=$(host_tool_major pg_restore || printf '0')
+        if [ "$host_restore_major" -ge "$server_major" ] && { [ "$operation" != "backup" ] || [ "$host_dump_major" -ge "$server_major" ]; }; then
+            pg_client="host"
+            return 0
+        fi
+    fi
+
+    fail "Unsupported external PostgreSQL major version ${server_major}: no matching client is available. Supported external PostgreSQL major versions are 15, 16, 17, and 18 (or install host PostgreSQL ${server_major} or newer client utilities)."
 }
 
 run_pg_dump() {
@@ -595,7 +894,7 @@ run_pg_dump() {
             '
             ;;
         host)
-            PGSERVICEFILE="$pg_service_file" \
+            PGSERVICEFILE="$pg_host_service_file" \
                 pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                     --exclude-table-data=public.oidc_login_attempts
@@ -678,27 +977,36 @@ import hashlib
 import io
 import os
 import re
+import stat
 import sys
 import tarfile
+
+# Matches MAX_OBJECT_BYTES in apps/api/crates/core/src/evidence_store.rs.
+MAX_OBJECT_BYTES = 8 * 1024 * 1024
 
 root, out_tar = sys.argv[1:3]
 objects_dir = os.path.join(root, "objects")
 digest_re = re.compile(r"^[0-9a-f]{64}$")
 
-if not os.path.isdir(root):
+if os.path.islink(root) or not os.path.isdir(root):
     sys.exit("Evidence directory does not exist.")
 
 with tarfile.open(out_tar, "w", format=tarfile.USTAR_FORMAT) as archive:
-    if os.path.isdir(objects_dir):
+    if os.path.lexists(objects_dir):
+        if os.path.islink(objects_dir) or not os.path.isdir(objects_dir):
+            sys.exit("Invalid evidence objects directory.")
         for name in sorted(os.listdir(objects_dir)):
             if name.startswith("."):
                 continue
-            if not digest_re.match(name):
+            if not digest_re.fullmatch(name):
                 sys.exit("Invalid evidence object name in evidence directory.")
             path = os.path.join(objects_dir, name)
+            st = os.lstat(path)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_OBJECT_BYTES:
+                sys.exit("Invalid evidence object in evidence directory.")
             with open(path, "rb") as handle:
-                data = handle.read()
-            if hashlib.sha256(data).hexdigest() != name:
+                data = handle.read(MAX_OBJECT_BYTES + 1)
+            if len(data) > MAX_OBJECT_BYTES or hashlib.sha256(data).hexdigest() != name:
                 sys.exit("Evidence object digest mismatch in evidence directory.")
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
@@ -716,43 +1024,135 @@ restore_direct_evidence() {
 import hashlib
 import os
 import re
+import shutil
+import stat
 import sys
 import tarfile
+import tempfile
+
+# Aligned with EvidenceStore::restore in apps/api/crates/core/src/evidence_store.rs:
+# - MAX_OBJECT_BYTES = 8 MiB
+# - enforce private 0o700 permissions on --evidence-dir and objects/
+# - reject non-regular, duplicate, invalid-name, or oversized tar entries
+# - stage atomically inside --evidence-dir before committing into objects/
+MAX_OBJECT_BYTES = 8 * 1024 * 1024
 
 root, in_tar, expected_digest = sys.argv[1:4]
 digest_re = re.compile(r"^[0-9a-f]{64}$")
 
-with open(in_tar, "rb") as handle:
-    actual = hashlib.sha256(handle.read()).hexdigest()
+if not digest_re.fullmatch(expected_digest):
+    sys.exit("Invalid backup checksum.")
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def fsync_dir(path: str) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+try:
+    actual = sha256_file(in_tar)
+except OSError:
+    sys.exit("Could not read evidence.tar.")
 if actual != expected_digest:
     sys.exit("Backup checksum does not match evidence.tar.")
 
-os.makedirs(root, mode=0o700, exist_ok=True)
-objects_dir = os.path.join(root, "objects")
-os.makedirs(objects_dir, mode=0o700, exist_ok=True)
+if os.path.lexists(root):
+    if os.path.islink(root) or not os.path.isdir(root):
+        sys.exit("Target --evidence-dir must be a directory.")
+    os.chmod(root, 0o700)
+else:
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    os.chmod(root, 0o700)
 
-with tarfile.open(in_tar, "r:") as archive:
-    for member in archive:
-        if not member.isreg():
-            continue
-        name = member.name.removeprefix("./")
-        if not digest_re.match(name):
-            sys.exit("Invalid private evidence archive.")
-        stream = archive.extractfile(member)
-        if stream is None:
-            sys.exit("Invalid private evidence archive.")
-        data = stream.read()
-        if hashlib.sha256(data).hexdigest() != name:
-            sys.exit("Invalid private evidence archive.")
+if (os.lstat(root).st_mode & 0o077) != 0:
+    sys.exit("Target --evidence-dir must have private 0700 permissions.")
+
+objects_dir = os.path.join(root, "objects")
+if os.path.lexists(objects_dir):
+    if os.path.islink(objects_dir) or not os.path.isdir(objects_dir):
+        sys.exit("Target evidence objects path must be a directory.")
+    os.chmod(objects_dir, 0o700)
+    if (os.lstat(objects_dir).st_mode & 0o077) != 0:
+        sys.exit("Target evidence objects directory must have private 0700 permissions.")
+
+def iter_validated_members(tar_path: str):
+    seen = set()
+    try:
+        with tarfile.open(tar_path, "r:") as archive:
+            for member in archive:
+                if not member.isreg():
+                    sys.exit("Private evidence archive must contain only regular files.")
+                name = member.name
+                if not digest_re.fullmatch(name):
+                    sys.exit("Invalid private evidence archive.")
+                if name in seen:
+                    sys.exit("Duplicate entry in private evidence archive.")
+                seen.add(name)
+                if member.size < 0 or member.size > MAX_OBJECT_BYTES:
+                    sys.exit("Private evidence archive object exceeds 8 MiB limit.")
+                stream = archive.extractfile(member)
+                if stream is None:
+                    sys.exit("Invalid private evidence archive.")
+                data = stream.read(MAX_OBJECT_BYTES + 1)
+                if len(data) > MAX_OBJECT_BYTES or len(data) != member.size:
+                    sys.exit("Private evidence archive object exceeds 8 MiB limit.")
+                if hashlib.sha256(data).hexdigest() != name:
+                    sys.exit("Invalid private evidence archive.")
+                yield name, data
+    except (OSError, tarfile.TarError):
+        sys.exit("Invalid private evidence archive.")
+
+existing_entries = os.listdir(objects_dir) if os.path.isdir(objects_dir) else []
+if existing_entries:
+    # Retry against an already-populated objects/ directory: verify exact match without writing.
+    expected_names = set()
+    for name, _ in iter_validated_members(in_tar):
+        expected_names.add(name)
         dest = os.path.join(objects_dir, name)
-        if os.path.exists(dest):
-            with open(dest, "rb") as existing:
-                if existing.read() != data:
-                    sys.exit("Target evidence directory already contains conflicting data.")
-        else:
-            fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if not os.path.lexists(dest):
+            sys.exit("Target evidence directory does not match the backup archive.")
+        st = os.lstat(dest)
+        if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o077) != 0 or st.st_size > MAX_OBJECT_BYTES:
+            sys.exit("Target evidence directory contains an invalid object.")
+        if sha256_file(dest) != name:
+            sys.exit("Target evidence directory already contains conflicting data.")
+    if set(existing_entries) != expected_names:
+        sys.exit("Target evidence directory does not match the backup archive.")
+    fsync_dir(objects_dir)
+    fsync_dir(root)
+    sys.exit(0)
+
+work = tempfile.mkdtemp(prefix=".evidence-restore-", dir=root)
+try:
+    os.chmod(work, 0o700)
+    stage = os.path.join(work, "objects")
+    os.mkdir(stage, 0o700)
+    os.chmod(stage, 0o700)
+
+    for name, data in iter_validated_members(in_tar):
+        dest = os.path.join(stage, name)
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except Exception:
+            raise
+
+    fsync_dir(stage)
+    os.rename(stage, objects_dir)
+    fsync_dir(root)
+finally:
+    shutil.rmtree(work, ignore_errors=True)
 PY
 }
 
@@ -766,15 +1166,19 @@ empty_query="SELECT NOT (
     EXISTS (SELECT FROM pg_catalog.pg_largeobject_metadata)
 )"
 
-mark_restored_pause() {
-    taken_at=$1
-    source_digest=$2
-    pause_sql="BEGIN;
-SELECT set_config('oc.backup_taken_at', :'backup_taken_at', true);
-SELECT set_config('oc.source_backup_digest', :'source_backup_digest', true);
+# Pause SQL executed inside the SAME psql --single-transaction as the pg_restore script so
+# restored tables never become visible to concurrent readers in 'production' mode, and any
+# pause failure rolls back the entire database restore cleanly.
+# Official PostgreSQL documentation:
+# - pg_restore --file / --no-owner / --no-privileges: https://www.postgresql.org/docs/current/app-pgrestore.html
+# - psql --single-transaction (-1) across multiple -f files & ON_ERROR_STOP: https://www.postgresql.org/docs/current/app-psql.html
+# - PostgreSQL MVCC transaction isolation: https://www.postgresql.org/docs/current/mvcc-intro.html
+# All catalog/schema references are explicitly qualified because pg_restore sets search_path = ''.
+pause_sql="SELECT pg_catalog.set_config('oc.backup_taken_at', :'backup_taken_at', true);
+SELECT pg_catalog.set_config('oc.source_backup_digest', :'source_backup_digest', true);
 DO \$\$
 BEGIN
-    IF to_regclass('public.installation_identity') IS NOT NULL THEN
+    IF pg_catalog.to_regclass('public.installation_identity') IS NOT NULL THEN
         INSERT INTO public.installation_identity (
             id, mode, restored_from_backup_at, source_backup_digest, restored_at,
             confirmed_at, confirmed_by_member_id, updated_at
@@ -782,63 +1186,41 @@ BEGIN
         VALUES (
             true,
             'unconfirmed',
-            COALESCE(NULLIF(current_setting('oc.backup_taken_at', true), '')::timestamptz, statement_timestamp()),
-            NULLIF(current_setting('oc.source_backup_digest', true), ''),
-            statement_timestamp(),
+            COALESCE(NULLIF(pg_catalog.current_setting('oc.backup_taken_at', true), '')::timestamp with time zone, pg_catalog.statement_timestamp()),
+            NULLIF(pg_catalog.current_setting('oc.source_backup_digest', true), ''),
+            pg_catalog.statement_timestamp(),
             NULL,
             NULL,
-            statement_timestamp()
+            pg_catalog.statement_timestamp()
         )
         ON CONFLICT (id) DO UPDATE SET
             mode = 'unconfirmed',
             restored_from_backup_at = EXCLUDED.restored_from_backup_at,
             source_backup_digest = EXCLUDED.source_backup_digest,
-            restored_at = statement_timestamp(),
+            restored_at = pg_catalog.statement_timestamp(),
             confirmed_at = NULL,
             confirmed_by_member_id = NULL,
-            updated_at = statement_timestamp();
+            updated_at = pg_catalog.statement_timestamp();
     ELSE
         CREATE TABLE IF NOT EXISTS public._open_compliance_pending_restore (
-            backup_taken_at timestamptz,
+            backup_taken_at timestamp with time zone,
             source_backup_digest text,
-            recorded_at timestamptz NOT NULL DEFAULT statement_timestamp()
+            recorded_at timestamp with time zone NOT NULL DEFAULT pg_catalog.statement_timestamp()
         );
         DELETE FROM public._open_compliance_pending_restore;
         INSERT INTO public._open_compliance_pending_restore (backup_taken_at, source_backup_digest)
         VALUES (
-            COALESCE(NULLIF(current_setting('oc.backup_taken_at', true), '')::timestamptz, statement_timestamp()),
-            NULLIF(current_setting('oc.source_backup_digest', true), '')
+            COALESCE(NULLIF(pg_catalog.current_setting('oc.backup_taken_at', true), '')::timestamp with time zone, pg_catalog.statement_timestamp()),
+            NULLIF(pg_catalog.current_setting('oc.source_backup_digest', true), '')
         );
     END IF;
-END \$\$;
-COMMIT;"
-
-    case "$pg_client" in
-        bundled_container)
-            printf '%s\n' "$pause_sql" | docker exec -i --user postgres "$database_container" sh -ec '
-                psql -X -q --no-password --host=/var/run/postgresql \
-                    --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
-                    --set=ON_ERROR_STOP=1 \
-                    --set="backup_taken_at=$1" \
-                    --set="source_backup_digest=$2" >/dev/null
-            ' sh "$taken_at" "$source_digest"
-            ;;
-        host)
-            printf '%s\n' "$pause_sql" | PGSERVICEFILE="$pg_service_file" \
-                psql -X -q --no-password --dbname="service=oc_recovery" --set=ON_ERROR_STOP=1 \
-                    --set="backup_taken_at=$taken_at" \
-                    --set="source_backup_digest=$source_digest" >/dev/null
-            ;;
-        docker_postgres)
-            printf '%s\n' "$pause_sql" | pg_docker_exec psql -X -q --no-password --dbname="service=oc_recovery" --set=ON_ERROR_STOP=1 \
-                --set="backup_taken_at=$taken_at" \
-                --set="source_backup_digest=$source_digest" >/dev/null
-            ;;
-    esac
-}
+END \$\$;"
 
 case "$operation" in
     backup)
+        # Verify server major version and select matching client BEFORE creating any files.
+        select_external_pg_client
+
         initialized=$(run_psql_scalar \
             "SELECT COALESCE(bool_and(success), false) FROM public._sqlx_migrations") \
             || fail 'The PostgreSQL database has no valid Open Compliance migration history.'
@@ -1053,6 +1435,10 @@ EOF
         fi
 
         [ "$(sha256 "$archive")" = "$digest" ] || fail 'Backup checksum does not match database.dump.'
+
+        # Verify server major version and select matching client BEFORE reading archive refs or writing anything.
+        select_external_pg_client
+
         refs=$(capture_digests)
         if [ "$backup_storage_mode" = external ]; then
             [ "$(sha256 "$evidence")" = "$evidence_digest" ] || fail 'Backup checksum does not match evidence.tar.'
@@ -1068,12 +1454,14 @@ EOF
             [ -z "$refs" ] || fail 'The backup refers to private evidence but has no evidence.tar.'
         fi
 
+        # Restore database schema/data AND mark installation_identity paused (or stage
+        # _open_compliance_pending_restore for pre-0157 backups) atomically in one transaction.
         case "$pg_client" in
             bundled_container)
                 docker exec -i --user postgres "$database_container" sh -ec '
                     umask 077
                     scratch=$(mktemp -d)
-                    trap '\''rm -f "$scratch/database.dump"; rmdir "$scratch"'\'' EXIT
+                    trap '\''rm -f "$scratch/database.dump" "$scratch/restore.sql" "$scratch/pause.sql"; rmdir "$scratch"'\'' EXIT
                     trap '\''exit 129'\'' HUP
                     trap '\''exit 130'\'' INT
                     trap '\''exit 143'\'' TERM
@@ -1094,6 +1482,9 @@ EOF
                     fi
 
                     query=$2
+                    taken_at=$3
+                    pause_script=$4
+                    source_digest=$1
                     set -- --no-password --host=/var/run/postgresql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"
                     empty=$(psql "$@" -X -qAt --set=ON_ERROR_STOP=1 --command="$query")
                     if [ "$empty" != t ]; then
@@ -1101,11 +1492,18 @@ EOF
                         exit 1
                     fi
 
-                    pg_restore "$@" --format=custom --single-transaction --no-owner --no-privileges "$scratch/database.dump"
-                ' sh "$digest" "$empty_query" <"$archive"
+                    pg_restore --format=custom --no-owner --no-privileges --file="$scratch/restore.sql" "$scratch/database.dump"
+                    printf "%s\n" "$pause_script" >"$scratch/pause.sql"
+                    psql "$@" -X -q --single-transaction --set=ON_ERROR_STOP=1 \
+                        --set="backup_taken_at=$taken_at" \
+                        --set="source_backup_digest=$source_digest" \
+                        -f "$scratch/restore.sql" -f "$scratch/pause.sql" >/dev/null
+                ' sh "$digest" "$empty_query" "$backup_taken_at" "$pause_sql" <"$archive"
                 ;;
             host)
                 staged_dump="$work_dir/database.dump"
+                restore_sql_file="$work_dir/restore.sql"
+                pause_sql_file="$work_dir/pause.sql"
                 cp "$archive" "$staged_dump"
                 [ "$(sha256 "$staged_dump")" = "$digest" ] || fail 'Backup checksum does not match database.dump.'
                 contents=$(pg_restore --format=custom --list "$staged_dump")
@@ -1117,15 +1515,21 @@ EOF
                 fi
                 empty=$(run_psql_scalar "$empty_query")
                 [ "$empty" = t ] || fail 'Restore requires an empty database. Use an empty PostgreSQL database.'
-                PGSERVICEFILE="$pg_service_file" \
-                    pg_restore --no-password --dbname="service=oc_recovery" --format=custom --single-transaction --no-owner --no-privileges "$staged_dump"
-                rm -f "$staged_dump"
+                pg_restore --format=custom --no-owner --no-privileges --file="$restore_sql_file" "$staged_dump"
+                printf '%s\n' "$pause_sql" >"$pause_sql_file"
+                PGSERVICEFILE="$pg_host_service_file" \
+                    psql -X -q --no-password --dbname="service=oc_recovery" \
+                        --single-transaction --set=ON_ERROR_STOP=1 \
+                        --set="backup_taken_at=$backup_taken_at" \
+                        --set="source_backup_digest=$digest" \
+                        -f "$restore_sql_file" -f "$pause_sql_file" >/dev/null
+                rm -f "$staged_dump" "$restore_sql_file" "$pause_sql_file"
                 ;;
             docker_postgres)
                 pg_docker_exec sh -ec '
                     umask 077
                     scratch=$(mktemp -d)
-                    trap '\''rm -f "$scratch/database.dump"; rmdir "$scratch"'\'' EXIT
+                    trap '\''rm -f "$scratch/database.dump" "$scratch/restore.sql" "$scratch/pause.sql"; rmdir "$scratch"'\'' EXIT
                     trap '\''exit 129'\'' HUP
                     trap '\''exit 130'\'' INT
                     trap '\''exit 143'\'' TERM
@@ -1149,19 +1553,23 @@ EOF
                         printf "%s\n" "Restore requires an empty database. Use an empty PostgreSQL database." >&2
                         exit 1
                     fi
-                    pg_restore --no-password --dbname="service=oc_recovery" --format=custom --single-transaction --no-owner --no-privileges "$scratch/database.dump"
-                ' sh "$digest" "$empty_query" <"$archive"
+                    pg_restore --format=custom --no-owner --no-privileges --file="$scratch/restore.sql" "$scratch/database.dump"
+                    printf "%s\n" "$4" >"$scratch/pause.sql"
+                    psql -X -q --no-password --dbname="service=oc_recovery" \
+                        --single-transaction --set=ON_ERROR_STOP=1 \
+                        --set="backup_taken_at=$3" \
+                        --set="source_backup_digest=$1" \
+                        -f "$scratch/restore.sql" -f "$scratch/pause.sql" >/dev/null
+                ' sh "$digest" "$empty_query" "$backup_taken_at" "$pause_sql" <"$archive"
                 ;;
         esac
-
-        # Mark the restored database paused until an administrator confirms production or drill.
-        mark_restored_pause "$backup_taken_at" "$digest"
 
         # Report any secret references listed in the backup manifest that are missing on the target.
         # Secret values are never printed.
         python3 - "$parsed_manifest_file" "$target_meta_file" <<'PY'
 import json
 import os
+import posixpath
 import sys
 
 with open(sys.argv[1], "r", encoding="utf-8") as handle:
@@ -1169,9 +1577,41 @@ with open(sys.argv[1], "r", encoding="utf-8") as handle:
 with open(sys.argv[2], "r", encoding="utf-8") as handle:
     meta = json.load(handle)
 
+db_mode = meta.get("dbMode") or ""
 target_env = meta.get("targetEnvPresence") or {}
 target_secrets = meta.get("targetComposeSecrets") or {}
+target_secret_dir = meta.get("targetSecretDir") or ""
+app_bind_mounts = meta.get("targetAppBindMounts") or []
+app_secret_targets = meta.get("targetAppSecrets") or {}
 missing = []
+
+def resolve_compose_container_file(container_path: str):
+    norm_path = posixpath.normpath(container_path)
+    if norm_path in app_secret_targets:
+        return app_secret_targets[norm_path]
+    best_match = None
+    best_len = -1
+    for mount in app_bind_mounts:
+        target = mount.get("target") or ""
+        source = mount.get("source") or ""
+        if not target or not source:
+            continue
+        if norm_path == target:
+            return source
+        if target == "/" or norm_path.startswith(target + "/"):
+            if len(target) > best_len:
+                rel = norm_path[len(target):].lstrip("/")
+                best_len = len(target)
+                best_match = os.path.join(source, rel)
+    return best_match
+
+def resolve_relative_in_secret_dir(rel_name: str):
+    if not target_secret_dir or not rel_name or rel_name.startswith("/"):
+        return None
+    parts = rel_name.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    return os.path.join(target_secret_dir, *parts)
 
 for ref in manifest.get("secretReferences") or []:
     kind = ref.get("kind")
@@ -1189,15 +1629,21 @@ for ref in manifest.get("secretReferences") or []:
         if name.startswith("env:"):
             env_name = name[4:]
             present = bool(target_env.get(env_name, False))
-        elif name.startswith("/run/secrets/"):
-            sec_name = name[len("/run/secrets/"):]
-            present = bool(target_secrets.get(f"app:{sec_name}", False)) or (
-                os.path.isfile(name) and os.path.getsize(name) > 0
-            )
-        elif name.startswith("/"):
-            present = os.path.isfile(name) and os.path.getsize(name) > 0
-        else:
+        elif name in target_env:
             present = bool(target_env.get(name, False))
+        elif db_mode != "direct_external":
+            if name.startswith("/"):
+                host_path = resolve_compose_container_file(name)
+                present = bool(host_path and os.path.isfile(host_path) and os.path.getsize(host_path) > 0)
+            else:
+                host_path = resolve_relative_in_secret_dir(name)
+                present = bool(host_path and os.path.isfile(host_path) and os.path.getsize(host_path) > 0)
+        else:
+            if name.startswith("/"):
+                present = os.path.isfile(name) and os.path.getsize(name) > 0
+            else:
+                host_path = resolve_relative_in_secret_dir(name)
+                present = bool(host_path and os.path.isfile(host_path) and os.path.getsize(host_path) > 0)
         if not present:
             missing.append(f"connector_inventory:{provider}:{name}")
 
