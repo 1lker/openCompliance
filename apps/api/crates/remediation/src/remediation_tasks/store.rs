@@ -11,6 +11,7 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
+    checks::{SelfReportedSource, self_reported_json},
     control_register::{LATEST_CONTROL_REVISION, TODAY_UTC, date_overdue, member_admitted},
     github_inventory,
     people::{NamesPeople, PersonRef, person_json},
@@ -219,7 +220,8 @@ pub struct RemediationTask {
     check_id: Option<String>,
     title: String,
     target_name: Option<String>,
-    /// `github` for GitHub checks; otherwise the connector; absent for findings.
+    /// The check's connector provider (`github` for GitHub checks); absent for self-reported
+    /// checks, checks without a recorded provider, and findings.
     provider: Option<String>,
     /// True when the task depends on a connector for proof and that connector is currently
     /// disconnected.
@@ -308,6 +310,7 @@ pub(crate) enum TaskCheckResult {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 /// The check a task names, as its assignee reads it on the task.
@@ -319,6 +322,10 @@ pub(crate) struct TaskCheck {
     description: String,
     /// What the check observed, oldest first.
     observations: Vec<TaskObservation>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    self_reported: Option<SelfReportedSource>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -516,7 +523,21 @@ fn task_select() -> String {
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
                 COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
                 subject.repository AS target_name,
-                COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
+                COALESCE(
+                    record.provider,
+                    CASE WHEN task.source_kind = 'github_scheduled_check'
+                           OR EXISTS (
+                               SELECT 1 FROM github_change_captures capture
+                               WHERE (capture.workspace_id, capture.check_id)
+                                   = (subject.workspace_id, subject.id)
+                           )
+                           OR EXISTS (
+                               SELECT 1 FROM github_scheduled_check_run_checks run_check
+                               WHERE (run_check.workspace_id, run_check.check_id)
+                                   = (subject.workspace_id, subject.id)
+                           )
+                         THEN 'github' END
+                ) AS provider,
                 connector_state.disconnected_at IS NOT NULL AS connector_disconnected,
                 connector_state.disconnected_at AS connector_disconnected_at,
                 task.closed_connector_disconnected_at,
@@ -550,7 +571,8 @@ fn task_select() -> String {
                         ) ORDER BY observation.recorded_at, observation.id)
                         FROM observations observation
                         WHERE (observation.workspace_id, observation.check_id) = (subject.workspace_id, subject.id)
-                    ), '[]'::jsonb)
+                    ), '[]'::jsonb),
+                    'selfReported', {self_reported}
                 ) END AS check_detail,
                 task.closure_note,
                 CASE WHEN vendor_finding.id IS NOT NULL THEN jsonb_build_object(
@@ -618,6 +640,7 @@ fn task_select() -> String {
         another_verifier = another_verifier("task.fixed_by"),
         control_title = reviewed_control_title("control_review"),
         nc_title = nonconformity_title("nonconformity"),
+        self_reported = self_reported_json("subject.workspace_id", "subject.id"),
     )
 }
 

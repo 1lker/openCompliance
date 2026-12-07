@@ -2329,6 +2329,213 @@ async fn a_public_ami_or_unblocked_ami_sharing_fails() {
     );
 }
 
+/// EC2 DescribeVolumes, DescribeSnapshots and DescribeImages listings are read across every
+/// NextToken, even across an empty page; a finding on a later page fails the test, and a page
+/// that fails or repeats a token leaves a coverage gap.
+#[tokio::test]
+async fn ec2_volume_snapshot_and_ami_listings_are_read_to_their_last_page() {
+    // Volumes: 3 pages with an empty middle page pass when all attached volumes are encrypted,
+    // fail when an unencrypted attached volume appears on the last page, and report a gap when
+    // a later page is rate limited or repeats its token.
+    let mut fake = healthy();
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![volume("vol-0page1000000000001", true, Some(true))],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec![volume("vol-0page3000000000003", true, Some(true))]),
+    );
+    assert_eq!(
+        outcome(&fake, rules::VOLUMES_ENCRYPTED).await,
+        Outcome::Passed
+    );
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec![volume("vol-0page3000000000003", true, Some(false))]),
+    );
+    let evaluation = evaluated(&fake, rules::VOLUMES_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, US).contains("vol-0page3000000000003"));
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // Public snapshots: 3 pages with an empty first page pass when every page is empty, collect
+    // findings from both later pages, and report a gap when a later page fails or repeats a token.
+    let mut fake = healthy();
+    fake.snapshots.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.snapshots
+        .insert((US.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        Outcome::Passed
+    );
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: vec!["snap-0page200000000002".to_owned()],
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec!["snap-0page300000000003".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let us = region_fact(&evaluation, US);
+    assert!(us.contains("snap-0page200000000002"), "{us}");
+    assert!(us.contains("snap-0page300000000003"), "{us}");
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // Public AMIs: 3 pages with an empty first page pass when every page is empty, collect
+    // findings from both later pages, and report a gap when a later page fails or repeats a token.
+    let mut fake = healthy();
+    fake.images.insert(
+        (EU.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.images
+        .insert((EU.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
+    assert_eq!(outcome(&fake, rules::PUBLIC_IMAGES).await, Outcome::Passed);
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: vec!["ami-0page2000000000002".to_owned()],
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.images.insert(
+        (EU.to_owned(), Some("page-3".to_owned())),
+        page(vec!["ami-0page3000000000003".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_IMAGES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let eu = region_fact(&evaluation, EU);
+    assert!(eu.contains("ami-0page2000000000002"), "{eu}");
+    assert!(eu.contains("ami-0page3000000000003"), "{eu}");
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+}
+
 /// A Region where one read finds a failure and another read fails reports both: the test
 /// fails, and the Region is still a coverage gap with the reason of each call that failed.
 #[tokio::test]
@@ -5041,9 +5248,7 @@ mod settings {
 mod migration {
     use std::borrow::Cow;
 
-    use sqlx::PgPool;
-
-    use crate::access;
+    use open_compliance_core::scratch_database::ScratchDatabase;
 
     const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
     /// The migration that adds AWS; the one before it is the newest a database can already hold.
@@ -5083,90 +5288,74 @@ mod migration {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn the_aws_migration_keeps_events_of_every_earlier_kind_that_needs_no_linked_record() {
-        let base = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        let name: String = format!("oc_aws_migration_{}", access::random_token().unwrap())
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-            .take(48)
-            .collect();
-        sqlx::query(&format!("CREATE DATABASE {name}"))
-            .execute(&base)
-            .await
-            .unwrap();
-        let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-            .await
-            .unwrap();
-        let full = &open_compliance_migrations::MIGRATOR;
-        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-        earlier.migrations = Cow::Owned(
-            full.migrations
-                .iter()
-                .filter(|migration| migration.version < AWS_MIGRATION)
-                .cloned()
-                .collect(),
-        );
-        earlier.run(&pool).await.unwrap();
-        let constraint: String = sqlx::query_scalar(
-            "SELECT pg_get_constraintdef(oid) FROM pg_constraint
-             WHERE conname = 'access_events_kind_check'",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let kinds: Vec<&str> = constraint
-            .split('\'')
-            .skip(1)
-            .step_by(2)
-            .filter(|kind| !LINKED.contains(kind))
-            .collect();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind')")
-            .execute(&pool)
-            .await
-            .unwrap();
-        for kind in &kinds {
-            let (actor, previous_role, role, repository, check) = match *kind {
-                "member_added" => (Some("lena"), None, Some("operator"), None, None),
-                "member_role_changed" => {
-                    (Some("lena"), Some("reviewer"), Some("operator"), None, None)
-                }
-                "github_repository_selected" | "github_repository_out_of_scope" => {
-                    (None, None, None, Some(987_i64), None)
-                }
-                kind if kind.starts_with("check_exception_") => {
-                    (None, None, None, None, Some("check-1"))
-                }
-                _ => (None, None, None, None, None),
-            };
-            sqlx::query(
-                "INSERT INTO access_events (workspace_id, member_id, kind, actor_member_id,
-                     previous_role, role, github_repository_id, check_id)
-                 VALUES ('northwind', 'priya', $1, $2, $3::text::workspace_role,
-                         $4::text::workspace_role, $5::bigint::numeric, $6)",
+        let url = std::env::var(DATABASE).unwrap();
+        ScratchDatabase::run(&url, "oc_aws_migration", |pool| async move {
+            let full = &open_compliance_migrations::MIGRATOR;
+            let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+            earlier.migrations = Cow::Owned(
+                full.migrations
+                    .iter()
+                    .filter(|migration| migration.version < AWS_MIGRATION)
+                    .cloned()
+                    .collect(),
+            );
+            earlier.run(&pool).await.unwrap();
+            let constraint: String = sqlx::query_scalar(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                 WHERE conname = 'access_events_kind_check'",
             )
-            .bind(kind)
-            .bind(actor)
-            .bind(previous_role)
-            .bind(role)
-            .bind(repository)
-            .bind(check)
-            .execute(&pool)
-            .await
-            .unwrap_or_else(|error| panic!("{kind}: {error}"));
-        }
-        let applied = full.run(&pool).await;
-        let kept: i64 = sqlx::query_scalar("SELECT count(DISTINCT kind) FROM access_events")
             .fetch_one(&pool)
             .await
             .unwrap();
-        pool.close().await;
-        sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-            .execute(&base)
-            .await
-            .unwrap();
-        applied.unwrap();
-        assert_eq!(kept, i64::try_from(kinds.len()).unwrap());
+            let kinds: Vec<&str> = constraint
+                .split('\'')
+                .skip(1)
+                .step_by(2)
+                .filter(|kind| !LINKED.contains(kind))
+                .collect();
+            sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind')")
+                .execute(&pool)
+                .await
+                .unwrap();
+            for kind in &kinds {
+                let (actor, previous_role, role, repository, check) = match *kind {
+                    "member_added" => (Some("lena"), None, Some("operator"), None, None),
+                    "member_role_changed" => {
+                        (Some("lena"), Some("reviewer"), Some("operator"), None, None)
+                    }
+                    "github_repository_selected" | "github_repository_out_of_scope" => {
+                        (None, None, None, Some(987_i64), None)
+                    }
+                    kind if kind.starts_with("check_exception_") => {
+                        (None, None, None, None, Some("check-1"))
+                    }
+                    _ => (None, None, None, None, None),
+                };
+                sqlx::query(
+                    "INSERT INTO access_events (workspace_id, member_id, kind, actor_member_id,
+                         previous_role, role, github_repository_id, check_id)
+                     VALUES ('northwind', 'priya', $1, $2, $3::text::workspace_role,
+                             $4::text::workspace_role, $5::bigint::numeric, $6)",
+                )
+                .bind(kind)
+                .bind(actor)
+                .bind(previous_role)
+                .bind(role)
+                .bind(repository)
+                .bind(check)
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|error| panic!("{kind}: {error}"));
+            }
+            let applied = full.run(&pool).await;
+            let kept: i64 = sqlx::query_scalar("SELECT count(DISTINCT kind) FROM access_events")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            applied.unwrap();
+            assert_eq!(kept, i64::try_from(kinds.len()).unwrap());
+        })
+        .await;
     }
 }
 

@@ -1,4 +1,4 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import { decodeSelfReported, isRecord, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import type { DueDateDefaults, Severity } from "../connector-remediation/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -7,7 +7,7 @@ import { readErrorCode, RemediationApiError } from "./transport";
 
 export { RemediationApiError };
 
-export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence";
+export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
 export type FixDocumentRef = { id: string; version: number; title: string; uploadedThrough?: string };
 export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
@@ -35,6 +35,7 @@ export type RemediationTaskRecord = {
   sourceId: string;
   checkId: string | null;
   title: string;
+  provider?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -56,7 +57,12 @@ export type RemediationTaskRecord = {
   fixerMayVerify: boolean;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
-  checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
+  checkDetail: {
+    result: TaskCheckResult;
+    description: string;
+    observations: TaskObservation[];
+    selfReported?: SelfReportedSource;
+  } | null;
   history: TaskHistoryEntry[];
 };
 
@@ -132,14 +138,35 @@ function decodeFixDocument(value: unknown): FixDocumentRef | null {
   };
 }
 
+function decodeProvider(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new RemediationApiError(500);
+  }
+  return value;
+}
+
 function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
   if (value === null || value === undefined) return null;
   const check = requireRecord(value);
   const result = check.result;
-  if (result !== "passed" && result !== "failed" && result !== "insufficient_evidence") {
+  if (
+    result !== "passed"
+    && result !== "failed"
+    && result !== "insufficient_evidence"
+    && result !== "not_applicable"
+  ) {
     throw new RemediationApiError(500);
   }
   if (!Array.isArray(check.observations)) throw new RemediationApiError(500);
+  let selfReported: SelfReportedSource | undefined;
+  if (check.selfReported !== undefined && check.selfReported !== null) {
+    try {
+      selfReported = decodeSelfReported(check.selfReported);
+    } catch {
+      throw new RemediationApiError(500);
+    }
+  }
   return {
     result,
     description: requireText(check.description),
@@ -151,6 +178,7 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
         recordedAt: requireText(observation.recordedAt),
       };
     }),
+    ...(selfReported !== undefined ? { selfReported } : {}),
   };
 }
 
@@ -210,6 +238,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     sourceId: optionalText(task.sourceId) ?? "",
     checkId: optionalText(task.checkId),
     title: requireText(task.title),
+    provider: decodeProvider(task.provider),
     failedAt: optionalText(task.failedAt) ?? "",
     owner: decodePerson(task.owner),
     unowned: task.unowned === true,

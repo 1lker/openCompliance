@@ -1359,4 +1359,5 @@ mod exception_coverage_races;
 mod exception_lapsed;
 mod exception_length;
 mod exception_undecidable;
+mod not_applicable;
 mod severity;
