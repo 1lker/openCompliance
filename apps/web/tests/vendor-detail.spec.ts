@@ -1,8 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -106,8 +108,42 @@ const fullReview: VendorReview = {
   recordedAt: "2026-11-20T10:00:00Z",
 };
 
-function makeDetail(access: WorkspaceAccess, vendor: Vendor, reviews: VendorReview[], revisions: Vendor[] = [vendor]): VendorDetail {
-  return { access, tiering, vendor, reviews, revisions, revisionsNextBefore: null };
+const tieringWithQuestions: Tiering = {
+  ...tiering,
+  questions: [
+    {
+      id: "system_access",
+      text: "Does the vendor get access to your systems or networks?",
+      source: "ISO/IEC 27001:2022 A.5.19",
+      options: [
+        { id: "no", label: "No system access", tier: "low" },
+        { id: "yes", label: "Has system access", tier: "medium" },
+      ],
+    },
+    {
+      id: "operational_criticality",
+      text: "Would an outage stop core operations?",
+      source: "ISO/IEC 27001:2022 A.5.30",
+      options: [
+        { id: "low", label: "No operational impact", tier: "low" },
+        { id: "high", label: "Stops core operations", tier: "high" },
+      ],
+    },
+  ],
+};
+
+function makeDetail(
+  access: WorkspaceAccess,
+  vendor: Vendor,
+  reviews: VendorReview[],
+  revisions: Vendor[] = [vendor],
+  tieringFixture: Tiering = tiering,
+): VendorDetail {
+  return { access, tiering: tieringFixture, vendor, reviews, revisions, revisionsNextBefore: null };
+}
+
+function factValue(scope: Locator, label: string) {
+  return scope.getByRole("term").filter({ hasText: label }).locator("+ dd");
 }
 
 async function routeVendorDetail(page: Page, access: WorkspaceAccess, getDetail: () => VendorDetail) {
@@ -330,4 +366,263 @@ test("offboarding a vendor preserves its recorded certificate in the summary str
   await routeVendorDetail(page, operator, () => makeDetail(operator, endedWithoutCert, []));
   await page.goto("/?view=vendors&vendor=17");
   await expect(summary.getByText("No certificate")).toBeVisible();
+});
+
+test("tier drawer requires every question, prompts before discarding answers, and retries with the same requestId on failure", async ({ page }) => {
+  let current: Vendor = {
+    ...activeVendor,
+    id: "19",
+    name: "Untiered Relay",
+    status: "proposed",
+    dataShared: "internal",
+    tier: null,
+    tierAnswers: null,
+    tierAssessedOn: null,
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewState: "not_scheduled",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    change: "created",
+    revision: 1,
+  };
+  const writes: Array<Record<string, unknown>> = [];
+  await routeVendorDetail(page, operator, () => makeDetail(operator, current, [], [current], tieringWithQuestions));
+  await page.route("**/api/vendors/19/tier", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    if (writes.length === 1) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    current = {
+      ...current,
+      tier: "high",
+      tierAnswers: body.answers as Record<string, string>,
+      tierAssessedOn: today,
+      change: "tiered",
+      revision: 2,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
+  });
+
+  await page.goto("/?view=vendors&vendor=19");
+  await expect(page.getByRole("heading", { level: 1, name: "Untiered Relay" })).toBeVisible();
+
+  const open = async () => {
+    await page.getByRole("button", { name: "Answer tier questions", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(
+    page,
+    open,
+    (drawer) => drawer.getByRole("radio", { name: "Has system access", exact: true }).check(),
+    (drawer) => expect(drawer.getByRole("radio", { name: "Has system access", exact: true })).toBeChecked(),
+  );
+
+  const drawer = await open();
+  const submit = drawer.getByRole("button", { name: "Set tier", exact: true });
+  await expect(submit).toBeDisabled();
+
+  await drawer.getByRole("radio", { name: "Has system access", exact: true }).check();
+  await expect(submit).toBeDisabled();
+
+  await drawer.getByRole("radio", { name: "Stops core operations", exact: true }).check();
+  await expect(submit).toBeEnabled();
+
+  await submit.click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("radio", { name: "Has system access", exact: true })).toBeChecked();
+  await expect(drawer.getByRole("radio", { name: "Stops core operations", exact: true })).toBeChecked();
+  expect(writes).toHaveLength(1);
+
+  await submit.click();
+  await expect(drawer).toBeHidden();
+  await expect(notifications(page)).toContainText(/Untiered Relay/);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.any(String),
+    expectedRevision: 1,
+    answers: { system_access: "yes", operational_criticality: "high" },
+  });
+  expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
+
+  const summary = page.getByRole("region", { name: "Vendor summary" });
+  await expect(factValue(summary, "Tier")).toHaveText("High");
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+});
+
+test("start-use drawer surfaces write errors, retries with the same requestId, and transitions an approved vendor to in use", async ({ page }) => {
+  let current: Vendor = {
+    ...activeVendor,
+    id: "20",
+    name: "Approved Cloud",
+    status: "approved",
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewState: "not_scheduled",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    change: "approved",
+    revision: 3,
+  };
+  const writes: Array<Record<string, unknown>> = [];
+  await routeVendorDetail(page, operator, () => makeDetail(operator, current, [], [current]));
+  await page.route("**/api/vendors/20/use", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    if (writes.length === 1) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    current = {
+      ...current,
+      status: "in_use",
+      change: "in_use",
+      revision: 4,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
+  });
+
+  await page.goto("/?view=vendors&vendor=20");
+  await expect(page.getByRole("heading", { level: 1, name: "Approved Cloud" })).toBeVisible();
+  const summary = page.getByRole("region", { name: "Vendor summary" });
+  await expect(factValue(summary, "Status")).toHaveText("Approved");
+
+  await page.getByRole("button", { name: "Mark in use", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Mark in use", exact: true });
+  await expect(drawer).toBeVisible();
+  const submit = drawer.getByRole("button", { name: "Mark in use", exact: true });
+  await expect(submit).toBeEnabled();
+
+  await submit.click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  await submit.click();
+  await expect(drawer).toBeHidden();
+  await expect(notifications(page)).toContainText(/Approved Cloud/);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.any(String),
+    expectedRevision: 3,
+  });
+  expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
+
+  await expect(factValue(summary, "Status")).toHaveText("In use");
+  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+});
+
+test("details tab for a minimal untiered unapproved vendor shows unanswered tier questions, no stale values, and zero links", async ({ page }) => {
+  const minimalVendor: Vendor = {
+    ...activeVendor,
+    id: "22",
+    name: "Minimal Draft",
+    service: "Internal status notifier",
+    status: "proposed",
+    dataShared: "internal",
+    processingRole: "none",
+    country: "Netherlands",
+    contractReference: null,
+    contractSignedOn: null,
+    dpaReference: null,
+    dpaSignedOn: null,
+    dpaExemptionReason: null,
+    tier: null,
+    tierAnswers: null,
+    tierAssessedOn: null,
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewState: "not_scheduled",
+    certificateState: "no_certificate",
+    certificateName: null,
+    certificateExpiresOn: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    endedOn: null,
+    dataDisposition: null,
+    dispositionConfirmation: null,
+    legalEntity: null,
+    website: null,
+    trustPageUrl: null,
+    securityPageUrl: null,
+    dpaUrl: null,
+    subprocessorsUrl: null,
+    catalogVendorId: null,
+    change: "created",
+    revision: 1,
+  };
+  const populatedVendor: Vendor = {
+    ...activeVendor,
+    tierAnswers: { system_access: "yes", operational_criticality: "high" },
+  };
+  const byId: Record<string, Vendor> = { [populatedVendor.id]: populatedVendor, [minimalVendor.id]: minimalVendor };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/vendors\/([^/?]+)$/, (route) => {
+    const id = route.request().url().split("/").pop() ?? "";
+    const vendor = byId[id];
+    if (!vendor) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: makeDetail(operator, vendor, [], [vendor], tieringWithQuestions) });
+  });
+
+  // Visit a populated approved vendor first so any stale detail state across navigations would be caught.
+  await page.goto(`/?view=vendors&vendor=${populatedVendor.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: populatedVendor.name })).toBeVisible();
+  const panel = page.getByRole("tabpanel");
+  await expect(factValue(panel, "Legal entity")).toHaveText("Ledger Payroll Ltd");
+
+  await page.goto(`/?view=vendors&vendor=${minimalVendor.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: minimalVendor.name })).toBeVisible();
+
+  await expect(factValue(panel, "Data shared")).toHaveText("Internal data");
+  await expect(factValue(panel, "Processing role")).toHaveText("Not a processor");
+  await expect(factValue(panel, "Country")).toHaveText("Netherlands");
+
+  const legalEntityFact = factValue(panel, "Legal entity");
+  await expect(legalEntityFact).toContainText(/not recorded/i);
+  await expect(legalEntityFact).not.toContainText("Ledger Payroll Ltd");
+
+  const contractFact = factValue(panel, "Contract");
+  await expect(contractFact).toContainText(/no contract/i);
+  await expect(contractFact).not.toContainText("MSA-2026-11");
+  await expect(contractFact.locator("time")).toHaveCount(0);
+
+  const dpaFact = factValue(panel, "Data processing agreement");
+  await expect(dpaFact).toContainText(/no agreement/i);
+  await expect(dpaFact).not.toContainText("DPA-2026-04");
+  await expect(dpaFact.locator("time")).toHaveCount(0);
+
+  for (const question of tieringWithQuestions.questions) {
+    const answerFact = factValue(panel, question.text);
+    await expect(answerFact, question.id).toContainText(/not answered/i);
+    for (const option of question.options) await expect(answerFact, option.label).not.toContainText(option.label);
+  }
+
+  const approvalFact = factValue(panel, "Approval");
+  await expect(approvalFact).toContainText(/not approved/i);
+  await expect(approvalFact).not.toContainText("Priya Shah");
+  await expect(approvalFact).not.toContainText("Annual SOC 2");
+  await expect(approvalFact.locator("time")).toHaveCount(0);
+
+  await expect(panel.getByRole("term").filter({ hasText: /^Offboarding$/ })).toHaveCount(0);
+
+  const links = panel.getByRole("region", { name: "Links", exact: true });
+  await expect(links).toBeVisible();
+  await expect(links.getByRole("link")).toHaveCount(0);
+  await expect(links.locator("a")).toHaveCount(0);
+  await expect(links).toContainText(/none/i);
 });
