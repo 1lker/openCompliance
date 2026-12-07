@@ -99,6 +99,14 @@ const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
 const NETWORK_INTERFACES_PAGE: i32 = 1000;
+/// The page size DescribeVolumes, DescribeSnapshots and DescribeImages ask for. None of the
+/// three API Reference pages gives a range for MaxResults; the EC2 Developer Guide lists not
+/// setting MaxResults as a common pagination issue and shows 1000 as the fix.
+/// https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-pagination.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeVolumes.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshots.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImages.html
+const EC2_PAGE: i32 = 1000;
 /// The largest page the RDS Describe listings document for MaxRecords ("Minimum 20, maximum
 /// 100"), the same on DescribeDBInstances, DescribeDBClusters, DescribeDBSnapshots and
 /// DescribeDBClusterSnapshots.
@@ -941,25 +949,20 @@ fn group_interfaces_page(
         .set_next_token(token)
 }
 
-/// One page of a Region's EBS volumes. DescribeVolumes documents `MaxResults` only as an optional
-/// integer with no valid range, so no page size is set until a live check or product decision
-/// settles one; `NextToken` is still passed on every page and `VolumeIds` is left unset so
+/// One page of a Region's EBS volumes, asking for [`EC2_PAGE`] items with `VolumeIds` unset so
 /// pagination is valid.
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeVolumes.html
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html#api-pagination
 fn volumes_page(
     client: &aws_sdk_ec2::Client,
     token: Option<String>,
 ) -> DescribeVolumesFluentBuilder {
-    client.describe_volumes().set_next_token(token)
+    client
+        .describe_volumes()
+        .max_results(EC2_PAGE)
+        .set_next_token(token)
 }
 
-/// One page of the account's own EBS snapshots that every AWS account may restore.
-/// DescribeSnapshots documents `MaxResults` only as an optional integer with no valid range, so
-/// no page size is set until a live check or product decision settles one; `NextToken` is still
-/// passed on every page and `SnapshotIds` is left unset so pagination is valid.
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshots.html
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html#api-pagination
+/// One page of the account's own EBS snapshots that every AWS account may restore, asking for
+/// [`EC2_PAGE`] items with `SnapshotIds` unset so pagination is valid.
 fn public_snapshots_page(
     client: &aws_sdk_ec2::Client,
     token: Option<String>,
@@ -968,15 +971,12 @@ fn public_snapshots_page(
         .describe_snapshots()
         .owner_ids("self")
         .restorable_by_user_ids("all")
+        .max_results(EC2_PAGE)
         .set_next_token(token)
 }
 
 /// One page of the account's own AMIs that every AWS account may launch, deprecated and disabled
-/// images included. DescribeImages documents `MaxResults` only as an optional integer with no
-/// valid range, so no page size is set until a live check or product decision settles one;
-/// `NextToken` is still passed on every page and `ImageIds` is left unset so pagination is valid.
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImages.html
-/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html#api-pagination
+/// images included, asking for [`EC2_PAGE`] items with `ImageIds` unset so pagination is valid.
 fn public_images_page(
     client: &aws_sdk_ec2::Client,
     token: Option<String>,
@@ -987,6 +987,7 @@ fn public_images_page(
         .executable_users("all")
         .include_deprecated(true)
         .include_disabled(true)
+        .max_results(EC2_PAGE)
         .set_next_token(token)
 }
 
@@ -2157,18 +2158,19 @@ mod tests {
 
     use super::{
         BlockPublicAccess, CallError, ConsolePasswords, DescribeImagesOutput,
-        DescribeSnapshotsOutput, DescribeVolumesOutput, NETWORK_INTERFACES_PAGE, PROBE_NAME, Page,
-        Probe, RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, Volume, authorization_page,
-        block_state, cluster_snapshot_restore, db_cluster_snapshot_attributes_probe,
-        db_cluster_snapshots_page, db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe,
-        db_instances_page, db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page,
-        db_snapshots_probe, granted_by_dry_run, granted_by_not_found, group_interfaces_page,
-        group_rule, images_dry_run, last_status, listed_cluster, listed_cluster_snapshot,
-        listed_instance, listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run,
-        parse_report, public_images_listing, public_images_page, public_snapshots_listing,
-        public_snapshots_page, security_group_rules_dry_run, security_group_rules_page,
-        snapshot_restore, snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
-        volumes_listing, volumes_page,
+        DescribeSnapshotsOutput, DescribeVolumesOutput, EC2_PAGE, NETWORK_INTERFACES_PAGE,
+        PROBE_NAME, Page, Probe, RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, Volume,
+        authorization_page, block_state, cluster_snapshot_restore,
+        db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page, db_cluster_snapshots_probe,
+        db_clusters_page, db_clusters_probe, db_instances_page, db_instances_probe,
+        db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe, granted_by_dry_run,
+        granted_by_not_found, group_interfaces_page, group_rule, images_dry_run, last_status,
+        listed_cluster, listed_cluster_snapshot, listed_instance, listed_snapshot, listed_trail,
+        listed_volume, network_interfaces_dry_run, parse_report, public_images_listing,
+        public_images_page, public_snapshots_listing, public_snapshots_page,
+        security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
+        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run, volumes_listing,
+        volumes_page,
     };
     use crate::aws_connector::{
         rules,
@@ -2873,9 +2875,8 @@ mod tests {
         );
     }
 
-    /// The EC2 listings a test pages through ask for the largest page EC2 documents where a
-    /// range is documented, leave MaxResults unset where the EC2 API reference documents no
-    /// range, pass NextToken on, and never combine resource IDs with pagination.
+    /// The EC2 listings a test pages through ask for the page size EC2 documents, pass NextToken
+    /// on, and never combine resource IDs with pagination.
     #[test]
     fn ec2_listings_ask_for_the_page_size_ec2_documents() {
         let client = ec2_client();
@@ -2893,22 +2894,21 @@ mod tests {
         // EC2 refuses MaxResults together with network interface IDs.
         assert!(interfaces.as_input().get_network_interface_ids().is_none());
 
-        // DescribeVolumes, DescribeSnapshots and DescribeImages document no valid range for
-        // MaxResults, so none is set until a live check or product decision settles one; each
-        // still forwards NextToken and leaves resource IDs unset.
+        // DescribeVolumes, DescribeSnapshots and DescribeImages ask for EC2_PAGE (1000) per the
+        // EC2 Developer Guide pagination page, forward NextToken, and leave resource IDs unset.
         let first_volumes = volumes_page(&client, None);
-        assert_eq!(*first_volumes.as_input().get_max_results(), None);
+        assert_eq!(*first_volumes.as_input().get_max_results(), Some(EC2_PAGE));
         assert!(first_volumes.as_input().get_next_token().is_none());
         assert!(first_volumes.as_input().get_volume_ids().is_none());
         let next_volumes = volumes_page(&client, Some("vol-page-2".to_owned()));
-        assert_eq!(*next_volumes.as_input().get_max_results(), None);
+        assert_eq!(*next_volumes.as_input().get_max_results(), Some(EC2_PAGE));
         assert_eq!(
             next_volumes.as_input().get_next_token().as_deref(),
             Some("vol-page-2")
         );
 
         let snapshots = public_snapshots_page(&client, Some("snap-page-2".to_owned()));
-        assert_eq!(*snapshots.as_input().get_max_results(), None);
+        assert_eq!(*snapshots.as_input().get_max_results(), Some(EC2_PAGE));
         assert_eq!(
             snapshots.as_input().get_next_token().as_deref(),
             Some("snap-page-2")
@@ -2924,7 +2924,7 @@ mod tests {
         assert!(snapshots.as_input().get_snapshot_ids().is_none());
 
         let images = public_images_page(&client, Some("ami-page-2".to_owned()));
-        assert_eq!(*images.as_input().get_max_results(), None);
+        assert_eq!(*images.as_input().get_max_results(), Some(EC2_PAGE));
         assert_eq!(
             images.as_input().get_next_token().as_deref(),
             Some("ami-page-2")
