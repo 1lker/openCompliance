@@ -160,8 +160,8 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-#[test]
-fn every_collecting_route_documents_collection_paused_refusal_in_the_contract() {
+#[tokio::test]
+async fn every_collecting_route_documents_collection_paused_refusal_in_the_contract() {
     let routes = declared(&state(lazy_pool()));
     let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
     let collecting: Vec<&Declared> = routes

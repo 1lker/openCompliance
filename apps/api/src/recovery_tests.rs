@@ -2530,9 +2530,11 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
     assert_eq!(status, StatusCode::OK, "{readiness}");
 
     let controls = readiness["controls"].as_array().unwrap();
+    let stale_id = stale_control_id.to_string();
+    let failing_id = failing_control_id.to_string();
     let stale_ctrl = controls
         .iter()
-        .find(|item| item["id"] == stale_control_id.to_string())
+        .find(|item| item["id"].as_str() == Some(stale_id.as_str()))
         .expect("stale restore-drill control must be listed");
     assert_eq!(stale_ctrl["freshness"]["state"], "stale");
     assert_eq!(
@@ -2543,7 +2545,7 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
 
     let failing_ctrl = controls
         .iter()
-        .find(|item| item["id"] == failing_control_id.to_string())
+        .find(|item| item["id"].as_str() == Some(failing_id.as_str()))
         .expect("failing restore-drill control must be listed");
     assert_eq!(failing_ctrl["freshness"]["state"], "never_provided");
     assert_eq!(failing_ctrl["evidenceStatus"], "none");
