@@ -1071,7 +1071,8 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "github.accounts-linked-to-current-people@1"
+        "github.accounts-linked-to-current-people@1",
+        "render-members-linked-to-people@1"
       ],
       "mappings": [
         {
@@ -1136,9 +1137,6 @@
             "CE-4.2"
           ]
         }
-      ],
-      "connectorTests": [
-        "render-members-linked-to-people@1"
       ]
     },
     {
