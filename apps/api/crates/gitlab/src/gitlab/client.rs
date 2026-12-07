@@ -523,13 +523,14 @@ impl GitLabClient {
             let page_items: Vec<T> = match serde_json::from_slice(&body) {
                 Ok(page_items) => page_items,
                 Err(_) => {
+                    let error = if items.is_empty() {
+                        SourceError::InvalidResponse
+                    } else {
+                        SourceError::PaginationGap
+                    };
                     return Listing {
                         items,
-                        error: Some(if items.is_empty() {
-                            SourceError::InvalidResponse
-                        } else {
-                            SourceError::PaginationGap
-                        }),
+                        error: Some(error),
                     };
                 }
             };
