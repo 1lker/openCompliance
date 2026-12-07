@@ -6,23 +6,27 @@
 
 use std::{
     collections::HashMap,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use axum::{
     extract::State,
     handler::Handler,
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use sqlx::PgPool;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
 use super::{
+    Config,
     client::{HEROKU_ACCEPT, SourceError},
-    rules::{Inputs, Parameters},
+    rules::{Inputs, Parameters, Receipt, RuleOutcome},
+    store,
 };
 use crate::{
     connector_contract::Provider,
@@ -43,6 +47,7 @@ pub const OAUTH_LIST_SECRET: &str = "HRKU-never-persist-oauth-list-secret-554433
 pub struct Page {
     pub status: StatusCode,
     pub body: Value,
+    pub raw_body: Option<String>,
     pub headers: Vec<(String, String)>,
 }
 
@@ -51,6 +56,7 @@ impl Page {
         Self {
             status: StatusCode::OK,
             body,
+            raw_body: None,
             headers: Vec::new(),
         }
     }
@@ -59,6 +65,7 @@ impl Page {
         Self {
             status: StatusCode::PARTIAL_CONTENT,
             body,
+            raw_body: None,
             headers: vec![("Next-Range".to_owned(), next_range.to_owned())],
         }
     }
@@ -67,6 +74,25 @@ impl Page {
         Self {
             status,
             body: json!({ "id": id, "message": message }),
+            raw_body: None,
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn redirect(status: StatusCode, location: &str) -> Self {
+        Self {
+            status,
+            body: json!({}),
+            raw_body: Some(String::new()),
+            headers: vec![("Location".to_owned(), location.to_owned())],
+        }
+    }
+
+    pub fn raw(status: StatusCode, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: Value::Null,
+            raw_body: Some(body.into()),
             headers: Vec::new(),
         }
     }
@@ -83,6 +109,7 @@ struct Inner {
     routes: HashMap<(String, Option<String>), Vec<Page>>,
     route_hits: HashMap<(String, Option<String>), usize>,
     hits: HashMap<String, usize>,
+    gates: HashMap<String, (Arc<Notify>, Arc<Notify>)>,
     revoked: bool,
 }
 
@@ -90,6 +117,54 @@ struct Inner {
 pub struct FakeHeroku {
     inner: Arc<Mutex<Inner>>,
     pub origin: Url,
+}
+
+/// Writes `content` to a regular token file inside `dir` and returns its path.
+pub fn write_token_file(dir: &Path, content: &str) -> PathBuf {
+    let path = dir.join("heroku-token");
+    std::fs::write(&path, content).expect("write Heroku test token file");
+    path
+}
+
+/// Replays a serialized `Receipt` JSON payload offline and returns `(rule_id, outcome)` pairs.
+pub fn replay_receipt_outcomes(receipt_json: Value) -> Result<Vec<(String, RuleOutcome)>, String> {
+    let receipt: Receipt =
+        serde_json::from_value(receipt_json).map_err(|err| format!("decode receipt: {err}"))?;
+    let replayed = receipt.replay();
+    Ok(replayed
+        .assessments
+        .into_iter()
+        .map(|assessment| (assessment.rule_id, assessment.outcome))
+        .collect())
+}
+
+/// Returns `true` when offline replay of `receipt_json` matches its stored assessments exactly.
+pub fn verify_receipt_matches_replay(receipt_json: Value) -> Result<bool, String> {
+    let receipt: Receipt =
+        serde_json::from_value(receipt_json).map_err(|err| format!("decode receipt: {err}"))?;
+    Ok(receipt.replay() == receipt)
+}
+
+/// Attempts `store::claim_due` for `workspace` and, if claimed, runs `run_scheduled_claim` once.
+pub async fn claim_due_and_run_scheduled(
+    pool: &PgPool,
+    config: &Config,
+) -> Result<bool, sqlx::Error> {
+    let Some(claim) = store::claim_due(pool, config.workspace()).await? else {
+        return Ok(false);
+    };
+    super::run_scheduled_claim(pool, config, &claim, super::deadline()).await;
+    Ok(true)
+}
+
+/// Calls `store::claim_due` for `workspace` without running collection, releasing any claim.
+pub async fn try_claim_due(pool: &PgPool, workspace: &str) -> Result<bool, sqlx::Error> {
+    let Some(claim) = store::claim_due(pool, workspace).await? else {
+        return Ok(false);
+    };
+    let mut conn = pool.acquire().await?;
+    let _ = store::release(&mut conn, &claim).await;
+    Ok(true)
 }
 
 /// Builds a minimal valid RFC 5280 ASN.1 DER X.509 PEM certificate carrying exact `UTCTime`
@@ -229,7 +304,7 @@ pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
 }
 
 /// Complete passing `Inputs` fixture (zero network calls) where all 28 rules pass!
-pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
+pub(crate) fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     use super::client::{
         Account, Addon, AllowedAddonService, App, AppFeature, AuditArchive, AuditEventsDay,
         Collaborator, Domain, EnterpriseAccount, EnterpriseAccountMember, IdentityProviderDetail,
@@ -286,7 +361,7 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     let (mut y, mut m) = (chrono::Datelike::year(&now), chrono::Datelike::month(&now));
     for idx in 0..=3 {
         archives.push(AuditArchive {
-            id: format!("arc-{idx}"),
+            id: format!("{y:04}-{m:02}"),
             year: y,
             month: m,
             created_at: Some(now - Duration::days(i64::from(idx) * 30)),
@@ -389,7 +464,7 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     inputs.spaces.push(Space {
         id: "spc-cedar-1".to_owned(),
         name: "nw-cedar-space".to_owned(),
-        shield: false,
+        shield: Some(false),
         state: Some("allocated".to_owned()),
         region: Some("virginia".to_owned()),
         generation: Some("cedar".to_owned()),
@@ -398,7 +473,7 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     inputs.spaces.push(Space {
         id: "spc-fir-1".to_owned(),
         name: "nw-fir-space".to_owned(),
-        shield: false,
+        shield: Some(false),
         state: Some("allocated".to_owned()),
         region: Some("virginia".to_owned()),
         generation: Some("fir".to_owned()),
@@ -729,8 +804,8 @@ pub fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     inputs
 }
 
-/// Helper setting a `SourceError` on an `Inputs` field cleanly in tests.
-pub fn personal_account_inputs(now: DateTime<Utc>) -> Inputs {
+/// Helper building a personal-account `Inputs` fixture cleanly in tests.
+pub(crate) fn personal_account_inputs(now: DateTime<Utc>) -> Inputs {
     let mut inputs = Inputs::empty(now);
     inputs.account = Some(super::client::Account {
         id: "acc-personal-1".to_owned(),
@@ -782,6 +857,16 @@ impl FakeHeroku {
 
     pub fn revoke(&self) {
         self.inner.lock().unwrap().revoked = true;
+    }
+
+    /// Registers a one-shot gate on `path_and_query`: when a request arrives, `hit` is notified
+    /// and the server pauses until `release` is notified.
+    pub fn set_gate(&self, path_and_query: &str, hit: Arc<Notify>, release: Arc<Notify>) {
+        self.inner
+            .lock()
+            .unwrap()
+            .gates
+            .insert(path_and_query.to_owned(), (hit, release));
     }
 
     pub fn hits(&self, path_and_query: &str) -> usize {
@@ -852,11 +937,12 @@ impl FakeHeroku {
             }]))],
         );
 
+        // Heroku Platform API v3 `definitions.archive` has no `id` field
+        // (https://api.heroku.com/schema).
         let mut archives = Vec::new();
         let (mut y, mut m) = (chrono::Datelike::year(&now), chrono::Datelike::month(&now));
         for idx in 0..=3 {
             archives.push(json!({
-                "id": format!("arc-{idx}"),
                 "year": y,
                 "month": format!("{m:02}"),
                 "created_at": (now - Duration::days(i64::from(idx) * 30)).to_rfc3339(),
@@ -993,11 +1079,30 @@ impl FakeHeroku {
             "/teams/northwind-prod/addons",
             vec![Page::ok(addons_json.clone())],
         );
+        // Heroku Platform API v3 `definitions.allowed-add-on-service` nests
+        // `addon_service.{id, name, human_name}` beneath a distinct allowlist entry `id`
+        // (https://api.heroku.com/schema).
         self.set(
             "/teams/northwind-prod/allowed-addon-services",
             vec![Page::ok(json!([
-                {"id": "svc-pg", "name": "heroku-postgresql"},
-                {"id": "svc-kvs", "name": "heroku-redis"}
+                {
+                    "id": "allow-entry-pg",
+                    "added_at": (now - Duration::days(30)).to_rfc3339(),
+                    "addon_service": {
+                        "id": "svc-pg",
+                        "name": "heroku-postgresql",
+                        "human_name": "Heroku Postgres"
+                    }
+                },
+                {
+                    "id": "allow-entry-kvs",
+                    "added_at": (now - Duration::days(30)).to_rfc3339(),
+                    "addon_service": {
+                        "id": "svc-kvs",
+                        "name": "heroku-redis",
+                        "human_name": "Heroku Key-Value Store"
+                    }
+                }
             ]))],
         );
         self.set(
@@ -1195,7 +1300,22 @@ impl FakeHeroku {
     }
 }
 
-async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: HeaderMap) -> Response {
+async fn handle(
+    State(inner): State<Arc<Mutex<Inner>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    if method != Method::GET {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            axum::Json(json!({
+                "id": "method_not_allowed",
+                "message": "Read-only Heroku endpoints accept GET only"
+            })),
+        )
+            .into_response();
+    }
     if headers
         .get(header::ACCEPT)
         .and_then(|val| val.to_str().ok())
@@ -1209,23 +1329,54 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         )
             .into_response();
     }
-    let mut inner = inner.lock().unwrap();
-    let authorized = !inner.revoked
-        && headers
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            == Some(format!("Bearer {TOKEN}").as_str());
-    if !authorized {
-        return (
-            StatusCode::UNAUTHORIZED,
-            axum::Json(json!({"id": "unauthorized", "message": "Invalid credentials provided."})),
-        )
-            .into_response();
+    let path = uri.path();
+    if path.starts_with("/enterprise-accounts/") && path.ends_with("/events") {
+        let valid_day = uri.query().is_some_and(|query| {
+            query.split('&').any(|pair| {
+                pair.strip_prefix("day=")
+                    .is_some_and(|val| NaiveDate::parse_from_str(val, "%Y-%m-%d").is_ok())
+            })
+        });
+        if !valid_day {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({
+                    "id": "invalid_params",
+                    "message": "day query parameter (YYYY-MM-DD) is required"
+                })),
+            )
+                .into_response();
+        }
     }
     let path_and_query = uri
         .path_and_query()
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_default();
+
+    let gate = {
+        let mut guard = inner.lock().unwrap();
+        let authorized = !guard.revoked
+            && headers
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                == Some(format!("Bearer {TOKEN}").as_str());
+        if !authorized {
+            return (
+                StatusCode::UNAUTHORIZED,
+                axum::Json(
+                    json!({"id": "unauthorized", "message": "Invalid credentials provided."}),
+                ),
+            )
+                .into_response();
+        }
+        guard.gates.remove(&path_and_query)
+    };
+    if let Some((hit, release)) = gate {
+        hit.notify_one();
+        release.notified().await;
+    }
+
+    let mut inner = inner.lock().unwrap();
     let range = headers
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok())
@@ -1252,7 +1403,15 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
             .into_response();
     };
     let page = pages[(hit - 1).min(pages.len() - 1)].clone();
-    let mut response = (page.status, axum::Json(page.body)).into_response();
+    let mut response = match page.raw_body {
+        Some(raw) => (
+            page.status,
+            [(header::CONTENT_TYPE, "application/json")],
+            raw,
+        )
+            .into_response(),
+        None => (page.status, axum::Json(page.body)).into_response(),
+    };
     for (name, value) in &page.headers {
         response.headers_mut().append(
             header::HeaderName::from_bytes(name.as_bytes()).unwrap(),

@@ -10,7 +10,7 @@ use crate::{
 
 #[derive(sqlx::FromRow)]
 pub struct Row {
-    pub(crate) resources: Vec<String>,
+    pub resources: Vec<String>,
     pub secret_reference: Option<String>,
     pub(crate) previous_secret_reference: Option<String>,
     pub(crate) rotated_at: Option<DateTime<Utc>>,

@@ -2,37 +2,61 @@
 //! offline-replayable receipts. Zero secrets or tokens ever enter [`Inputs`] or [`Receipt`].
 
 mod access_rules;
-pub mod catalog;
+pub(crate) mod catalog;
 mod platform_rules;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use self::catalog::{
-    BACKUP_PITR_AND_RETENTION, BACKUP_RESTORE_TESTED, CATALOG, CLOUD_BACKUPS_ENABLED,
+pub(crate) use self::access_rules::TRACKED_WEAKENING_PAIRS;
+pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT};
+#[allow(unused_imports)]
+pub(crate) use self::catalog::{
+    BACKUP_PITR_AND_RETENTION, BACKUP_RESTORE_TESTED, CLOUD_BACKUPS_ENABLED,
     CLUSTER_HARDENING_PROCESS_ARGS, CLUSTER_TERMINATION_PROTECTION, CMK_ENCRYPTION_AT_REST,
     CMK_PRIVATE_NETWORKING, COLLECTOR_VERSION, CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
     DATABASE_USERS_AUTH_METHOD, DATABASE_USERS_LEAST_PRIVILEGE,
     DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS, DEFAULT_MIN_ALLOWED_CIDR_PREFIX_LENGTH,
-    DEFAULT_MINIMUM_TLS_PROTOCOL, DOCUMENTED_SUPPORTED_MAJOR_VERSIONS, GROUP_BACKUP_MANAGER,
-    GROUP_BACKUP_MANAGER_LABEL, GROUP_READ_ONLY, INACTIVE_USERS_AND_STALE_INVITES,
-    IP_ACCESS_LIST_NO_WILDCARD, LEAVERS_REMOVED, ORG_API_ACCESS_LIST_REQUIRED, ORG_MEMBER,
-    ORG_MFA_REQUIRED, ORG_OWNERS_BOUNDED, ORG_READ_ONLY, ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+    DEFAULT_MINIMUM_TLS_PROTOCOL, GROUP_BACKUP_MANAGER, GROUP_BACKUP_MANAGER_LABEL,
+    GROUP_READ_ONLY, INACTIVE_USERS_AND_STALE_INVITES, IP_ACCESS_LIST_NO_WILDCARD,
+    LEAVERS_REMOVED, ORG_API_ACCESS_LIST_REQUIRED, ORG_MEMBER, ORG_MFA_REQUIRED,
+    ORG_OWNERS_BOUNDED, ORG_READ_ONLY, ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
     ORG_USERS_ALLOWED_DOMAINS, PRIVATE_CONNECTIVITY, PROJECT_AI_AND_DATA_EXPLORER_SETTINGS,
-    RESOURCE_POLICY_COMPLIANCE, RULES, SCOPE_PURPOSES, SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED,
-    SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE, SUPPORTED_MONGODB_VERSION, TARGET_DEFAULT,
-    TLS_MIN_VERSION_AND_CIPHERS,
+    RESOURCE_POLICY_COMPLIANCE, SCOPE_PURPOSES, SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED,
+    SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE, SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, Provider, RuleIdentity, Target,
+        Observation, Outcome, Provider, RuleIdentity, Target, portable,
     },
     hr_roster,
 };
+
+/// Worst-case valid workspace ID length (`core::valid_id` permits 1..=64 bytes), so deterministic
+/// portable-export size checks inside rule evaluation stay valid for every workspace ID.
+const EXPORT_BOUND_WORKSPACE: &str =
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+
+/// Exact `chrono::NaiveDate` arithmetic ceiling for any 4-digit RFC 3339 calendar date
+/// (`0001-01-01..=9999-12-31`), guaranteeing `checked_add_days` and `checked_sub_days` cannot
+/// overflow on valid calendar dates.
+pub(crate) fn max_calendar_offset_days() -> u32 {
+    let rfc3339_max = NaiveDate::from_ymd_opt(9999, 12, 31).expect("valid date");
+    let rfc3339_min = NaiveDate::from_ymd_opt(1, 1, 1).expect("valid date");
+    let forward = NaiveDate::MAX.signed_duration_since(rfc3339_max).num_days();
+    let backward = rfc3339_min.signed_duration_since(NaiveDate::MIN).num_days();
+    u32::try_from(forward.min(backward)).unwrap_or(u32::MAX)
+}
+
+/// Exact hour ceiling corresponding to [`max_calendar_offset_days`], guaranteeing hour-based
+/// duration arithmetic cannot overflow `chrono::NaiveDate` or `chrono::Duration`.
+pub(crate) fn max_calendar_offset_hours() -> u32 {
+    max_calendar_offset_days().saturating_mul(24)
+}
 
 /// Why a MongoDB Atlas Administration API read did not finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -55,7 +79,7 @@ pub enum SourceError {
     InvalidResponse,
 }
 
-pub fn coverage_reason(error: SourceError) -> CoverageReason {
+pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::PermissionDenied => {
             CoverageReason::MissingPermission
@@ -203,7 +227,7 @@ pub struct Parameters {
 impl Parameters {
     /// Returns a normalized copy: lists are trimmed, deduplicated, sorted, and case-folded where
     /// case-insensitive.
-    pub fn normalized(&self) -> Self {
+    pub(crate) fn normalized(&self) -> Self {
         Self {
             min_org_owners: self.min_org_owners,
             max_org_owners: self.max_org_owners,
@@ -290,23 +314,115 @@ impl Parameters {
         }
     }
 
-    /// Validates parameter consistency when an operator saves configuration.
-    pub fn validate(&self) -> Result<(), &'static str> {
+    /// Validates parameter ranges and consistency when an operator saves configuration.
+    ///
+    /// Vendor-documented bounds follow the MongoDB Atlas Administration API v2 OpenAPI spec
+    /// (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>):
+    /// - `OrganizationSettings.maxServiceAccountSecretValidityInHours`: `8..=8760`
+    /// - `CustomSessionTimeouts.absoluteSessionTimeoutInSeconds`: `3600..=43200`
+    /// - `CustomSessionTimeouts.idleSessionTimeoutInSeconds`: `300..=43200` and `<= absolute`
+    /// - `DiskBackupSnapshotSchedule20240805.restoreWindowDays`: positive non-zero `int32` (`1..=i32::MAX`)
+    /// - `ClusterDescriptionProcessArgs20240805.minimumEnabledTlsProtocol`: `TLS1_2` or `TLS1_3`
+    /// - IPv4/IPv6 CIDR prefix length (RFC 4632 / RFC 4291): `0..=128`
+    /// Calendar day/hour offset parameters are bounded by [`max_calendar_offset_days`] /
+    /// [`max_calendar_offset_hours`] so `chrono` date arithmetic cannot overflow.
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+        let max_days = max_calendar_offset_days();
+        let max_hours = max_calendar_offset_hours();
+
         if let (Some(min), Some(max)) = (self.min_org_owners, self.max_org_owners)
             && min > max
         {
-            return Err("minOrgOwners cannot exceed maxOrgOwners");
+            return Err("invalid_min_org_owners");
+        }
+        if let Some(days) = self.leaver_grace_days
+            && days > max_days
+        {
+            return Err("invalid_leaver_grace_days");
+        }
+        if let Some(days) = self.max_user_inactivity_days
+            && days > max_days
+        {
+            return Err("invalid_max_user_inactivity_days");
+        }
+        if let Some(days) = self.max_pending_invite_days
+            && days > max_days
+        {
+            return Err("invalid_max_pending_invite_days");
+        }
+        if let Some(hours) = self.max_secret_validity_hours
+            && !(8..=8760).contains(&hours)
+        {
+            return Err("invalid_max_secret_validity_hours");
+        }
+        if let Some(days) = self.max_secret_age_days
+            && days > max_days
+        {
+            return Err("invalid_max_secret_age_days");
+        }
+        if let Some(days) = self.max_unused_secret_days
+            && days > max_days
+        {
+            return Err("invalid_max_unused_secret_days");
+        }
+        if let Some(days) = self.min_cert_days_remaining
+            && days > max_days
+        {
+            return Err("invalid_min_cert_days_remaining");
+        }
+        if let Some(abs) = self.max_absolute_session_timeout_seconds
+            && !(3_600..=43_200).contains(&abs)
+        {
+            return Err("invalid_max_absolute_session_timeout_seconds");
+        }
+        if let Some(idle) = self.max_idle_session_timeout_seconds {
+            let abs_cap = self
+                .max_absolute_session_timeout_seconds
+                .unwrap_or(catalog::DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS);
+            if !(300..=43_200).contains(&idle) || idle > abs_cap {
+                return Err("invalid_max_idle_session_timeout_seconds");
+            }
+        }
+        if let Some(days) = self.lookback_days
+            && days > max_days
+        {
+            return Err("invalid_lookback_days");
         }
         if let Some(prefix) = self.min_allowed_cidr_prefix_length
             && prefix > 128
         {
-            return Err("minAllowedCidrPrefixLength must be between 0 and 128");
+            return Err("invalid_min_allowed_cidr_prefix_length");
         }
         if let Some(tls) = &self.minimum_tls_protocol {
             let trimmed = tls.trim().to_ascii_uppercase();
             if trimmed != "TLS1_2" && trimmed != "TLS1_3" {
-                return Err("minimumTlsProtocol must be TLS1_2 or TLS1_3");
+                return Err("invalid_minimum_tls_protocol");
             }
+        }
+        if let Some(hours) = self.max_snapshot_age_hours
+            && hours > max_hours
+        {
+            return Err("invalid_max_snapshot_age_hours");
+        }
+        if let Some(days) = self.min_restore_window_days
+            && (days == 0 || days > i32::MAX as u32)
+        {
+            return Err("invalid_min_restore_window_days");
+        }
+        if let Some(days) = self.min_snapshot_retention_days
+            && days > max_days
+        {
+            return Err("invalid_min_snapshot_retention_days");
+        }
+        if let Some(days) = self.max_open_alert_age_days
+            && days > max_days
+        {
+            return Err("invalid_max_open_alert_age_days");
+        }
+        if let Some(days) = self.max_restore_test_age_days
+            && days > max_days
+        {
+            return Err("invalid_max_restore_test_age_days");
         }
         Ok(())
     }
@@ -476,8 +592,6 @@ pub struct ServiceAccount {
     #[serde(default)]
     pub atlas_roles: Vec<String>,
     #[serde(default)]
-    pub group_ids: Vec<String>,
-    #[serde(default)]
     pub secrets: Vec<ServiceAccountSecret>,
     #[serde(default)]
     pub access_list: Vec<AccessListEntry>,
@@ -529,6 +643,8 @@ pub struct NonCompliantResource {
     pub resource_type: String,
     #[serde(default)]
     pub violated_policy_ids: Vec<String>,
+    #[serde(default)]
+    pub violated_policy_names: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -795,31 +911,81 @@ pub struct Cluster {
 }
 
 impl Cluster {
-    /// True when the cluster runs on a Free (`M0`) or shared (`M2`/`M5`/`TENANT`) tier that does
-    /// not include M10+ dedicated features.
-    pub fn is_free_or_shared(&self) -> bool {
+    /// True when the cluster runs on a documented Free (`M0`), shared (`M2`/`M5`/`TENANT`), or
+    /// `FLEX` tier that does not include M10+ dedicated features.
+    ///
+    /// Atlas Admin API v2 `TenantHardwareSpec20240805.instanceSize` (`M0`, `M2`, `M5`):
+    /// <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>
+    pub(crate) fn is_free_or_shared(&self) -> bool {
         let tier = self.tier.trim().to_ascii_uppercase();
-        matches!(tier.as_str(), "M0" | "M2" | "M5")
-            || self
-                .provider_names
-                .iter()
-                .any(|provider| provider.eq_ignore_ascii_case("TENANT"))
+        matches!(tier.as_str(), "M0" | "M2" | "M5" | "FLEX")
+            || self.provider_names.iter().any(|provider| {
+                let p = provider.trim();
+                p.eq_ignore_ascii_case("TENANT") || p.eq_ignore_ascii_case("FLEX")
+            })
     }
 
-    /// True when the cluster is a dedicated M10+ (or Atlas Infinite) cluster.
-    pub fn is_dedicated(&self) -> bool {
-        !self.is_free_or_shared()
+    /// True when the cluster explicitly declares a documented dedicated M10+ (or R40+ /
+    /// Atlas Infinite) tier on a dedicated cloud provider (`AWS`, `AZURE`, or `GCP`).
+    ///
+    /// Atlas Admin API v2 `AWSHardwareSpec20240805`, `AzureHardwareSpec20240805`, and
+    /// `GCPHardwareSpec20240805` (`M10`+, `R40`+, optional `_NVME` / `_GEN_2` suffixes):
+    /// <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>
+    pub(crate) fn is_dedicated(&self) -> bool {
+        if self.is_free_or_shared() {
+            return false;
+        }
+        if self.is_infinite() {
+            return true;
+        }
+        let provider_ok = self.provider_names.is_empty()
+            || self.provider_names.iter().any(|provider| {
+                matches!(
+                    provider.trim().to_ascii_uppercase().as_str(),
+                    "AWS" | "AZURE" | "GCP"
+                )
+            });
+        provider_ok && is_dedicated_instance_size(&self.tier)
     }
 
-    pub fn is_infinite(&self) -> bool {
+    /// True when the cluster tier/provider could not be classified as either Free/shared or
+    /// dedicated M10+ (e.g., omitted `replicationSpecs` or an unknown instance size).
+    pub(crate) fn is_unknown_tier(&self) -> bool {
+        !self.is_free_or_shared() && !self.is_dedicated()
+    }
+
+    pub(crate) fn is_infinite(&self) -> bool {
         self.effective_database_edition
             .as_deref()
             .is_some_and(|edition| edition.eq_ignore_ascii_case("INFINITE"))
     }
 
-    pub fn is_sharded(&self) -> bool {
+    pub(crate) fn is_sharded(&self) -> bool {
         let kind = self.cluster_type.trim().to_ascii_uppercase();
         matches!(kind.as_str(), "SHARDED" | "GEOSHARDED")
+    }
+}
+
+fn is_dedicated_instance_size(raw: &str) -> bool {
+    let tier = raw.trim().to_ascii_uppercase();
+    if tier.is_empty() {
+        return false;
+    }
+    let mut segments = tier.split('_');
+    let Some(base) = segments.next() else {
+        return false;
+    };
+    if !segments
+        .all(|seg| !seg.is_empty() && seg.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    {
+        return false;
+    }
+    if let Some(digits) = base.strip_prefix('M') {
+        digits.parse::<u32>().is_ok_and(|size| size >= 10)
+    } else if let Some(digits) = base.strip_prefix('R') {
+        digits.parse::<u32>().is_ok_and(|size| size >= 40)
+    } else {
+        false
     }
 }
 
@@ -1145,7 +1311,7 @@ pub struct Inputs {
 }
 
 impl Inputs {
-    pub fn empty(org_id: &str, org_name: &str, observed_at: DateTime<Utc>) -> Self {
+    pub(crate) fn empty(org_id: &str, org_name: &str, observed_at: DateTime<Utc>) -> Self {
         Self {
             org_id: org_id.to_owned(),
             org_name: org_name.to_owned(),
@@ -1174,7 +1340,7 @@ impl Inputs {
         }
     }
 
-    pub fn with_fatal_error(mut self, error: SourceError) -> Self {
+    pub(crate) fn with_fatal_error(mut self, error: SourceError) -> Self {
         self.org_settings_error = Some(error);
         self.mfa_events_error = Some(error);
         self.org_users_error = Some(error);
@@ -1201,31 +1367,7 @@ impl Inputs {
         Target { id, name }
     }
 
-    /// Any organization- or project-level error seen during collection.
-    pub fn any_error(&self) -> Option<SourceError> {
-        self.org_settings_error
-            .or(self.mfa_events_error)
-            .or(self.org_users_error)
-            .or(self.org_api_keys_error)
-            .or(self.org_service_accounts_error)
-            .or(self.org_security_events_error)
-            .or(self.resource_policies_error)
-            .or(self.non_compliant_resources_error)
-            .or(self.groups_error)
-            .or_else(|| {
-                self.org_api_keys
-                    .iter()
-                    .find_map(|key| key.access_list_error)
-            })
-            .or_else(|| {
-                self.org_service_accounts
-                    .iter()
-                    .find_map(|account| account.access_list_error)
-            })
-            .or_else(|| self.groups.iter().find_map(GroupData::any_error))
-    }
-
-    pub fn observed_any(&self) -> bool {
+    pub(crate) fn observed_any(&self) -> bool {
         self.org_settings.is_some()
             || !self.org_users.is_empty()
             || !self.org_api_keys.is_empty()
@@ -1235,60 +1377,37 @@ impl Inputs {
     }
 }
 
-impl GroupData {
-    fn any_error(&self) -> Option<SourceError> {
-        self.users_error
-            .or(self.service_accounts_error)
-            .or(self.database_users_error)
-            .or(self.custom_db_roles_error)
-            .or_else(|| self.user_certs_errors.values().next().copied())
-            .or(self.ip_access_list_error)
-            .or(self.events_error)
-            .or(self.clusters_error)
-            .or(self.flex_clusters_error)
-            .or(self.supported_mongodb_versions_error)
-            .or(self.private_endpoints_error)
-            .or(self.network_peers_error)
-            .or(self.encryption_at_rest_error)
-            .or(self.alert_configs_error)
-            .or(self.open_alerts_error)
-            .or(self.settings_error)
-            .or_else(|| {
-                self.service_accounts
-                    .iter()
-                    .find_map(|account| account.access_list_error)
-            })
-            .or_else(|| {
-                self.clusters.iter().find_map(|cluster| {
-                    cluster
-                        .process_args_error
-                        .or(cluster.backup_snapshots_error)
-                        .or(cluster.backup_schedule_error)
-                        .or(cluster.restore_jobs_error)
-                })
-            })
-            .or_else(|| {
-                self.flex_clusters.iter().find_map(|cluster| {
-                    cluster
-                        .backup_snapshots_error
-                        .or(cluster.restore_jobs_error)
-                })
-            })
-    }
-}
-
 /// Standing of one terminated person evaluated by [`LEAVERS_REMOVED`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = MongodbAtlasLeaverStanding)]
-pub enum LeaverStanding {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeaverStanding {
     NoAccount,
     NotDue,
     ActiveAfterGrace,
-    GraceNotSet,
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+}
+
+/// Outcome of one MongoDB Atlas compliance rule evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = MongodbAtlasRuleOutcome)]
+pub enum RuleOutcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+    NotApplicable,
+}
+
+impl From<Outcome> for RuleOutcome {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Passed => Self::Passed,
+            Outcome::Failed => Self::Failed,
+            Outcome::InsufficientEvidence => Self::InsufficientEvidence,
+            Outcome::NotApplicable => Self::NotApplicable,
+        }
+    }
 }
 
 /// Summary verdict for one rule stored in [`Receipt`].
@@ -1297,8 +1416,7 @@ pub enum LeaverStanding {
 #[schema(as = MongodbAtlasRuleAssessment)]
 pub struct RuleAssessment {
     pub rule_id: String,
-    #[schema(value_type = String)]
-    pub outcome: Outcome,
+    pub outcome: RuleOutcome,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,
     pub summary: String,
@@ -1314,13 +1432,13 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    pub fn new(inputs: Inputs) -> Self {
+    pub(crate) fn new(inputs: Inputs) -> Self {
         let results = evaluate_all(&inputs, inputs.observed_at, inputs.observed_at);
         let assessments = results
             .iter()
             .map(|result| RuleAssessment {
                 rule_id: result.collection().rule.id.to_owned(),
-                outcome: result.outcome(),
+                outcome: RuleOutcome::from(result.outcome()),
                 coverage: result.collection().coverage.state(),
                 coverage_reasons: result.collection().coverage.reasons().to_vec(),
                 summary: result.description().to_owned(),
@@ -1339,7 +1457,7 @@ impl Receipt {
 }
 
 /// Evaluates all 25 strictly read-only MongoDB Atlas rules from one collection snapshot.
-pub fn evaluate_all(
+pub(crate) fn evaluate_all(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
@@ -1420,13 +1538,237 @@ impl EvalCtx<'_> {
     pub(crate) fn facts(&self) -> Facts {
         Facts::new(self.finished_at)
     }
+
+    /// Builds a [`CheckResult`] guaranteed to fit within one portable export bundle
+    /// (`portable::fits`) for any valid workspace ID. When observations or `requested_scope`
+    /// exceed the export cap, keeps pinned summaries and failing rows first, then coverage gaps,
+    /// then compliant/informational rows, appending one omitted-count observation (matching
+    /// `google_directory::within_export`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn finish(
+        &self,
+        rule: RuleIdentity,
+        scope: Vec<String>,
+        window_from: Option<DateTime<Utc>>,
+        coverage: Coverage,
+        outcome: Outcome,
+        facts: Facts,
+        description: String,
+    ) -> CheckResult {
+        let mut collection = self.collection(rule, scope, window_from, coverage);
+        let items = facts.into_items();
+        let full_observations: Vec<Observation> = items.iter().map(|(_, obs)| obs.clone()).collect();
+        let full = CheckResult::new(
+            collection.clone(),
+            outcome,
+            full_observations,
+            description.clone(),
+        );
+        if portable::fits(EXPORT_BOUND_WORKSPACE, &full) {
+            return full;
+        }
+
+        let mut pinned: Vec<Observation> = Vec::new();
+        let mut failures: Vec<Observation> = Vec::new();
+        let mut gaps: Vec<Observation> = Vec::new();
+        let mut infos: Vec<Observation> = Vec::new();
+        for (kind, obs) in items {
+            match kind {
+                FactKind::Pinned => pinned.push(obs),
+                FactKind::Failure => failures.push(obs),
+                FactKind::Gap => gaps.push(obs),
+                FactKind::Info => infos.push(obs),
+            }
+        }
+
+        if collection.run.requested_scope.len() > 1 {
+            // Collapse `requested_scope` to the org target ID when project IDs alone consume
+            // more than half the portable export budget (doubled scope no longer fits), leaving
+            // room for pinned summaries and failing observations.
+            let mut doubled_scope = collection.run.requested_scope.clone();
+            doubled_scope.extend(collection.run.requested_scope.iter().cloned());
+            let mut scope_probe_col = collection.clone();
+            scope_probe_col.run.requested_scope = doubled_scope;
+            let scope_probe = CheckResult::new(
+                scope_probe_col,
+                outcome,
+                pinned.clone(),
+                description.clone(),
+            );
+            if !portable::fits(EXPORT_BOUND_WORKSPACE, &scope_probe) {
+                let omitted_projects = collection.run.requested_scope.len().saturating_sub(1);
+                collection.run.requested_scope = vec![self.inputs.target().id];
+                pinned.push(Observation {
+                    key: "requested-scope-truncated".to_owned(),
+                    label: "Requested scope summarized".to_owned(),
+                    detail: format!(
+                        "{omitted_projects} project ID(s) omitted from requestedScope so that the check record fits in one portable export."
+                    ),
+                    source: catalog::SOURCE.to_owned(),
+                    observed_at: self.finished_at,
+                });
+            }
+        }
+
+        let mut removable: Vec<(FactKind, Observation)> =
+            Vec::with_capacity(failures.len() + gaps.len() + infos.len());
+        for obs in failures {
+            removable.push((FactKind::Failure, obs));
+        }
+        for obs in gaps {
+            removable.push((FactKind::Gap, obs));
+        }
+        for obs in infos {
+            removable.push((FactKind::Info, obs));
+        }
+
+        let build = |kept: usize| -> CheckResult {
+            let mut obs = Vec::with_capacity(pinned.len() + kept + 1);
+            obs.extend(pinned.iter().cloned());
+            obs.extend(removable[..kept].iter().map(|(_, item)| item.clone()));
+            let omitted = &removable[kept..];
+            if !omitted.is_empty() {
+                let omitted_failures = omitted
+                    .iter()
+                    .filter(|(kind, _)| *kind == FactKind::Failure)
+                    .count();
+                let omitted_gaps = omitted
+                    .iter()
+                    .filter(|(kind, _)| *kind == FactKind::Gap)
+                    .count();
+                let omitted_info = omitted
+                    .iter()
+                    .filter(|(kind, _)| *kind == FactKind::Info)
+                    .count();
+                let mut parts = Vec::new();
+                if omitted_failures > 0 {
+                    parts.push(format!("{omitted_failures} failing"));
+                }
+                if omitted_gaps > 0 {
+                    parts.push(format!("{omitted_gaps} coverage gap"));
+                }
+                if omitted_info > 0 {
+                    parts.push(format!("{omitted_info} informational"));
+                }
+                obs.push(Observation {
+                    key: "observations-omitted".to_owned(),
+                    label: "Observations omitted for portable export".to_owned(),
+                    detail: format!(
+                        "{} additional observation(s) ({}) not listed here so that the check record fits in one portable export.",
+                        omitted.len(),
+                        parts.join(", ")
+                    ),
+                    source: catalog::SOURCE.to_owned(),
+                    observed_at: self.finished_at,
+                });
+            }
+            if obs.is_empty() {
+                obs.push(Observation {
+                    key: "summary".to_owned(),
+                    label: "Summary".to_owned(),
+                    detail: "Evaluation completed.".to_owned(),
+                    source: catalog::SOURCE.to_owned(),
+                    observed_at: self.finished_at,
+                });
+            }
+            CheckResult::new(collection.clone(), outcome, obs, description.clone())
+        };
+
+        let all_candidate = build(removable.len());
+        if portable::fits(EXPORT_BOUND_WORKSPACE, &all_candidate) {
+            return all_candidate;
+        }
+
+        if portable::fits(EXPORT_BOUND_WORKSPACE, &build(0)) {
+            let (mut fitting, mut over) = (0usize, removable.len());
+            while over - fitting > 1 {
+                let middle = fitting + (over - fitting) / 2;
+                if portable::fits(EXPORT_BOUND_WORKSPACE, &build(middle)) {
+                    fitting = middle;
+                } else {
+                    over = middle;
+                }
+            }
+            return build(fitting);
+        }
+
+        // Collapse scope if not yet collapsed and retry once before dropping pinned rows.
+        if collection.run.requested_scope.len() > 1 {
+            let omitted_projects = collection.run.requested_scope.len().saturating_sub(1);
+            collection.run.requested_scope = vec![self.inputs.target().id];
+            pinned.push(Observation {
+                key: "requested-scope-truncated".to_owned(),
+                label: "Requested scope summarized".to_owned(),
+                detail: format!(
+                    "{omitted_projects} project ID(s) omitted from requestedScope so that the check record fits in one portable export."
+                ),
+                source: catalog::SOURCE.to_owned(),
+                observed_at: self.finished_at,
+            });
+            let zero_candidate = CheckResult::new(
+                collection.clone(),
+                outcome,
+                pinned.clone(),
+                description.clone(),
+            );
+            if portable::fits(EXPORT_BOUND_WORKSPACE, &zero_candidate) {
+                let total_omitted = removable.len();
+                let mut obs = pinned;
+                if total_omitted > 0 {
+                    obs.push(Observation {
+                        key: "observations-omitted".to_owned(),
+                        label: "Observations omitted for portable export".to_owned(),
+                        detail: format!(
+                            "{total_omitted} additional observation(s) not listed here so that the check record fits in one portable export."
+                        ),
+                        source: catalog::SOURCE.to_owned(),
+                        observed_at: self.finished_at,
+                    });
+                }
+                let with_note = CheckResult::new(
+                    collection.clone(),
+                    outcome,
+                    obs,
+                    description.clone(),
+                );
+                if portable::fits(EXPORT_BOUND_WORKSPACE, &with_note) {
+                    return with_note;
+                }
+                return zero_candidate;
+            }
+        }
+
+        let total_omitted = pinned.len().saturating_add(removable.len());
+        CheckResult::new(
+            collection,
+            outcome,
+            vec![Observation {
+                key: "observations-omitted".to_owned(),
+                label: "Observations omitted for portable export".to_owned(),
+                detail: format!(
+                    "{total_omitted} observation(s) omitted so that the check record fits in one portable export."
+                ),
+                source: catalog::SOURCE.to_owned(),
+                observed_at: self.finished_at,
+            }],
+            description,
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FactKind {
+    Pinned,
+    Failure,
+    Gap,
+    Info,
 }
 
 /// Builder guaranteeing non-empty, uniquely keyed observations with `observed_at <= finished_at`.
 pub(crate) struct Facts {
     finished_at: DateTime<Utc>,
     keys: BTreeSet<String>,
-    items: Vec<Observation>,
+    items: Vec<(FactKind, Observation)>,
 }
 
 impl Facts {
@@ -1438,6 +1780,47 @@ impl Facts {
         }
     }
 
+    pub(crate) fn push_pinned(
+        &mut self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_kind_at(FactKind::Pinned, key, label, detail, source, self.finished_at);
+    }
+
+    pub(crate) fn push_failure(
+        &mut self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_kind_at(FactKind::Failure, key, label, detail, source, self.finished_at);
+    }
+
+    pub(crate) fn push_failure_at(
+        &mut self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+        observed_at: DateTime<Utc>,
+    ) {
+        self.push_kind_at(FactKind::Failure, key, label, detail, source, observed_at);
+    }
+
+    pub(crate) fn push_gap(
+        &mut self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_kind_at(FactKind::Gap, key, label, detail, source, self.finished_at);
+    }
+
     pub(crate) fn push(
         &mut self,
         key: impl Into<String>,
@@ -1445,11 +1828,23 @@ impl Facts {
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
-        self.push_at(key, label, detail, source, self.finished_at);
+        self.push_kind_at(FactKind::Info, key, label, detail, source, self.finished_at);
     }
 
     pub(crate) fn push_at(
         &mut self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+        observed_at: DateTime<Utc>,
+    ) {
+        self.push_kind_at(FactKind::Info, key, label, detail, source, observed_at);
+    }
+
+    fn push_kind_at(
+        &mut self,
+        kind: FactKind,
         key: impl Into<String>,
         label: impl Into<String>,
         detail: impl Into<String>,
@@ -1477,18 +1872,21 @@ impl Facts {
         let label = non_empty(label.into(), "Observation");
         let detail = non_empty(detail.into(), "Observed during MongoDB Atlas collection.");
         let source = non_empty(source.into(), SOURCE);
-        self.items.push(Observation {
-            key: unique_key,
-            label,
-            detail,
-            source,
-            observed_at: observed_at.min(self.finished_at),
-        });
+        self.items.push((
+            kind,
+            Observation {
+                key: unique_key,
+                label,
+                detail,
+                source,
+                observed_at: observed_at.min(self.finished_at),
+            },
+        ));
     }
 
-    pub(crate) fn into_vec(mut self) -> Vec<Observation> {
+    fn into_items(mut self) -> Vec<(FactKind, Observation)> {
         if self.items.is_empty() {
-            self.push(
+            self.push_pinned(
                 "summary",
                 "Summary",
                 "Evaluation completed with no additional observations.",

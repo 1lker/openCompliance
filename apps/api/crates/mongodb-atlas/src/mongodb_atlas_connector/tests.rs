@@ -9,21 +9,24 @@
 use std::{
     collections::BTreeSet,
     io,
+    path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration as StdDuration,
 };
 
 use axum::http::StatusCode;
 use chrono::{Duration, Utc};
 use serde_json::json;
+use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     Config, Failure, TokenSeal,
     client::{
         ACCEPT_2023_01_01, ACCEPT_2024_08_05, ACCEPT_2024_11_13, ACCEPT_2025_02_19, BearerToken,
-        ClientSecret,
+        ClientSecret, MongodbAtlas,
     },
-    deadline, observe_with_secret,
+    deadline, observe_with_secret, routes,
     rules::{
         self, CATALOG, Inputs, Parameters, RULES, Receipt, RestoreScopeLevel, SourceError,
         evaluate_all,
@@ -31,14 +34,14 @@ use super::{
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, CLUSTER_NAME, FLEX_NAME, FakeMongodbAtlas,
         GROUP_ID, ORG_ID, ORG_NAME, Page, compliant_hr_roster, compliant_parameters, paged,
-        paged_with_next,
+        paged_with_next, paged_without_count,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, Provider, health::HealthState,
-        portable,
+        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Outcome, Provider,
+        health::HealthState, portable,
     },
     hr_roster::{Person, Recorded, Roster, Status},
     server_secret::EncryptionSecret,
@@ -46,17 +49,25 @@ use crate::{
 
 const WORKSPACE: &str = "northwind";
 
+fn temp_secret_file(contents: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("atlas-secret");
+    std::fs::write(&path, contents).unwrap();
+    (dir, path)
+}
+
 async fn collect_with(
     fake: &FakeMongodbAtlas,
     params: Parameters,
     roster: Option<Recorded>,
 ) -> super::Collected {
+    let (_dir, secret_path) = temp_secret_file(CLIENT_SECRET);
     let config = Config::fixture(
         WORKSPACE,
         fake.origin.clone(),
         Some(ORG_ID),
         Some(CLIENT_ID),
-        None,
+        secret_path,
     );
     observe_with_secret(
         &config,
@@ -137,7 +148,7 @@ fn catalog_and_rules_ship_exact_25_read_only_rules_and_exclude_elevated_write_ru
 }
 
 #[test]
-fn config_load_enforces_private_mode_shared_oidc_and_encryption_secret() {
+fn config_load_enforces_private_mode_shared_oidc_secret_file_and_encryption_secret() {
     let private_policy = AccessPolicy::new("https://compliance.example/", false, false).unwrap();
     let demo_policy = AccessPolicy::new("http://127.0.0.1:3000/", true, true).unwrap();
     let enc_secret = || Ok(Some(EncryptionSecret::from_bytes(&[9; 32])));
@@ -150,10 +161,14 @@ fn config_load_enforces_private_mode_shared_oidc_and_encryption_secret() {
             .is_none()
     );
 
+    let (dir, secret_path) = temp_secret_file(&format!("{CLIENT_SECRET}\n"));
+    let secret_path_str = secret_path.display().to_string();
+
     let lookup = |key: &str| match key {
         "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
         "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID" => Some(ORG_ID.to_owned()),
         "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID" => Some(CLIENT_ID.to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(secret_path_str.clone()),
         _ => None,
     };
 
@@ -164,29 +179,79 @@ fn config_load_enforces_private_mode_shared_oidc_and_encryption_secret() {
     // Missing encryption secret refused
     assert!(Config::load_with(&private_policy, true, &lookup, no_secret).is_err());
 
-    // Valid load succeeds
+    // Missing OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE refused (319-1)
+    let without_file = |key: &str| match key {
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID" => Some(ORG_ID.to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID" => Some(CLIENT_ID.to_owned()),
+        _ => None,
+    };
+    let missing_err = Config::load_with(&private_policy, true, &without_file, enc_secret)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_err.contains("OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE"));
+    assert!(!missing_err.contains("regular file"));
+
+    // Missing file on disk refused
+    let nonexistent = dir.path().join("does-not-exist").display().to_string();
+    let bad_missing = |key: &str| match key {
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(nonexistent.clone()),
+        _ => None,
+    };
+    assert!(Config::load_with(&private_policy, true, &bad_missing, enc_secret).is_err());
+
+    // Directory (non-regular file) refused
+    let dir_str = dir.path().display().to_string();
+    let bad_dir = |key: &str| match key {
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(dir_str.clone()),
+        _ => None,
+    };
+    assert!(Config::load_with(&private_policy, true, &bad_dir, enc_secret).is_err());
+
+    // Symlink (non-regular via O_NOFOLLOW) refused
+    #[cfg(unix)]
+    {
+        let link_path = dir.path().join("secret-link");
+        std::os::unix::fs::symlink(&secret_path, &link_path).unwrap();
+        let link_str = link_path.display().to_string();
+        let bad_link = |key: &str| match key {
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(link_str.clone()),
+            _ => None,
+        };
+        assert!(Config::load_with(&private_policy, true, &bad_link, enc_secret).is_err());
+    }
+
+    // Empty/whitespace-only secret file refused
+    let empty_path = dir.path().join("empty-secret");
+    std::fs::write(&empty_path, "\n\r\n").unwrap();
+    let empty_str = empty_path.display().to_string();
+    let bad_empty = |key: &str| match key {
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(empty_str.clone()),
+        _ => None,
+    };
+    assert!(Config::load_with(&private_policy, true, &bad_empty, enc_secret).is_err());
+
+    // clientId containing ':' refused per RFC 7617 section 2 (319-1)
+    let colon_client = |key: &str| match key {
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID" => Some("bad:client".to_owned()),
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(secret_path_str.clone()),
+        _ => None,
+    };
+    assert!(Config::load_with(&private_policy, true, &colon_client, enc_secret).is_err());
+
+    // Valid load succeeds with file SecretReference
     let loaded = Config::load_with(&private_policy, true, &lookup, enc_secret)
         .unwrap()
         .unwrap();
     assert_eq!(loaded.workspace(), "northwind");
     assert_eq!(loaded.org_id(), Some(ORG_ID));
-    assert!(!loaded.has_secret_file());
-
-    // Secret file path supported via tempfile
-    let dir = tempfile::tempdir().unwrap();
-    let secret_path = dir.path().join("atlas-secret");
-    std::fs::write(&secret_path, format!("{CLIENT_SECRET}\n")).unwrap();
-    let secret_path_str = secret_path.display().to_string();
-    let with_file = |key: &str| match key {
-        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE" => Some("northwind".to_owned()),
-        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE" => Some(secret_path_str.clone()),
-        _ => None,
-    };
-    let loaded_file = Config::load_with(&private_policy, true, &with_file, enc_secret)
-        .unwrap()
-        .unwrap();
-    assert!(loaded_file.has_secret_file());
-    assert_eq!(loaded_file.secret_reference_label(), secret_path_str);
+    assert_eq!(loaded.client_id(), Some(CLIENT_ID));
+    assert_eq!(loaded.secret_reference().reference(), secret_path_str);
 }
 
 #[test]
@@ -246,7 +311,7 @@ async fn compliant_org_caches_org_settings_once_uses_versioned_accept_and_replay
             .all(|h| h == ACCEPT_2024_11_13)
     );
 
-    // Verify deprecated and excluded elevated-role endpoints are NEVER called.
+    // Verify deprecated, unused, and excluded elevated-role endpoints are NEVER called.
     let called = fake.all_paths_called();
     for forbidden in [
         "/serverless",
@@ -257,12 +322,41 @@ async fn compliant_org_caches_org_settings_once_uses_versioned_accept_and_replay
         "/logIntegrations",
         "/pushBasedLogExport",
         "/backupCompliancePolicy",
+        &format!("/serviceAccounts/{CLIENT_ID}/groups"),
+        &format!("/groups/{GROUP_ID}/events"),
     ] {
         assert!(
             !called.iter().any(|path| path.contains(forbidden)),
-            "forbidden endpoint called: {forbidden} in {called:?}"
+            "forbidden/unused endpoint called: {forbidden} in {called:?}"
         );
     }
+
+    // Verify endpoints whose Atlas OpenAPI v2 spec omits `includeCount` never sent `includeCount`,
+    // and `/orgs/{orgId}/events` sent explicit `eventType` filter query parameters.
+    for path in [
+        format!("/api/atlas/v2/orgs/{ORG_ID}/serviceAccounts"),
+        format!("/api/atlas/v2/groups/{GROUP_ID}/serviceAccounts"),
+        format!("/api/atlas/v2/groups/{GROUP_ID}/mongoDBVersions"),
+    ] {
+        let queries = fake.queries(&path);
+        assert!(!queries.is_empty(), "expected at least one call to {path}");
+        assert!(
+            queries.iter().all(|q| !q.contains("includeCount")),
+            "undeclared includeCount sent to {path}: {queries:?}"
+        );
+    }
+    let org_event_queries = fake.queries(&format!("/api/atlas/v2/orgs/{ORG_ID}/events"));
+    assert!(
+        org_event_queries
+            .iter()
+            .all(|q| q.contains("eventType=")),
+        "expected filtered eventType queries on /orgs/{{orgId}}/events: {org_event_queries:?}"
+    );
+    // Verify `mongoDBVersions` decoded MdbAvailableVersion objects and deduplicated `"8.0"`.
+    assert_eq!(
+        collected.receipt.inputs.groups[0].supported_mongodb_versions,
+        vec!["7.0".to_owned(), "8.0".to_owned(), "9.0".to_owned()]
+    );
 
     // 24 ORG_READ_ONLY rules pass; Rule 22 (backup-restore-tested) returns InsufficientEvidence
     // with MissingPermission naming Project Backup Manager on M10+ clusters!
@@ -339,12 +433,13 @@ async fn secrets_and_tokens_never_leak_in_debug_receipts_observations_or_logs() 
     let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
     let bearer = BearerToken::parse(ACCESS_TOKEN).unwrap();
     let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[3; 32]));
+    let (_dir, secret_path) = temp_secret_file(CLIENT_SECRET);
     let config = Config::fixture(
         WORKSPACE,
         fake.origin.clone(),
         Some(ORG_ID),
         Some(CLIENT_ID),
-        None,
+        secret_path,
     );
 
     assert_eq!(format!("{secret:?}"), "ClientSecret(..)");
@@ -1147,6 +1242,7 @@ async fn rule_19_resource_policy_compliance_pass_fail_and_insufficient() {
             resource_name: CLUSTER_NAME.to_owned(),
             resource_type: "CLUSTER".to_owned(),
             violated_policy_ids: vec!["rp-001".to_owned()],
+            violated_policy_names: vec!["baseline-guardrails".to_owned()],
         });
     assert_eq!(
         eval_single(&fail, rules::RESOURCE_POLICY_COMPLIANCE.id).outcome(),
@@ -1373,4 +1469,975 @@ async fn rule_25_project_ai_and_data_explorer_settings_pass_fail_and_insufficien
     let res = eval_single(&denied, rules::PROJECT_AI_AND_DATA_EXPLORER_SETTINGS.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(&res, CoverageReason::MissingPermission));
+}
+
+// =============================================================================
+// 5. Security, Spec Conformance, 3VL, Bounds, Trimming & Transport Edge Cases
+// =============================================================================
+
+#[tokio::test]
+async fn connect_request_refuses_raw_client_secret_and_exchange_refuses_colon_client_id() {
+    // 319-1: ConnectRequest uses deny_unknown_fields and has no clientSecret field.
+    let rejected: Result<routes::ConnectRequest, _> = serde_json::from_value(json!({
+        "orgId": ORG_ID,
+        "clientId": CLIENT_ID,
+        "clientSecret": CLIENT_SECRET
+    }));
+    assert!(rejected.is_err(), "raw clientSecret must be rejected");
+
+    // 319-1: valid_client_id and exchange_token both refuse ':' per RFC 7617 section 2.
+    assert!(!super::valid_client_id("client:with:colon"));
+    assert!(super::valid_client_id(CLIENT_ID));
+
+    let fake = FakeMongodbAtlas::start().await;
+    let atlas = MongodbAtlas::new(fake.origin.clone()).unwrap();
+    let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
+    let err = atlas
+        .exchange_token("bad:client", &secret, deadline())
+        .await
+        .unwrap_err();
+    assert_eq!(err, SourceError::Authentication);
+    assert_eq!(fake.hits("/api/oauth/token"), 0);
+}
+
+#[tokio::test]
+async fn parameters_validate_bounds_and_u32_max_never_panics_on_save_or_replay() {
+    // 319-3: Every bounded numeric parameter rejects u32::MAX / out-of-range values with an
+    // error code naming the parameter.
+    let cases: Vec<(&str, Box<dyn Fn(&mut Parameters)>)> = vec![
+        (
+            "invalid_leaver_grace_days",
+            Box::new(|p| p.leaver_grace_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_user_inactivity_days",
+            Box::new(|p| p.max_user_inactivity_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_pending_invite_days",
+            Box::new(|p| p.max_pending_invite_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_secret_validity_hours",
+            Box::new(|p| p.max_secret_validity_hours = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_secret_validity_hours",
+            Box::new(|p| p.max_secret_validity_hours = Some(7)),
+        ),
+        (
+            "invalid_max_secret_validity_hours",
+            Box::new(|p| p.max_secret_validity_hours = Some(8761)),
+        ),
+        (
+            "invalid_max_secret_age_days",
+            Box::new(|p| p.max_secret_age_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_unused_secret_days",
+            Box::new(|p| p.max_unused_secret_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_min_cert_days_remaining",
+            Box::new(|p| p.min_cert_days_remaining = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_absolute_session_timeout_seconds",
+            Box::new(|p| p.max_absolute_session_timeout_seconds = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_absolute_session_timeout_seconds",
+            Box::new(|p| p.max_absolute_session_timeout_seconds = Some(3599)),
+        ),
+        (
+            "invalid_max_absolute_session_timeout_seconds",
+            Box::new(|p| p.max_absolute_session_timeout_seconds = Some(43201)),
+        ),
+        (
+            "invalid_max_idle_session_timeout_seconds",
+            Box::new(|p| p.max_idle_session_timeout_seconds = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_idle_session_timeout_seconds",
+            Box::new(|p| p.max_idle_session_timeout_seconds = Some(299)),
+        ),
+        (
+            "invalid_max_idle_session_timeout_seconds",
+            Box::new(|p| {
+                p.max_absolute_session_timeout_seconds = Some(3600);
+                p.max_idle_session_timeout_seconds = Some(7200);
+            }),
+        ),
+        (
+            "invalid_lookback_days",
+            Box::new(|p| p.lookback_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_min_allowed_cidr_prefix_length",
+            Box::new(|p| p.min_allowed_cidr_prefix_length = Some(u8::MAX)),
+        ),
+        (
+            "invalid_max_snapshot_age_hours",
+            Box::new(|p| p.max_snapshot_age_hours = Some(u32::MAX)),
+        ),
+        (
+            "invalid_min_restore_window_days",
+            Box::new(|p| p.min_restore_window_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_min_restore_window_days",
+            Box::new(|p| p.min_restore_window_days = Some(0)),
+        ),
+        (
+            "invalid_min_snapshot_retention_days",
+            Box::new(|p| p.min_snapshot_retention_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_open_alert_age_days",
+            Box::new(|p| p.max_open_alert_age_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_max_restore_test_age_days",
+            Box::new(|p| p.max_restore_test_age_days = Some(u32::MAX)),
+        ),
+        (
+            "invalid_min_org_owners",
+            Box::new(|p| {
+                p.min_org_owners = Some(u32::MAX);
+                p.max_org_owners = Some(5);
+            }),
+        ),
+    ];
+
+    for (expected_err, mutate) in cases {
+        let mut params = compliant_parameters();
+        mutate(&mut params);
+        assert_eq!(params.validate(), Err(expected_err));
+    }
+
+    // Pure upper count `max_org_owners = u32::MAX` with `min <= max` is valid and safe.
+    let mut max_owners_ok = compliant_parameters();
+    max_owners_ok.max_org_owners = Some(u32::MAX);
+    assert_eq!(max_owners_ok.validate(), Ok(()));
+
+    // Stored/replayed Inputs carrying u32::MAX in EVERY numeric parameter must never panic or OOM.
+    let mut extreme = baseline_inputs().await;
+    extreme.parameters = Parameters {
+        min_org_owners: Some(u32::MAX),
+        max_org_owners: Some(u32::MAX),
+        leaver_grace_days: Some(u32::MAX),
+        max_user_inactivity_days: Some(u32::MAX),
+        max_pending_invite_days: Some(u32::MAX),
+        max_secret_validity_hours: Some(u32::MAX),
+        max_secret_age_days: Some(u32::MAX),
+        max_unused_secret_days: Some(u32::MAX),
+        min_cert_days_remaining: Some(u32::MAX),
+        max_idle_session_timeout_seconds: Some(u32::MAX),
+        max_absolute_session_timeout_seconds: Some(u32::MAX),
+        lookback_days: Some(u32::MAX),
+        min_allowed_cidr_prefix_length: Some(u8::MAX),
+        max_snapshot_age_hours: Some(u32::MAX),
+        min_restore_window_days: Some(u32::MAX),
+        min_snapshot_retention_days: Some(u32::MAX),
+        max_open_alert_age_days: Some(u32::MAX),
+        max_restore_test_age_days: Some(u32::MAX),
+        ..compliant_parameters()
+    };
+    let receipt = Receipt::new(extreme);
+    assert_eq!(receipt.replay(), receipt);
+    assert_eq!(receipt.assessments.len(), 25);
+}
+
+#[tokio::test]
+async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
+    let base = baseline_inputs().await;
+
+    // Rule 13 (319-12): omitted tlsCipherConfigMode with empty lists -> InsufficientEvidence.
+    let mut r13_missing = base.clone();
+    r13_missing.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .tls_cipher_config_mode = None;
+    let res = eval_single(&r13_missing, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 13 (319-12): omitted tlsCipherConfigMode with non-empty custom list -> inferred CUSTOM -> Failed.
+    let mut r13_inferred = r13_missing.clone();
+    r13_inferred.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .custom_openssl_cipher_config_tls12 = vec!["TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384".to_owned()];
+    assert_eq!(
+        eval_single(&r13_inferred, rules::TLS_MIN_VERSION_AND_CIPHERS.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Rule 13 (319-12): DEFAULT combined with non-empty custom list -> contradictory -> InsufficientEvidence.
+    let mut r13_conflict = base.clone();
+    r13_conflict.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .custom_openssl_cipher_config_tls13 = vec!["TLS_AES_256_GCM_SHA384".to_owned()];
+    let res = eval_single(&r13_conflict, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 17 (319-12): requireSearchNodeCmk=true with enabledForSearchNodes=None -> InsufficientEvidence.
+    let mut r17_none = base.clone();
+    r17_none.groups[0]
+        .encryption_at_rest
+        .as_mut()
+        .unwrap()
+        .enabled_for_search_nodes = None;
+    let res = eval_single(&r17_none, rules::CMK_ENCRYPTION_AT_REST.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 23 (319-12): javascriptEnabled=None -> InsufficientEvidence (MongoDB default is true).
+    let mut r23_none = base.clone();
+    r23_none.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .javascript_enabled = None;
+    let res = eval_single(&r23_none, rules::CLUSTER_HARDENING_PROCESS_ARGS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 25 (319-12): every one of the 5 GenAI / Data Explorer flags being None -> InsufficientEvidence.
+    let setters: Vec<Box<dyn Fn(&mut rules::GroupSettings)>> = vec![
+        Box::new(|s| s.is_data_explorer_gen_ai_sample_document_passing_enabled = None),
+        Box::new(|s| s.is_data_explorer_gen_ai_features_enabled = None),
+        Box::new(|s| s.is_cluster_ai_assistant_enabled = None),
+        Box::new(|s| s.is_atlas_home_page_ai_assistant_enabled = None),
+        Box::new(|s| s.is_data_explorer_enabled = None),
+    ];
+    for setter in setters {
+        let mut r25 = base.clone();
+        setter(r25.groups[0].settings.as_mut().unwrap());
+        let res = eval_single(&r25, rules::PROJECT_AI_AND_DATA_EXPLORER_SETTINGS.id);
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+        assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+    }
+}
+
+#[tokio::test]
+async fn rule_02_does_not_assert_lower_bound_when_org_users_incomplete() {
+    // 319-13: empty org_users + org_users_error with min_org_owners=1 -> InsufficientEvidence, NOT Failed.
+    let mut incomplete = baseline_inputs().await;
+    incomplete.org_users.clear();
+    incomplete.org_users_error = Some(SourceError::PermissionDenied);
+    let res = eval_single(&incomplete, rules::ORG_OWNERS_BOUNDED.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::MissingPermission));
+
+    // Affirmative upper-bound violation still fails even when org_users_error is present.
+    let mut upper_fail = incomplete.clone();
+    for idx in 0..4 {
+        upper_fail.org_users.push(rules::OrgUser {
+            id: format!("usr-own-{idx}"),
+            username: format!("owner{idx}@northwind.example"),
+            org_membership_status: "ACTIVE".to_owned(),
+            org_roles: vec!["ORG_OWNER".to_owned()],
+            ..Default::default()
+        });
+    }
+    upper_fail.parameters.approved_org_owner_usernames = None;
+    assert_eq!(
+        eval_single(&upper_fail, rules::ORG_OWNERS_BOUNDED.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Affirmative unapproved programmatic ORG_OWNER still fails when org_users_error is present.
+    let mut sa_fail = incomplete;
+    sa_fail.org_service_accounts[0]
+        .atlas_roles
+        .push("ORG_OWNER".to_owned());
+    assert_eq!(
+        eval_single(&sa_fail, rules::ORG_OWNERS_BOUNDED.id).outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn large_population_leavers_and_projects_trim_to_fit_portable_export() {
+    // 319-14: 600 NoAccount HR leavers + 5 failing ActiveAfterGrace leavers AND 2,500 projects.
+    let mut big = baseline_inputs().await;
+    let now = big.observed_at;
+    let past_end = (now - Duration::days(30)).date_naive();
+    let mut people = Vec::new();
+    for idx in 0..600 {
+        people.push(Person {
+            id: format!("emp-clean-{idx:04}"),
+            status: Status::Leaver,
+            source_status: "TERMINATED".to_owned(),
+            start_date: None,
+            end_date: Some(past_end),
+            work_email: Some(format!("clean-leaver-{idx:04}@northwind.example")),
+            manager_id: None,
+            department: None,
+            title: None,
+        });
+    }
+    for idx in 0..5 {
+        let email = format!("active-leaver-{idx}@northwind.example");
+        people.push(Person {
+            id: format!("emp-fail-{idx}"),
+            status: Status::Leaver,
+            source_status: "TERMINATED".to_owned(),
+            start_date: None,
+            end_date: Some(past_end),
+            work_email: Some(email.clone()),
+            manager_id: None,
+            department: None,
+            title: None,
+        });
+        big.org_users.push(rules::OrgUser {
+            id: format!("usr-fail-{idx}"),
+            username: email,
+            org_membership_status: "ACTIVE".to_owned(),
+            last_auth: Some(now - Duration::hours(1)),
+            ..Default::default()
+        });
+    }
+    big.hr_roster = Some(Roster {
+        as_of: now,
+        complete: true,
+        people,
+    });
+
+    // Add 2,500 projects so requestedScope alone exceeds portable::MAX_BYTES.
+    let template_group = big.groups[0].clone();
+    for idx in 1..2500 {
+        let mut g = template_group.clone();
+        g.id = format!("6f00000000000000000{:05}", idx);
+        g.name = format!("Project {idx}");
+        big.groups.push(g);
+    }
+
+    let results = evaluate_all(&big, now, now);
+    assert_eq!(results.len(), 25);
+    for result in &results {
+        assert!(
+            portable::fits(WORKSPACE, result),
+            "rule {} exceeded portable export cap",
+            result.collection().rule.id
+        );
+        let bundle = portable::export(WORKSPACE, result).unwrap();
+        let verified = bundle.replay(RULES.iter().copied()).unwrap();
+        assert_eq!(verified.outcome, result.outcome());
+    }
+
+    // Rule 3 must keep all 5 failing ActiveAfterGrace leavers ahead of NoAccount rows and include
+    // the omitted-count observation.
+    let leaver_res = find_result(&results, rules::LEAVERS_REMOVED.id);
+    assert_eq!(leaver_res.outcome(), Outcome::Failed);
+    let keys: Vec<&str> = leaver_res
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    for idx in 0..5 {
+        assert!(
+            keys.contains(&format!("leaver-emp-fail-{idx}").as_str()),
+            "failing leaver {idx} dropped during trimming"
+        );
+    }
+    assert!(keys.contains(&"observations-omitted"));
+
+    // A project-scoped rule must collapse requestedScope to org target ID and emit note.
+    let ip_res = find_result(&results, rules::IP_ACCESS_LIST_NO_WILDCARD.id);
+    assert_eq!(ip_res.collection().run.requested_scope, vec![ORG_ID]);
+    assert!(
+        ip_res
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "requested-scope-truncated")
+    );
+}
+
+#[tokio::test]
+async fn tier_gated_plan_not_included_and_missing_hr_roster_preserve_complete_verified_health() {
+    // 319-16: M0 tier-gated PlanNotIncluded and absent HR roster keep run complete and health Verified.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-m0-01",
+            "name": "free-sandbox",
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": false,
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "terminationProtectionEnabled": true,
+            "replicationSpecs": [{
+                "regionConfigs": [{
+                    "providerName": "TENANT",
+                    "backingProviderName": "AWS",
+                    "regionName": "US_EAST_1",
+                    "electableSpecs": { "instanceSize": "M0" }
+                }]
+            }]
+        })]),
+    );
+    fake.set(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/encryptionAtRest"),
+        vec![Page::status(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "error": 400,
+                "errorCode": "ENCRYPTION_AT_REST_NOT_SUPPORTED",
+                "detail": "Encryption at Rest requires M10+ clusters"
+            }),
+        )],
+    );
+
+    let collected = collect_with(&fake, compliant_parameters(), None).await;
+    assert!(collected.complete, "tier-gated errors and missing HR roster must not fail complete");
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+
+    // Individual rule coverage gaps are still recorded accurately.
+    let leaver_res = find_result(&collected.results, rules::LEAVERS_REMOVED.id);
+    assert_eq!(leaver_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(leaver_res, CoverageReason::SourceUnavailable));
+
+    let tls_res = find_result(&collected.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(tls_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(tls_res, CoverageReason::OutOfLicence));
+}
+
+#[tokio::test]
+async fn paged_response_omitting_results_fails_closed() {
+    // 319-36: HTTP 200 `{}` omitting `results` returns InvalidResponse on page 1 and PaginationGap on page 2.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(&format!("/api/atlas/v2/orgs/{ORG_ID}/users"), json!({}));
+    let p1 = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        p1.receipt.inputs.org_users_error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    let now = Utc::now().to_rfc3339();
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users"),
+        paged_with_next(
+            vec![json!({
+                "id": "usr-p1",
+                "username": "owner@northwind.example",
+                "orgMembershipStatus": "ACTIVE",
+                "lastAuth": now,
+                "roles": { "orgRoles": ["ORG_OWNER"], "groupRoleAssignments": [] }
+            })],
+            2,
+            &format!("{}/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2", fake.origin),
+        ),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2"),
+        json!({}),
+    );
+    let p2 = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        p2.receipt.inputs.org_users_error,
+        Some(SourceError::PaginationGap)
+    );
+}
+
+#[tokio::test]
+async fn rule_19_end_to_end_decodes_documented_violated_policy_metadata() {
+    // 319-37: Documented Atlas OpenAPI v2 `ApiAtlasResourcePolicyMetadataView` uses `resourcePolicyId`.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/nonCompliantResources"),
+        json!([{
+            "resourceId": "cls-noncomp-1",
+            "resourceName": CLUSTER_NAME,
+            "resourceType": "CLUSTER",
+            "violatedPolicies": [{
+                "resourcePolicyId": "rp-documented-001",
+                "resourcePolicyName": "block-public-access"
+            }]
+        }]),
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    let res = find_result(&collected.results, rules::RESOURCE_POLICY_COMPLIANCE.id);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    let text = observation_text(res);
+    assert!(text.contains("rp-documented-001"), "{text}");
+    assert!(text.contains("block-public-access"), "{text}");
+}
+
+#[tokio::test]
+async fn m0_cluster_with_paid_backup_addon_fetches_snapshots_and_passes_rule_14() {
+    // 319-39: M0 cluster with `backupEnabled: true` fetches snapshots and evaluates Rule 14.
+    let fake = FakeMongodbAtlas::start().await;
+    let recent = (Utc::now() - Duration::hours(2)).to_rfc3339();
+    let future = (Utc::now() + Duration::days(30)).to_rfc3339();
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-m0-backup",
+            "name": "m0-backed-up",
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": true,
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "replicationSpecs": [{
+                "regionConfigs": [{
+                    "providerName": "TENANT",
+                    "backingProviderName": "AWS",
+                    "regionName": "US_EAST_1",
+                    "electableSpecs": { "instanceSize": "M0" }
+                }]
+            }]
+        })]),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/m0-backed-up/backup/snapshots"),
+        paged(vec![json!({
+            "id": "snap-m0-1",
+            "status": "completed",
+            "createdAt": recent,
+            "expiresAt": future
+        })]),
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert!(
+        fake.hits(&format!(
+            "/api/atlas/v2/groups/{GROUP_ID}/clusters/m0-backed-up/backup/snapshots"
+        )) >= 1
+    );
+    assert_eq!(
+        find_result(&collected.results, rules::CLOUD_BACKUPS_ENABLED.id).outcome(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn omitted_fields_sa_dedup_and_mixed_project_partial_coverage() {
+    // 319-40: Omitted/unknown fields emit InsufficientEvidence(SourceUnavailable).
+    let base = baseline_inputs().await;
+
+    let mut r10 = base.clone();
+    r10.org_settings.as_mut().unwrap().restrict_employee_access = None;
+    let res = eval_single(&r10, rules::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Unknown/future TLS version TLS1_4 -> SourceUnavailable (not Failed).
+    let mut r13_future = base.clone();
+    r13_future.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .minimum_enabled_tls_protocol = Some("TLS1_4".to_owned());
+    let res = eval_single(&r13_future, rules::TLS_MIN_VERSION_AND_CIPHERS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r14_none = base.clone();
+    r14_none.groups[0].clusters[0].backup_enabled = None;
+    let res = eval_single(&r14_none, rules::CLOUD_BACKUPS_ENABLED.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r18_pit = base.clone();
+    r18_pit.groups[0].clusters[0].pit_enabled = None;
+    let res = eval_single(&r18_pit, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r18_win = base.clone();
+    r18_win.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .restore_window_days = None;
+    let res = eval_single(&r18_win, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r17_ear = base.clone();
+    r17_ear.groups[0].encryption_at_rest = None;
+    let res = eval_single(&r17_ear, rules::CMK_ENCRYPTION_AT_REST.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+    let res24 = eval_single(&r17_ear, rules::CMK_PRIVATE_NETWORKING.id);
+    assert_eq!(res24.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res24, CoverageReason::SourceUnavailable));
+
+    let mut r17_prov = base.clone();
+    r17_prov.groups[0].clusters[0].encryption_at_rest_provider = None;
+    let res = eval_single(&r17_prov, rules::CMK_ENCRYPTION_AT_REST.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r23_redact = base.clone();
+    r23_redact.groups[0].clusters[0].redact_client_log_data = None;
+    let res = eval_single(&r23_redact, rules::CLUSTER_HARDENING_PROCESS_ARGS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r23_scan = base.clone();
+    r23_scan.parameters.require_no_table_scan = Some(true);
+    r23_scan.groups[0].clusters[0]
+        .process_args
+        .as_mut()
+        .unwrap()
+        .no_table_scan = None;
+    let res = eval_single(&r23_scan, rules::CLUSTER_HARDENING_PROCESS_ARGS.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    let mut r24_priv = base.clone();
+    r24_priv.groups[0]
+        .encryption_at_rest
+        .as_mut()
+        .unwrap()
+        .aws_kms
+        .as_mut()
+        .unwrap()
+        .require_private_networking = None;
+    let res = eval_single(&r24_priv, rules::CMK_PRIVATE_NETWORKING.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 8 omitted SA timestamps -> InsufficientEvidence(SourceUnavailable).
+    let mut r8_ts = base.clone();
+    r8_ts.org_service_accounts[0].secrets[0].expires_at = None;
+    let res = eval_single(&r8_ts, rules::SERVICE_ACCOUNT_SECRET_HYGIENE.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Rule 8 deduplicates SAs by client_id across org + project scope.
+    let mut r8_dedup = base.clone();
+    r8_dedup.org_service_accounts[0].secrets[0].expires_at =
+        Some(base.observed_at - Duration::hours(1));
+    let dup_sa = r8_dedup.org_service_accounts[0].clone();
+    r8_dedup.groups[0].service_accounts.push(dup_sa);
+    let res = eval_single(&r8_dedup, rules::SERVICE_ACCOUNT_SECRET_HYGIENE.id);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    let expired_facts = res
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("expired-secret-"))
+        .count();
+    assert_eq!(expired_facts, 1, "duplicate SA must not be double-counted");
+
+    // Rule 9 omitted cert.not_after -> InsufficientEvidence(SourceUnavailable).
+    let mut r9_cert = base.clone();
+    r9_cert.groups[0]
+        .user_certs
+        .get_mut("CN=app-service,OU=prod")
+        .unwrap()[0]
+        .not_after = None;
+    let res = eval_single(&r9_cert, rules::DATABASE_USERS_AUTH_METHOD.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(&res, CoverageReason::SourceUnavailable));
+
+    // Mixed readable/unreadable 2-project org records CoverageState::Partial regardless of order.
+    let mut bad_group = rules::GroupData {
+        id: "6f0000000000000000000099".to_owned(),
+        name: "Unreadable Project".to_owned(),
+        database_users_error: Some(SourceError::PermissionDenied),
+        ip_access_list_error: Some(SourceError::PermissionDenied),
+        clusters_error: Some(SourceError::PermissionDenied),
+        supported_mongodb_versions_error: Some(SourceError::PermissionDenied),
+        alert_configs_error: Some(SourceError::PermissionDenied),
+        encryption_at_rest_error: Some(SourceError::PermissionDenied),
+        settings_error: Some(SourceError::PermissionDenied),
+        ..Default::default()
+    };
+    let good_group = base.groups[0].clone();
+    let mut mixed = base.clone();
+    // Put the failing project FIRST to prove observed_any is computed across ALL groups!
+    mixed.groups = vec![bad_group.clone(), good_group.clone()];
+    for rule_id in [
+        rules::DATABASE_USERS_LEAST_PRIVILEGE.id,
+        rules::DATABASE_USERS_AUTH_METHOD.id,
+        rules::IP_ACCESS_LIST_NO_WILDCARD.id,
+        rules::TLS_MIN_VERSION_AND_CIPHERS.id,
+        rules::SUPPORTED_MONGODB_VERSION.id,
+        rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+        rules::CMK_PRIVATE_NETWORKING.id,
+        rules::PROJECT_AI_AND_DATA_EXPLORER_SETTINGS.id,
+    ] {
+        let res = eval_single(&mixed, rule_id);
+        assert_eq!(
+            res.collection().coverage.state(),
+            CoverageState::Partial,
+            "expected Partial coverage for {rule_id} on mixed readable/unreadable projects"
+        );
+    }
+    bad_group.id = "6f0000000000000000000098".to_owned();
+    mixed.groups = vec![good_group, bad_group];
+    let res = eval_single(&mixed, rules::PROJECT_AI_AND_DATA_EXPLORER_SETTINGS.id);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Partial);
+}
+
+#[tokio::test]
+async fn error_code_classification_mid_page_auth_deadline_timeout_and_missing_event_created() {
+    let fake = FakeMongodbAtlas::start().await;
+
+    // 319-41: Generic detail substring ("m10", "flex") on CLUSTER_NOT_FOUND must NOT be PlanNotIncluded.
+    fake.set(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/processArgs"),
+        vec![Page::status(
+            StatusCode::NOT_FOUND,
+            json!({
+                "error": 404,
+                "errorCode": "CLUSTER_NOT_FOUND",
+                "detail": "Cluster prod-m10-flex was not found"
+            }),
+        )],
+    );
+    let not_tier = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        not_tier.receipt.inputs.groups[0].clusters[0].process_args_error,
+        Some(SourceError::Unavailable)
+    );
+
+    // Structured Atlas tier errorCode -> PlanNotIncluded.
+    fake.set(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/processArgs"),
+        vec![Page::status(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "error": 400,
+                "errorCode": "TENANT_CLUSTER_PROCESS_ARGS_NOT_SUPPORTED",
+                "detail": "Unsupported"
+            }),
+        )],
+    );
+    let tier = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        tier.receipt.inputs.groups[0].clusters[0].process_args_error,
+        Some(SourceError::PlanNotIncluded)
+    );
+
+    // 319-41: Mid-pagination HTTP 401 -> Authentication and HTTP 403 -> PermissionDenied.
+    let now = Utc::now().to_rfc3339();
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users"),
+        paged_with_next(
+            vec![json!({
+                "id": "usr-p1",
+                "username": "owner@northwind.example",
+                "orgMembershipStatus": "ACTIVE",
+                "lastAuth": now,
+                "roles": { "orgRoles": ["ORG_OWNER"], "groupRoleAssignments": [] }
+            })],
+            2,
+            &format!("{}/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2", fake.origin),
+        ),
+    );
+    fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2"),
+        vec![Page::status(StatusCode::UNAUTHORIZED, json!({ "error": 401 }))],
+    );
+    let p2_401 = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        p2_401.receipt.inputs.org_users_error,
+        Some(SourceError::Authentication)
+    );
+
+    fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2"),
+        vec![Page::forbidden("missing role on page 2")],
+    );
+    let p2_403 = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        p2_403.receipt.inputs.org_users_error,
+        Some(SourceError::PermissionDenied)
+    );
+
+    // 319-41: Missing `created` on events or alerts surfaces as SourceError::InvalidResponse.
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/events"),
+        paged(vec![json!({
+            "id": "evt-no-created",
+            "eventTypeName": "ORG_TWO_FACTOR_AUTH_OPTIONAL"
+        })]),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/alerts"),
+        paged(vec![json!({
+            "id": "alrt-no-created",
+            "eventTypeName": "HOST_EXPOSED",
+            "status": "OPEN"
+        })]),
+    );
+    let bad_ts = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        bad_ts.receipt.inputs.org_security_events_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        bad_ts.receipt.inputs.groups[0].open_alerts_error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    // 319-41: Deadline bounds exchange_token and get_bytes sends/reads.
+    let slow_fake = FakeMongodbAtlas::start().await;
+    slow_fake.set_token_delay(Some(StdDuration::from_millis(250)));
+    let atlas = MongodbAtlas::new(slow_fake.origin.clone()).unwrap();
+    let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
+    let tight = Instant::now() + StdDuration::from_millis(40);
+    assert_eq!(
+        atlas.exchange_token(CLIENT_ID, &secret, tight).await.unwrap_err(),
+        SourceError::Unavailable
+    );
+
+    slow_fake.set_token_delay(None);
+    let token = atlas
+        .exchange_token(CLIENT_ID, &secret, deadline())
+        .await
+        .unwrap();
+    slow_fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}"),
+        vec![
+            Page::ok(json!({ "id": ORG_ID, "name": ORG_NAME }))
+                .with_delay(StdDuration::from_millis(250)),
+        ],
+    );
+    let tight_get = Instant::now() + StdDuration::from_millis(40);
+    assert_eq!(
+        atlas.verify_org(&token, ORG_ID, tight_get).await.unwrap_err(),
+        SourceError::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_live() {
+    // 319-42: HTTP 3xx redirect refused (Policy::none()); target is never followed.
+    let fake = FakeMongodbAtlas::start().await;
+    fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/resourcePolicies"),
+        vec![
+            Page::status(StatusCode::FOUND, json!({}))
+                .header("Location", &format!("{}/api/atlas/v2/redirected", fake.origin)),
+        ],
+    );
+    let redir = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        redir.receipt.inputs.resource_policies_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(fake.hits("/api/atlas/v2/redirected"), 0);
+
+    // 319-42: Offline tamper detection on portable bundle and Receipt::replay.
+    let ok_result = find_result(&redir.results, rules::ORG_MFA_REQUIRED.id);
+    let mut tampered_bundle = portable::export(WORKSPACE, ok_result).unwrap();
+    tampered_bundle.record["outcome"] = json!("failed");
+    assert!(
+        tampered_bundle.replay(RULES.iter().copied()).is_err(),
+        "tampered portable bundle must fail verification"
+    );
+    let mut tampered_receipt = redir.receipt.clone();
+    tampered_receipt.assessments[0].summary = "tampered summary".to_owned();
+    assert_ne!(tampered_receipt.replay(), tampered_receipt);
+
+    // 319-51: Retry-After: 0 enforces a non-zero backoff floor.
+    let retry_fake = FakeMongodbAtlas::start().await;
+    retry_fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}"),
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({ "error": 429 }))
+                .header("Retry-After", "0"),
+            Page::ok(json!({ "id": ORG_ID, "name": ORG_NAME })),
+        ],
+    );
+    let atlas = MongodbAtlas::new(retry_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(StdDuration::from_millis(50));
+    let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
+    let token = atlas
+        .exchange_token(CLIENT_ID, &secret, deadline())
+        .await
+        .unwrap();
+    let started = Instant::now();
+    let org = atlas.verify_org(&token, ORG_ID, deadline()).await.unwrap();
+    assert_eq!(org.id, ORG_ID);
+    assert!(
+        started.elapsed() >= StdDuration::from_millis(40),
+        "Retry-After: 0 must not busy-spin without backoff floor"
+    );
+
+    // 319-51: Unknown/empty cluster tier -> InsufficientEvidence(SourceUnavailable), not OutOfLicence/Failed.
+    let mut unknown = baseline_inputs().await;
+    unknown.groups[0].clusters[0].tier = String::new();
+    unknown.groups[0].clusters[0].provider_names.clear();
+    for rule_id in [
+        rules::DATABASE_USERS_AUTH_METHOD.id,
+        rules::TLS_MIN_VERSION_AND_CIPHERS.id,
+        rules::CLOUD_BACKUPS_ENABLED.id,
+        rules::PRIVATE_CONNECTIVITY.id,
+        rules::CMK_ENCRYPTION_AT_REST.id,
+        rules::BACKUP_PITR_AND_RETENTION.id,
+        rules::BACKUP_RESTORE_TESTED.id,
+        rules::CLUSTER_HARDENING_PROCESS_ARGS.id,
+    ] {
+        let res = eval_single(&unknown, rule_id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "unknown tier on {rule_id} must be InsufficientEvidence"
+        );
+        assert!(
+            has_reason(&res, CoverageReason::SourceUnavailable),
+            "unknown tier on {rule_id} must report SourceUnavailable"
+        );
+    }
+
+    // 319-19/21: Config::probe_live outcomes.
+    let probe_fake = FakeMongodbAtlas::start().await;
+    let (_dir, secret_path) = temp_secret_file(CLIENT_SECRET);
+    let cfg_full = Config::fixture(
+        WORKSPACE,
+        probe_fake.origin.clone(),
+        Some(ORG_ID),
+        Some(CLIENT_ID),
+        secret_path.clone(),
+    );
+    assert_eq!(cfg_full.probe_live().await, LiveProbeOutcome::Verified);
+
+    let cfg_file_only = Config::fixture(
+        WORKSPACE,
+        probe_fake.origin.clone(),
+        None,
+        None,
+        secret_path.clone(),
+    );
+    assert_eq!(cfg_file_only.probe_live().await, LiveProbeOutcome::Configured);
+
+    probe_fake.set_token_status(Some(StatusCode::UNAUTHORIZED));
+    assert_eq!(cfg_full.probe_live().await, LiveProbeOutcome::CredentialRefused);
+
+    probe_fake.set_token_status(Some(StatusCode::SERVICE_UNAVAILABLE));
+    assert_eq!(cfg_full.probe_live().await, LiveProbeOutcome::Unreachable);
+
+    std::fs::remove_file(&secret_path).unwrap();
+    assert_eq!(
+        cfg_full.probe_live().await,
+        LiveProbeOutcome::CredentialUnreadable
+    );
+
+    // 319-10: Invalid string payload on mongoDBVersions fails closed with InvalidResponse.
+    let bad_ver_fake = FakeMongodbAtlas::start().await;
+    bad_ver_fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/mongoDBVersions"),
+        paged_without_count(vec![json!("8.0")]),
+    );
+    let bad_ver = collect_with(&bad_ver_fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert_eq!(
+        bad_ver.receipt.inputs.groups[0].supported_mongodb_versions_error,
+        Some(SourceError::InvalidResponse)
+    );
 }

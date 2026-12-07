@@ -1228,25 +1228,25 @@ Start with the **minimal read-only preset** first and widen only the RBAC role (
 | RBAC — Optional full platform preset | Team `admin` (or per-app `Manage` + `Deploy`/`Operate`) | Adds SNI endpoints (`Manage`), log/telemetry drains (`Manage`), app/team add-ons (`Deploy`/`Operate`), inbound rulesets, and Add-on Controls allowlist exception checks while OAuth `read` prevents any write mutation. |
 | RBAC — Optional Enterprise Audit Trail | Enterprise `manage` | Adds `GET /enterprise-accounts/{id}/events`, `/archives`, and all-teams discovery (`GET /enterprise-accounts/{id}/teams`). Omit if you prefer Audit Trail tests to stay **Insufficient evidence**. |
 
-Do not grant `read-protected`, `global`, `write`, or `write-protected`, and do not use a single-team authorization (`--team`) for organisation-wide checks.
+Do not grant `read-protected`, `global`, `write`, or `write-protected`, and do not use a single-team authorization (`--team`) for organisation-wide checks (`heroku-connector-account-oauth-tokens-scoped-and-rotated` flags `read-protected` alongside `global`, `write`, and `write-protected`). Use `open-compliance-api check-deployment` (and `--live` / **Setup check**) to verify the settings and token file before connecting.
 
 ### Environment settings
 
-Configure shared OIDC sign-in and a server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) before enabling Heroku. The connector refuses to start in public demo mode or without shared OIDC sign-in.
+Configure shared OIDC sign-in, a server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`), and a server-side token file (`OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`) before enabling Heroku. Credentials are loaded solely from operator-managed regular files (not from browser or HTTP request bodies), validated at startup as readable regular files within 4 KiB. With Docker Compose, layer `compose.heroku.yaml` alongside `compose.encryption-secret.yaml`. The connector refuses to start in public demo mode or without shared OIDC sign-in.
 
 | Setting | Required | Value |
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_HEROKU_WORKSPACE` | Yes | Private workspace ID that owns the Heroku connection (never `demo`). |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Yes | Path to the server encryption secret file (>= 32 bytes) used to seal the Heroku OAuth token at rest under `Purpose::HerokuToken`. |
-| `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` | Optional | Server-side file holding the read-only Heroku OAuth Bearer token. When omitted, an operator supplies the token once during **Connect** and the server seals it in PostgreSQL. |
+| `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` | Yes | Regular server-side file (<= 4 KiB, no trailing symlink) holding the read-only Heroku OAuth Bearer token. Validated at startup and read when **Connect** seals the token in PostgreSQL. |
 
 ### Connect, run, schedule, and disconnect
 
-1. **Connect** (`POST /api/connectors/heroku/connect`): supply the read-only OAuth token (or omit `token` when `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` is configured) along with any optional rule parameters (`productionApps`, `leaverGraceDays`, `minTeamAdmins`, `maxTeamAdmins`, `allowedEmailDomains`, etc.). Open Compliance verifies the token against `GET /account`, infers the Heroku plan (`personal`, `teams`, or `enterprise`), seals the token at rest, and records connection health as **Configured**.
+1. **Connect** (`POST /api/connectors/heroku/connect`): supply any optional `plan` and rule `parameters` (`productionApps`, `leaverGraceDays`, `minTeamAdmins`, `maxTeamAdmins`, `allowedEmailDomains`, etc.) — never a raw token in the request body. Open Compliance reads the token from `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`, verifies it against `GET /account`, infers the Heroku plan (`personal`, `teams`, or `enterprise`), seals the token at rest, and records connection health as **Configured**.
 2. **Verify** (`POST /api/connectors/heroku/verify`): re-validates the sealed token against `GET /account` and refreshes connection health without altering stored check outcomes.
 3. **Run tests** (`POST /api/connectors/heroku/runs`): reads the latest workspace HR roster (for `heroku-leavers-removed`), collects read-only Platform API v3 evidence across all 28 checks, stores an offline-replayable receipt, and records every check through the shared connector contract.
 4. **Schedule** (`POST /api/connectors/heroku/schedule`): configures an hourly cadence between 1 and 168 hours and optionally updates rule parameters.
-5. **Disconnect** (`POST /api/connectors/heroku/disconnect`): deletes the sealed token from `heroku_connections`, disables the schedule, marks the connector disconnected in the connector inventory so no further runs execute, and retains earlier check records and receipts for audit history.
+5. **Disconnect** (`POST /api/connectors/heroku/disconnect` or `POST /api/connectors/inventory/heroku/disconnect`): deletes the sealed token from `heroku_connections`, disables the schedule, marks the connector disconnected in the connector inventory so no further runs execute, records `NotConfigured` health, and retains earlier check records and receipts for audit history.
 
 ### Plan limits and manual evidence
 
@@ -1312,31 +1312,35 @@ Do **not** grant secret-exposing rows (`Services > Environment variables and sec
 
 For `render-org-audit-logs-active`, an **Org Owner** on a Scale or Enterprise organization can
 create a dedicated read-only **Audit log API key** under
-**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, and supply both
-`orgId` and `orgAuditToken` when connecting (or via environment settings below). Render does not
-expose an organization discovery endpoint, so `orgId` must be provided explicitly.
+**Organization Settings → Audit Logs → Audit Log API Keys → Create API key**, place it in an
+operator-managed regular file on the server, and configure both `OPEN_COMPLIANCE_RENDER_ORG_ID`
+and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` below. Render does not expose an organization
+discovery endpoint, so `OPEN_COMPLIANCE_RENDER_ORG_ID` must be provided explicitly.
 
 ### 3. Deployment environment variables
 
-The Render connector requires private mode (`PUBLIC_DEMO` off), shared OIDC sign-in, and the
+The Render connector requires private mode (`PUBLIC_DEMO` off), shared OIDC sign-in, the
 server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals tokens at rest
-using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`):
+using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
+validated at startup as readable regular files within 4 KiB (never passed in HTTP request
+bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`:
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | Yes (enables Render) | Private Open Compliance workspace ID that owns this Render connector. |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Yes | File holding at least 32 bytes used to seal stored Render tokens at rest. |
-| `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` | Optional | File holding a bootstrap workspace-scoped Render API key (used if `token` is omitted on connect). |
+| `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` | Yes | Regular server-side file (<= 4 KiB, no trailing symlink) holding the workspace-scoped Render API key. |
 | `OPEN_COMPLIANCE_RENDER_ORG_ID` | Optional (paired) | Render organization ID for `render-org-audit-logs-active` (must be set with `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`). |
-| `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` | Optional (paired) | File holding a bootstrap Scale/Enterprise read-only Organization Audit log API key. |
+| `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` | Optional (paired) | Regular server-side file (<= 4 KiB, no trailing symlink) holding the Scale/Enterprise read-only Organization Audit log API key. |
 
 ### 4. Connect, verify, schedule, and disconnect
 
-1. **Connect (`POST /api/connectors/render/connect`)** — Supply `token` (or omit when
-   `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` is set), optional `orgId` + `orgAuditToken`, optional
-   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), and optional rule `parameters`.
-   Open Compliance verifies the key against `GET /v1/owners`, seals tokens at rest in
-   `render_connections`, reconnects the connector inventory, and records `render_connected`.
+1. **Connect (`POST /api/connectors/render/connect`)** — Supply optional `ownerId`, optional
+   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), and optional rule `parameters`
+   (raw credentials are never accepted in the request body). Open Compliance reads the workspace
+   key from `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` (and optional organization audit key from
+   `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`), verifies them against Render, seals them at
+   rest in `render_connections`, reconnects the connector inventory, and records `render_connected`.
 2. **Verify (`POST /api/connectors/render/verify`)** — Re-verifies the sealed key(s) against
    Render and updates connector health to `verified`.
 3. **Run now (`POST /api/connectors/render/runs`)** — Claims the run lease, collects all
@@ -1344,7 +1348,7 @@ using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`):
    all 29 checks with an offline-replayable receipt, and releases the lease.
 4. **Schedule (`POST /api/connectors/render/schedule`)** — Enables periodic runs every 1–168
    hours in `render_check_schedules`.
-5. **Disconnect (`POST /api/connectors/render/disconnect`)** — Deletes sealed tokens from
+5. **Disconnect (`POST /api/connectors/render/disconnect` or `POST /api/connectors/inventory/render/disconnect`)** — Deletes sealed tokens from
    `render_connections`, disables the schedule, marks the connector disconnected in
    `connector_inventory`, resets health to `not_configured`, and records `render_disconnected`.
    Revoke the API key(s) in the Render Dashboard afterwards (Render has no API revocation
@@ -1418,7 +1422,7 @@ Token scopes cannot be edited after creation, and narrowing the creator's team r
 | `vpc:read` | `regions:read`, `sizes:read`, `actions:read` | Reads VPC networks, VPC members, and DOKS `vpc_uuid` (`digitalocean-vpc-custom-isolation`, `digitalocean-doks-network-isolation-and-control-plane-firewall`). |
 | `load_balancer:read` | `regions:read`, `sizes:read`, `actions:read`, `droplet:read`, `image:read`, `snapshot:read`, `tag:read`, `vpc:read` | Reads Load Balancer HTTPS/redirect and TLS cipher policy (`digitalocean-lb-https-and-redirect`, `digitalocean-lb-strong-tls-cipher-policy`). |
 | `database:read` | `regions:read`, `sizes:read`, `actions:read` | Reads Managed Databases, options, Trusted Sources, TLS config, backups, and logsinks (`digitalocean-database-*`). Excludes `database:view_credentials`. |
-| `kubernetes:read` | `regions:read`, `sizes:read`, `actions:read` | Reads DOKS clusters, options, upgrades, HA/surge, CPF, and OIDC SSO (`digitalocean-doks-*`). Excludes `kubernetes:access_cluster`. |
+| `kubernetes:read` | `regions:read`, `sizes:read`, `actions:read` | Reads DOKS clusters, options, HA/surge, CPF, and OIDC SSO (`digitalocean-doks-*`). Excludes `kubernetes:access_cluster`. |
 | `app:read` | `regions:read`, `sizes:read`, `actions:read` | Reads App Platform domains, TLS, threat control, log destinations, and env var key/type metadata (`digitalocean-app-platform-*`, `digitalocean-log-export-configured`). |
 | `monitoring:read` | `droplet:read`, `regions:read`, `sizes:read`, `actions:read`, `image:read`, `snapshot:read` | Reads classic Monitoring alert policies and OpenSearch log sinks (`digitalocean-monitoring-alert-policies-active`, `digitalocean-log-export-configured`). |
 | `insights:read` *(optional)* | None | Reads Insights alert rules and OTLP/HTTP log-export destinations/policies where enabled on the team. Handled gracefully if 403/404. |
@@ -1430,12 +1434,11 @@ Missing a scope causes only the affected rule(s) to return `insufficient_evidenc
 
 ### 3. Environment Variables
 
-The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), shared OIDC sign-in, and the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`:
+The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), shared OIDC sign-in, the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB; raw tokens are never accepted in HTTP request bodies). With Docker Compose, layer `compose.digitalocean.yaml` alongside `compose.encryption-secret.yaml`:
 
 ```bash
 OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE=<private-workspace-id>
 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/run/secrets/encryption-secret
-# Optional: bootstrap PAT from a server-managed file instead of pasting it on connect
 OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/run/secrets/digitalocean-pat
 ```
 
@@ -1443,11 +1446,11 @@ OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/run/secrets/digitalocean-pat
 
 ### 4. Connect, Verify, Run, Schedule, and Disconnect Flow
 
-1. **Connect (`POST /api/connectors/digitalocean/connect`)**: Submit `{ "token": "dop_v1_...", "plan": "standard", "parameters": { ... } }` (omit `token` when using `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`). The server verifies the PAT via `GET /v2/account`, seals it with AES-256-GCM (`Purpose::DigitaloceanToken`), saves `digitalocean_connections`, marks inventory connected, records `HealthState::Configured`, and logs `digitalocean_connected`.
-2. **Verify (`POST /api/connectors/digitalocean/verify`)**: Unseals the stored PAT, verifies it against `GET /v2/account`, refreshes target metadata, and records `HealthState::Verified`.
+1. **Connect (`POST /api/connectors/digitalocean/connect`)**: Submit `{ "plan": "standard", "parameters": { ... } }` (raw tokens are never accepted in the request body). The server reads the PAT from `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`, verifies it via `GET /v2/account`, seals it with AES-256-GCM (`Purpose::DigitaloceanToken`) bound to `(workspace_id, target_id)`, saves `digitalocean_connections`, marks inventory connected, records `HealthState::Configured`, and logs `digitalocean_connected`.
+2. **Verify (`POST /api/connectors/digitalocean/verify`)**: Unseals the stored PAT, verifies it against `GET /v2/account` (refusing if the returned account/team `target_id` no longer matches the sealed target), refreshes target display metadata, and records `HealthState::Verified`.
 3. **Run Now (`POST /api/connectors/digitalocean/runs`)**: Checks inventory connection state, acquires a fenced lease in `digitalocean_check_schedules`, runs all read-only DigitalOcean API v2 reads with no database transaction open, then opens a guarded transaction to record all 32 `CheckResult` records, connector health, offline-replayable `Receipt`, and `digitalocean_collected`.
 4. **Schedule (`POST /api/connectors/digitalocean/schedule`)**: Configures recurring collection (`intervalHours` between `1` and `168`, `enabled: true|false`) and logs `digitalocean_schedule_configured`.
-5. **Disconnect (`POST /api/connectors/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Tokens**.
+5. **Disconnect (`POST /api/connectors/digitalocean/disconnect` or `POST /api/connectors/inventory/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Tokens**.
 
 ---
 
@@ -1504,25 +1507,25 @@ Open Compliance **deliberately excludes** controls whose Atlas Administration AP
 
 ### Deployment environment variables
 
-Add to `.env` (and mount the secret files read-only by UID 10001):
+Add to `.env` (and mount the secret files read-only by UID 10001; with Docker Compose, layer `compose.mongodb-atlas.yaml` alongside `compose.encryption-secret.yaml`). `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is required and validated at startup as a readable regular file within 4 KiB; raw client secrets are never accepted in HTTP request bodies, and `clientId` cannot contain `:` (RFC 7617 section 2):
 
 ```sh
 OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE=default
 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret
-# Optional defaults (can also be supplied on POST /api/connectors/mongodb-atlas/connect):
+OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE=/secure/open-compliance/mongodb-atlas-client-secret
+# Optional public ID defaults (can also be supplied on POST /api/connectors/mongodb-atlas/connect):
 OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID=<24-char Atlas Organization ID>
 OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID=<Service Account Client ID>
-OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE=/secure/open-compliance/mongodb-atlas-client-secret
 ```
 
-The connector refuses to start in public demo mode, without shared OIDC sign-in, or without `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.
+The connector refuses to start in public demo mode, without shared OIDC sign-in, without `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, or without a readable regular `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE`.
 
 ### Connect, verify, schedule, and disconnect
 
-1. **Connect (`POST /api/connectors/mongodb-atlas/connect`):** Provide `orgId`, `clientId`, `clientSecret` (omitted when `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is set), and optional rule `parameters`. Open Compliance exchanges the Service Account credentials at `POST https://cloud.mongodb.com/api/oauth/token` for a 1-hour Bearer token, verifies `GET /api/atlas/v2/orgs/{orgId}`, seals `clientSecret` bound to `(workspace_id, org_id)`, marks the connector connected in the inventory, and records `mongodb_atlas_connected`.
+1. **Connect (`POST /api/connectors/mongodb-atlas/connect`):** Provide `orgId` and `clientId` (if not set in environment defaults) plus optional rule `parameters` — never a raw `clientSecret` in the request body. Open Compliance reads the client secret from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE`, exchanges the Service Account credentials at `POST https://cloud.mongodb.com/api/oauth/token` for a 1-hour Bearer token, verifies `GET /api/atlas/v2/orgs/{orgId}`, seals the secret bound to `(workspace_id, org_id)`, marks the connector connected in the inventory, and records `mongodb_atlas_connected`.
 2. **Verify (`POST /api/connectors/mongodb-atlas/verify`):** Re-exchanges the sealed secret and checks `GET /api/atlas/v2/orgs/{orgId}` without holding a database transaction across network calls.
 3. **Run now (`POST /api/connectors/mongodb-atlas/runs`) and Schedule (`POST /api/connectors/mongodb-atlas/schedule`):** Acquires an exclusive lease in `mongodb_atlas_check_schedules`, caches `GET /api/atlas/v2/orgs/{orgId}/settings` once per run (respecting Atlas's 10-cap / 5-per-60s bucket), reads the latest shared workspace HR roster (`hr_rosters`) for `mongodb-atlas-leavers-removed`, enumerates projects and clusters (`/clusters` + `/flexClusters` with per-resource `Accept: application/vnd.atlas.<yyyy-mm-dd>+json` headers), records all 25 check results and an offline-replayable receipt, and releases the lease.
-4. **Disconnect (`POST /api/connectors/mongodb-atlas/disconnect`):** Deletes the sealed connection row, disables the schedule, marks the inventory disconnected, resets health to `not_configured`, and records `mongodb_atlas_disconnected`. Earlier checks and receipts remain readable.
+4. **Disconnect (`POST /api/connectors/mongodb-atlas/disconnect` or `POST /api/connectors/inventory/mongodb_atlas/disconnect`):** Deletes the sealed connection row, disables the schedule, marks the inventory disconnected, resets health to `not_configured`, and records `mongodb_atlas_disconnected`. Earlier checks and receipts remain readable.
 
 ### Cluster tier gates (`M0` / Flex vs `M10+` Dedicated)
 

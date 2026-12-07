@@ -13,16 +13,17 @@ use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
-use utoipa::ToSchema;
 
 /// Production Heroku Platform API origin.
-pub const API_ORIGIN: &str = "https://api.heroku.com/";
+/// Reference: https://devcenter.heroku.com/articles/platform-api-reference
+pub(crate) const API_ORIGIN: &str = "https://api.heroku.com/";
 /// Required media type for Heroku Platform API v3.
-pub const HEROKU_ACCEPT: &str = "application/vnd.heroku+json; version=3";
+/// Reference: https://devcenter.heroku.com/articles/platform-api-reference#clients
+pub(crate) const HEROKU_ACCEPT: &str = "application/vnd.heroku+json; version=3";
 /// User-Agent sent on every Heroku API call.
-pub const USER_AGENT: &str = "Open Compliance";
+const USER_AGENT: &str = "Open Compliance";
 /// Per-request timeout shared with the rest of the API.
-pub const REQUEST_TIMEOUT: Duration = crate::oidc_provider::REQUEST_TIMEOUT;
+pub(crate) const REQUEST_TIMEOUT: Duration = crate::oidc_provider::REQUEST_TIMEOUT;
 /// Maximum pages followed on one `Range` / `Next-Range` listing.
 const MAX_PAGES: usize = 500;
 /// Maximum retries on HTTP 429 before stopping as rate limited.
@@ -32,9 +33,16 @@ const DEFAULT_BACKOFF_UNIT: Duration = Duration::from_secs(1);
 /// Maximum accepted OAuth token length.
 const MAX_TOKEN_LENGTH: usize = 8192;
 
-/// A Heroku OAuth Bearer token. Its value never prints and never serializes.
+/// A Heroku OAuth Bearer token. Its value never prints, never serializes, and wipes on drop.
 #[derive(Clone, PartialEq, Eq)]
-pub struct AccessToken(String);
+pub(crate) struct AccessToken(Vec<u8>);
+
+impl Drop for AccessToken {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&mut self.0);
+    }
+}
 
 impl fmt::Debug for AccessToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -44,16 +52,25 @@ impl fmt::Debug for AccessToken {
 
 impl AccessToken {
     /// Parses a Heroku OAuth token without surrounding whitespace.
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let value = value.trim();
         (!value.is_empty()
             && value.len() <= MAX_TOKEN_LENGTH
             && value.bytes().all(|byte| byte.is_ascii_graphic()))
-        .then(|| Self(value.to_owned()))
+        .then(|| Self(value.as_bytes().to_vec()))
+    }
+
+    /// Parses an owned secret string and zeroizes its backing bytes before returning.
+    pub(crate) fn parse_and_wipe(mut raw: String) -> Option<Self> {
+        let parsed = Self::parse(&raw);
+        let mut bytes = std::mem::take(&mut raw).into_bytes();
+        bytes.fill(0);
+        std::hint::black_box(&mut bytes);
+        parsed
     }
 
     pub(crate) fn sealable(&self) -> &[u8] {
-        self.0.as_bytes()
+        &self.0
     }
 
     pub(crate) fn from_opened(plain: &[u8]) -> Option<Self> {
@@ -61,18 +78,22 @@ impl AccessToken {
     }
 
     fn bearer(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut value = header::HeaderValue::from_str(&format!("Bearer {}", self.0))
-            .map_err(|_| SourceError::Authentication)?;
+        let mut raw = Vec::with_capacity("Bearer ".len() + self.0.len());
+        raw.extend_from_slice(b"Bearer ");
+        raw.extend_from_slice(&self.0);
+        let result = header::HeaderValue::from_bytes(&raw).map_err(|_| SourceError::Authentication);
+        raw.fill(0);
+        std::hint::black_box(&mut raw);
+        let mut value = result?;
         value.set_sensitive(true);
         Ok(value)
     }
 }
 
 /// Why a Heroku Platform API call or listing did not finish.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = HerokuSourceError)]
-pub enum SourceError {
+pub(crate) enum SourceError {
     /// HTTP 401 Unauthorized: token missing, invalid, expired, or revoked (never missing permission).
     Authentication,
     /// HTTP 403 Forbidden: the token scope or user RBAC role lacks permission for this endpoint.
@@ -107,9 +128,9 @@ impl std::error::Error for SourceError {}
 
 /// One listing as far as it was read: the collected items and any error that stopped it early.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Listing<T> {
-    pub items: Vec<T>,
-    pub error: Option<SourceError>,
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) error: Option<SourceError>,
 }
 
 impl<T> Default for Listing<T> {
@@ -122,489 +143,362 @@ impl<T> Default for Listing<T> {
 }
 
 /// Reference to a configured SAML Identity Provider on an account, team, or enterprise account.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuIdentityProviderRef)]
-pub struct IdentityProviderRef {
-    pub id: String,
-    #[schema(required = true)]
-    pub name: Option<String>,
+pub(crate) struct IdentityProviderRef {
+    pub(crate) id: String,
+    pub(crate) name: Option<String>,
 }
 
 /// Authenticated Heroku account metadata from `GET /account`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAccount)]
-pub struct Account {
-    pub id: String,
-    pub email: String,
-    #[schema(required = true)]
-    pub name: Option<String>,
-    #[schema(required = true)]
-    pub two_factor_authentication: Option<bool>,
-    #[schema(required = true)]
-    pub federated: Option<bool>,
-    #[schema(required = true)]
-    pub identity_provider: Option<IdentityProviderRef>,
+pub(crate) struct Account {
+    pub(crate) id: String,
+    pub(crate) email: String,
+    pub(crate) name: Option<String>,
+    pub(crate) two_factor_authentication: Option<bool>,
+    pub(crate) federated: Option<bool>,
+    pub(crate) identity_provider: Option<IdentityProviderRef>,
 }
 
 /// Heroku Enterprise Account metadata from `GET /enterprise-accounts`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuEnterpriseAccount)]
-pub struct EnterpriseAccount {
-    pub id: String,
-    pub name: String,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    pub permissions: Vec<String>,
-    pub required_email_domains: Vec<String>,
-    #[schema(required = true)]
-    pub identity_provider: Option<IdentityProviderRef>,
+pub(crate) struct EnterpriseAccount {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) permissions: Vec<String>,
+    pub(crate) required_email_domains: Vec<String>,
+    pub(crate) identity_provider: Option<IdentityProviderRef>,
 }
 
 /// Member of a Heroku Enterprise Account from `GET /enterprise-accounts/{id}/members`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuEnterpriseAccountMember)]
-pub struct EnterpriseAccountMember {
-    pub id: String,
-    pub user_id: String,
-    pub email: String,
-    pub permissions: Vec<String>,
-    #[schema(required = true)]
-    pub two_factor_authentication: Option<bool>,
-    #[schema(required = true)]
-    pub identity_provider: Option<IdentityProviderRef>,
+pub(crate) struct EnterpriseAccountMember {
+    pub(crate) id: String,
+    pub(crate) user_id: String,
+    pub(crate) email: String,
+    pub(crate) permissions: Vec<String>,
+    pub(crate) two_factor_authentication: Option<bool>,
+    pub(crate) identity_provider: Option<IdentityProviderRef>,
 }
 
 /// Monthly Enterprise Audit Trail archive metadata (signed download URL omitted).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAuditArchive)]
-pub struct AuditArchive {
-    pub id: String,
-    pub year: i32,
-    pub month: u32,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub checksum: Option<String>,
-    #[schema(required = true)]
-    pub size: Option<u64>,
-    pub has_url: bool,
+pub(crate) struct AuditArchive {
+    pub(crate) id: String,
+    pub(crate) year: i32,
+    pub(crate) month: u32,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) checksum: Option<String>,
+    pub(crate) size: Option<u64>,
+    pub(crate) has_url: bool,
 }
 
 /// Summary of one day's Enterprise Audit Trail events query (`GET /enterprise-accounts/{id}/events`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAuditEventsDay)]
-pub struct AuditEventsDay {
-    pub day: NaiveDate,
-    pub event_count: u32,
-    pub event_types: Vec<String>,
+pub(crate) struct AuditEventsDay {
+    pub(crate) day: NaiveDate,
+    pub(crate) event_count: u32,
+    pub(crate) event_types: Vec<String>,
 }
 
 /// Heroku Team metadata from `GET /teams` / `GET /teams/{team}`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTeam)]
-pub struct Team {
-    pub id: String,
-    pub name: String,
-    #[schema(required = true)]
-    pub team_type: Option<String>,
-    #[schema(required = true)]
-    pub team_role: Option<String>,
-    #[schema(required = true)]
-    pub identity_provider: Option<IdentityProviderRef>,
+pub(crate) struct Team {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) team_type: Option<String>,
+    pub(crate) team_role: Option<String>,
+    pub(crate) identity_provider: Option<IdentityProviderRef>,
 }
 
 /// Member of a Heroku Team from `GET /teams/{team}/members`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTeamMember)]
-pub struct TeamMember {
-    pub id: String,
-    #[schema(required = true)]
-    pub user_id: Option<String>,
-    pub email: String,
-    #[schema(required = true)]
-    pub member_role: Option<String>,
-    #[schema(required = true)]
-    pub two_factor_authentication: Option<bool>,
-    #[schema(required = true)]
-    pub federated: Option<bool>,
-    #[schema(required = true)]
-    pub identity_provider: Option<IdentityProviderRef>,
+pub(crate) struct TeamMember {
+    pub(crate) id: String,
+    pub(crate) user_id: Option<String>,
+    pub(crate) email: String,
+    pub(crate) member_role: Option<String>,
+    pub(crate) two_factor_authentication: Option<bool>,
+    pub(crate) federated: Option<bool>,
+    pub(crate) identity_provider: Option<IdentityProviderRef>,
 }
 
 /// Team preferences from `GET /teams/{team}/preferences`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTeamPreferences)]
-pub struct TeamPreferences {
-    #[schema(required = true)]
-    pub default_permission: Option<String>,
-    #[schema(required = true)]
-    pub addons_controls: Option<bool>,
+pub(crate) struct TeamPreferences {
+    pub(crate) default_permission: Option<String>,
+    pub(crate) addons_controls: Option<bool>,
 }
 
 /// Pending invitation to a Heroku Team from `GET /teams/{team}/invitations`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTeamInvitation)]
-pub struct TeamInvitation {
-    pub id: String,
-    pub user_email: String,
-    #[schema(required = true)]
-    pub invited_role: Option<String>,
-    #[schema(required = true)]
-    pub invited_by_email: Option<String>,
-    pub created_at: DateTime<Utc>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
+pub(crate) struct TeamInvitation {
+    pub(crate) id: String,
+    pub(crate) user_email: String,
+    pub(crate) invited_role: Option<String>,
+    pub(crate) invited_by_email: Option<String>,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
 }
 
 /// SAML Identity Provider metadata from `GET /teams/{team}/identity-providers` (parsed X.509 validity
 /// only; raw PEM is not stored).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuIdentityProviderDetail)]
-pub struct IdentityProviderDetail {
-    pub id: String,
-    #[schema(required = true)]
-    pub entity_id: Option<String>,
-    #[schema(required = true)]
-    pub sso_target_url: Option<String>,
-    #[schema(required = true)]
-    pub slo_target_url: Option<String>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub certificate_not_before: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub certificate_not_after: Option<DateTime<Utc>>,
-    pub certificate_parse_error: bool,
+pub(crate) struct IdentityProviderDetail {
+    pub(crate) id: String,
+    pub(crate) entity_id: Option<String>,
+    pub(crate) sso_target_url: Option<String>,
+    pub(crate) slo_target_url: Option<String>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    pub(crate) certificate_not_before: Option<DateTime<Utc>>,
+    pub(crate) certificate_not_after: Option<DateTime<Utc>>,
+    pub(crate) certificate_parse_error: bool,
 }
 
 /// Private Space reference embedded on an App or Team App.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuSpaceRef)]
-pub struct SpaceRef {
-    pub id: String,
-    pub name: String,
-    #[schema(required = true)]
-    pub shield: Option<bool>,
+pub(crate) struct SpaceRef {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) shield: Option<bool>,
 }
 
 /// Team App metadata from `GET /teams/{team}/apps`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTeamApp)]
-pub struct TeamApp {
-    pub id: String,
-    pub name: String,
-    pub team_id: String,
-    pub team_name: String,
-    #[schema(required = true)]
-    pub locked: Option<bool>,
-    #[schema(required = true)]
-    pub archived_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub internal_routing: Option<bool>,
-    #[schema(required = true)]
-    pub space: Option<SpaceRef>,
-    #[schema(required = true)]
-    pub stack: Option<String>,
-    #[schema(required = true)]
-    pub build_stack: Option<String>,
+pub(crate) struct TeamApp {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) team_id: String,
+    pub(crate) team_name: String,
+    pub(crate) locked: Option<bool>,
+    pub(crate) archived_at: Option<DateTime<Utc>>,
+    pub(crate) internal_routing: Option<bool>,
+    pub(crate) space: Option<SpaceRef>,
+    pub(crate) stack: Option<String>,
+    pub(crate) build_stack: Option<String>,
 }
 
 /// Application metadata from `GET /apps`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuApp)]
-pub struct App {
-    pub id: String,
-    pub name: String,
-    #[schema(required = true)]
-    pub team_id: Option<String>,
-    #[schema(required = true)]
-    pub team_name: Option<String>,
-    #[schema(required = true)]
-    pub space: Option<SpaceRef>,
-    #[schema(required = true)]
-    pub generation: Option<String>,
-    #[schema(required = true)]
-    pub stack: Option<String>,
-    #[schema(required = true)]
-    pub build_stack: Option<String>,
-    #[schema(required = true)]
-    pub acm: Option<bool>,
-    #[schema(required = true)]
-    pub internal_routing: Option<bool>,
-    #[schema(required = true)]
-    pub archived_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub released_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub region: Option<String>,
+pub(crate) struct App {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) team_id: Option<String>,
+    pub(crate) team_name: Option<String>,
+    pub(crate) space: Option<SpaceRef>,
+    pub(crate) generation: Option<String>,
+    pub(crate) stack: Option<String>,
+    pub(crate) build_stack: Option<String>,
+    pub(crate) acm: Option<bool>,
+    pub(crate) internal_routing: Option<bool>,
+    pub(crate) archived_at: Option<DateTime<Utc>>,
+    pub(crate) released_at: Option<DateTime<Utc>>,
+    pub(crate) region: Option<String>,
 }
 
 /// App or Team App collaborator from `/apps/{app}/collaborators` or `/teams/apps/{app}/collaborators`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuCollaborator)]
-pub struct Collaborator {
-    pub id: String,
-    #[schema(required = true)]
-    pub user_id: Option<String>,
-    pub user_email: String,
-    #[schema(required = true)]
-    pub user_federated: Option<bool>,
-    #[schema(required = true)]
-    pub collaborator_role: Option<String>,
-    pub permissions: Vec<String>,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
+pub(crate) struct Collaborator {
+    pub(crate) id: String,
+    pub(crate) user_id: Option<String>,
+    pub(crate) user_email: String,
+    pub(crate) user_federated: Option<bool>,
+    pub(crate) collaborator_role: Option<String>,
+    pub(crate) permissions: Vec<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
 }
 
 /// Add-on metadata from `GET /apps/{app}/addons` or `GET /teams/{team}/addons` (config var key
 /// names only, never values).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAddon)]
-pub struct Addon {
-    pub id: String,
-    pub name: String,
-    pub addon_service_id: String,
-    pub addon_service_name: String,
-    pub plan_name: String,
-    #[schema(required = true)]
-    pub state: Option<String>,
-    #[schema(required = true)]
-    pub app_id: Option<String>,
-    #[schema(required = true)]
-    pub app_name: Option<String>,
-    pub config_vars: Vec<String>,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
+pub(crate) struct Addon {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) addon_service_id: String,
+    pub(crate) addon_service_name: String,
+    pub(crate) plan_name: String,
+    pub(crate) state: Option<String>,
+    pub(crate) app_id: Option<String>,
+    pub(crate) app_name: Option<String>,
+    pub(crate) config_vars: Vec<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
 }
 
 /// Approved add-on service from `GET /teams/{team}/allowed-addon-services`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAllowedAddonService)]
-pub struct AllowedAddonService {
-    pub id: String,
-    pub name: String,
+pub(crate) struct AllowedAddonService {
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
 /// Custom or default domain from `GET /apps/{app}/domains`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuDomain)]
-pub struct Domain {
-    pub id: String,
-    pub hostname: String,
-    pub kind: String,
-    #[schema(required = true)]
-    pub status: Option<String>,
-    #[schema(required = true)]
-    pub acm_status: Option<String>,
-    #[schema(required = true)]
-    pub acm_status_reason: Option<String>,
-    #[schema(required = true)]
-    pub sni_endpoint_id: Option<String>,
-    #[schema(required = true)]
-    pub sni_endpoint_name: Option<String>,
+pub(crate) struct Domain {
+    pub(crate) id: String,
+    pub(crate) hostname: String,
+    pub(crate) kind: String,
+    pub(crate) status: Option<String>,
+    pub(crate) acm_status: Option<String>,
+    pub(crate) acm_status_reason: Option<String>,
+    pub(crate) sni_endpoint_id: Option<String>,
+    pub(crate) sni_endpoint_name: Option<String>,
 }
 
 /// SSL certificate metadata nested in an SNI endpoint.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuSslCert)]
-pub struct SslCert {
-    #[schema(required = true)]
-    pub id: Option<String>,
-    #[schema(required = true)]
-    pub ca_signed: Option<bool>,
-    #[schema(required = true)]
-    pub self_signed: Option<bool>,
-    #[schema(required = true)]
-    pub issuer: Option<String>,
-    #[schema(required = true)]
-    pub subject: Option<String>,
-    pub cert_domains: Vec<String>,
-    #[schema(required = true)]
-    pub starts_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub expires_at: Option<DateTime<Utc>>,
+pub(crate) struct SslCert {
+    pub(crate) id: Option<String>,
+    pub(crate) ca_signed: Option<bool>,
+    pub(crate) self_signed: Option<bool>,
+    pub(crate) issuer: Option<String>,
+    pub(crate) subject: Option<String>,
+    pub(crate) cert_domains: Vec<String>,
+    pub(crate) starts_at: Option<DateTime<Utc>>,
+    pub(crate) expires_at: Option<DateTime<Utc>>,
 }
 
 /// SNI TLS endpoint from `GET /apps/{app}/sni-endpoints`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuSniEndpoint)]
-pub struct SniEndpoint {
-    pub id: String,
-    pub name: String,
-    pub domains: Vec<String>,
-    #[schema(required = true)]
-    pub ssl_cert: Option<SslCert>,
+pub(crate) struct SniEndpoint {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) domains: Vec<String>,
+    pub(crate) ssl_cert: Option<SslCert>,
 }
 
 /// App feature flag from `GET /apps/{app}/features`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuAppFeature)]
-pub struct AppFeature {
-    pub id: String,
-    pub name: String,
-    pub enabled: bool,
-    #[schema(required = true)]
-    pub state: Option<String>,
+pub(crate) struct AppFeature {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) enabled: bool,
+    pub(crate) state: Option<String>,
 }
 
 /// Cedar app log drain from `GET /apps/{app}/log-drains` with credentials and query tokens stripped.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuLogDrain)]
-pub struct LogDrain {
-    pub id: String,
-    #[schema(required = true)]
-    pub addon_name: Option<String>,
-    pub scheme: String,
-    pub host_port: String,
-    pub redacted_url: String,
-    pub has_insecure_fragment: bool,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
+pub(crate) struct LogDrain {
+    pub(crate) id: String,
+    pub(crate) addon_name: Option<String>,
+    pub(crate) scheme: String,
+    pub(crate) host_port: String,
+    pub(crate) redacted_url: String,
+    pub(crate) has_insecure_fragment: bool,
+    pub(crate) created_at: Option<DateTime<Utc>>,
 }
 
 /// Fir app or space OpenTelemetry drain (`exporter.headers` values are never read or retained).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuTelemetryDrain)]
-pub struct TelemetryDrain {
-    pub id: String,
-    #[schema(required = true)]
-    pub owner_id: Option<String>,
-    #[schema(required = true)]
-    pub owner_type: Option<String>,
-    pub signals: Vec<String>,
-    #[schema(required = true)]
-    pub exporter_type: Option<String>,
-    #[schema(required = true)]
-    pub exporter_scheme: Option<String>,
-    #[schema(required = true)]
-    pub exporter_redacted_endpoint: Option<String>,
+pub(crate) struct TelemetryDrain {
+    pub(crate) id: String,
+    pub(crate) owner_id: Option<String>,
+    pub(crate) owner_type: Option<String>,
+    pub(crate) signals: Vec<String>,
+    pub(crate) exporter_type: Option<String>,
+    pub(crate) exporter_scheme: Option<String>,
+    pub(crate) exporter_redacted_endpoint: Option<String>,
 }
 
 /// Private Space or Shield Private Space metadata from `GET /spaces`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuSpace)]
-pub struct Space {
-    pub id: String,
-    pub name: String,
-    pub shield: bool,
-    #[schema(required = true)]
-    pub state: Option<String>,
-    #[schema(required = true)]
-    pub region: Option<String>,
-    #[schema(required = true)]
-    pub generation: Option<String>,
-    #[schema(required = true)]
-    pub organization_name: Option<String>,
+pub(crate) struct Space {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) shield: Option<bool>,
+    pub(crate) state: Option<String>,
+    pub(crate) region: Option<String>,
+    pub(crate) generation: Option<String>,
+    pub(crate) organization_name: Option<String>,
 }
 
 /// One Trusted IP Range rule inside a Private Space inbound ruleset.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuInboundRule)]
-pub struct InboundRule {
-    pub action: String,
-    pub source: String,
+pub(crate) struct InboundRule {
+    pub(crate) action: String,
+    pub(crate) source: String,
 }
 
 /// Current inbound ruleset from `GET /spaces/{space}/inbound-ruleset`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuInboundRuleset)]
-pub struct InboundRuleset {
-    pub id: String,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub created_by: Option<String>,
-    pub rules: Vec<InboundRule>,
+pub(crate) struct InboundRuleset {
+    pub(crate) id: String,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) created_by: Option<String>,
+    pub(crate) rules: Vec<InboundRule>,
 }
 
 /// Heroku stack entry from `GET /stacks`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuStack)]
-pub struct Stack {
-    pub id: String,
-    pub name: String,
-    pub state: String,
-    pub default: bool,
+pub(crate) struct Stack {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) state: String,
+    pub(crate) default: bool,
 }
 
 /// Calling account's own OAuth authorization metadata (`access_token.token`, `refresh_token.token`,
 /// and `grant.code` are never read or stored).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuOAuthAuthorization)]
-pub struct OAuthAuthorization {
-    pub id: String,
-    #[schema(required = true)]
-    pub description: Option<String>,
-    pub scope: Vec<String>,
-    #[schema(required = true)]
-    pub client_id: Option<String>,
-    #[schema(required = true)]
-    pub client_name: Option<String>,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub access_token_expires_in: Option<i64>,
-    #[schema(required = true)]
-    pub refresh_token_expires_in: Option<i64>,
-    #[schema(required = true)]
-    pub user_id: Option<String>,
-    #[schema(required = true)]
-    pub user_email: Option<String>,
+pub(crate) struct OAuthAuthorization {
+    pub(crate) id: String,
+    pub(crate) description: Option<String>,
+    pub(crate) scope: Vec<String>,
+    pub(crate) client_id: Option<String>,
+    pub(crate) client_name: Option<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    pub(crate) access_token_expires_in: Option<i64>,
+    pub(crate) refresh_token_expires_in: Option<i64>,
+    pub(crate) user_id: Option<String>,
+    pub(crate) user_email: Option<String>,
 }
 
 /// Calling account's own SSH key metadata from `GET /account/keys`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuSshKey)]
-pub struct SshKey {
-    pub id: String,
-    #[schema(required = true)]
-    pub comment: Option<String>,
-    pub fingerprint: String,
-    #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
+pub(crate) struct SshKey {
+    pub(crate) id: String,
+    pub(crate) comment: Option<String>,
+    pub(crate) fingerprint: String,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
 }
 
 /// Redacts embedded credentials, paths, and query tokens from a Cedar log-drain URL.
 ///
 /// Returns `(scheme, host_port, has_insecure_fragment, redacted_url)`.
-pub fn redact_drain_url(raw: &str) -> (String, String, bool, String) {
+pub(crate) fn redact_drain_url(raw: &str) -> (String, String, bool, String) {
     let trimmed = raw.trim();
     let has_insecure_fragment = trimmed
         .rsplit_once('#')
@@ -652,7 +546,7 @@ pub fn redact_drain_url(raw: &str) -> (String, String, bool, String) {
 }
 
 /// Redacts userinfo, path secrets, and query parameters from a Fir OpenTelemetry exporter endpoint.
-pub fn redact_endpoint_url(raw: &str) -> (String, String) {
+pub(crate) fn redact_endpoint_url(raw: &str) -> (String, String) {
     let (scheme, host_port, _, _) = redact_drain_url(raw);
     let redacted = format!("{scheme}://{host_port}");
     (scheme, redacted)
@@ -850,7 +744,20 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
 
 // ============================================================================
 // Raw Heroku Platform API v3 deserialization shapes (never exposed publicly)
+// Schema: https://api.heroku.com/schema
+// Reference: https://devcenter.heroku.com/articles/platform-api-reference
 // ============================================================================
+
+/// Deserializes an optional or nullable JSON array field as an empty `Vec` when absent or `null`.
+/// Heroku's own SNI endpoint reference example emits `"cert_domains": null`:
+/// https://devcenter.heroku.com/articles/platform-api-reference#sni-endpoint-list
+fn null_or_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
 
 #[derive(Deserialize)]
 struct RawErrorBody {
@@ -921,15 +828,16 @@ struct RawAccount {
     identity_provider: Option<RawIdentityProviderRef>,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.enterprise-account)
 #[derive(Deserialize)]
 struct RawEnterpriseAccount {
     id: String,
     name: String,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     permissions: Vec<RawPermissionItem>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     required_email_domains: Vec<String>,
     #[serde(default)]
     identity_provider: Option<RawIdentityProviderRef>,
@@ -958,11 +866,12 @@ impl From<RawEnterpriseAccount> for EnterpriseAccount {
     }
 }
 
+// Schema: https://api.heroku.com/schema (definitions.enterprise-account-member)
 #[derive(Deserialize)]
 struct RawEnterpriseAccountMember {
     id: String,
     user: RawUserRef,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     permissions: Vec<RawPermissionItem>,
     #[serde(default)]
     two_factor_authentication: Option<bool>,
@@ -987,9 +896,11 @@ impl RawMonth {
     }
 }
 
+// Schema: https://api.heroku.com/schema (definitions.archive)
+// Reference: https://devcenter.heroku.com/articles/platform-api-reference#archive-list
+// Archive objects expose `{ checksum, created_at, month, size, url, year }` with no `id` field.
 #[derive(Deserialize)]
 struct RawAuditArchive {
-    id: String,
     year: i32,
     month: RawMonth,
     #[serde(default)]
@@ -1158,13 +1069,14 @@ struct RawCollaboratorUser {
     federated: Option<bool>,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.collaborator / definitions.team-app-collaborator)
 #[derive(Deserialize)]
 struct RawCollaborator {
     id: String,
     user: RawCollaboratorUser,
     #[serde(default, rename = "role")]
     collaborator_role: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     permissions: Vec<RawPermissionItem>,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -1172,6 +1084,7 @@ struct RawCollaborator {
     updated_at: Option<DateTime<Utc>>,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.add-on)
 #[derive(Deserialize)]
 struct RawAddon {
     id: String,
@@ -1182,7 +1095,7 @@ struct RawAddon {
     state: Option<String>,
     #[serde(default)]
     app: Option<RawIdName>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     config_vars: Vec<String>,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -1208,12 +1121,24 @@ impl From<RawAddon> for Addon {
     }
 }
 
+// Schema: https://api.heroku.com/schema (definitions.allowed-add-on-service)
+// Reference: https://devcenter.heroku.com/articles/platform-api-reference#allowed-add-on-service-list-by-team
+// Top-level `id` is the allowlist entry UUID; the add-on service ID and name live under `addon_service`.
 #[derive(Deserialize)]
-struct RawAllowedAddonService {
+struct RawAllowedAddonServiceRef {
     id: String,
     name: String,
 }
 
+#[derive(Deserialize)]
+struct RawAllowedAddonService {
+    #[serde(default)]
+    #[allow(dead_code)]
+    id: Option<String>,
+    addon_service: RawAllowedAddonServiceRef,
+}
+
+// Schema: https://api.heroku.com/schema (definitions.domain)
 #[derive(Deserialize)]
 struct RawDomain {
     id: String,
@@ -1229,6 +1154,8 @@ struct RawDomain {
     sni_endpoint: Option<RawIdName>,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.sni-endpoint)
+// Reference: https://devcenter.heroku.com/articles/platform-api-reference#sni-endpoint-list
 #[derive(Deserialize)]
 struct RawSslCert {
     #[serde(default)]
@@ -1241,7 +1168,7 @@ struct RawSslCert {
     issuer: Option<String>,
     #[serde(default)]
     subject: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     cert_domains: Vec<String>,
     #[serde(default)]
     starts_at: Option<DateTime<Utc>>,
@@ -1253,7 +1180,7 @@ struct RawSslCert {
 struct RawSniEndpoint {
     id: String,
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     domains: Vec<String>,
     #[serde(default)]
     ssl_cert: Option<RawSslCert>,
@@ -1296,23 +1223,25 @@ struct RawTelemetryExporter {
     // NOTE: `headers` is intentionally NOT deserialized so auth header values are never read.
 }
 
+// Schema: https://api.heroku.com/schema (definitions.telemetry-drain)
 #[derive(Deserialize)]
 struct RawTelemetryDrain {
     id: String,
     #[serde(default)]
     owner: Option<RawTelemetryOwner>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     signals: Vec<String>,
     #[serde(default)]
     exporter: Option<RawTelemetryExporter>,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.space)
 #[derive(Deserialize)]
 struct RawSpace {
     id: String,
     name: String,
     #[serde(default)]
-    shield: bool,
+    shield: Option<bool>,
     #[serde(default)]
     state: Option<String>,
     #[serde(default)]
@@ -1331,6 +1260,7 @@ struct RawInboundRule {
     source: String,
 }
 
+// Schema: https://api.heroku.com/schema (definitions.inbound-ruleset)
 #[derive(Deserialize)]
 struct RawInboundRuleset {
     id: String,
@@ -1338,7 +1268,7 @@ struct RawInboundRuleset {
     created_at: Option<DateTime<Utc>>,
     #[serde(default)]
     created_by: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     rules: Vec<RawInboundRule>,
 }
 
@@ -1358,12 +1288,13 @@ struct RawTokenMeta {
     // NOTE: `token` is intentionally NOT deserialized so secret OAuth values are never kept.
 }
 
+// Schema: https://api.heroku.com/schema (definitions.oauth-authorization)
 #[derive(Deserialize)]
 struct RawOAuthAuthorization {
     id: String,
     #[serde(default)]
     description: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_vec")]
     scope: Vec<String>,
     #[serde(default)]
     client: Option<RawIdName>,
@@ -1408,7 +1339,7 @@ struct Fetched {
 }
 
 /// Read-only HTTP client for the Heroku Platform API v3.
-pub struct Heroku {
+pub(crate) struct Heroku {
     client: Client,
     origin: Url,
     backoff_unit: Duration,
@@ -1450,12 +1381,12 @@ fn classify_forbidden(bytes: &[u8]) -> SourceError {
 }
 
 impl Heroku {
-    pub fn production() -> Result<Self, SourceError> {
+    pub(crate) fn production() -> Result<Self, SourceError> {
         let origin = Url::parse(API_ORIGIN).map_err(|_| SourceError::Unavailable)?;
         Self::new(origin)
     }
 
-    pub fn new(origin: Url) -> Result<Self, SourceError> {
+    pub(crate) fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
@@ -1470,14 +1401,15 @@ impl Heroku {
         })
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
     }
 
-    /// Safely constructs a URL by percent-encoding each path segment.
-    fn endpoint(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
+    /// Safely constructs a URL by percent-encoding each path segment and refusing empty or
+    /// dot-traversal (`"."`, `".."`) segments.
+    pub(crate) fn endpoint(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         url.set_query(None);
         url.set_fragment(None);
@@ -1487,6 +1419,9 @@ impl Heroku {
                 .map_err(|()| SourceError::Unavailable)?;
             path.clear();
             for segment in segments {
+                if segment.is_empty() || *segment == "." || *segment == ".." {
+                    return Err(SourceError::InvalidResponse);
+                }
                 path.push(segment);
             }
         }
@@ -1536,7 +1471,11 @@ impl Heroku {
                         .map(str::to_owned);
                     let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
                         Ok(Ok(bytes)) => bytes.to_vec(),
-                        _ => return Err(FetchError::Source(SourceError::Unavailable)),
+                        Ok(Err(_)) => return Err(FetchError::Source(SourceError::Unavailable)),
+                        Err(_) if rate_limited => {
+                            return Err(FetchError::Source(SourceError::RateLimited));
+                        }
+                        Err(_) => return Err(FetchError::Source(SourceError::Unavailable)),
                     };
                     return Ok(Fetched {
                         status,
@@ -1551,11 +1490,14 @@ impl Heroku {
                     return Err(FetchError::Source(SourceError::PlanNotIncluded));
                 }
                 StatusCode::FORBIDDEN => {
-                    let bytes = response
-                        .bytes()
-                        .await
-                        .map(|bytes| bytes.to_vec())
-                        .unwrap_or_default();
+                    let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                        Ok(Ok(bytes)) => bytes.to_vec(),
+                        Ok(Err(_)) => Vec::new(),
+                        Err(_) if rate_limited => {
+                            return Err(FetchError::Source(SourceError::RateLimited));
+                        }
+                        Err(_) => return Err(FetchError::Source(SourceError::Unavailable)),
+                    };
                     return Err(FetchError::Source(classify_forbidden(&bytes)));
                 }
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
@@ -1584,6 +1526,9 @@ impl Heroku {
                     }
                     tokio::time::sleep(wait).await;
                     retries += 1;
+                }
+                status if status.is_redirection() => {
+                    return Err(FetchError::Source(SourceError::InvalidResponse));
                 }
                 _ => return Err(FetchError::Source(SourceError::Unavailable)),
             }
@@ -1665,6 +1610,12 @@ impl Heroku {
                         error: Some(SourceError::RateLimited),
                     };
                 }
+                Err(FetchError::Source(SourceError::Authentication)) => {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::Authentication),
+                    };
+                }
                 Err(FetchError::Source(_) | FetchError::NotFound) => {
                     return Listing {
                         items,
@@ -1707,7 +1658,7 @@ impl Heroku {
         }
     }
 
-    pub async fn account(
+    pub(crate) async fn account(
         &self,
         token: &AccessToken,
         deadline: Instant,
@@ -1725,7 +1676,7 @@ impl Heroku {
         })
     }
 
-    pub async fn enterprise_accounts(
+    pub(crate) async fn enterprise_accounts(
         &self,
         token: &AccessToken,
         deadline: Instant,
@@ -1739,7 +1690,7 @@ impl Heroku {
         }
     }
 
-    pub async fn enterprise_account_detail(
+    pub(crate) async fn enterprise_account_detail(
         &self,
         id: &str,
         token: &AccessToken,
@@ -1751,7 +1702,7 @@ impl Heroku {
         Ok(raw.into())
     }
 
-    pub async fn enterprise_account_members(
+    pub(crate) async fn enterprise_account_members(
         &self,
         id: &str,
         token: &AccessToken,
@@ -1788,7 +1739,7 @@ impl Heroku {
         }
     }
 
-    pub async fn enterprise_account_teams(
+    pub(crate) async fn enterprise_account_teams(
         &self,
         id: &str,
         token: &AccessToken,
@@ -1809,7 +1760,7 @@ impl Heroku {
         }
     }
 
-    pub async fn enterprise_account_archives(
+    pub(crate) async fn enterprise_account_archives(
         &self,
         id: &str,
         token: &AccessToken,
@@ -1835,8 +1786,11 @@ impl Heroku {
                 .url
                 .as_deref()
                 .is_some_and(|url| !url.trim().is_empty());
+            // Schema https://api.heroku.com/schema (definitions.archive) defines no `id` property;
+            // synthesize a deterministic calendar-month key from `(year, month)`.
+            let key = format!("{:04}-{:02}", archive.year, month);
             items.push(AuditArchive {
-                id: archive.id,
+                id: key,
                 year: archive.year,
                 month,
                 created_at: archive.created_at,
@@ -1856,7 +1810,7 @@ impl Heroku {
         }
     }
 
-    pub async fn enterprise_account_events_day(
+    pub(crate) async fn enterprise_account_events_day(
         &self,
         id: &str,
         day: NaiveDate,
@@ -1887,7 +1841,7 @@ impl Heroku {
         })
     }
 
-    pub async fn teams(&self, token: &AccessToken, deadline: Instant) -> Listing<Team> {
+    pub(crate) async fn teams(&self, token: &AccessToken, deadline: Instant) -> Listing<Team> {
         let raw = self
             .list::<RawTeam>(&["teams"], &[], token, deadline, true)
             .await;
@@ -1897,7 +1851,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_detail(
+    pub(crate) async fn team_detail(
         &self,
         team_id_or_name: &str,
         token: &AccessToken,
@@ -1909,7 +1863,7 @@ impl Heroku {
         Ok(raw.into())
     }
 
-    pub async fn team_members(
+    pub(crate) async fn team_members(
         &self,
         team_id_or_name: &str,
         token: &AccessToken,
@@ -1949,7 +1903,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_preferences(
+    pub(crate) async fn team_preferences(
         &self,
         team_id_or_name: &str,
         token: &AccessToken,
@@ -1970,7 +1924,7 @@ impl Heroku {
         })
     }
 
-    pub async fn team_invitations(
+    pub(crate) async fn team_invitations(
         &self,
         team_id_or_name: &str,
         token: &AccessToken,
@@ -2002,7 +1956,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_identity_providers(
+    pub(crate) async fn team_identity_providers(
         &self,
         team_name: &str,
         token: &AccessToken,
@@ -2047,7 +2001,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_apps(
+    pub(crate) async fn team_apps(
         &self,
         team: &Team,
         token: &AccessToken,
@@ -2077,7 +2031,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_addons(
+    pub(crate) async fn team_addons(
         &self,
         team_name: &str,
         token: &AccessToken,
@@ -2092,7 +2046,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_allowed_addon_services(
+    pub(crate) async fn team_allowed_addon_services(
         &self,
         team_name: &str,
         token: &AccessToken,
@@ -2112,15 +2066,15 @@ impl Heroku {
                 .items
                 .into_iter()
                 .map(|svc| AllowedAddonService {
-                    id: svc.id,
-                    name: svc.name,
+                    id: svc.addon_service.id,
+                    name: svc.addon_service.name,
                 })
                 .collect(),
             error: raw.error,
         }
     }
 
-    pub async fn apps(&self, token: &AccessToken, deadline: Instant) -> Listing<App> {
+    pub(crate) async fn apps(&self, token: &AccessToken, deadline: Instant) -> Listing<App> {
         let raw = self
             .list::<RawApp>(&["apps"], &[], token, deadline, false)
             .await;
@@ -2151,7 +2105,7 @@ impl Heroku {
         }
     }
 
-    pub async fn team_app_collaborators(
+    pub(crate) async fn team_app_collaborators(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2169,7 +2123,7 @@ impl Heroku {
         map_collaborators(raw)
     }
 
-    pub async fn app_collaborators(
+    pub(crate) async fn app_collaborators(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2187,7 +2141,7 @@ impl Heroku {
         map_collaborators(raw)
     }
 
-    pub async fn app_addons(
+    pub(crate) async fn app_addons(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2208,7 +2162,7 @@ impl Heroku {
         }
     }
 
-    pub async fn app_domains(
+    pub(crate) async fn app_domains(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2242,7 +2196,7 @@ impl Heroku {
         }
     }
 
-    pub async fn app_sni_endpoints(
+    pub(crate) async fn app_sni_endpoints(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2281,7 +2235,7 @@ impl Heroku {
         }
     }
 
-    pub async fn app_features(
+    pub(crate) async fn app_features(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2311,7 +2265,7 @@ impl Heroku {
         }
     }
 
-    pub async fn app_log_drains(
+    pub(crate) async fn app_log_drains(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2348,7 +2302,7 @@ impl Heroku {
         }
     }
 
-    pub async fn app_telemetry_drains(
+    pub(crate) async fn app_telemetry_drains(
         &self,
         app_id_or_name: &str,
         token: &AccessToken,
@@ -2366,7 +2320,7 @@ impl Heroku {
         map_telemetry_drains(raw)
     }
 
-    pub async fn space_telemetry_drains(
+    pub(crate) async fn space_telemetry_drains(
         &self,
         space_id_or_name: &str,
         token: &AccessToken,
@@ -2384,7 +2338,7 @@ impl Heroku {
         map_telemetry_drains(raw)
     }
 
-    pub async fn spaces(&self, token: &AccessToken, deadline: Instant) -> Listing<Space> {
+    pub(crate) async fn spaces(&self, token: &AccessToken, deadline: Instant) -> Listing<Space> {
         let raw = self
             .list::<RawSpace>(&["spaces"], &[], token, deadline, true)
             .await;
@@ -2406,7 +2360,7 @@ impl Heroku {
         }
     }
 
-    pub async fn space_inbound_ruleset(
+    pub(crate) async fn space_inbound_ruleset(
         &self,
         space_id_or_name: &str,
         token: &AccessToken,
@@ -2436,7 +2390,7 @@ impl Heroku {
         })
     }
 
-    pub async fn stacks(&self, token: &AccessToken, deadline: Instant) -> Listing<Stack> {
+    pub(crate) async fn stacks(&self, token: &AccessToken, deadline: Instant) -> Listing<Stack> {
         let raw = self
             .list::<RawStack>(&["stacks"], &[], token, deadline, false)
             .await;
@@ -2455,7 +2409,7 @@ impl Heroku {
         }
     }
 
-    pub async fn oauth_authorizations(
+    pub(crate) async fn oauth_authorizations(
         &self,
         token: &AccessToken,
         deadline: Instant,
@@ -2491,7 +2445,7 @@ impl Heroku {
         }
     }
 
-    pub async fn account_keys(&self, token: &AccessToken, deadline: Instant) -> Listing<SshKey> {
+    pub(crate) async fn account_keys(&self, token: &AccessToken, deadline: Instant) -> Listing<SshKey> {
         let raw = self
             .list::<RawSshKey>(&["account", "keys"], &[], token, deadline, false)
             .await;

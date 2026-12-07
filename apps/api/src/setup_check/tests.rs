@@ -299,6 +299,10 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -440,6 +444,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -457,6 +465,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

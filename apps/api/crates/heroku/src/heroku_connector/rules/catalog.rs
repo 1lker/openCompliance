@@ -120,8 +120,8 @@ pub const CATALOG: &[CatalogRule] = &[
             version: ENTERPRISE_AUDIT_TRAIL_ACTIVE.version,
             checks: "Lists monthly Audit Trail archives and queries recent daily events for each Heroku Enterprise Account.",
             passes_when: "Every Enterprise Account exposes valid monthly archives (checksum, size > 0, url) covering the current or previous month and responds 200 OK on daily events.",
-            fails_when: "An Enterprise Account older than one day with manage permission returns no valid archives or invalid event responses.",
-            insufficient_when: "Workspace has no Heroku Enterprise Account (plan gated), caller lacks Enterprise manage permission (403), or endpoints failed.",
+            fails_when: "An Enterprise Account older than one day with manage permission returns no valid monthly archives or no daily events response.",
+            insufficient_when: "Workspace has no Heroku Enterprise Account (plan gated), caller lacks Enterprise manage permission (403), or endpoints failed or returned invalid responses.",
         }],
     },
     CatalogRule {
@@ -178,9 +178,9 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Revoke overly broad or stale OAuth authorizations on the integrations account and rotate tokens within maxTokenAgeDays.",
         versions: &[RuleVersion {
             version: CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED.version,
-            checks: "Lists GET /oauth/authorizations for the calling account and checks scopes (no global/write/write-protected), updated_at age, and access_token.expires_in.",
-            passes_when: "Every active authorization on the calling account uses read-only scopes, is within maxTokenAgeDays, and expires when requireTokenExpiry is true.",
-            fails_when: "Any calling-account authorization carries global/write/write-protected scope, exceeds maxTokenAgeDays, or lacks expiry when required.",
+            checks: "Lists GET /oauth/authorizations for the calling account and checks scopes (no global/write/write-protected/read-protected), updated_at age, and access_token.expires_in.",
+            passes_when: "Every active authorization on the calling account uses strictly read-only non-secret scopes, is within maxTokenAgeDays, and expires when requireTokenExpiry is true.",
+            fails_when: "Any calling-account authorization carries global/write/write-protected/read-protected scope, exceeds maxTokenAgeDays, or lacks expiry when required.",
             insufficient_when: "GET /oauth/authorizations returns 403 or fails, or maxTokenAgeDays is unset.",
         }],
     },

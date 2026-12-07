@@ -24,23 +24,31 @@ use super::rules::{
     Droplet, DropletBackupPolicy, Firewall, FirewallInboundRule, Inputs, InsightsAlertRule,
     InsightsLogDestination, InsightsLogPolicy, LbForwardingRule, LoadBalancer, MAX_PER_PAGE,
     MicroVm, MicroVmToken, MonitoringAlertPolicy, MonitoringSink, Parameters, SecretMetadata,
-    SourceError, SpacesKey, SpacesKeyGrant, SshKey, TARGET_DEFAULT, Volume, VolumeSnapshot, Vpc,
-    VpcMember,
+    SourceError, SpacesKey, SpacesKeyGrant, SshKey, TARGET_DEFAULT, TargetMismatch, Volume,
+    VolumeSnapshot, Vpc, VpcMember,
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 /// Default DigitalOcean REST API v2 origin.
-pub const API_ORIGIN: &str = "https://api.digitalocean.com/";
+pub(crate) const API_ORIGIN: &str = "https://api.digitalocean.com/";
 const MAX_TOKEN_LENGTH: usize = 8192;
 const MAX_PAGES: usize = 500;
-const MAX_RATE_LIMIT_RETRIES: usize = 3;
+const MAX_RATE_LIMIT_RETRIES: u32 = 3;
+const BACKOFF_UNIT: Duration = Duration::from_secs(1);
 const PAT_PREFIX: &str = "dop_v1_";
 
 /// A DigitalOcean custom-scoped read-only Personal Access Token (`dop_v1_...`).
 ///
-/// Its value never prints in `Debug` or `Display` and never implements `Serialize`.
+/// Its value never prints in `Debug` or `Display`, never implements `Serialize`, and is zeroized
+/// on [`Drop`].
 #[derive(Clone, PartialEq, Eq)]
-pub struct AccessToken(String);
+pub(crate) struct AccessToken(Vec<u8>);
+
+impl Drop for AccessToken {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
 
 impl fmt::Debug for AccessToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -56,17 +64,17 @@ impl fmt::Display for AccessToken {
 
 impl AccessToken {
     /// Parses a DigitalOcean Personal Access Token (`dop_v1_...`).
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let trimmed = value.trim();
         (trimmed.starts_with(PAT_PREFIX)
             && trimmed.len() > PAT_PREFIX.len()
             && trimmed.len() <= MAX_TOKEN_LENGTH
             && trimmed.bytes().all(|byte| byte.is_ascii_graphic()))
-        .then(|| Self(trimmed.to_owned()))
+        .then(|| Self(trimmed.as_bytes().to_vec()))
     }
 
     pub(crate) fn sealable(&self) -> &[u8] {
-        self.0.as_bytes()
+        &self.0
     }
 
     pub(crate) fn from_opened(plain: &[u8]) -> Option<Self> {
@@ -74,8 +82,12 @@ impl AccessToken {
     }
 
     fn bearer(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut value = header::HeaderValue::from_str(&format!("Bearer {}", self.0))
-            .map_err(|_| SourceError::Authentication)?;
+        let mut buf = Vec::with_capacity(7 + self.0.len());
+        buf.extend_from_slice(b"Bearer ");
+        buf.extend_from_slice(&self.0);
+        let result = header::HeaderValue::from_bytes(&buf).map_err(|_| SourceError::Authentication);
+        buf.fill(0);
+        let mut value = result?;
         value.set_sensitive(true);
         Ok(value)
     }
@@ -83,17 +95,24 @@ impl AccessToken {
 
 /// Verified identity of the connected DigitalOcean team/account from `GET /v2/account`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AccountIdentity {
-    pub target_id: String,
-    pub target_name: String,
-    pub status: String,
+pub(crate) struct AccountIdentity {
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
 }
 
 /// Read-only DigitalOcean REST API v2 client bound to one origin.
 #[derive(Clone)]
-pub struct DigitaloceanClient {
+pub(crate) struct DigitaloceanClient {
     http: Client,
     origin: Url,
+    backoff_unit: Duration,
+}
+
+/// Computes a safe single-request deadline using checked `Instant` addition.
+pub(crate) fn request_deadline() -> Instant {
+    Instant::now()
+        .checked_add(REQUEST_TIMEOUT)
+        .unwrap_or_else(Instant::now)
 }
 
 impl fmt::Debug for DigitaloceanClient {
@@ -148,6 +167,10 @@ fn classify_forbidden(body: &[u8]) -> SourceError {
     SourceError::PermissionDenied
 }
 
+/// Parses DigitalOcean rate-limit headers (`Retry-After` seconds or `ratelimit-reset` Unix epoch).
+/// A zero or past value returns `Some(Duration::ZERO)` so the retry loop applies its exponential
+/// backoff floor instead of spinning tightly.
+/// Source: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Rate-Limit
 fn rate_limit_wait(headers: &header::HeaderMap) -> Option<Duration> {
     if let Some(secs) = headers
         .get(header::RETRY_AFTER)
@@ -162,7 +185,7 @@ fn rate_limit_wait(headers: &header::HeaderMap) -> Option<Duration> {
         .and_then(|s| s.trim().parse::<i64>().ok())
     {
         let now_epoch = Utc::now().timestamp();
-        let wait_secs = reset_epoch.saturating_sub(now_epoch).max(1);
+        let wait_secs = reset_epoch.saturating_sub(now_epoch).max(0);
         return u64::try_from(wait_secs).ok().map(Duration::from_secs);
     }
     None
@@ -190,7 +213,7 @@ fn sanitize_endpoint_host(raw: &str) -> String {
 }
 
 impl DigitaloceanClient {
-    pub fn new(origin: Url) -> Result<Self, SourceError> {
+    pub(crate) fn new(origin: Url) -> Result<Self, SourceError> {
         let http = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
@@ -198,11 +221,21 @@ impl DigitaloceanClient {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Unavailable)?;
-        Ok(Self { http, origin })
+        Ok(Self {
+            http,
+            origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
     }
 
-    pub fn production() -> Result<Self, SourceError> {
+    pub(crate) fn production() -> Result<Self, SourceError> {
         Self::new(Url::parse(API_ORIGIN).expect("valid DigitalOcean API origin"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 
     fn resolve_next(&self, raw: &str) -> Option<Url> {
@@ -216,22 +249,24 @@ impl DigitaloceanClient {
         &self,
         url: Url,
         token: &AccessToken,
+        deadline: Instant,
     ) -> Result<T, Refusal> {
         let bearer = token.bearer()?;
-        let response = self
+        let request = self
             .http
             .get(url)
             .header(header::AUTHORIZATION, bearer)
-            .header(header::ACCEPT, "application/json")
-            .send()
-            .await
-            .map_err(|_| Refusal::from(SourceError::Unavailable))?;
+            .header(header::ACCEPT, "application/json");
+        let response = match tokio::time::timeout_at(deadline, request.send()).await {
+            Ok(Ok(response)) => response,
+            Ok(Err(_)) | Err(_) => return Err(Refusal::from(SourceError::Unavailable)),
+        };
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response
-            .bytes()
-            .await
-            .map_err(|_| Refusal::from(SourceError::Unavailable))?;
+        let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(_)) | Err(_) => return Err(Refusal::from(SourceError::Unavailable)),
+        };
 
         match status {
             StatusCode::OK => serde_json::from_slice(&body)
@@ -254,19 +289,42 @@ impl DigitaloceanClient {
         token: &AccessToken,
         deadline: Instant,
     ) -> Result<T, SourceError> {
-        let mut attempts = 0_usize;
+        let mut attempts = 0_u32;
+        let mut rate_limited = false;
         loop {
             if Instant::now() >= deadline {
-                return Err(SourceError::Unavailable);
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
             }
-            match self.get_once::<T>(url.clone(), token).await {
+            match self.get_once::<T>(url.clone(), token, deadline).await {
                 Ok(val) => return Ok(val),
                 Err(Refusal {
                     error: SourceError::RateLimited,
-                    retry_after: Some(wait),
-                }) if attempts < MAX_RATE_LIMIT_RETRIES && Instant::now() + wait <= deadline => {
+                    retry_after: Some(named),
+                }) => {
+                    rate_limited = true;
+                    if attempts >= MAX_RATE_LIMIT_RETRIES {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = if named.is_zero() {
+                        self.backoff_unit.saturating_mul(1_u32 << attempts)
+                    } else {
+                        named
+                    };
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
                     attempts = attempts.saturating_add(1);
                     tokio::time::sleep(wait).await;
+                }
+                Err(Refusal {
+                    error: SourceError::Unavailable,
+                    ..
+                }) if rate_limited && Instant::now() >= deadline => {
+                    return Err(SourceError::RateLimited);
                 }
                 Err(refusal) => return Err(refusal.error),
             }
@@ -286,7 +344,11 @@ impl DigitaloceanClient {
         self.get_json(url, token, deadline).await
     }
 
-    fn build_url(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
+    pub(crate) fn build_url(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         {
             let mut path = url
@@ -294,6 +356,9 @@ impl DigitaloceanClient {
                 .map_err(|_| SourceError::Unavailable)?;
             path.clear();
             for segment in segments {
+                if segment.is_empty() || *segment == "." || *segment == ".." {
+                    return Err(SourceError::InvalidResponse);
+                }
                 path.push(segment);
             }
         }
@@ -324,8 +389,9 @@ impl DigitaloceanClient {
         token: &AccessToken,
         deadline: Instant,
     ) -> (Vec<P::Item>, Option<SourceError>) {
-        let Ok(first_url) = self.build_url(segments, query) else {
-            return (Vec::new(), Some(SourceError::Unavailable));
+        let first_url = match self.build_url(segments, query) {
+            Ok(url) => url,
+            Err(err) => return (Vec::new(), Some(err)),
         };
         self.paged_links_from_url::<P>(first_url, token, deadline)
             .await
@@ -449,6 +515,7 @@ impl DigitaloceanClient {
                         }
                         page_token = Some(tok);
                     } else if has_more_pages {
+                        page_token = None;
                         page_num = page_num.saturating_add(1);
                     } else {
                         return (items, None);
@@ -472,12 +539,13 @@ impl DigitaloceanClient {
         }
     }
 
-    /// Verifies the PAT via `GET /v2/account` and returns the connected team/account identity.
-    pub async fn verify_account(
+    /// Verifies the PAT via `GET /v2/account` within `deadline` and returns the connected
+    /// team/account identity.
+    pub(crate) async fn verify_account(
         &self,
         token: &AccessToken,
+        deadline: Instant,
     ) -> Result<AccountIdentity, SourceError> {
-        let deadline = Instant::now() + REQUEST_TIMEOUT;
         let envelope: AccountEnvelope = self
             .get_path("v2/account", token, deadline)
             .await
@@ -514,36 +582,49 @@ impl DigitaloceanClient {
         Ok(AccountIdentity {
             target_id,
             target_name,
-            status: acc.status,
         })
     }
 
     /// Runs a complete read-only collection across all DigitalOcean API v2 surfaces for all 32
     /// automated rules, recording per-endpoint errors independently so progressive single-scope
-    /// tokens still evaluate their covered rules cleanly.
-    pub async fn collect(
+    /// tokens still evaluate their covered rules cleanly. Refuses to collect if DigitalOcean
+    /// returns a different target than `expected_target_id`.
+    pub(crate) async fn collect(
         &self,
         token: &AccessToken,
-        fallback_target_id: &str,
+        expected_target_id: &str,
         fallback_target_name: &str,
         parameters: Parameters,
         deadline: Instant,
     ) -> Inputs {
-        let mut inputs = Inputs::empty(fallback_target_id, fallback_target_name, Utc::now());
+        let mut inputs = Inputs::empty(expected_target_id, fallback_target_name, Utc::now());
         inputs.parameters = parameters.normalized();
 
-        // 1. Account identity (short-circuit ONLY on 401 Authentication)
-        match self.verify_account(token).await {
+        // 1. Account identity (short-circuit on 401 Authentication or target mismatch)
+        match self.verify_account(token, deadline).await {
             Ok(identity) => {
+                if !expected_target_id.trim().is_empty()
+                    && identity.target_id != expected_target_id.trim()
+                {
+                    inputs.target_mismatch = Some(TargetMismatch {
+                        stored_target_id: expected_target_id.trim().to_owned(),
+                        observed_target_id: identity.target_id,
+                    });
+                    inputs.set_all_errors(SourceError::Authentication);
+                    inputs.observed_at = Utc::now();
+                    return inputs;
+                }
                 inputs.target_id = identity.target_id;
                 inputs.target_name = identity.target_name;
+                inputs.account_error = None;
             }
             Err(SourceError::Authentication) => {
                 inputs.set_all_errors(SourceError::Authentication);
                 inputs.observed_at = Utc::now();
                 return inputs;
             }
-            Err(_) => {
+            Err(err) => {
+                inputs.account_error = Some(err);
                 if inputs.target_id.trim().is_empty() {
                     inputs.target_id = TARGET_DEFAULT.to_owned();
                 }
@@ -761,7 +842,7 @@ impl DigitaloceanClient {
                     .map(|m| VpcMember {
                         urn: m.urn,
                         name: m.name,
-                        tags: m.tags,
+                        tags: Vec::new(),
                     })
                     .collect(),
             });
@@ -950,6 +1031,13 @@ impl DigitaloceanClient {
             .await
         {
             Ok(env) => {
+                for (engine, opt) in env.options {
+                    if !opt.versions.is_empty() {
+                        inputs
+                            .database_supported_versions
+                            .insert(engine.trim().to_ascii_lowercase(), opt.versions);
+                    }
+                }
                 for (engine, opt) in env.version_availability {
                     for entry in opt {
                         inputs.database_options.push(DatabaseVersionOption {
@@ -964,7 +1052,7 @@ impl DigitaloceanClient {
             Err(e) => inputs.database_options_error = Some(e),
         }
 
-        // 10. DOKS clusters, options, and per-cluster upgrades
+        // 10. DOKS clusters & supported options
         let (raw_doks, err) = self
             .paged_links::<DoksClustersPage>(
                 &format!("v2/kubernetes/clusters?per_page={MAX_PER_PAGE}&page=1"),
@@ -974,21 +1062,6 @@ impl DigitaloceanClient {
             .await;
         inputs.doks_error = err;
         for c in raw_doks {
-            let upgrades = match self
-                .get_segments::<DoksUpgradesEnvelope>(
-                    &["v2", "kubernetes", "clusters", &c.id, "upgrades"],
-                    token,
-                    deadline,
-                )
-                .await
-            {
-                Ok(u) => u
-                    .available_upgrade_versions
-                    .into_iter()
-                    .map(|v| v.slug)
-                    .collect(),
-                Err(_) => Vec::new(),
-            };
             inputs.doks_clusters.push(DoksCluster {
                 id: c.id,
                 name: c.name,
@@ -1017,7 +1090,7 @@ impl DigitaloceanClient {
                     issuer_url: s.issuer_url,
                     client_id: s.client_id,
                 }),
-                available_upgrade_versions: upgrades,
+                available_upgrade_versions: Vec::new(),
             });
         }
         match self
@@ -1029,6 +1102,50 @@ impl DigitaloceanClient {
                     env.options.versions.into_iter().map(|v| v.slug).collect();
             }
             Err(e) => inputs.doks_options_error = Some(e),
+        }
+
+        // Enrich VPC member tags by joining member URNs (`do:droplet:<id>`, `do:dbaas:<id>`,
+        // `do:kubernetes:<id>`) against collected Droplet, Managed Database, and DOKS tag lists,
+        // because DO OpenAPI v2 `components.schemas.vpc_member` returns `{ name, urn, created_at }`
+        // with no `tags` field.
+        // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+        {
+            let droplet_tags: BTreeMap<u64, &[String]> = inputs
+                .droplets
+                .iter()
+                .map(|d| (d.id, d.tags.as_slice()))
+                .collect();
+            let db_tags: BTreeMap<String, &[String]> = inputs
+                .databases
+                .iter()
+                .map(|db| (db.id.trim().to_ascii_lowercase(), db.tags.as_slice()))
+                .collect();
+            let doks_tags: BTreeMap<String, &[String]> = inputs
+                .doks_clusters
+                .iter()
+                .map(|c| (c.id.trim().to_ascii_lowercase(), c.tags.as_slice()))
+                .collect();
+            for vpc in &mut inputs.vpcs {
+                for member in &mut vpc.members {
+                    let urn = member.urn.trim();
+                    let resolved: Option<&[String]> =
+                        if let Some(id_str) = urn.strip_prefix("do:droplet:") {
+                            id_str
+                                .parse::<u64>()
+                                .ok()
+                                .and_then(|id| droplet_tags.get(&id).copied())
+                        } else if let Some(id) = urn.strip_prefix("do:dbaas:") {
+                            db_tags.get(&id.trim().to_ascii_lowercase()).copied()
+                        } else if let Some(id) = urn.strip_prefix("do:kubernetes:") {
+                            doks_tags.get(&id.trim().to_ascii_lowercase()).copied()
+                        } else {
+                            None
+                        };
+                    if let Some(tags) = resolved {
+                        member.tags = tags.to_vec();
+                    }
+                }
+            }
         }
 
         // 11. TLS Certificates
@@ -1158,6 +1275,10 @@ impl DigitaloceanClient {
                 deadline,
             )
             .await;
+        // DO OpenAPI v2 (`components.schemas.sinks_response` & `destination_omit_credentials`):
+        // each sink carries `destination: { id, name, type, config: { retention_days } }` and
+        // `resources: [{ urn }]`; `credentials` is strictly excluded from deserialization.
+        // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
         match (sinks_res, dests_res) {
             (Ok(sinks_env), Ok(dests_env)) => {
                 let dest_by_id: BTreeMap<String, RawMonitoringDest> = dests_env
@@ -1165,28 +1286,55 @@ impl DigitaloceanClient {
                     .into_iter()
                     .map(|d| (d.id.clone(), d))
                     .collect();
-                for sink in sinks_env.sinks {
-                    let dest = sink
-                        .destination
-                        .as_ref()
-                        .or_else(|| dest_by_id.get(&sink.destination_id));
+                for (idx, sink) in sinks_env.sinks.into_iter().enumerate() {
+                    let embedded = sink.destination.as_ref();
+                    let dest_id = embedded
+                        .map(|d| d.id.as_str())
+                        .filter(|id| !id.trim().is_empty())
+                        .unwrap_or("");
+                    let lookup = if dest_id.is_empty() {
+                        None
+                    } else {
+                        dest_by_id.get(dest_id)
+                    };
+                    let id = if !dest_id.is_empty() {
+                        dest_id.to_owned()
+                    } else {
+                        format!("sink-{idx}")
+                    };
+                    let name = embedded
+                        .map(|d| d.name.as_str())
+                        .filter(|n| !n.trim().is_empty())
+                        .or_else(|| {
+                            lookup
+                                .map(|d| d.name.as_str())
+                                .filter(|n| !n.trim().is_empty())
+                        })
+                        .unwrap_or(&id)
+                        .to_owned();
+                    let destination_type = embedded
+                        .map(|d| d.dest_type.as_str())
+                        .filter(|t| !t.trim().is_empty())
+                        .or_else(|| {
+                            lookup
+                                .map(|d| d.dest_type.as_str())
+                                .filter(|t| !t.trim().is_empty())
+                        })
+                        .unwrap_or("")
+                        .to_owned();
+                    let retention_days = embedded
+                        .and_then(|d| d.config.as_ref())
+                        .and_then(|c| c.retention_days)
+                        .or_else(|| {
+                            lookup
+                                .and_then(|d| d.config.as_ref())
+                                .and_then(|c| c.retention_days)
+                        });
                     inputs.monitoring_sinks.push(MonitoringSink {
-                        id: if sink.id.is_empty() {
-                            sink.destination_id.clone()
-                        } else {
-                            sink.id
-                        },
-                        name: dest
-                            .map(|d| d.name.clone())
-                            .filter(|n| !n.is_empty())
-                            .unwrap_or(sink.name),
-                        destination_type: dest
-                            .map(|d| d.dest_type.clone())
-                            .filter(|t| !t.is_empty())
-                            .unwrap_or(sink.destination_type),
-                        retention_days: sink
-                            .retention_days
-                            .or_else(|| dest.and_then(|d| d.retention_days)),
+                        id,
+                        name,
+                        destination_type,
+                        retention_days,
                         resource_urns: sink
                             .resources
                             .into_iter()
@@ -1200,6 +1348,8 @@ impl DigitaloceanClient {
         }
 
         // 16. Optional Insights alert rules & log-export destinations/policies
+        // DO OpenAPI v2 (`components.schemas.alert_rule`): `{ id, status, spec: { name, query: { metric, resource_urns, tags }, notification_channels } }`.
+        // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
         let (raw_ins_alerts, err) = self
             .paged_links::<InsightsAlertRulesPage>(
                 &format!("v2/insights/alert-rules?per_page={MAX_PER_PAGE}&page=1"),
@@ -1210,14 +1360,13 @@ impl DigitaloceanClient {
         inputs.insights_alert_rules = raw_ins_alerts
             .into_iter()
             .map(|r| InsightsAlertRule {
-                uuid: r.uuid,
-                name: r.name,
+                uuid: r.id,
+                name: r.spec.name,
                 status: r.status,
-                alert_type: r.alert_type,
-                resource_urns: r.resource_urns,
-                has_notification_channel: r
-                    .spec
-                    .is_some_and(|s| !s.notification_channels.is_empty()),
+                alert_type: r.spec.query.metric,
+                resource_urns: r.spec.query.resource_urns,
+                tags: r.spec.query.tags,
+                has_notification_channel: !r.spec.notification_channels.is_empty(),
             })
             .collect();
         inputs.insights_alert_rules_error = err;
@@ -1246,7 +1395,10 @@ impl DigitaloceanClient {
                 name: d.name,
                 endpoint_host: sanitize_endpoint_host(&d.endpoint),
                 enabled: d.enabled,
-                status: d.status,
+                status: d
+                    .status
+                    .map(|s| s.delivery_status)
+                    .unwrap_or_default(),
             })
             .collect();
         inputs.insights_log_policies = raw_ins_pols
@@ -1338,13 +1490,14 @@ impl DigitaloceanClient {
                     created_at: scan.created_at,
                 });
                 if status.eq_ignore_ascii_case("IN_PROGRESS") {
-                    let (scans, _) = self
+                    let (scans, serr) = self
                         .paged_links::<CspmScansPage>(
                             &format!("v2/security/scans?per_page={MAX_PER_PAGE}&page=1"),
                             token,
                             deadline,
                         )
                         .await;
+                    inputs.cspm_scans_error = serr;
                     inputs.cspm_prior_completed_scan = scans
                         .into_iter()
                         .find(|s| s.status.eq_ignore_ascii_case("COMPLETED"))
@@ -1428,16 +1581,38 @@ impl DigitaloceanClient {
             Err(e) => inputs.cspm_scan_error = Some(e),
         }
 
+        // DO OpenAPI v2 (`/v2/security/settings`): `{ settings: { suppressions: { resources, meta: { total } } }, tier_coverage: { <tier>: { resources, tags } } }`.
+        // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
         match self
             .get_path::<CspmSettingsEnvelope>("v2/security/settings", token, deadline)
             .await
         {
             Ok(env) => {
-                let basic_workloads = env.tier_coverage.basic_count();
+                let mut basic_workloads = 0_u64;
+                let mut basic_tags = 0_u64;
+                for (tier, entry) in env.tier_coverage {
+                    if tier.trim().eq_ignore_ascii_case("basic") {
+                        basic_workloads = basic_workloads
+                            .saturating_add(u64::try_from(entry.resources.len()).unwrap_or(u64::MAX));
+                        basic_tags = basic_tags
+                            .saturating_add(u64::try_from(entry.tags.len()).unwrap_or(u64::MAX));
+                    }
+                }
+                let suppressions_count = env
+                    .settings
+                    .as_ref()
+                    .and_then(|s| s.suppressions.as_ref())
+                    .map_or(0, |sup| {
+                        sup.meta.as_ref().and_then(|m| m.total).map_or_else(
+                            || u64::try_from(sup.resources.len()).unwrap_or(u64::MAX),
+                            |total| u64::try_from(total).unwrap_or(u64::MAX),
+                        )
+                    });
                 inputs.cspm_settings = Some(CspmSettings {
-                    has_basic_tier_coverage: basic_workloads > 0 || env.tier_coverage.has_basic(),
+                    has_basic_tier_coverage: basic_workloads > 0 || basic_tags > 0,
                     basic_covered_workloads: basic_workloads,
-                    suppressions_count: u64::try_from(env.suppressions.len()).unwrap_or(u64::MAX),
+                    basic_covered_tags: basic_tags,
+                    suppressions_count,
                 });
             }
             Err(e) => inputs.cspm_settings_error = Some(e),
@@ -1538,7 +1713,41 @@ impl DigitaloceanClient {
 // ============================================================================
 // Pagination traits & raw DigitalOcean REST API v2 response envelopes
 // (ZERO secret-bearing fields on any deserialization struct!)
+// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 // ============================================================================
+
+/// Deserializes an explicitly `null` JSON value (for example nullable arrays returned by
+/// DigitalOcean's Go API services) as `T::default()`.
+/// When paired WITHOUT `#[serde(default)]`, a missing required field still fails deserialization.
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Deserializes `secret_list_item.version` which DO OpenAPI v2 types as `integer(int32)` while
+/// remaining compatible with string versions.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+fn deserialize_version_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum IntOrStr {
+        Int(i64),
+        Uint(u64),
+        Str(String),
+    }
+    Ok(match Option::<IntOrStr>::deserialize(deserializer)? {
+        Some(IntOrStr::Int(v)) => v.to_string(),
+        Some(IntOrStr::Uint(v)) => v.to_string(),
+        Some(IntOrStr::Str(s)) => s,
+        None => String::new(),
+    })
+}
 
 trait LinkPage: DeserializeOwned {
     type Item;
@@ -1602,8 +1811,6 @@ struct RawAccount {
     #[serde(default)]
     name: String,
     #[serde(default)]
-    status: String,
-    #[serde(default)]
     team: Option<RawAccountTeam>,
 }
 
@@ -1631,18 +1838,17 @@ struct RawSpacesKey {
     name: String,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     grants: Vec<RawSpacesGrant>,
 }
 
 #[derive(Deserialize)]
 struct SpacesKeysPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     keys: Vec<RawSpacesKey>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for SpacesKeysPage {
@@ -1651,7 +1857,7 @@ impl LinkPage for SpacesKeysPage {
         (
             self.keys,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1669,12 +1875,11 @@ struct RawSshKey {
 
 #[derive(Deserialize)]
 struct SshKeysPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     ssh_keys: Vec<RawSshKey>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for SshKeysPage {
@@ -1683,14 +1888,14 @@ impl LinkPage for SshKeysPage {
         (
             self.ssh_keys,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
 
 #[derive(Deserialize)]
 struct RawFirewallSources {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     addresses: Vec<String>,
 }
 
@@ -1713,22 +1918,21 @@ struct RawFirewall {
     name: String,
     #[serde(default)]
     status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     droplet_ids: Vec<u64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     inbound_rules: Vec<RawFirewallInbound>,
 }
 
 #[derive(Deserialize)]
 struct FirewallsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     firewalls: Vec<RawFirewall>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for FirewallsPage {
@@ -1737,7 +1941,7 @@ impl LinkPage for FirewallsPage {
         (
             self.firewalls,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1756,9 +1960,9 @@ struct RawNetworkInterface {
 
 #[derive(Deserialize)]
 struct RawDropletNetworks {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     v4: Vec<RawNetworkInterface>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     v6: Vec<RawNetworkInterface>,
 }
 
@@ -1773,9 +1977,9 @@ struct RawDroplet {
     created_at: Option<DateTime<Utc>>,
     #[serde(default)]
     region: Option<RawRegionSlug>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     features: Vec<String>,
     #[serde(default)]
     networks: Option<RawDropletNetworks>,
@@ -1783,12 +1987,11 @@ struct RawDroplet {
 
 #[derive(Deserialize)]
 struct DropletsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     droplets: Vec<RawDroplet>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for DropletsPage {
@@ -1797,7 +2000,7 @@ impl LinkPage for DropletsPage {
         (
             self.droplets,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1842,8 +2045,7 @@ struct DropletBackupPoliciesPage {
     policies: Vec<RawDropletBackupPolicy>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for DropletBackupPoliciesPage {
@@ -1852,7 +2054,7 @@ impl LinkPage for DropletBackupPoliciesPage {
         (
             self.policies,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1865,12 +2067,11 @@ struct RawDropletBackup {
 
 #[derive(Deserialize)]
 struct DropletBackupsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     backups: Vec<RawDropletBackup>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for DropletBackupsPage {
@@ -1879,7 +2080,7 @@ impl LinkPage for DropletBackupsPage {
         (
             self.backups,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1901,12 +2102,11 @@ struct RawVpc {
 
 #[derive(Deserialize)]
 struct VpcsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     vpcs: Vec<RawVpc>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for VpcsPage {
@@ -1915,29 +2115,29 @@ impl LinkPage for VpcsPage {
         (
             self.vpcs,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
 
+/// Per DO OpenAPI v2 (`components.schemas.vpc_member`), `/v2/vpcs/{vpc_id}/members` returns only
+/// `{ name, urn, created_at }` and does NOT include a `tags` field.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct RawVpcMember {
     #[serde(default)]
     urn: String,
     #[serde(default)]
     name: String,
-    #[serde(default)]
-    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct VpcMembersPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     members: Vec<RawVpcMember>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for VpcMembersPage {
@@ -1946,7 +2146,7 @@ impl LinkPage for VpcMembersPage {
         (
             self.members,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -1982,18 +2182,17 @@ struct RawLoadBalancer {
     redirect_http_to_https: bool,
     #[serde(default)]
     tls_cipher_policy: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     forwarding_rules: Vec<RawLbRule>,
 }
 
 #[derive(Deserialize)]
 struct LoadBalancersPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     load_balancers: Vec<RawLoadBalancer>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for LoadBalancersPage {
@@ -2002,7 +2201,7 @@ impl LinkPage for LoadBalancersPage {
         (
             self.load_balancers,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2041,7 +2240,7 @@ struct RawDatabaseCluster {
     num_nodes: u32,
     #[serde(default)]
     project_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -2063,7 +2262,7 @@ struct RawDatabaseCluster {
 
 #[derive(Deserialize)]
 struct DatabasesEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     databases: Vec<RawDatabaseCluster>,
 }
 
@@ -2077,7 +2276,7 @@ struct RawDbFirewallRule {
 
 #[derive(Deserialize)]
 struct DatabaseFirewallEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     rules: Vec<RawDbFirewallRule>,
 }
 
@@ -2103,9 +2302,10 @@ struct RawDbConfig {
     enable_security_audit: Option<bool>,
 }
 
+/// `config` is required per DO OpenAPI v2 `/v2/databases/{uuid}/config`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseConfigEnvelope {
-    #[serde(default)]
     config: RawDbConfig,
 }
 
@@ -2116,9 +2316,11 @@ struct RawDbBackup {
     size_gigabytes: Option<serde_json::Value>,
 }
 
+/// `backups` is required per DO OpenAPI v2 `/v2/databases/{uuid}/backups`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseBackupsEnvelope {
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_null_default")]
     backups: Vec<RawDbBackup>,
 }
 
@@ -2145,7 +2347,7 @@ struct RawDbLogsink {
 
 #[derive(Deserialize)]
 struct DatabaseLogsinksEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawDbLogsink>,
 }
 
@@ -2159,9 +2361,20 @@ struct RawDbVersionOption {
     end_of_life: Option<DateTime<Utc>>,
 }
 
+#[derive(Deserialize, Default)]
+struct RawDbEngineOptions {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    versions: Vec<String>,
+}
+
+/// Per DO OpenAPI v2 `/v2/databases/options`: carries both `options.<engine>.versions` and
+/// `version_availability.<engine>[]`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseOptionsEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    options: BTreeMap<String, RawDbEngineOptions>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     version_availability: BTreeMap<String, Vec<RawDbVersionOption>>,
 }
 
@@ -2177,7 +2390,7 @@ struct RawDoksMaintPolicy {
 struct RawDoksCpf {
     #[serde(default)]
     enabled: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     allowed_addresses: Vec<String>,
 }
 
@@ -2212,7 +2425,7 @@ struct RawDoksCluster {
     vpc_uuid: Option<String>,
     #[serde(default)]
     isolated_workers: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
     #[serde(default)]
     maintenance_policy: Option<RawDoksMaintPolicy>,
@@ -2224,12 +2437,11 @@ struct RawDoksCluster {
 
 #[derive(Deserialize)]
 struct DoksClustersPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     kubernetes_clusters: Vec<RawDoksCluster>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for DoksClustersPage {
@@ -2238,7 +2450,7 @@ impl LinkPage for DoksClustersPage {
         (
             self.kubernetes_clusters,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2251,7 +2463,7 @@ struct RawDoksVersion {
 
 #[derive(Deserialize, Default)]
 struct RawDoksOptionsBody {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     versions: Vec<RawDoksVersion>,
 }
 
@@ -2259,12 +2471,6 @@ struct RawDoksOptionsBody {
 struct DoksOptionsEnvelope {
     #[serde(default)]
     options: RawDoksOptionsBody,
-}
-
-#[derive(Deserialize)]
-struct DoksUpgradesEnvelope {
-    #[serde(default)]
-    available_upgrade_versions: Vec<RawDoksVersion>,
 }
 
 #[derive(Deserialize)]
@@ -2276,7 +2482,7 @@ struct RawCertificate {
     cert_type: String,
     #[serde(default)]
     state: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     dns_names: Vec<String>,
     #[serde(default)]
     not_after: Option<DateTime<Utc>>,
@@ -2286,12 +2492,11 @@ struct RawCertificate {
 
 #[derive(Deserialize)]
 struct CertificatesPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     certificates: Vec<RawCertificate>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for CertificatesPage {
@@ -2300,7 +2505,7 @@ impl LinkPage for CertificatesPage {
         (
             self.certificates,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2322,12 +2527,11 @@ struct RawCdnEndpoint {
 
 #[derive(Deserialize)]
 struct CdnEndpointsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     endpoints: Vec<RawCdnEndpoint>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for CdnEndpointsPage {
@@ -2336,7 +2540,7 @@ impl LinkPage for CdnEndpointsPage {
         (
             self.endpoints,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2352,19 +2556,20 @@ struct RawAppEnvVar {
     env_type: String,
 }
 
-/// Metadata-only App Platform log destination: credentials/tokens are intentionally ABSENT.
+/// Metadata-only App Platform log destination: sub-objects are discarded via `IgnoredAny` so
+/// credentials/tokens are never materialized in memory.
 #[derive(Deserialize)]
 struct RawAppLogDest {
     #[serde(default)]
     name: String,
     #[serde(default)]
-    papertrail: Option<serde_json::Value>,
+    papertrail: Option<serde::de::IgnoredAny>,
     #[serde(default)]
-    datadog: Option<serde_json::Value>,
+    datadog: Option<serde::de::IgnoredAny>,
     #[serde(default)]
-    logtail: Option<serde_json::Value>,
+    logtail: Option<serde::de::IgnoredAny>,
     #[serde(default)]
-    open_search: Option<serde_json::Value>,
+    open_search: Option<serde::de::IgnoredAny>,
 }
 
 impl RawAppLogDest {
@@ -2387,9 +2592,9 @@ impl RawAppLogDest {
 struct RawAppComponent {
     #[serde(default)]
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     envs: Vec<RawAppEnvVar>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     log_destinations: Vec<RawAppLogDest>,
 }
 
@@ -2419,17 +2624,17 @@ struct RawAppSpec {
     name: String,
     #[serde(default)]
     enhanced_threat_control_enabled: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     envs: Vec<RawAppEnvVar>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     services: Vec<RawAppComponent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     workers: Vec<RawAppComponent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     jobs: Vec<RawAppComponent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     functions: Vec<RawAppComponent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     static_sites: Vec<RawAppComponent>,
 }
 
@@ -2440,7 +2645,7 @@ struct RawApp {
     tier_slug: Option<String>,
     #[serde(default)]
     spec: RawAppSpec,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     domains: Vec<RawAppDomain>,
 }
 
@@ -2507,12 +2712,11 @@ impl RawApp {
 
 #[derive(Deserialize)]
 struct AppsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     apps: Vec<RawApp>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for AppsPage {
@@ -2521,7 +2725,7 @@ impl LinkPage for AppsPage {
         (
             self.apps,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2535,20 +2739,21 @@ struct RawVolume {
     region: Option<RawRegionSlug>,
     #[serde(default)]
     size_gigabytes: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     droplet_ids: Vec<u64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
 }
 
+/// `volumes` and `meta` are required per DO OpenAPI v2 `/v2/volumes`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct VolumesPage {
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_null_default")]
     volumes: Vec<RawVolume>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for VolumesPage {
@@ -2557,7 +2762,7 @@ impl LinkPage for VolumesPage {
         (
             self.volumes,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2574,12 +2779,11 @@ struct RawSnapshot {
 
 #[derive(Deserialize)]
 struct SnapshotsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     snapshots: Vec<RawSnapshot>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for SnapshotsPage {
@@ -2588,17 +2792,17 @@ impl LinkPage for SnapshotsPage {
         (
             self.snapshots,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
 
 #[derive(Deserialize)]
 struct RawAlertTargets {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     email: Vec<String>,
-    #[serde(default)]
-    slack: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    slack: Vec<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -2610,22 +2814,23 @@ struct RawMonitoringAlertPolicy {
     alert_type: String,
     #[serde(default)]
     enabled: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     entities: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     tags: Vec<String>,
     #[serde(default)]
     alerts: Option<RawAlertTargets>,
 }
 
+/// `policies` and `meta` are required per DO OpenAPI v2 `/v2/monitoring/alerts`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MonitoringAlertsPage {
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_null_default")]
     policies: Vec<RawMonitoringAlertPolicy>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for MonitoringAlertsPage {
@@ -2634,7 +2839,7 @@ impl LinkPage for MonitoringAlertsPage {
         (
             self.policies,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2643,6 +2848,15 @@ impl LinkPage for MonitoringAlertsPage {
 struct RawMonitoringSinkResource {
     #[serde(default)]
     urn: String,
+}
+
+/// Safe metadata-only subset of DO OpenAPI v2 `opensearch_config` / `destination_omit_credentials.config`.
+/// Strictly excludes `credentials` so OpenSearch auth material is never deserialized.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize)]
+struct RawMonitoringDestConfig {
+    #[serde(default)]
+    retention_days: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -2654,68 +2868,72 @@ struct RawMonitoringDest {
     #[serde(default, rename = "type")]
     dest_type: String,
     #[serde(default)]
-    retention_days: Option<u32>,
+    config: Option<RawMonitoringDestConfig>,
 }
 
+/// Per DO OpenAPI v2 `components.schemas.sinks_response`: `{ destination, resources }`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct RawMonitoringSink {
     #[serde(default)]
-    id: String,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    destination_id: String,
-    #[serde(default)]
-    destination_type: String,
-    #[serde(default)]
-    retention_days: Option<u32>,
-    #[serde(default)]
     destination: Option<RawMonitoringDest>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     resources: Vec<RawMonitoringSinkResource>,
 }
 
 #[derive(Deserialize)]
 struct MonitoringSinksEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawMonitoringSink>,
 }
 
 #[derive(Deserialize)]
 struct MonitoringDestinationsEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     destinations: Vec<RawMonitoringDest>,
+}
+
+/// Per DO OpenAPI v2 `components.schemas.metrics_query`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize, Default)]
+struct RawInsightsAlertQuery {
+    #[serde(default)]
+    metric: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    resource_urns: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct RawInsightsAlertSpec {
     #[serde(default)]
-    notification_channels: Vec<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct RawInsightsAlertRule {
-    uuid: String,
-    #[serde(default)]
     name: String,
     #[serde(default)]
-    status: String,
-    #[serde(default, rename = "type")]
-    alert_type: String,
-    #[serde(default)]
-    resource_urns: Vec<String>,
-    #[serde(default)]
-    spec: Option<RawInsightsAlertSpec>,
+    query: RawInsightsAlertQuery,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    notification_channels: Vec<serde::de::IgnoredAny>,
 }
 
+/// Per DO OpenAPI v2 `components.schemas.alert_rule`: required `id`, `spec`, `status`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize)]
+struct RawInsightsAlertRule {
+    id: String,
+    #[serde(default)]
+    status: String,
+    spec: RawInsightsAlertSpec,
+}
+
+/// `alert_rules` and `meta` are required per DO OpenAPI v2 `/v2/insights/alert-rules`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct InsightsAlertRulesPage {
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_null_default")]
     alert_rules: Vec<RawInsightsAlertRule>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for InsightsAlertRulesPage {
@@ -2724,12 +2942,21 @@ impl LinkPage for InsightsAlertRulesPage {
         (
             self.alert_rules,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
 
-/// Safe metadata-only Insights log destination: secret headers are never deserialized.
+/// Per DO OpenAPI v2 `components.schemas.log_export_destination.properties.status`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize)]
+struct RawInsightsLogDestStatus {
+    #[serde(default)]
+    delivery_status: String,
+}
+
+/// Safe metadata-only Insights log destination: secret `headers` are never deserialized.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct RawInsightsLogDest {
     uuid: String,
@@ -2740,23 +2967,23 @@ struct RawInsightsLogDest {
     #[serde(default)]
     enabled: bool,
     #[serde(default)]
-    status: String,
+    status: Option<RawInsightsLogDestStatus>,
 }
 
+/// `pagination` is required per DO OpenAPI v2 `/v2/insights/log-export/destinations`;
+/// `destinations` is explicitly omitted when the page is empty.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct InsightsLogDestinationsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     destinations: Vec<RawInsightsLogDest>,
-    #[serde(default)]
-    pagination: Option<InsightsPagination>,
+    pagination: InsightsPagination,
 }
 
 impl TokenPage for InsightsLogDestinationsPage {
     type Item = RawInsightsLogDest;
     fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self
-            .pagination
-            .map_or((None, false), InsightsPagination::split_next);
+        let (tok, more) = self.pagination.split_next();
         (self.destinations, tok, more)
     }
 }
@@ -2770,26 +2997,26 @@ struct RawInsightsLogPolicy {
     destination_uuid: String,
     #[serde(default)]
     region: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     resource_urns: Vec<String>,
     #[serde(default)]
     enabled: bool,
 }
 
+/// `pagination` is required per DO OpenAPI v2 `/v2/insights/log-export/policies`;
+/// `policies` is explicitly omitted when the page is empty.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct InsightsLogPoliciesPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     policies: Vec<RawInsightsLogPolicy>,
-    #[serde(default)]
-    pagination: Option<InsightsPagination>,
+    pagination: InsightsPagination,
 }
 
 impl TokenPage for InsightsLogPoliciesPage {
     type Item = RawInsightsLogPolicy;
     fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self
-            .pagination
-            .map_or((None, false), InsightsPagination::split_next);
+        let (tok, more) = self.pagination.split_next();
         (self.policies, tok, more)
     }
 }
@@ -2803,12 +3030,11 @@ struct RawMicroVm {
 
 #[derive(Deserialize)]
 struct MicroVmsPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     microvms: Vec<RawMicroVm>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for MicroVmsPage {
@@ -2817,7 +3043,7 @@ impl LinkPage for MicroVmsPage {
         (
             self.microvms,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2836,10 +3062,12 @@ struct RawMicroVmToken {
 
 #[derive(Deserialize)]
 struct MicroVmTokensEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     access_tokens: Vec<RawMicroVmToken>,
 }
 
+/// Per DO OpenAPI v2 `components.schemas.secret_list_item`: `version` is `integer(int32)`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct RawSecretMetadata {
     #[serde(default)]
@@ -2848,7 +3076,7 @@ struct RawSecretMetadata {
     name: String,
     #[serde(default)]
     region: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_version_string")]
     version: String,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -2860,9 +3088,9 @@ struct RawSecretMetadata {
 
 #[derive(Deserialize)]
 struct SecretsMetadataPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     secrets: Vec<RawSecretMetadata>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     unavailable_regions: Vec<String>,
     #[serde(default)]
     links: Option<Links>,
@@ -2878,7 +3106,7 @@ struct RawCspmScan {
     status: String,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     findings: Vec<RawCspmFinding>,
 }
 
@@ -2889,12 +3117,11 @@ struct CspmScanEnvelope {
 
 #[derive(Deserialize)]
 struct CspmScansPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     scans: Vec<RawCspmScan>,
     #[serde(default)]
     links: Option<Links>,
-    #[serde(default)]
-    meta: Option<Meta>,
+    meta: Meta,
 }
 
 impl LinkPage for CspmScansPage {
@@ -2903,7 +3130,7 @@ impl LinkPage for CspmScansPage {
         (
             self.scans,
             self.links.and_then(|l| l.pages).and_then(|p| p.next),
-            self.meta.and_then(|m| m.total),
+            self.meta.total,
         )
     }
 }
@@ -2930,7 +3157,7 @@ struct RawCspmFinding {
 struct CspmLatestFindingsPage {
     #[serde(default)]
     scan: Option<RawCspmScan>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     findings: Vec<RawCspmFinding>,
     #[serde(default)]
     links: Option<Links>,
@@ -2961,7 +3188,7 @@ struct RawCspmAffectedResource {
 
 #[derive(Deserialize)]
 struct CspmAffectedResourcesPage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     affected_resources: Vec<RawCspmAffectedResource>,
     #[serde(default)]
     links: Option<Links>,
@@ -2980,44 +3207,36 @@ impl LinkPage for CspmAffectedResourcesPage {
     }
 }
 
+/// Per DO OpenAPI v2 `components.schemas.suppressed_resource_root` inside `settings.suppressions`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize, Default)]
-struct RawTierCoverage {
+struct RawCspmSuppressions {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    resources: Vec<serde::de::IgnoredAny>,
     #[serde(default)]
-    basic: Option<serde_json::Value>,
+    meta: Option<Meta>,
 }
 
-impl RawTierCoverage {
-    fn has_basic(&self) -> bool {
-        match &self.basic {
-            Some(serde_json::Value::Bool(b)) => *b,
-            Some(serde_json::Value::Number(n)) => n.as_u64().is_some_and(|v| v > 0),
-            Some(serde_json::Value::Array(arr)) => !arr.is_empty(),
-            Some(serde_json::Value::Object(map)) => !map.is_empty(),
-            _ => false,
-        }
-    }
+#[derive(Deserialize, Default)]
+struct RawCspmSettingsBody {
+    #[serde(default)]
+    suppressions: Option<RawCspmSuppressions>,
+}
 
-    fn basic_count(&self) -> u64 {
-        match &self.basic {
-            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
-            Some(serde_json::Value::Array(arr)) => u64::try_from(arr.len()).unwrap_or(u64::MAX),
-            Some(serde_json::Value::Object(map)) => map
-                .values()
-                .filter_map(|v| match v {
-                    serde_json::Value::Number(n) => n.as_u64(),
-                    serde_json::Value::Array(arr) => u64::try_from(arr.len()).ok(),
-                    _ => None,
-                })
-                .fold(0_u64, u64::saturating_add),
-            _ => 0,
-        }
-    }
+/// Per DO OpenAPI v2 `/v2/security/settings` `tier_coverage.<tier>`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize, Default)]
+struct RawTierCoverageEntry {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    resources: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct CspmSettingsEnvelope {
     #[serde(default)]
-    tier_coverage: RawTierCoverage,
-    #[serde(default)]
-    suppressions: Vec<serde_json::Value>,
+    settings: Option<RawCspmSettingsBody>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    tier_coverage: BTreeMap<String, RawTierCoverageEntry>,
 }

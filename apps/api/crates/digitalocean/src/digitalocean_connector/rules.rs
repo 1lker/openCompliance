@@ -5,39 +5,63 @@
 //! and invite-only features report [`Outcome::InsufficientEvidence`] with
 //! [`CoverageReason::OutOfLicence`] — never [`Outcome::Failed`].
 
-pub mod catalog;
+mod catalog;
 mod eval;
 mod eval_platform;
 mod eval_security;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use self::catalog::*;
+pub use self::catalog::{CATALOG, RULES};
+pub(crate) use self::catalog::{
+    APP_PLATFORM_SECRETS_ENCRYPTED, APP_PLATFORM_TLS_AND_THREAT_CONTROL, CDN_CUSTOM_DOMAIN_TLS,
+    CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_NO_CRITICAL_HIGH_FINDINGS,
+    CSPM_RECENT_SCAN_COMPLETED, DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY,
+    DATABASE_LOGSINK_AND_AUDIT_LOGGING, DATABASE_SUPPORTED_VERSION, DATABASE_TLS_ENFORCED,
+    DATABASE_TRUSTED_SOURCES_RESTRICTED, DOKS_HA_AND_SURGE_UPGRADE,
+    DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, DOKS_SSO_ENFORCED,
+    DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, DROPLET_BACKUPS_ENABLED, DROPLETS_HAVE_FIREWALL,
+    FIREWALL_NO_OPEN_ADMIN_PORTS, FIREWALL_NO_OPEN_SENSITIVE_PORTS, LB_HTTPS_AND_REDIRECT,
+    LB_STRONG_TLS_CIPHER_POLICY, LOG_EXPORT_CONFIGURED, MICROVM_TOKENS_EXPIRE,
+    MONITORING_ALERT_POLICIES_ACTIVE, PERMS_APPS, PERMS_CDN_TLS, PERMS_CERTIFICATES,
+    PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET,
+    PERMS_DROPLET_BACKUPS, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL, PERMS_LOAD_BALANCER,
+    PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_MONITORING_ALERTS, PERMS_SECURITY, PERMS_SPACES_KEYS,
+    PERMS_SSH_KEYS, PERMS_VOLUME_SNAPSHOTS, PERMS_VPC_ISOLATION, SCOPE_PURPOSES,
+    SECRETS_MANAGER_ROTATION_HYGIENE, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
+    SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, VOLUME_SNAPSHOTS_RECENT,
+    VPC_CUSTOM_ISOLATION,
+};
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
     Outcome, RuleIdentity, Target,
     health::{HealthChange, HealthState},
+    portable,
 };
 
-pub const COLLECTOR_VERSION: &str = "digitalocean-collector@1";
+pub(crate) const COLLECTOR_VERSION: &str = "digitalocean-collector@1";
 pub const TARGET_DEFAULT: &str = "digitalocean";
 
 /// IANA/DigitalOcean SSH port (22) and RDP port (3389) checked by Cloud Firewall admin-port rules.
 /// Source: https://docs.digitalocean.com/products/networking/firewalls/how-to/configure-rules/
-pub const SSH_PORT: u16 = 22;
-pub const RDP_PORT: u16 = 3389;
+pub(crate) const SSH_PORT: u16 = 22;
+pub(crate) const RDP_PORT: u16 = 3389;
 
 /// DigitalOcean auto-applied tag on ephemeral DOKS worker Droplets.
 /// Source: https://docs.digitalocean.com/products/kubernetes/details/features/
-pub const DOKS_WORKER_TAG: &str = "k8s-worker";
+pub(crate) const DOKS_WORKER_TAG: &str = "k8s-worker";
 
 /// DigitalOcean REST API v2 maximum `per_page` value (default 20, max 200).
 /// Source: https://docs.digitalocean.com/reference/api/reference/public-apis/
-pub const MAX_PER_PAGE: u16 = 200;
+pub(crate) const MAX_PER_PAGE: u16 = 200;
+
+/// OpenSSH RSA maximum modulus size (`OPENSSL_RSA_MAX_MODULUS_BITS = 16384`).
+/// Source: https://man.openbsd.org/ssh-keygen.1
+const MAX_RSA_KEY_BITS: u32 = 16_384;
 
 /// DigitalOcean account/CSPM plan tier as recorded on the connection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -51,7 +75,7 @@ pub enum Plan {
 }
 
 impl Plan {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Standard => "standard",
             Self::CspmBasic => "cspm_basic",
@@ -59,7 +83,7 @@ impl Plan {
         }
     }
 
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "standard" => Some(Self::Standard),
             "cspm_basic" => Some(Self::CspmBasic),
@@ -93,7 +117,7 @@ pub enum SourceError {
 }
 
 impl SourceError {
-    pub fn coverage_reason(self) -> CoverageReason {
+    pub(crate) fn coverage_reason(self) -> CoverageReason {
         match self {
             Self::Authentication | Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::PlanNotIncluded | Self::NotSupported => CoverageReason::OutOfLicence,
@@ -103,7 +127,7 @@ impl SourceError {
         }
     }
 
-    pub fn describe(self, required_scopes: &[&str]) -> String {
+    pub(crate) fn describe(self, required_scopes: &[&str]) -> String {
         match self {
             Self::Authentication => {
                 "DigitalOcean returned HTTP 401 Unauthorized: the Personal Access Token was refused or expired."
@@ -153,7 +177,8 @@ pub enum RuleOutcome {
 }
 
 impl RuleOutcome {
-    pub fn to_contract(self) -> Outcome {
+    #[allow(dead_code)]
+    pub(crate) fn to_contract(self) -> Outcome {
         match self {
             Self::Passed => Outcome::Passed,
             Self::Failed => Outcome::Failed,
@@ -162,7 +187,7 @@ impl RuleOutcome {
         }
     }
 
-    pub fn from_contract(outcome: Outcome) -> Self {
+    pub(crate) fn from_contract(outcome: Outcome) -> Self {
         match outcome {
             Outcome::Passed => Self::Passed,
             Outcome::Failed => Self::Failed,
@@ -284,10 +309,109 @@ fn normalize_u64(values: Option<Vec<u64>>) -> Option<Vec<u64>> {
     })
 }
 
+/// Exact representable `chrono::DateTime<Utc>` day-span check (no arbitrary cap).
+fn valid_day_span(days: u32, now: DateTime<Utc>) -> bool {
+    TimeDelta::try_days(i64::from(days))
+        .is_some_and(|d| now.checked_add_signed(d).is_some() && now.checked_sub_signed(d).is_some())
+}
+
+/// Exact representable `chrono::DateTime<Utc>` hour-span check (no arbitrary cap).
+fn valid_hour_span(hours: u32, now: DateTime<Utc>) -> bool {
+    TimeDelta::try_hours(i64::from(hours))
+        .is_some_and(|d| now.checked_add_signed(d).is_some() && now.checked_sub_signed(d).is_some())
+}
+
+/// Checked `observed_at + days`, returning `None` if `days` overflows `chrono::TimeDelta` or
+/// `DateTime<Utc>`.
+pub(crate) fn checked_future_cutoff(
+    observed_at: DateTime<Utc>,
+    days: u32,
+) -> Option<DateTime<Utc>> {
+    let delta = TimeDelta::try_days(i64::from(days))?;
+    observed_at.checked_add_signed(delta)
+}
+
+/// Checked `TimeDelta::try_days(i64::from(days))`.
+pub(crate) fn checked_days(days: u32) -> Option<TimeDelta> {
+    TimeDelta::try_days(i64::from(days))
+}
+
+/// Checked `TimeDelta::try_hours(i64::from(hours))`.
+pub(crate) fn checked_hours(hours: u32) -> Option<TimeDelta> {
+    TimeDelta::try_hours(i64::from(hours))
+}
+
 impl Parameters {
+    /// Validates every numeric parameter against exact computable bounds (no arbitrary caps
+    /// beyond safe `chrono::DateTime<Utc>` arithmetic and OpenSSH's documented RSA modulus bound).
+    /// Returns the error code naming the offending parameter on failure.
+    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), &'static str> {
+        if let Some(days) = self.max_spaces_key_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxSpacesKeyAgeDays");
+        }
+        if let Some(bits) = self.min_rsa_key_bits
+            && !(1..=MAX_RSA_KEY_BITS).contains(&bits)
+        {
+            return Err("invalid_minRsaKeyBits");
+        }
+        if let Some(days) = self.min_log_retention_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_minLogRetentionDays");
+        }
+        if let Some(days) = self.max_microvm_token_lifetime_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxMicrovmTokenLifetimeDays");
+        }
+        if let Some(days) = self.eol_warning_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_eolWarningDays");
+        }
+        if let Some(hours) = self.max_backup_age_hours
+            && !valid_hour_span(hours, now)
+        {
+            return Err("invalid_maxBackupAgeHours");
+        }
+        if let Some(days) = self.min_certificate_validity_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_minCertificateValidityDays");
+        }
+        if let Some(days) = self.max_droplet_backup_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxDropletBackupAgeDays");
+        }
+        if let Some(days) = self.max_volume_snapshot_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxVolumeSnapshotAgeDays");
+        }
+        if let Some(days) = self.max_secret_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxSecretAgeDays");
+        }
+        if let Some(days) = self.max_scan_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxScanAgeDays");
+        }
+        if let Some(days) = self.max_finding_age_days
+            && !valid_day_span(days, now)
+        {
+            return Err("invalid_maxFindingAgeDays");
+        }
+        Ok(())
+    }
+
     /// Returns a normalized copy: trimmed, deduplicated, sorted, and lowercased for
     /// case-insensitive identifiers.
-    pub fn normalized(self) -> Self {
+    pub(crate) fn normalized(self) -> Self {
         Self {
             approved_full_access_key_names: normalize_strings(
                 self.approved_full_access_key_names,
@@ -755,6 +879,8 @@ pub struct InsightsAlertRule {
     pub status: String,
     pub alert_type: String,
     pub resource_urns: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub has_notification_channel: bool,
 }
 
@@ -850,7 +976,19 @@ pub struct CspmFinding {
 pub struct CspmSettings {
     pub has_basic_tier_coverage: bool,
     pub basic_covered_workloads: u64,
+    #[serde(default)]
+    pub basic_covered_tags: u64,
     pub suppressions_count: u64,
+}
+
+/// Recorded when DigitalOcean's `/v2/account` identity no longer matches the stored connection
+/// target under a sealed credential.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = DigitaloceanTargetMismatch)]
+pub struct TargetMismatch {
+    pub stored_target_id: String,
+    pub observed_target_id: String,
 }
 
 /// All read-only DigitalOcean inputs collected in one run, with per-endpoint error state.
@@ -864,6 +1002,11 @@ pub struct Inputs {
     pub observed_at: DateTime<Utc>,
     #[serde(default)]
     pub parameters: Parameters,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub account_error: Option<SourceError>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_mismatch: Option<TargetMismatch>,
 
     // Spaces keys
     #[serde(default)]
@@ -929,6 +1072,10 @@ pub struct Inputs {
     pub databases_error: Option<SourceError>,
     #[serde(default)]
     pub database_options: Vec<DatabaseVersionOption>,
+    /// Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).
+    /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+    #[serde(default)]
+    pub database_supported_versions: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     #[schema(required = true)]
     pub database_options_error: Option<SourceError>,
@@ -1036,6 +1183,9 @@ pub struct Inputs {
     pub cspm_scan_error: Option<SourceError>,
     #[serde(default)]
     #[schema(required = true)]
+    pub cspm_scans_error: Option<SourceError>,
+    #[serde(default)]
+    #[schema(required = true)]
     pub cspm_findings_error: Option<SourceError>,
     #[serde(default)]
     #[schema(required = true)]
@@ -1044,7 +1194,7 @@ pub struct Inputs {
 
 impl Inputs {
     /// Creates an empty [`Inputs`] for a target and observation time with all errors unset.
-    pub fn empty(
+    pub(crate) fn empty(
         target_id: impl Into<String>,
         target_name: impl Into<String>,
         observed_at: DateTime<Utc>,
@@ -1054,6 +1204,8 @@ impl Inputs {
             target_name: target_name.into(),
             observed_at,
             parameters: Parameters::default(),
+            account_error: None,
+            target_mismatch: None,
             spaces_keys: Vec::new(),
             spaces_keys_error: None,
             ssh_keys: Vec::new(),
@@ -1074,6 +1226,7 @@ impl Inputs {
             databases: Vec::new(),
             databases_error: None,
             database_options: Vec::new(),
+            database_supported_versions: BTreeMap::new(),
             database_options_error: None,
             doks_clusters: Vec::new(),
             doks_error: None,
@@ -1109,13 +1262,15 @@ impl Inputs {
             cspm_critical_high_findings: Vec::new(),
             cspm_settings: None,
             cspm_scan_error: None,
+            cspm_scans_error: None,
             cspm_findings_error: None,
             cspm_settings_error: None,
         }
     }
 
     /// Marks every collection surface with the same top-level error (e.g., when authentication fails).
-    pub fn set_all_errors(&mut self, error: SourceError) {
+    pub(crate) fn set_all_errors(&mut self, error: SourceError) {
+        self.account_error = Some(error);
         self.spaces_keys_error = Some(error);
         self.ssh_keys_error = Some(error);
         self.firewalls_error = Some(error);
@@ -1142,13 +1297,15 @@ impl Inputs {
         self.microvm_tokens_error = Some(error);
         self.secrets_error = Some(error);
         self.cspm_scan_error = Some(error);
+        self.cspm_scans_error = Some(error);
         self.cspm_findings_error = Some(error);
         self.cspm_settings_error = Some(error);
     }
 
     /// Every core endpoint error recorded during this run (excluding optional paid/preview gates).
-    pub fn primary_errors(&self) -> Vec<SourceError> {
-        [
+    pub(crate) fn primary_errors(&self) -> Vec<SourceError> {
+        let mut errors: Vec<SourceError> = [
+            self.account_error,
             self.spaces_keys_error,
             self.ssh_keys_error,
             self.firewalls_error,
@@ -1171,34 +1328,143 @@ impl Inputs {
             self.monitoring_sinks_error,
             self.secrets_error,
             self.cspm_scan_error,
+            self.cspm_scans_error,
             self.cspm_findings_error,
             self.cspm_settings_error,
         ]
         .into_iter()
         .flatten()
-        .collect()
+        .collect();
+        for db in &self.databases {
+            for err in [
+                db.firewall_error,
+                db.config_error,
+                db.backups_error,
+                db.logsink_error,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                errors.push(err);
+            }
+        }
+        errors
     }
 
-    pub fn observed_any(&self) -> bool {
-        !self.spaces_keys.is_empty()
-            || !self.ssh_keys.is_empty()
-            || !self.firewalls.is_empty()
-            || !self.droplets.is_empty()
-            || !self.vpcs.is_empty()
-            || !self.load_balancers.is_empty()
-            || !self.databases.is_empty()
-            || !self.doks_clusters.is_empty()
-            || !self.certificates.is_empty()
-            || !self.cdn_endpoints.is_empty()
-            || !self.apps.is_empty()
-            || !self.volumes.is_empty()
-            || !self.monitoring_alerts.is_empty()
-            || !self.secrets_metadata.is_empty()
-            || self.cspm_latest_scan.is_some()
+    /// Every endpoint error recorded during this run across both core and optional surfaces.
+    pub(crate) fn all_errors(&self) -> Vec<SourceError> {
+        let mut errors = self.primary_errors();
+        for err in [
+            self.insights_alert_rules_error,
+            self.insights_log_export_error,
+            self.microvms_error,
+            self.microvm_tokens_error,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            errors.push(err);
+        }
+        errors
+    }
+
+    /// Whether at least one unconditionally read DigitalOcean API surface succeeded (including
+    /// empty HTTP 200 listings).
+    pub(crate) fn observed_any(&self) -> bool {
+        self.target_mismatch.is_none()
+            && (self.account_error.is_none()
+                || self.spaces_keys_error.is_none()
+                || self.ssh_keys_error.is_none()
+                || self.firewalls_error.is_none()
+                || self.droplets_error.is_none()
+                || self.droplet_backup_policies_error.is_none()
+                || self.vpcs_error.is_none()
+                || self.load_balancers_error.is_none()
+                || self.databases_error.is_none()
+                || self.database_options_error.is_none()
+                || self.doks_error.is_none()
+                || self.doks_options_error.is_none()
+                || self.certificates_error.is_none()
+                || self.cdn_endpoints_error.is_none()
+                || self.apps_error.is_none()
+                || self.volumes_error.is_none()
+                || self.volume_snapshots_error.is_none()
+                || self.monitoring_alerts_error.is_none()
+                || self.monitoring_sinks_error.is_none()
+                || self.insights_alert_rules_error.is_none()
+                || self.insights_log_export_error.is_none()
+                || self.microvms_error.is_none()
+                || self.secrets_error.is_none()
+                || self.cspm_scan_error.is_none()
+                || self.cspm_settings_error.is_none())
+    }
+
+    /// True when the token holds the documented minimal starting scope (`account:read` +
+    /// `firewall:read`) with no transient, auth, parse, or pagination errors anywhere.
+    pub(crate) fn is_minimal_starting_scope(&self) -> bool {
+        let is_scope_or_plan_gate = |err: Option<SourceError>| {
+            matches!(
+                err,
+                Some(
+                    SourceError::PermissionDenied
+                        | SourceError::PlanNotIncluded
+                        | SourceError::NotSupported
+                )
+            )
+        };
+        if self.target_mismatch.is_some()
+            || self.account_error.is_some()
+            || self.firewalls_error.is_some()
+        {
+            return false;
+        }
+        let non_firewall_gated = [
+            self.spaces_keys_error,
+            self.ssh_keys_error,
+            self.droplets_error,
+            self.vpcs_error,
+            self.load_balancers_error,
+            self.databases_error,
+            self.doks_error,
+            self.certificates_error,
+            self.cdn_endpoints_error,
+            self.apps_error,
+            self.volumes_error,
+            self.volume_snapshots_error,
+            self.monitoring_alerts_error,
+            self.monitoring_sinks_error,
+            self.secrets_error,
+            self.cspm_scan_error,
+        ]
+        .into_iter()
+        .all(is_scope_or_plan_gate);
+        if !non_firewall_gated {
+            return false;
+        }
+        self.all_errors().into_iter().all(|err| {
+            matches!(
+                err,
+                SourceError::PermissionDenied
+                    | SourceError::PlanNotIncluded
+                    | SourceError::NotSupported
+            )
+        })
     }
 
     /// Derives connector health from collected inputs.
-    pub fn health(&self) -> HealthChange {
+    pub(crate) fn health(&self) -> HealthChange {
+        if self.target_mismatch.is_some() {
+            return HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            };
+        }
+        if self.is_minimal_starting_scope() {
+            return HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            };
+        }
         let errors = self.primary_errors();
         if errors.is_empty() {
             return HealthChange {
@@ -1209,7 +1475,7 @@ impl Inputs {
         if errors.iter().all(|&e| e == SourceError::Authentication) && !self.observed_any() {
             return HealthChange {
                 state: HealthState::Revoked,
-                reason: Some(CoverageReason::MissingPermission),
+                reason: None,
             };
         }
         let non_plan = errors
@@ -1255,7 +1521,7 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    pub fn new(inputs: Inputs) -> Self {
+    pub(crate) fn new(inputs: Inputs) -> Self {
         let assessments = assess_all(&inputs);
         Self {
             collector_version: COLLECTOR_VERSION.to_owned(),
@@ -1302,6 +1568,7 @@ impl Evaluation {
 
     fn into_check_result(
         mut self,
+        workspace: &str,
         inputs: &Inputs,
         started_at: DateTime<Utc>,
         finished_at: DateTime<Utc>,
@@ -1360,28 +1627,244 @@ impl Evaluation {
             });
         }
 
-        CheckResult::new(
-            Collection {
-                rule: self.rule,
-                target: Target {
-                    id: target_id.clone(),
-                    name: target_name,
-                },
-                run: CollectionRun {
-                    requested_scope: vec![target_id],
-                    window_from: None,
-                    as_of: finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at,
-                    finished_at,
-                },
-                coverage: self.coverage,
+        let collection = Collection {
+            rule: self.rule,
+            target: Target {
+                id: target_id.clone(),
+                name: target_name,
             },
+            run: CollectionRun {
+                requested_scope: vec![target_id],
+                window_from: None,
+                as_of: finished_at,
+                collector_version: COLLECTOR_VERSION,
+                started_at,
+                finished_at,
+            },
+            coverage: self.coverage,
+        };
+
+        within_export(
+            workspace,
+            &collection,
             self.evaluated,
             self.observations,
-            self.description,
+            &self.description,
+            finished_at,
         )
     }
+}
+
+fn is_pinned_observation(obs: &Observation) -> bool {
+    obs.key.ends_with("-error")
+        || obs.key.starts_with("param-")
+        || matches!(
+            obs.key.as_str(),
+            "summary"
+                | "secrets-unavailable-regions"
+                | "cspm-tier-scope"
+                | "cspm-scan-not-fresh"
+                | "cspm-latest-scan"
+                | "cspm-prior-scan"
+                | "cspm-basic-coverage"
+        )
+}
+
+fn observation_priority(obs: &Observation) -> u8 {
+    if obs.detail.contains("FAIL") {
+        0
+    } else if obs.detail.contains("insufficientEvidence")
+        || obs.detail.contains("undetermined")
+        || obs.detail.contains("UNKNOWN")
+    {
+        1
+    } else {
+        2
+    }
+}
+
+fn urn_count_in_detail(detail: &str) -> usize {
+    const PREFIX: &str = "urns=[";
+    const SUFFIX: &str = "], found_at=";
+    let Some(start) = detail.find(PREFIX) else {
+        return 0;
+    };
+    let list_start = start + PREFIX.len();
+    let Some(rel_end) = detail[list_start..].find(SUFFIX) else {
+        return 0;
+    };
+    let inner = &detail[list_start..list_start + rel_end];
+    if inner.is_empty() {
+        0
+    } else {
+        inner.split(", ").filter(|s| !s.is_empty()).count()
+    }
+}
+
+fn cap_urns_in_detail(detail: &str, max_urns: usize) -> Option<String> {
+    const PREFIX: &str = "urns=[";
+    const SUFFIX: &str = "], found_at=";
+    let start = detail.find(PREFIX)?;
+    let list_start = start + PREFIX.len();
+    let rel_end = detail[list_start..].find(SUFFIX)?;
+    let list_end = list_start + rel_end;
+    let inner = &detail[list_start..list_end];
+    if inner.is_empty() {
+        return None;
+    }
+    let urns: Vec<&str> = inner.split(", ").filter(|s| !s.is_empty()).collect();
+    if urns.len() <= max_urns {
+        return None;
+    }
+    let omitted = urns.len() - max_urns;
+    let replacement = if max_urns == 0 {
+        format!("... (+{omitted} omitted)")
+    } else {
+        format!("{}, ... (+{omitted} omitted)", urns[..max_urns].join(", "))
+    };
+    Some(format!(
+        "{}{}{}",
+        &detail[..list_start],
+        replacement,
+        &detail[list_end..]
+    ))
+}
+
+fn apply_urn_cap(observations: &[Observation], max_urns: usize) -> Vec<Observation> {
+    observations
+        .iter()
+        .map(|o| {
+            let mut copy = o.clone();
+            if let Some(updated) = cap_urns_in_detail(&o.detail, max_urns) {
+                copy.detail = updated;
+            }
+            copy
+        })
+        .collect()
+}
+
+/// Bounds both per-finding `affected_resource_urns` lists and per-item observations so the
+/// exported record always fits within [`portable::fits`], keeping failing rows first and
+/// recording one omitted-count observation when items are left out.
+fn within_export(
+    workspace: &str,
+    collection: &Collection,
+    evaluated: Outcome,
+    mut observations: Vec<Observation>,
+    description: &str,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let full = CheckResult::new(
+        collection.clone(),
+        evaluated,
+        observations.clone(),
+        description.to_owned(),
+    );
+    if portable::fits(workspace, &full) {
+        return full;
+    }
+
+    // Phase 1: bound oversized `urns=[...]` lists inside CSPM finding observations via binary search.
+    let max_urn_len = observations
+        .iter()
+        .map(|o| urn_count_in_detail(&o.detail))
+        .max()
+        .unwrap_or(0);
+    if max_urn_len > 0 {
+        let zero_urns = CheckResult::new(
+            collection.clone(),
+            evaluated,
+            apply_urn_cap(&observations, 0),
+            description.to_owned(),
+        );
+        if portable::fits(workspace, &zero_urns) {
+            let (mut fitting, mut over) = (0_usize, max_urn_len);
+            while over - fitting > 1 {
+                let middle = fitting + (over - fitting) / 2;
+                let candidate = CheckResult::new(
+                    collection.clone(),
+                    evaluated,
+                    apply_urn_cap(&observations, middle),
+                    description.to_owned(),
+                );
+                if portable::fits(workspace, &candidate) {
+                    fitting = middle;
+                } else {
+                    over = middle;
+                }
+            }
+            return CheckResult::new(
+                collection.clone(),
+                evaluated,
+                apply_urn_cap(&observations, fitting),
+                description.to_owned(),
+            );
+        }
+        observations = apply_urn_cap(&observations, 0);
+    }
+
+    // Phase 2: trim per-item observations (failing first, undecided second, passing last) via
+    // largest-prefix binary search against `portable::fits`, keeping one omitted-count row.
+    let mut pinned = Vec::new();
+    let mut trimmable = Vec::new();
+    for fact in observations {
+        if is_pinned_observation(&fact) {
+            pinned.push(fact);
+        } else {
+            trimmable.push(fact);
+        }
+    }
+    if trimmable.is_empty() {
+        return CheckResult::new(collection.clone(), evaluated, pinned, description.to_owned());
+    }
+    trimmable.sort_by_key(observation_priority);
+
+    let keeping = |kept: usize| {
+        let mut kept_obs = pinned.clone();
+        kept_obs.extend(trimmable[..kept].iter().cloned());
+        let omitted = trimmable.len() - kept;
+        if omitted > 0 {
+            let omitted_failing = trimmable[kept..]
+                .iter()
+                .filter(|o| observation_priority(o) == 0)
+                .count();
+            let noun = if omitted == 1 { "item" } else { "items" };
+            let verb = if omitted == 1 { "is" } else { "are" };
+            let detail = if omitted_failing > 0 {
+                format!(
+                    "{omitted} {noun} ({omitted_failing} failing) {verb} not listed here, so that the record fits in one export."
+                )
+            } else {
+                format!(
+                    "{omitted} {noun} {verb} not listed here, so that the record fits in one export."
+                )
+            };
+            kept_obs.push(Observation {
+                key: "items-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail,
+                source: "Open Compliance DigitalOcean connection".to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        CheckResult::new(
+            collection.clone(),
+            evaluated,
+            kept_obs,
+            description.to_owned(),
+        )
+    };
+
+    let (mut fitting, mut over) = (0_usize, trimmable.len());
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
 }
 
 fn evaluate_rule_internal(
@@ -1490,7 +1973,7 @@ fn evaluate_rule_internal(
 }
 
 /// Evaluates all 32 automated rules into [`RuleAssessment`] summaries for a [`Receipt`].
-pub fn assess_all(inputs: &Inputs) -> Vec<RuleAssessment> {
+pub(crate) fn assess_all(inputs: &Inputs) -> Vec<RuleAssessment> {
     RULES
         .iter()
         .map(|&rule| evaluate_rule_internal(rule, inputs, inputs.observed_at).into_assessment())
@@ -1498,7 +1981,8 @@ pub fn assess_all(inputs: &Inputs) -> Vec<RuleAssessment> {
 }
 
 /// Evaluates all 32 automated rules into contract [`CheckResult`] records.
-pub fn evaluate_all(
+pub(crate) fn evaluate_all(
+    workspace: &str,
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
@@ -1508,6 +1992,7 @@ pub fn evaluate_all(
         .iter()
         .map(|&rule| {
             evaluate_rule_internal(rule, inputs, observed_at).into_check_result(
+                workspace,
                 inputs,
                 started_at,
                 finished_at,
@@ -1517,7 +2002,9 @@ pub fn evaluate_all(
 }
 
 /// Evaluates a single rule into a contract [`CheckResult`].
-pub fn evaluate_one(
+#[cfg(test)]
+pub(crate) fn evaluate_one(
+    workspace: &str,
     rule: RuleIdentity,
     inputs: &Inputs,
     started_at: DateTime<Utc>,
@@ -1525,6 +2012,7 @@ pub fn evaluate_one(
 ) -> CheckResult {
     let observed_at = inputs.observed_at.min(finished_at.max(started_at));
     evaluate_rule_internal(rule, inputs, observed_at).into_check_result(
+        workspace,
         inputs,
         started_at,
         finished_at,

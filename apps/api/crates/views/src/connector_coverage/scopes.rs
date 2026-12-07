@@ -13,12 +13,16 @@ use sqlx::PgConnection;
 use crate::{
     azure,
     connector_contract::Provider,
+    connector_inventory::{self, CollectionState},
+    digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, okta_connector, rippling,
+    google_routes, heroku_connector, mongodb_atlas_connector, okta_connector, render_connector,
+    rippling,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, DigitaloceanConfig, EntraConfig, GoogleCloudConfig, HerokuConfig,
+        MongodbAtlasConfig, OktaConfig, RenderConfig, RipplingConfig,
     },
     test_settings,
 };
@@ -81,6 +85,10 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        heroku: &HerokuConfig,
+        render: &RenderConfig,
+        digitalocean: &DigitaloceanConfig,
+        mongodb_atlas: &MongodbAtlasConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -145,28 +153,70 @@ impl Configured {
         if let Some(team) = slack_team(connection, workspace).await? {
             listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team]))));
         }
-        if let Some(target) = connected_target(connection, "heroku_connections", workspace).await? {
-            listed.push((Provider::Heroku, Listed::Only(BTreeSet::from([target]))));
-        }
-        if let Some(target) = connected_target(connection, "render_connections", workspace).await? {
-            listed.push((Provider::Render, Listed::Only(BTreeSet::from([target]))));
-        }
-        if let Some(target) =
-            connected_target(connection, "digitalocean_connections", workspace).await?
+        let heroku_scopes = if heroku_connector::routes::configured_for(heroku, workspace).is_some()
+            && connector_inventory::collection_state(connection, workspace, Provider::Heroku, true)
+                .await?
+                == CollectionState::Connected
         {
-            listed.push((
-                Provider::Digitalocean,
-                Listed::Only(BTreeSet::from([target])),
-            ));
-        }
-        if let Some(target) =
-            connected_target(connection, "mongodb_atlas_connections", workspace).await?
+            connected_target(connection, "heroku_connections", workspace)
+                .await?
+                .into_iter()
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        listed.push((Provider::Heroku, Listed::Only(heroku_scopes)));
+        let render_scopes = if render_connector::routes::configured_for(render, workspace).is_some()
+            && connector_inventory::collection_state(connection, workspace, Provider::Render, true)
+                .await?
+                == CollectionState::Connected
         {
-            listed.push((
-                Provider::MongodbAtlas,
-                Listed::Only(BTreeSet::from([target])),
-            ));
-        }
+            connected_target(connection, "render_connections", workspace)
+                .await?
+                .into_iter()
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        listed.push((Provider::Render, Listed::Only(render_scopes)));
+        let digitalocean_scopes =
+            if digitalocean_connector::routes::configured_for(digitalocean, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::Digitalocean,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "digitalocean_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::Digitalocean, Listed::Only(digitalocean_scopes)));
+        let mongodb_atlas_scopes =
+            if mongodb_atlas_connector::routes::configured_for(mongodb_atlas, workspace).is_some()
+                && connector_inventory::collection_state(
+                    connection,
+                    workspace,
+                    Provider::MongodbAtlas,
+                    true,
+                )
+                .await?
+                    == CollectionState::Connected
+            {
+                connected_target(connection, "mongodb_atlas_connections", workspace)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+        listed.push((Provider::MongodbAtlas, Listed::Only(mongodb_atlas_scopes)));
         if let Some(Extension(config)) = google
             && config.workspace() == workspace
         {

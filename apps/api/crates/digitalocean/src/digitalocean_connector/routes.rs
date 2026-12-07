@@ -1,25 +1,26 @@
-//! Operator HTTP routes for the DigitalOcean connector: read status, connect with a custom-scoped
-//! read-only PAT, verify credentials, run all 32 tests now, configure the schedule, and disconnect.
+//! Operator HTTP routes for the DigitalOcean connector: read status, connect using the
+//! server-side custom-scoped read-only PAT file, verify credentials, run all 32 tests now,
+//! configure the schedule, and disconnect.
 
-use std::{fmt, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
+pub use super::store::{Run, RunCheck};
 use super::{
     CONNECTED_EVENT, Config, DISCONNECTED_EVENT, RunError, RunWrite, SCHEDULE_CONFIGURED_EVENT,
-    Trigger,
-    client::AccessToken,
-    collect_for_stored, deadline,
+    Trigger, client, collect_for_stored, deadline, disconnect_from_inventory,
     rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError},
-    store::{self, NewConnection, Run},
+    store::{self, NewConnection},
     store_collected_run,
 };
 use crate::{
@@ -52,16 +53,13 @@ fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
-/// Request body to connect or update the DigitalOcean custom-scoped read-only PAT and parameters.
-/// `Debug` redacts `token` so the secret never prints.
-#[derive(Deserialize, ToSchema)]
+/// Request body to connect or update the DigitalOcean connector parameters.
+/// Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
+/// `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = DigitaloceanConnectRequest)]
 pub struct ConnectRequest {
-    /// Custom-scoped read-only DigitalOcean Personal Access Token (`dop_v1_...`).
-    /// Omit when using `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
-    #[serde(default)]
-    pub token: Option<String>,
     /// Optional plan tier hint (`standard`, `cspm_basic`, `unknown`). Defaults to `standard`.
     #[serde(default)]
     pub plan: Option<Plan>,
@@ -70,13 +68,58 @@ pub struct ConnectRequest {
     pub parameters: Option<Parameters>,
 }
 
-impl fmt::Debug for ConnectRequest {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ConnectRequest")
-            .field("has_token", &self.token.is_some())
-            .field("plan", &self.plan)
-            .finish_non_exhaustive()
+/// Conflict error payload returned by `verify` and `run_now`, naming both targets when a sealed
+/// credential resolves to a different DigitalOcean account/team than stored.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = DigitaloceanConflictError)]
+pub struct ConflictError {
+    pub error: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stored_target_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observed_target_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+pub enum RouteFailure {
+    Api(ApiFailure),
+    TargetChanged {
+        stored_target_id: String,
+        observed_target_id: String,
+    },
+}
+
+impl From<ApiFailure> for RouteFailure {
+    fn from(err: ApiFailure) -> Self {
+        Self::Api(err)
+    }
+}
+
+impl IntoResponse for RouteFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Api(err) => err.into_response(),
+            Self::TargetChanged {
+                stored_target_id,
+                observed_target_id,
+            } => {
+                let detail = format!(
+                    "DigitalOcean token now resolves to target '{observed_target_id}', expected stored target '{stored_target_id}'; reconnect to switch targets."
+                );
+                (
+                    StatusCode::CONFLICT,
+                    Json(ConflictError {
+                        error: "digitalocean_target_changed",
+                        stored_target_id: Some(stored_target_id),
+                        observed_target_id: Some(observed_target_id),
+                        detail: Some(detail),
+                    }),
+                )
+                    .into_response()
+            }
+        }
     }
 }
 
@@ -120,6 +163,7 @@ pub struct ConnectionDetails {
 #[serde(rename_all = "camelCase")]
 #[schema(as = DigitaloceanConnection)]
 pub struct Connection {
+    pub access: Member,
     pub configured: bool,
     pub has_token_file: bool,
     #[schema(required = true)]
@@ -148,10 +192,12 @@ fn scope_list() -> Vec<Scope> {
 async fn read_connection(
     tx: &mut Transaction<'_, Postgres>,
     config: Option<&Config>,
-    workspace: &str,
+    member: &Member,
 ) -> Result<Connection, sqlx::Error> {
+    let workspace = &member.workspace_id;
     let Some(config) = config else {
         return Ok(Connection {
+            access: member.clone(),
             configured: false,
             has_token_file: false,
             secret_reference: None,
@@ -186,9 +232,10 @@ async fn read_connection(
     });
 
     Ok(Connection {
+        access: member.clone(),
         configured: true,
-        has_token_file: config.has_token_file(),
-        secret_reference: Some(config.secret_reference_label()),
+        has_token_file: true,
+        secret_reference: Some(config.secret_reference().reference().to_owned()),
         health,
         disconnected,
         connection: stored.map(|s| ConnectionDetails {
@@ -256,7 +303,7 @@ pub async fn read(
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&ext, &member.workspace_id);
-    let response = read_connection(&mut tx, config.as_deref(), &member.workspace_id)
+    let response = read_connection(&mut tx, config.as_deref(), &member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -269,12 +316,13 @@ pub async fn read(
     operation_id = "connectDigitalocean",
     request_body = ConnectRequest,
     responses(
-        (status = 200, description = "DigitalOcean PAT verified via GET /v2/account, sealed, and connected", body = Connection),
-        (status = 400, description = "Invalid request or non-PAT token", body = ApiError),
+        (status = 200, description = "DigitalOcean PAT read from OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE, verified via GET /v2/account, sealed, and connected", body = Connection),
+        (status = 400, description = "Invalid request or out-of-range check parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "DigitalOcean connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "DigitalOcean refused the token or lacks account:read", body = ApiError),
+        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, or lacks account:read", body = ApiError),
+        (status = 500, description = "Connection could not be saved or sealed", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
 )]
@@ -287,21 +335,21 @@ pub async fn connect(
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
 
-    let token = match payload.token.as_deref() {
-        Some(raw) => AccessToken::parse(raw)
-            .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_digitalocean_token"))?,
-        None => config
-            .read_token_file()
-            .await
-            .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_digitalocean_token"))?,
-    };
     let parameters = payload.parameters.unwrap_or_default().normalized();
+    if let Err(code) = parameters.validate(Utc::now()) {
+        return Err(api_error(StatusCode::BAD_REQUEST, code));
+    }
     let plan = payload.plan.unwrap_or(Plan::Standard);
+
+    let token = config
+        .read_token_file()
+        .await
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_unreadable"))?;
 
     // Upstream HTTP verification with NO database transaction open.
     let identity = config
         .client()
-        .verify_account(&token)
+        .verify_account(&token, client::request_deadline())
         .await
         .map_err(map_verify_error)?;
 
@@ -361,7 +409,7 @@ pub async fn connect(
     .await
     .map_err(access::unavailable)?;
 
-    health::record(
+    health::record_change(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
@@ -382,7 +430,7 @@ pub async fn connect(
     .await
     .map_err(access::unavailable)?;
 
-    let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
+    let response = read_connection(&mut tx, Some(&config), &member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -398,7 +446,8 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "DigitalOcean refused the sealed token or lacks account:read", body = ApiError),
+        (status = 409, description = "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed", body = ConflictError),
+        (status = 500, description = "Verification state could not be saved", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
 )]
@@ -406,7 +455,7 @@ pub async fn verify(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, RouteFailure> {
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let stored = {
         let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
@@ -431,11 +480,25 @@ pub async fn verify(
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "digitalocean_token_refused"))?;
 
     // Upstream HTTP verification with NO database transaction open.
-    let identity = match config.client().verify_account(&token).await {
+    let identity = match config
+        .client()
+        .verify_account(&token, client::request_deadline())
+        .await
+    {
         Ok(identity) => identity,
         Err(error) => {
             let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
             access::require_same_member(&mut tx, &state, &headers, &member).await?;
+            if connector_inventory::disconnected_held(
+                &mut tx,
+                &member.workspace_id,
+                Provider::Digitalocean,
+            )
+            .await
+            .map_err(access::unavailable)?
+            {
+                return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+            }
             if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
                 .await
                 .map_err(access::unavailable)?
@@ -450,7 +513,7 @@ pub async fn verify(
                         reason: Some(other.coverage_reason()),
                     },
                 };
-                health::record(
+                health::record_change(
                     &mut tx,
                     &member.workspace_id,
                     Provider::Digitalocean,
@@ -460,27 +523,57 @@ pub async fn verify(
                 .map_err(access::unavailable)?;
             }
             tx.commit().await.map_err(access::unavailable)?;
-            return Err(map_verify_error(error));
+            return Err(map_verify_error(error).into());
         }
     };
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Digitalocean)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+    }
+
+    if identity.target_id != stored.target_id {
+        if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
+            .await
+            .map_err(access::unavailable)?
+        {
+            health::record_change(
+                &mut tx,
+                &member.workspace_id,
+                Provider::Digitalocean,
+                HealthChange {
+                    state: HealthState::Revoked,
+                    reason: None,
+                },
+            )
+            .await
+            .map_err(access::unavailable)?;
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Err(RouteFailure::TargetChanged {
+            stored_target_id: stored.target_id,
+            observed_target_id: identity.target_id,
+        });
+    }
 
     if store::connection_fence_matches(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
         .map_err(access::unavailable)?
     {
-        store::refresh_target(
+        store::refresh_target_name(
             &mut tx,
             &member.workspace_id,
-            &identity.target_id,
+            &stored.target_id,
             &identity.target_name,
             None,
         )
         .await
         .map_err(access::unavailable)?;
-        health::record(
+        health::record_change(
             &mut tx,
             &member.workspace_id,
             Provider::Digitalocean,
@@ -493,7 +586,7 @@ pub async fn verify(
         .map_err(access::unavailable)?;
     }
 
-    let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
+    let response = read_connection(&mut tx, Some(&config), &member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -509,7 +602,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, run already in progress, or connection changed during run", body = ApiError),
+        (status = 409, description = "Connector disconnected, run already in progress, connection changed during run, or token target changed", body = ConflictError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]
@@ -517,7 +610,7 @@ pub async fn run_now(
     State(state): State<AppState>,
     ext: Digitalocean,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, RouteFailure> {
     let (member, config) = admit_before_network(&state, &ext, &headers).await?;
     let run_deadline = deadline();
 
@@ -546,10 +639,10 @@ pub async fn run_now(
     // Perform read-only upstream HTTP collection with NO database transaction open.
     let collected = collect_for_stored(&config, &stored, run_deadline).await;
 
-    let write_outcome: Result<Connection, ApiFailure> = async {
+    let write_outcome: Result<Connection, RouteFailure> = async {
         let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
-        store_collected_run(
+        match store_collected_run(
             &mut tx,
             RunWrite {
                 workspace: &member.workspace_id,
@@ -561,23 +654,37 @@ pub async fn run_now(
             &collected,
         )
         .await
-        .map_err(|err| match err {
-            RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
-            RunError::NotConnected => not_found(),
-            RunError::Superseded => api_error(StatusCode::CONFLICT, "digitalocean_run_superseded"),
-            RunError::ConnectionChanged => {
-                api_error(StatusCode::CONFLICT, "digitalocean_connection_changed")
+        {
+            Ok(_run_id) => {
+                let response = read_connection(&mut tx, Some(&config), &member)
+                    .await
+                    .map_err(access::unavailable)?;
+                tx.commit().await.map_err(access::unavailable)?;
+                Ok(response)
             }
-            RunError::Store => api_error(
+            Err(RunError::TargetChanged { stored, observed }) => {
+                tx.commit().await.map_err(access::unavailable)?;
+                Err(RouteFailure::TargetChanged {
+                    stored_target_id: stored,
+                    observed_target_id: observed,
+                })
+            }
+            Err(RunError::Disconnected) => {
+                Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into())
+            }
+            Err(RunError::NotConnected) => Err(not_found().into()),
+            Err(RunError::Superseded) => {
+                Err(api_error(StatusCode::CONFLICT, "digitalocean_run_superseded").into())
+            }
+            Err(RunError::ConnectionChanged) => {
+                Err(api_error(StatusCode::CONFLICT, "digitalocean_connection_changed").into())
+            }
+            Err(RunError::Store) => Err(api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "digitalocean_run_unavailable",
-            ),
-        })?;
-        let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
-            .await
-            .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
-        Ok(response)
+            )
+            .into()),
+        }
     }
     .await;
 
@@ -655,7 +762,7 @@ pub async fn configure_schedule(
     )
     .await
     .map_err(access::unavailable)?;
-    let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
+    let response = read_connection(&mut tx, Some(&config), &member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -684,45 +791,14 @@ pub async fn disconnect(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&ext, &member.workspace_id).ok_or_else(not_found)?;
 
-    let stored = store::connection(&mut tx, &member.workspace_id, true)
+    let _stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
         .map_err(access::unavailable)?
         .ok_or_else(not_found)?;
-    store::disconnect(&mut tx, &member.workspace_id)
+    disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(access::unavailable)?;
 
-    let resources = vec![stored.target_id];
-    let _ = connector_inventory::store::lock(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Digitalocean,
-        &resources,
-        &member.member_id,
-    )
-    .await
-    .map_err(access::unavailable)?;
-    connector_inventory::store::set_connected(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Digitalocean,
-        false,
-        &member.member_id,
-    )
-    .await
-    .map_err(access::unavailable)?;
-
-    health::record(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Digitalocean,
-        HealthChange {
-            state: HealthState::NotConfigured,
-            reason: None,
-        },
-    )
-    .await
-    .map_err(access::unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -733,7 +809,7 @@ pub async fn disconnect(
     .await
     .map_err(access::unavailable)?;
 
-    let response = read_connection(&mut tx, Some(&config), &member.workspace_id)
+    let response = read_connection(&mut tx, Some(&config), &member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;

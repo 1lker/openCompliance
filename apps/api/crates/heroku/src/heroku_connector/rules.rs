@@ -1,4 +1,4 @@
-//! Pure evaluation of all 28 read-only Heroku compliance rules (IAN-396).
+//! Pure evaluation of all 28 read-only Heroku compliance rules.
 //!
 //! `heroku-config-vars-no-insecure-runtime-flags` is intentionally excluded because reading
 //! runtime config vars requires the privileged `read-protected` OAuth scope. Every rule here runs
@@ -13,7 +13,7 @@ mod platform;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Days, Months, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -27,23 +27,29 @@ use super::client::{
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
-        Observation, Outcome, Provider, RuleIdentity, Target,
+        Observation, Outcome, Provider, RuleIdentity, Target, portable,
     },
     hr_roster,
 };
 
-pub const COLLECTOR_VERSION: &str = "heroku-collector@1";
-pub const TARGET_DEFAULT: &str = "heroku";
+pub(crate) const COLLECTOR_VERSION: &str = "heroku-collector@1";
+pub(crate) const TARGET_DEFAULT: &str = "heroku";
 pub(crate) const SOURCE: &str = "Heroku Platform API v3";
 
+/// Conservative 64-byte workspace ID (the maximum `valid_id` allows), guaranteeing any result
+/// passing `portable::fits(MAX_WORKSPACE_ID, &result)` fits for every valid workspace ID.
+const MAX_WORKSPACE_ID: &str =
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+
 /// Strictly read-only OAuth scopes requested by this connector.
-pub const SCOPE_IDENTITY: &str = "identity";
-pub const SCOPE_READ: &str = "read";
+/// Reference: https://devcenter.heroku.com/articles/oauth
+pub(crate) const SCOPE_IDENTITY: &str = "identity";
+pub(crate) const SCOPE_READ: &str = "read";
 const IDENTITY_AND_READ: &[&str] = &[SCOPE_IDENTITY, SCOPE_READ];
 const READ_ONLY: &[&str] = &[SCOPE_READ];
 
 /// Read-only OAuth scopes and RBAC baseline notes shown on the connection screen and setup docs.
-pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
+pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     (
         SCOPE_IDENTITY,
         "Reads authenticated account identity (GET /account) for connection verification and personal app collaborator baseline.",
@@ -66,25 +72,22 @@ pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Documented Heroku stack lifecycle reference as of 2026-12-02.
-/// Source: https://devcenter.heroku.com/articles/stack
-pub const DOCUMENTED_SUPPORTED_STACKS: &[&str] = &["heroku-22", "heroku-24", "heroku-26", "cnb"];
 /// Stacks whose underlying OS base image is defined by project.toml or Dockerfile and cannot be
 /// verified through `GET /apps` or `GET /stacks`.
 /// Source: https://devcenter.heroku.com/articles/stack
-pub const OPAQUE_IMAGE_STACKS: &[&str] = &["cnb", "container"];
+pub(crate) const OPAQUE_IMAGE_STACKS: &[&str] = &["cnb", "container"];
 /// Deprecated Cedar Private Space TLS cipher features (EOL April 2023).
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub const DEPRECATED_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-legacy", "spaces-strict-tls"];
+pub(crate) const DEPRECATED_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-legacy", "spaces-strict-tls"];
 /// Approved modern Cedar Private Space TLS cipher features.
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub const MODERN_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-modern", "spaces-tls-salesforce"];
+pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-modern", "spaces-tls-salesforce"];
 
 // ============================================================================
-// All 28 RuleIdentity constants (matching tests-heroku.json verbatim)
+// All 28 RuleIdentity constants
 // ============================================================================
 
-pub const ADMINS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
+pub(crate) const ADMINS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
     id: "heroku-admins-mfa-or-sso",
     version: "heroku-admins-mfa-or-sso@1",
     provider: Provider::Heroku,
@@ -95,7 +98,7 @@ pub const ADMINS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
     statement: "Every Heroku Team admin or owner and every Enterprise Account member holding manage or create permission must use multi-factor authentication or SAML SSO.",
 };
 
-pub const ALL_MEMBERS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
+pub(crate) const ALL_MEMBERS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
     id: "heroku-all-members-mfa-or-sso",
     version: "heroku-all-members-mfa-or-sso@1",
     provider: Provider::Heroku,
@@ -106,7 +109,7 @@ pub const ALL_MEMBERS_MFA_OR_SSO: RuleIdentity = RuleIdentity {
     statement: "Every Heroku Team member and Enterprise Account member must use multi-factor authentication or SAML SSO.",
 };
 
-pub const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
+pub(crate) const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
     id: "heroku-leavers-removed",
     version: "heroku-leavers-removed@1",
     provider: Provider::Heroku,
@@ -117,7 +120,7 @@ pub const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
     statement: "Every person recorded as terminated in the workspace HR roster must be removed from all Heroku teams, enterprise accounts, app collaborator lists, and pending invitations within the operator's grace window.",
 };
 
-pub const ADMIN_COUNT_BOUNDED: RuleIdentity = RuleIdentity {
+pub(crate) const ADMIN_COUNT_BOUNDED: RuleIdentity = RuleIdentity {
     id: "heroku-admin-count-bounded",
     version: "heroku-admin-count-bounded@1",
     provider: Provider::Heroku,
@@ -128,7 +131,7 @@ pub const ADMIN_COUNT_BOUNDED: RuleIdentity = RuleIdentity {
     statement: "The number of Heroku Team admins/owners and Enterprise Account managers must remain within the operator's configured minimum and maximum bounds.",
 };
 
-pub const TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
+pub(crate) const TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     id: "heroku-team-default-role-least-privilege",
     version: "heroku-team-default-role-least-privilege@1",
     provider: Provider::Heroku,
@@ -139,7 +142,7 @@ pub const TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members.",
 };
 
-pub const APP_COLLABORATORS_AUTHORIZED: RuleIdentity = RuleIdentity {
+pub(crate) const APP_COLLABORATORS_AUTHORIZED: RuleIdentity = RuleIdentity {
     id: "heroku-app-collaborators-authorized",
     version: "heroku-app-collaborators-authorized@1",
     provider: Provider::Heroku,
@@ -150,7 +153,7 @@ pub const APP_COLLABORATORS_AUTHORIZED: RuleIdentity = RuleIdentity {
     statement: "Every external collaborator on a Heroku app must match the operator's approved collaborator list or allowed collaborator domains.",
 };
 
-pub const SSO_CONFIGURED: RuleIdentity = RuleIdentity {
+pub(crate) const SSO_CONFIGURED: RuleIdentity = RuleIdentity {
     id: "heroku-sso-configured",
     version: "heroku-sso-configured@1",
     provider: Provider::Heroku,
@@ -161,7 +164,7 @@ pub const SSO_CONFIGURED: RuleIdentity = RuleIdentity {
     statement: "Every Heroku Team (or its covering Enterprise Account) must have SAML 2.0 SSO configured with valid, non-expired signing certificates.",
 };
 
-pub const MEMBERS_SSO_FEDERATED: RuleIdentity = RuleIdentity {
+pub(crate) const MEMBERS_SSO_FEDERATED: RuleIdentity = RuleIdentity {
     id: "heroku-members-sso-federated",
     version: "heroku-members-sso-federated@1",
     provider: Provider::Heroku,
@@ -172,7 +175,7 @@ pub const MEMBERS_SSO_FEDERATED: RuleIdentity = RuleIdentity {
     statement: "Every non-exempt member of an SSO-enabled Heroku Team or Enterprise Account must authenticate via SAML federation rather than local password.",
 };
 
-pub const ENTERPRISE_AUDIT_TRAIL_ACTIVE: RuleIdentity = RuleIdentity {
+pub(crate) const ENTERPRISE_AUDIT_TRAIL_ACTIVE: RuleIdentity = RuleIdentity {
     id: "heroku-enterprise-audit-trail-active",
     version: "heroku-enterprise-audit-trail-active@1",
     provider: Provider::Heroku,
@@ -183,7 +186,7 @@ pub const ENTERPRISE_AUDIT_TRAIL_ACTIVE: RuleIdentity = RuleIdentity {
     statement: "Heroku Enterprise Audit Trail must expose valid monthly archives with checksums and respond with daily change events.",
 };
 
-pub const ENTERPRISE_AUDIT_ARCHIVES_RETAINED: RuleIdentity = RuleIdentity {
+pub(crate) const ENTERPRISE_AUDIT_ARCHIVES_RETAINED: RuleIdentity = RuleIdentity {
     id: "heroku-enterprise-audit-archives-retained",
     version: "heroku-enterprise-audit-archives-retained@1",
     provider: Provider::Heroku,
@@ -194,7 +197,7 @@ pub const ENTERPRISE_AUDIT_ARCHIVES_RETAINED: RuleIdentity = RuleIdentity {
     statement: "Heroku Enterprise Audit Trail must retain continuous monthly archives with checksums across the operator's required calendar-month window.",
 };
 
-pub const ENTERPRISE_EMAIL_DOMAINS_RESTRICTED: RuleIdentity = RuleIdentity {
+pub(crate) const ENTERPRISE_EMAIL_DOMAINS_RESTRICTED: RuleIdentity = RuleIdentity {
     id: "heroku-enterprise-email-domains-restricted",
     version: "heroku-enterprise-email-domains-restricted@1",
     provider: Provider::Heroku,
@@ -205,7 +208,7 @@ pub const ENTERPRISE_EMAIL_DOMAINS_RESTRICTED: RuleIdentity = RuleIdentity {
     statement: "Heroku Enterprise Account required_email_domains and non-exempt member emails must be restricted to operator-approved organisational domains.",
 };
 
-pub const TEAM_APPS_LOCKED: RuleIdentity = RuleIdentity {
+pub(crate) const TEAM_APPS_LOCKED: RuleIdentity = RuleIdentity {
     id: "heroku-team-apps-locked",
     version: "heroku-team-apps-locked@1",
     provider: Provider::Heroku,
@@ -216,7 +219,7 @@ pub const TEAM_APPS_LOCKED: RuleIdentity = RuleIdentity {
     statement: "Every active in-scope Heroku Team app must be locked so new team members cannot modify the app without explicit permissions.",
 };
 
-pub const STALE_TEAM_INVITATIONS: RuleIdentity = RuleIdentity {
+pub(crate) const STALE_TEAM_INVITATIONS: RuleIdentity = RuleIdentity {
     id: "heroku-stale-team-invitations",
     version: "heroku-stale-team-invitations@1",
     provider: Provider::Heroku,
@@ -227,7 +230,7 @@ pub const STALE_TEAM_INVITATIONS: RuleIdentity = RuleIdentity {
     statement: "No pending Heroku Team invitation may remain open longer than the operator's maximum allowed invitation age.",
 };
 
-pub const CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED: RuleIdentity = RuleIdentity {
+pub(crate) const CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED: RuleIdentity = RuleIdentity {
     id: "heroku-connector-account-oauth-tokens-scoped-and-rotated",
     version: "heroku-connector-account-oauth-tokens-scoped-and-rotated@1",
     provider: Provider::Heroku,
@@ -238,7 +241,7 @@ pub const CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED: RuleIdentity = RuleIdentity
     statement: "OAuth authorizations on the calling Heroku connector account must hold read-only scopes, stay within the rotation window, and expire when required.",
 };
 
-pub const CONNECTOR_NO_STALE_SSH_KEYS: RuleIdentity = RuleIdentity {
+pub(crate) const CONNECTOR_NO_STALE_SSH_KEYS: RuleIdentity = RuleIdentity {
     id: "heroku-connector-account-no-stale-ssh-keys",
     version: "heroku-connector-account-no-stale-ssh-keys@1",
     provider: Provider::Heroku,
@@ -249,7 +252,7 @@ pub const CONNECTOR_NO_STALE_SSH_KEYS: RuleIdentity = RuleIdentity {
     statement: "The calling Heroku connector account must hold zero SSH keys or only approved fingerprints rotated within the operator's allowed age.",
 };
 
-pub const PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED: RuleIdentity = RuleIdentity {
+pub(crate) const PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-inbound-ruleset-restricted",
     version: "heroku-private-space-inbound-ruleset-restricted@1",
     provider: Provider::Heroku,
@@ -260,7 +263,7 @@ pub const PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED: RuleIdentity = RuleIdentity 
     statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges and forbid 0.0.0.0/0 or ::/0 allow rules.",
 };
 
-pub const PRODUCTION_APPS_IN_PRIVATE_SPACE: RuleIdentity = RuleIdentity {
+pub(crate) const PRODUCTION_APPS_IN_PRIVATE_SPACE: RuleIdentity = RuleIdentity {
     id: "heroku-production-apps-in-private-space",
     version: "heroku-production-apps-in-private-space@1",
     provider: Provider::Heroku,
@@ -271,7 +274,7 @@ pub const PRODUCTION_APPS_IN_PRIVATE_SPACE: RuleIdentity = RuleIdentity {
     statement: "In-scope production Heroku apps must run inside a Private Space (or Shield Private Space when required) rather than the shared Common Runtime.",
 };
 
-pub const INTERNAL_APPS_USE_INTERNAL_ROUTING: RuleIdentity = RuleIdentity {
+pub(crate) const INTERNAL_APPS_USE_INTERNAL_ROUTING: RuleIdentity = RuleIdentity {
     id: "heroku-internal-apps-use-internal-routing",
     version: "heroku-internal-apps-use-internal-routing@1",
     provider: Provider::Heroku,
@@ -282,7 +285,7 @@ pub const INTERNAL_APPS_USE_INTERNAL_ROUTING: RuleIdentity = RuleIdentity {
     statement: "Designated internal-only Heroku apps in Cedar Private Spaces must have Internal Routing enabled with no public router ingress.",
 };
 
-pub const PRIVATE_SPACE_DATA_ADDONS_ISOLATED: RuleIdentity = RuleIdentity {
+pub(crate) const PRIVATE_SPACE_DATA_ADDONS_ISOLATED: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-data-addons-isolated",
     version: "heroku-private-space-data-addons-isolated@1",
     provider: Provider::Heroku,
@@ -293,7 +296,7 @@ pub const PRIVATE_SPACE_DATA_ADDONS_ISOLATED: RuleIdentity = RuleIdentity {
     statement: "Heroku Postgres, Key-Value Store, and Kafka add-ons attached to Private Space apps must run on isolated private-* or shield-* plans.",
 };
 
-pub const CUSTOM_DOMAINS_TLS_ACTIVE: RuleIdentity = RuleIdentity {
+pub(crate) const CUSTOM_DOMAINS_TLS_ACTIVE: RuleIdentity = RuleIdentity {
     id: "heroku-custom-domains-tls-active",
     version: "heroku-custom-domains-tls-active@1",
     provider: Provider::Heroku,
@@ -304,7 +307,7 @@ pub const CUSTOM_DOMAINS_TLS_ACTIVE: RuleIdentity = RuleIdentity {
     statement: "Every non-exempt custom domain on active Heroku apps must have an issued ACM certificate or a valid SNI TLS endpoint.",
 };
 
-pub const SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = RuleIdentity {
+pub(crate) const SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = RuleIdentity {
     id: "heroku-sni-certificates-valid-and-not-expiring",
     version: "heroku-sni-certificates-valid-and-not-expiring@1",
     provider: Provider::Heroku,
@@ -315,7 +318,7 @@ pub const SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = RuleIdentity {
     statement: "Every Heroku SNI TLS certificate must be CA-signed, not self-signed, currently valid, and remain valid past the operator's expiry threshold.",
 };
 
-pub const PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN: RuleIdentity = RuleIdentity {
+pub(crate) const PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-tls-cipher-suite-modern",
     version: "heroku-private-space-tls-cipher-suite-modern@1",
     provider: Provider::Heroku,
@@ -326,7 +329,7 @@ pub const PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN: RuleIdentity = RuleIdentity {
     statement: "Active Cedar Private Space apps must enable spaces-tls-modern or spaces-tls-salesforce and must not enable deprecated TLS cipher features.",
 };
 
-pub const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleIdentity {
+pub(crate) const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleIdentity {
     id: "heroku-postgres-production-tier-rollback-capable",
     version: "heroku-postgres-production-tier-rollback-capable@1",
     provider: Provider::Heroku,
@@ -337,7 +340,7 @@ pub const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleIdentity
     statement: "Every Heroku Postgres add-on attached to a production app must run on a Standard-tier or higher plan supporting Continuous Protection Rollback.",
 };
 
-pub const POSTGRES_HIGH_AVAILABILITY_TIER: RuleIdentity = RuleIdentity {
+pub(crate) const POSTGRES_HIGH_AVAILABILITY_TIER: RuleIdentity = RuleIdentity {
     id: "heroku-postgres-high-availability-tier",
     version: "heroku-postgres-high-availability-tier@1",
     provider: Provider::Heroku,
@@ -348,7 +351,7 @@ pub const POSTGRES_HIGH_AVAILABILITY_TIER: RuleIdentity = RuleIdentity {
     statement: "Production Heroku Postgres databases in HA-enabled workspaces must run on a High Availability multi-AZ failover plan tier.",
 };
 
-pub const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
+pub(crate) const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
     id: "heroku-kvs-persistence-and-ha-tier",
     version: "heroku-kvs-persistence-and-ha-tier@1",
     provider: Provider::Heroku,
@@ -359,7 +362,7 @@ pub const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
     statement: "Non-ephemeral production Heroku Key-Value Store add-ons in HA-enabled workspaces must run on persistent Premium, Private, or Shield plans rather than mini.",
 };
 
-pub const APPS_SUPPORTED_STACK: RuleIdentity = RuleIdentity {
+pub(crate) const APPS_SUPPORTED_STACK: RuleIdentity = RuleIdentity {
     id: "heroku-apps-supported-stack",
     version: "heroku-apps-supported-stack@1",
     provider: Provider::Heroku,
@@ -370,7 +373,7 @@ pub const APPS_SUPPORTED_STACK: RuleIdentity = RuleIdentity {
     statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks.",
 };
 
-pub const APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED: RuleIdentity = RuleIdentity {
+pub(crate) const APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED: RuleIdentity = RuleIdentity {
     id: "heroku-apps-log-drains-configured-and-encrypted",
     version: "heroku-apps-log-drains-configured-and-encrypted@1",
     provider: Provider::Heroku,
@@ -381,7 +384,7 @@ pub const APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED: RuleIdentity = RuleIdentity 
     statement: "Every production Heroku app must forward logs via an encrypted https:// or certificate-verified syslog+tls:// drain (or Fir HTTPS telemetry drain).",
 };
 
-pub const TEAM_ADDON_CONTROLS_ENFORCED: RuleIdentity = RuleIdentity {
+pub(crate) const TEAM_ADDON_CONTROLS_ENFORCED: RuleIdentity = RuleIdentity {
     id: "heroku-team-addon-controls-enforced",
     version: "heroku-team-addon-controls-enforced@1",
     provider: Provider::Heroku,
@@ -480,9 +483,90 @@ fn normalize_ci_list(values: &Option<Vec<String>>) -> Option<Vec<String>> {
     })
 }
 
+/// Whether `days` can be added to and subtracted from `now` without overflowing `chrono::DateTime`
+/// or `chrono::NaiveDate`. Adds no arbitrary cap beyond date-arithmetic computability.
+pub(crate) fn valid_day_span(now: DateTime<Utc>, days: u32) -> bool {
+    let Some(delta) = TimeDelta::try_days(i64::from(days)) else {
+        return false;
+    };
+    let day_count = Days::new(u64::from(days));
+    now.checked_add_signed(delta).is_some()
+        && now.checked_sub_signed(delta).is_some()
+        && now.date_naive().checked_add_days(day_count).is_some()
+        && now.date_naive().checked_sub_days(day_count).is_some()
+}
+
+/// Whether `months` can be subtracted from `now`'s calendar date without overflowing `NaiveDate`.
+/// Adds no arbitrary cap beyond calendar-arithmetic computability.
+pub(crate) fn valid_archive_months(now: DateTime<Utc>, months: u32) -> bool {
+    months == 0
+        || now
+            .date_naive()
+            .checked_sub_months(Months::new(months))
+            .is_some()
+}
+
 impl Parameters {
+    /// Validates every numeric parameter against vendor/RFC bounds and checked date/calendar
+    /// computability at `now`. Returns a static error code naming the offending parameter.
+    pub(crate) fn validate(&self, now: DateTime<Utc>) -> Result<(), &'static str> {
+        // IPv4 CIDR prefix length is 0..=32 per RFC 4632 section 3.1
+        // (https://datatracker.ietf.org/doc/html/rfc4632#section-3.1) and Heroku Trusted IP Ranges
+        // (https://devcenter.heroku.com/articles/private-spaces#trusted-ip-ranges).
+        if self.min_ipv4_prefix_length.is_some_and(|prefix| prefix > 32) {
+            return Err("invalid_min_ipv4_prefix_length");
+        }
+        if self
+            .min_archive_months
+            .is_some_and(|months| !valid_archive_months(now, months))
+        {
+            return Err("invalid_min_archive_months");
+        }
+        if self
+            .leaver_grace_days
+            .is_some_and(|days| !valid_day_span(now, days))
+        {
+            return Err("invalid_leaver_grace_days");
+        }
+        if self
+            .max_pending_invitation_days
+            .is_some_and(|days| !valid_day_span(now, days))
+        {
+            return Err("invalid_max_pending_invitation_days");
+        }
+        if self
+            .max_token_age_days
+            .is_some_and(|days| !valid_day_span(now, days))
+        {
+            return Err("invalid_max_token_age_days");
+        }
+        if self
+            .max_ssh_key_age_days
+            .is_some_and(|days| !valid_day_span(now, days))
+        {
+            return Err("invalid_max_ssh_key_age_days");
+        }
+        if self
+            .min_cert_days_remaining
+            .is_some_and(|days| !valid_day_span(now, days))
+        {
+            return Err("invalid_min_cert_days_remaining");
+        }
+        if let (Some(min), Some(max)) = (self.min_team_admins, self.max_team_admins)
+            && min > max
+        {
+            return Err("invalid_team_admin_bounds");
+        }
+        if let (Some(min), Some(max)) = (self.min_enterprise_managers, self.max_enterprise_managers)
+            && min > max
+        {
+            return Err("invalid_enterprise_manager_bounds");
+        }
+        Ok(())
+    }
+
     /// Returns a normalized copy: every string list trimmed, lowercased, sorted, and deduplicated.
-    pub fn normalized(&self) -> Self {
+    pub(crate) fn normalized(&self) -> Self {
         Self {
             leaver_grace_days: self.leaver_grace_days,
             min_team_admins: self.min_team_admins,
@@ -521,86 +605,76 @@ impl Parameters {
 }
 
 /// Complete, secret-free inputs gathered during one Heroku collection run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuInputs)]
-pub struct Inputs {
-    pub target_id: String,
-    pub target_name: String,
-    pub observed_at: DateTime<Utc>,
-    pub parameters: Parameters,
-    #[schema(required = true)]
-    pub hr_roster: Option<hr_roster::Roster>,
-    #[schema(required = true)]
-    pub hr_roster_provider: Option<Provider>,
-    #[schema(required = true)]
-    pub account: Option<Account>,
-    #[schema(required = true)]
-    pub account_error: Option<SourceError>,
-    pub enterprise_accounts: Vec<EnterpriseAccount>,
-    #[schema(required = true)]
-    pub enterprise_accounts_error: Option<SourceError>,
-    pub enterprise_members: BTreeMap<String, Vec<EnterpriseAccountMember>>,
-    pub enterprise_members_errors: BTreeMap<String, SourceError>,
-    pub enterprise_archives: BTreeMap<String, Vec<AuditArchive>>,
-    pub enterprise_archives_errors: BTreeMap<String, SourceError>,
-    pub enterprise_events: BTreeMap<String, AuditEventsDay>,
-    pub enterprise_events_errors: BTreeMap<String, SourceError>,
-    pub teams: Vec<Team>,
-    #[schema(required = true)]
-    pub teams_error: Option<SourceError>,
-    pub team_members: BTreeMap<String, Vec<TeamMember>>,
-    pub team_members_errors: BTreeMap<String, SourceError>,
-    pub team_preferences: BTreeMap<String, TeamPreferences>,
-    pub team_preferences_errors: BTreeMap<String, SourceError>,
-    pub team_invitations: BTreeMap<String, Vec<TeamInvitation>>,
-    pub team_invitations_errors: BTreeMap<String, SourceError>,
-    pub team_identity_providers: BTreeMap<String, Vec<IdentityProviderDetail>>,
-    pub team_identity_providers_errors: BTreeMap<String, SourceError>,
-    pub team_apps: BTreeMap<String, Vec<TeamApp>>,
-    pub team_apps_errors: BTreeMap<String, SourceError>,
-    pub team_addons: BTreeMap<String, Vec<Addon>>,
-    pub team_addons_errors: BTreeMap<String, SourceError>,
-    pub team_allowed_addon_services: BTreeMap<String, Vec<AllowedAddonService>>,
-    pub team_allowed_addon_services_errors: BTreeMap<String, SourceError>,
-    pub apps: Vec<App>,
-    #[schema(required = true)]
-    pub apps_error: Option<SourceError>,
-    pub app_collaborators: BTreeMap<String, Vec<Collaborator>>,
-    pub app_collaborators_errors: BTreeMap<String, SourceError>,
-    pub app_addons: BTreeMap<String, Vec<Addon>>,
-    pub app_addons_errors: BTreeMap<String, SourceError>,
-    pub app_domains: BTreeMap<String, Vec<Domain>>,
-    pub app_domains_errors: BTreeMap<String, SourceError>,
-    pub app_sni_endpoints: BTreeMap<String, Vec<SniEndpoint>>,
-    pub app_sni_endpoints_errors: BTreeMap<String, SourceError>,
-    pub app_features: BTreeMap<String, Vec<AppFeature>>,
-    pub app_features_errors: BTreeMap<String, SourceError>,
-    pub app_log_drains: BTreeMap<String, Vec<LogDrain>>,
-    pub app_log_drains_errors: BTreeMap<String, SourceError>,
-    pub app_telemetry_drains: BTreeMap<String, Vec<TelemetryDrain>>,
-    pub app_telemetry_drains_errors: BTreeMap<String, SourceError>,
-    pub spaces: Vec<Space>,
-    #[schema(required = true)]
-    pub spaces_error: Option<SourceError>,
-    pub space_inbound_rulesets: BTreeMap<String, InboundRuleset>,
-    pub space_inbound_rulesets_errors: BTreeMap<String, SourceError>,
-    pub space_telemetry_drains: BTreeMap<String, Vec<TelemetryDrain>>,
-    pub space_telemetry_drains_errors: BTreeMap<String, SourceError>,
-    pub stacks: Vec<Stack>,
-    #[schema(required = true)]
-    pub stacks_error: Option<SourceError>,
-    pub oauth_authorizations: Vec<OAuthAuthorization>,
-    #[schema(required = true)]
-    pub oauth_authorizations_error: Option<SourceError>,
-    pub ssh_keys: Vec<SshKey>,
-    #[schema(required = true)]
-    pub ssh_keys_error: Option<SourceError>,
+pub(crate) struct Inputs {
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) observed_at: DateTime<Utc>,
+    pub(crate) parameters: Parameters,
+    pub(crate) hr_roster: Option<hr_roster::Roster>,
+    pub(crate) hr_roster_provider: Option<Provider>,
+    pub(crate) account: Option<Account>,
+    pub(crate) account_error: Option<SourceError>,
+    pub(crate) enterprise_accounts: Vec<EnterpriseAccount>,
+    pub(crate) enterprise_accounts_error: Option<SourceError>,
+    #[serde(default)]
+    pub(crate) enterprise_teams_errors: BTreeMap<String, SourceError>,
+    pub(crate) enterprise_members: BTreeMap<String, Vec<EnterpriseAccountMember>>,
+    pub(crate) enterprise_members_errors: BTreeMap<String, SourceError>,
+    pub(crate) enterprise_archives: BTreeMap<String, Vec<AuditArchive>>,
+    pub(crate) enterprise_archives_errors: BTreeMap<String, SourceError>,
+    pub(crate) enterprise_events: BTreeMap<String, AuditEventsDay>,
+    pub(crate) enterprise_events_errors: BTreeMap<String, SourceError>,
+    pub(crate) teams: Vec<Team>,
+    pub(crate) teams_error: Option<SourceError>,
+    pub(crate) team_members: BTreeMap<String, Vec<TeamMember>>,
+    pub(crate) team_members_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_preferences: BTreeMap<String, TeamPreferences>,
+    pub(crate) team_preferences_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_invitations: BTreeMap<String, Vec<TeamInvitation>>,
+    pub(crate) team_invitations_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_identity_providers: BTreeMap<String, Vec<IdentityProviderDetail>>,
+    pub(crate) team_identity_providers_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_apps: BTreeMap<String, Vec<TeamApp>>,
+    pub(crate) team_apps_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_addons: BTreeMap<String, Vec<Addon>>,
+    pub(crate) team_addons_errors: BTreeMap<String, SourceError>,
+    pub(crate) team_allowed_addon_services: BTreeMap<String, Vec<AllowedAddonService>>,
+    pub(crate) team_allowed_addon_services_errors: BTreeMap<String, SourceError>,
+    pub(crate) apps: Vec<App>,
+    pub(crate) apps_error: Option<SourceError>,
+    pub(crate) app_collaborators: BTreeMap<String, Vec<Collaborator>>,
+    pub(crate) app_collaborators_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_addons: BTreeMap<String, Vec<Addon>>,
+    pub(crate) app_addons_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_domains: BTreeMap<String, Vec<Domain>>,
+    pub(crate) app_domains_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_sni_endpoints: BTreeMap<String, Vec<SniEndpoint>>,
+    pub(crate) app_sni_endpoints_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_features: BTreeMap<String, Vec<AppFeature>>,
+    pub(crate) app_features_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_log_drains: BTreeMap<String, Vec<LogDrain>>,
+    pub(crate) app_log_drains_errors: BTreeMap<String, SourceError>,
+    pub(crate) app_telemetry_drains: BTreeMap<String, Vec<TelemetryDrain>>,
+    pub(crate) app_telemetry_drains_errors: BTreeMap<String, SourceError>,
+    pub(crate) spaces: Vec<Space>,
+    pub(crate) spaces_error: Option<SourceError>,
+    pub(crate) space_inbound_rulesets: BTreeMap<String, InboundRuleset>,
+    pub(crate) space_inbound_rulesets_errors: BTreeMap<String, SourceError>,
+    pub(crate) space_telemetry_drains: BTreeMap<String, Vec<TelemetryDrain>>,
+    pub(crate) space_telemetry_drains_errors: BTreeMap<String, SourceError>,
+    pub(crate) stacks: Vec<Stack>,
+    pub(crate) stacks_error: Option<SourceError>,
+    pub(crate) oauth_authorizations: Vec<OAuthAuthorization>,
+    pub(crate) oauth_authorizations_error: Option<SourceError>,
+    pub(crate) ssh_keys: Vec<SshKey>,
+    pub(crate) ssh_keys_error: Option<SourceError>,
 }
 
 impl Inputs {
     /// Empty inputs anchored at `observed_at`, useful for initializing collection or test fixtures.
-    pub fn empty(observed_at: DateTime<Utc>) -> Self {
+    pub(crate) fn empty(observed_at: DateTime<Utc>) -> Self {
         Self {
             target_id: TARGET_DEFAULT.to_owned(),
             target_name: "Heroku".to_owned(),
@@ -612,6 +686,7 @@ impl Inputs {
             account_error: None,
             enterprise_accounts: Vec::new(),
             enterprise_accounts_error: None,
+            enterprise_teams_errors: BTreeMap::new(),
             enterprise_members: BTreeMap::new(),
             enterprise_members_errors: BTreeMap::new(),
             enterprise_archives: BTreeMap::new(),
@@ -689,28 +764,26 @@ impl From<Outcome> for RuleOutcome {
 }
 
 /// Deterministic summary of one rule inside a run receipt.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuRuleAssessment)]
-pub struct RuleAssessment {
-    pub rule_id: String,
-    pub outcome: RuleOutcome,
-    pub coverage: CoverageState,
-    pub coverage_reasons: Vec<CoverageReason>,
-    pub description: String,
+pub(crate) struct RuleAssessment {
+    pub(crate) rule_id: String,
+    pub(crate) outcome: RuleOutcome,
+    pub(crate) coverage: CoverageState,
+    pub(crate) coverage_reasons: Vec<CoverageReason>,
+    pub(crate) description: String,
 }
 
 /// Offline-replayable receipt storing normalized inputs and all 28 assessments.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = HerokuReceipt)]
-pub struct Receipt {
-    pub inputs: Inputs,
-    pub assessments: Vec<RuleAssessment>,
+pub(crate) struct Receipt {
+    pub(crate) inputs: Inputs,
+    pub(crate) assessments: Vec<RuleAssessment>,
 }
 
 impl Receipt {
-    pub fn new(inputs: Inputs) -> Self {
+    pub(crate) fn new(inputs: Inputs) -> Self {
         let results = evaluate_all(&inputs, inputs.observed_at, inputs.observed_at);
         let assessments = results
             .iter()
@@ -729,7 +802,8 @@ impl Receipt {
     }
 
     /// Recomputes every assessment purely from the stored inputs, without touching the network.
-    pub fn replay(&self) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn replay(&self) -> Self {
         Self::new(self.inputs.clone())
     }
 }
@@ -751,7 +825,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
 }
 
 /// Evaluates all 28 read-only Heroku compliance rules deterministically from `inputs`.
-pub fn evaluate_all(
+pub(crate) fn evaluate_all(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
@@ -931,91 +1005,133 @@ impl<'a> EvalContext<'a> {
         description: impl Into<String>,
     ) -> CheckResult {
         let observations = unique_observations(observations);
-        CheckResult::new(
+        let description = description.into();
+        let result = CheckResult::new(
             self.collection(rule, scope, coverage),
             outcome,
             observations,
-            description.into(),
-        )
+            description,
+        );
+        self.within_export(result)
     }
 
-    /// Returns all active (non-archived) apps from `GET /apps`, enriched with `space.shield` and
-    /// `generation` from `GET /spaces` when omitted on the app payload.
-    pub(crate) fn active_apps(&self) -> Vec<App> {
-        let space_by_id: BTreeMap<&str, &Space> = self
+    /// Trims per-item observations using `portable::fits` binary search for the largest fitting
+    /// prefix with failing rows first and one omitted-count row, matching `google_directory.rs`.
+    fn within_export(&self, result: CheckResult) -> CheckResult {
+        if portable::fits(MAX_WORKSPACE_ID, &result) {
+            return result;
+        }
+        let mut pinned = Vec::new();
+        let mut trimmable = Vec::new();
+        for obs in result.observations() {
+            if obs.key == "summary" {
+                pinned.push(obs.clone());
+            } else {
+                trimmable.push(obs.clone());
+            }
+        }
+        trimmable.sort_by_key(|obs| observation_priority(&obs.key));
+
+        let collection = result.collection().clone();
+        let outcome = result.outcome();
+        let description = result.description().to_owned();
+        let keeping = |kept: usize| {
+            let mut obs = Vec::with_capacity(pinned.len() + kept + 1);
+            obs.extend(pinned.iter().cloned());
+            obs.extend(trimmable.iter().take(kept).cloned());
+            let omitted = trimmable.len().saturating_sub(kept);
+            if omitted > 0 {
+                let noun = if omitted == 1 {
+                    "observation"
+                } else {
+                    "observations"
+                };
+                let verb = if omitted == 1 { "is" } else { "are" };
+                obs.push(self.obs(
+                    "observations-not-listed",
+                    "Not listed",
+                    format!(
+                        "{omitted} additional {noun} {verb} not listed here, so that the record fits in one export."
+                    ),
+                    SOURCE,
+                ));
+            }
+            CheckResult::new(
+                collection.clone(),
+                outcome,
+                unique_observations(obs),
+                description.clone(),
+            )
+        };
+
+        if !portable::fits(MAX_WORKSPACE_ID, &keeping(0)) {
+            let omitted = pinned.len().saturating_add(trimmable.len());
+            let noun = if omitted == 1 {
+                "observation"
+            } else {
+                "observations"
+            };
+            let verb = if omitted == 1 { "is" } else { "are" };
+            return CheckResult::new(
+                collection,
+                outcome,
+                vec![self.obs(
+                    "observations-not-listed",
+                    "Not listed",
+                    format!(
+                        "{omitted} {noun} {verb} not listed here, so that the record fits in one export."
+                    ),
+                    SOURCE,
+                )],
+                description,
+            );
+        }
+
+        let (mut fitting, mut over) = (0usize, trimmable.len());
+        while over - fitting > 1 {
+            let middle = fitting + (over - fitting) / 2;
+            if portable::fits(MAX_WORKSPACE_ID, &keeping(middle)) {
+                fitting = middle;
+            } else {
+                over = middle;
+            }
+        }
+        keeping(fitting)
+    }
+
+    /// Folds non-plan `enterprise_teams_errors` from `GET /enterprise-accounts/{id}/teams` into
+    /// team-dependent rule coverage and observations.
+    pub(crate) fn fold_enterprise_teams_errors(
+        &self,
+        coverage: &mut Coverage,
+        facts: &mut Vec<Observation>,
+        observed_any: bool,
+    ) {
+        let ent_names: BTreeMap<&str, &str> = self
             .inputs
-            .spaces
+            .enterprise_accounts
             .iter()
-            .map(|space| (space.id.as_str(), space))
+            .map(|ent| (ent.id.as_str(), ent.name.as_str()))
             .collect();
-        let space_by_name: BTreeMap<String, &Space> = self
-            .inputs
-            .spaces
-            .iter()
-            .map(|space| (space.name.to_ascii_lowercase(), space))
-            .collect();
-        let mut by_id: BTreeMap<String, App> = BTreeMap::new();
-        for app in &self.inputs.apps {
-            if app.archived_at.is_some() {
+        for (ent_id, &err) in &self.inputs.enterprise_teams_errors {
+            if err == SourceError::PlanNotIncluded {
                 continue;
             }
-            let mut app = app.clone();
-            if let Some(space_ref) = &mut app.space {
-                let matched = space_by_id
-                    .get(space_ref.id.as_str())
-                    .or_else(|| space_by_name.get(&space_ref.name.to_ascii_lowercase()))
-                    .copied();
-                if let Some(space) = matched {
-                    if space_ref.shield.is_none() {
-                        space_ref.shield = Some(space.shield);
-                    }
-                    if app.generation.is_none() {
-                        app.generation = space.generation.clone();
-                    }
-                }
-            }
-            by_id.insert(app.id.clone(), app);
+            *coverage = coverage.clone().and(observed_any, coverage_reason(err));
+            let ent_name = ent_names.get(ent_id.as_str()).copied().unwrap_or(ent_id);
+            facts.push(self.error_obs(
+                format!("gap-ent-teams-{ent_id}"),
+                &format!("GET /enterprise-accounts/{ent_name}/teams"),
+                "Enterprise Account manage permission with OAuth scope read",
+                err,
+            ));
         }
-        // Include active team apps absent from GET /apps so per-team listings still enrich coverage.
-        for team_apps in self.inputs.team_apps.values() {
-            for team_app in team_apps {
-                if team_app.archived_at.is_some() || by_id.contains_key(&team_app.id) {
-                    continue;
-                }
-                let mut space_ref = team_app.space.clone();
-                let mut generation = None;
-                if let Some(sref) = &mut space_ref
-                    && let Some(space) = space_by_id
-                        .get(sref.id.as_str())
-                        .or_else(|| space_by_name.get(&sref.name.to_ascii_lowercase()))
-                        .copied()
-                {
-                    if sref.shield.is_none() {
-                        sref.shield = Some(space.shield);
-                    }
-                    generation = space.generation.clone();
-                }
-                by_id.insert(
-                    team_app.id.clone(),
-                    App {
-                        id: team_app.id.clone(),
-                        name: team_app.name.clone(),
-                        team_id: Some(team_app.team_id.clone()),
-                        team_name: Some(team_app.team_name.clone()),
-                        space: space_ref,
-                        generation,
-                        stack: team_app.stack.clone(),
-                        build_stack: team_app.build_stack.clone(),
-                        acm: None,
-                        internal_routing: team_app.internal_routing,
-                        archived_at: team_app.archived_at,
-                        released_at: None,
-                        region: None,
-                    },
-                );
-            }
-        }
-        by_id.into_values().collect()
+    }
+
+    /// Returns all active (non-archived) apps across `GET /apps` and `GET /teams/{team}/apps`,
+    /// enriched with `space.shield` and `generation` from `GET /spaces`.
+    pub(crate) fn active_apps(&self) -> Vec<App> {
+        active_apps_enriched(self.inputs)
     }
 
     /// Collects all unique add-ons across `app_addons` and `team_addons`, keyed by add-on ID.
@@ -1045,6 +1161,95 @@ impl<'a> EvalContext<'a> {
         list.iter()
             .any(|entry| entry == &id_lc || entry == &name_lc)
     }
+}
+
+/// Observation trimming priority when bounding exports to `portable::MAX_BYTES`:
+/// failing rows first (`0`), coverage gaps/undecided rows next (`1`), passing rows last (`2`).
+fn observation_priority(key: &str) -> u8 {
+    if key.starts_with("fail-") || key.starts_with("leaver-active-") {
+        0
+    } else if key.starts_with("ok-") || key.starts_with("ent-idp-") {
+        2
+    } else {
+        1
+    }
+}
+
+/// Deduplicated union of active (non-archived) apps across `GET /apps` and `GET /teams/{team}/apps`,
+/// enriched with `space.shield` and `generation` from `GET /spaces`.
+pub(crate) fn active_apps_enriched(inputs: &Inputs) -> Vec<App> {
+    let space_by_id: BTreeMap<&str, &Space> = inputs
+        .spaces
+        .iter()
+        .map(|space| (space.id.as_str(), space))
+        .collect();
+    let space_by_name: BTreeMap<String, &Space> = inputs
+        .spaces
+        .iter()
+        .map(|space| (space.name.to_ascii_lowercase(), space))
+        .collect();
+    let mut by_id: BTreeMap<String, App> = BTreeMap::new();
+    for app in &inputs.apps {
+        if app.archived_at.is_some() {
+            continue;
+        }
+        let mut app = app.clone();
+        if let Some(space_ref) = &mut app.space {
+            let matched = space_by_id
+                .get(space_ref.id.as_str())
+                .or_else(|| space_by_name.get(&space_ref.name.to_ascii_lowercase()))
+                .copied();
+            if let Some(space) = matched {
+                if space_ref.shield.is_none() {
+                    space_ref.shield = space.shield;
+                }
+                if app.generation.is_none() {
+                    app.generation = space.generation.clone();
+                }
+            }
+        }
+        by_id.insert(app.id.clone(), app);
+    }
+    // Include active team apps absent from GET /apps so collection and evaluation see one union.
+    for team_apps in inputs.team_apps.values() {
+        for team_app in team_apps {
+            if team_app.archived_at.is_some() || by_id.contains_key(&team_app.id) {
+                continue;
+            }
+            let mut space_ref = team_app.space.clone();
+            let mut generation = None;
+            if let Some(sref) = &mut space_ref
+                && let Some(space) = space_by_id
+                    .get(sref.id.as_str())
+                    .or_else(|| space_by_name.get(&sref.name.to_ascii_lowercase()))
+                    .copied()
+            {
+                if sref.shield.is_none() {
+                    sref.shield = space.shield;
+                }
+                generation = space.generation.clone();
+            }
+            by_id.insert(
+                team_app.id.clone(),
+                App {
+                    id: team_app.id.clone(),
+                    name: team_app.name.clone(),
+                    team_id: Some(team_app.team_id.clone()),
+                    team_name: Some(team_app.team_name.clone()),
+                    space: space_ref,
+                    generation,
+                    stack: team_app.stack.clone(),
+                    build_stack: team_app.build_stack.clone(),
+                    acm: None,
+                    internal_routing: team_app.internal_routing,
+                    archived_at: team_app.archived_at,
+                    released_at: None,
+                    region: None,
+                },
+            );
+        }
+    }
+    by_id.into_values().collect()
 }
 
 /// Ensures every observation has a non-empty, unique key (matching `portable::Bundle::replay`).

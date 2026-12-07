@@ -1,22 +1,30 @@
 //! End-to-end router tests for the Heroku connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeHeroku`. No test calls Heroku.
 
+use std::{path::PathBuf, sync::Arc};
+
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tokio::sync::Notify;
 use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{RULES, Receipt},
-    test_support::{FakeHeroku, Page, TOKEN, northwind_parameters},
+    rules::RULES,
+    test_support::{
+        FakeHeroku, Page, TOKEN, claim_due_and_run_scheduled, northwind_parameters,
+        replay_receipt_outcomes, try_claim_due, verify_receipt_matches_replay, write_token_file,
+    },
 };
 use crate::{
     access::Role,
+    connector_contract::portable,
     test_catalog::tests::{app, database, get, sign_in},
 };
 
@@ -47,9 +55,43 @@ async fn post(app: &Router, path: &str, cookie: Option<&str>, body: Value) -> (S
     (status, value)
 }
 
-fn router_with_heroku(pool: &PgPool, workspace: &str, fake: &FakeHeroku) -> Router {
-    let config = Config::fixture(workspace, fake.origin.clone(), None);
-    app(pool, None).layer(Extension(config))
+async fn export_record(
+    app: &Router,
+    check_id: &str,
+    cookie: &str,
+    workspace: &str,
+) -> (StatusCode, String, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let digest = response
+        .headers()
+        .get("x-content-sha256")
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    (status, digest, bytes.to_vec())
+}
+
+fn router_with_heroku(
+    pool: &PgPool,
+    workspace: &str,
+    fake: &FakeHeroku,
+    token_file: PathBuf,
+) -> (Router, Arc<Config>) {
+    let config = Config::fixture(workspace, fake.origin.clone(), token_file);
+    let router = app(pool, None).layer(Extension(config.clone()));
+    (router, config)
 }
 
 fn unique_workspace(prefix: &str) -> String {
@@ -67,20 +109,16 @@ fn unique_workspace(prefix: &str) -> String {
 async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
     let pool = database().await;
     let fake = FakeHeroku::start_northwind().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(dir.path(), TOKEN);
     let workspace = unique_workspace("ws-heroku-auth");
-    let router = router_with_heroku(&pool, &workspace, &fake);
+    let (router, _) = router_with_heroku(&pool, &workspace, &fake, token_file);
 
     // Unauthenticated -> 401
-    let (status, _) = post(
-        &router,
-        "/api/connectors/heroku/connect",
-        None,
-        json!({"token": TOKEN}),
-    )
-    .await;
+    let (status, _) = post(&router, "/api/connectors/heroku/connect", None, json!({})).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // Reviewer and ControlOwner -> 403 role_not_allowed
+    // Reviewer, Tester, and Participant -> 403 role_not_allowed
     for role in [Role::Reviewer, Role::Tester, Role::Participant] {
         let cookie = sign_in(&pool, &router, &workspace, &format!("u-{role:?}"), role).await;
         let (get_status, get_body) = get(&router, "/api/connectors/heroku", &cookie).await;
@@ -91,7 +129,7 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
             &router,
             "/api/connectors/heroku/connect",
             Some(&cookie),
-            json!({"token": TOKEN}),
+            json!({}),
         )
         .await;
         assert_eq!(post_status, StatusCode::FORBIDDEN, "{post_body}");
@@ -105,7 +143,7 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
         &router,
         "/api/connectors/heroku/connect",
         Some(&other_op),
-        json!({"token": TOKEN}),
+        json!({}),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -113,31 +151,208 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
+async fn heroku_connect_and_schedule_reject_body_token_bad_secret_files_and_out_of_range_params() {
     let pool = database().await;
     let fake = FakeHeroku::start_northwind().await;
-    let workspace = unique_workspace("ws-heroku-flow");
-    let router = router_with_heroku(&pool, &workspace, &fake);
-    let operator = sign_in(&pool, &router, &workspace, "op-heroku", Role::Operator).await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(dir.path(), TOKEN);
+    let workspace = unique_workspace("ws-heroku-val");
+    let (router, _) = router_with_heroku(&pool, &workspace, &fake, token_file.clone());
+    let operator = sign_in(&pool, &router, &workspace, "op-val", Role::Operator).await;
 
-    // 1. Connect with read-only token + parameters
+    // 1. Request body carrying raw `token` is refused (400) and never stored.
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "token": TOKEN }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_request");
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM heroku_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 0);
+
+    // 2. Out-of-range numeric parameters (including u32::MAX) are rejected with 400 naming param.
+    for (params, expected_error) in [
+        (
+            json!({ "minIpv4PrefixLength": 33 }),
+            "invalid_min_ipv4_prefix_length",
+        ),
+        (
+            json!({ "minArchiveMonths": u32::MAX }),
+            "invalid_min_archive_months",
+        ),
+        (
+            json!({ "minCertDaysRemaining": u32::MAX }),
+            "invalid_min_cert_days_remaining",
+        ),
+        (
+            json!({ "leaverGraceDays": u32::MAX }),
+            "invalid_leaver_grace_days",
+        ),
+        (
+            json!({ "maxTokenAgeDays": u32::MAX }),
+            "invalid_max_token_age_days",
+        ),
+    ] {
+        let (status, err_body) = post(
+            &router,
+            "/api/connectors/heroku/connect",
+            Some(&operator),
+            json!({ "parameters": params }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err_body}");
+        assert_eq!(err_body["error"], expected_error, "{err_body}");
+    }
+
+    // 3. Unreadable / missing / non-regular secret files fail connect with 409 heroku_token_unreadable.
+    let missing_router = router_with_heroku(
+        &pool,
+        &workspace,
+        &fake,
+        dir.path().join("missing-heroku-token"),
+    )
+    .0;
+    let (status, body) = post(
+        &missing_router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "heroku_token_unreadable");
+
+    let dir_router = router_with_heroku(&pool, &workspace, &fake, dir.path().to_path_buf()).0;
+    let (status, body) = post(
+        &dir_router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "heroku_token_unreadable");
+
+    let empty_file = dir.path().join("empty-token");
+    std::fs::write(&empty_file, " \n").unwrap();
+    let empty_router = router_with_heroku(&pool, &workspace, &fake, empty_file).0;
+    let (status, body) = post(
+        &empty_router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "heroku_token_unreadable");
+
+    // 4. Connect cleanly via server-side token file, then verify /schedule also rejects u32::MAX.
     let (status, connected) = post(
         &router,
         "/api/connectors/heroku/connect",
         Some(&operator),
-        json!({
-            "token": TOKEN,
-            "parameters": northwind_parameters()
-        }),
+        json!({ "parameters": northwind_parameters() }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{connected}");
+
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/schedule",
+        Some(&operator),
+        json!({
+            "intervalHours": 24,
+            "enabled": true,
+            "parameters": { "minArchiveMonths": u32::MAX }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_min_archive_months");
+
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/schedule",
+        Some(&operator),
+        json!({
+            "intervalHours": 24,
+            "enabled": true,
+            "parameters": { "minIpv4PrefixLength": 33 }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_min_ipv4_prefix_length");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn heroku_connect_verify_run_replay_export_and_both_disconnects() {
+    let pool = database().await;
+    let fake = FakeHeroku::start_northwind().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(dir.path(), TOKEN);
+    let workspace = unique_workspace("ws-heroku-flow");
+    let (router, _) = router_with_heroku(&pool, &workspace, &fake, token_file);
+    let operator = sign_in(&pool, &router, &workspace, "op-heroku", Role::Operator).await;
+
+    // 0. GET before connect includes `access: Member` and `hasTokenFile: true`.
+    let (get_status, initial) = get(&router, "/api/connectors/heroku", &operator).await;
+    assert_eq!(get_status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["configured"], true);
+    assert_eq!(initial["hasTokenFile"], true);
+    assert_eq!(initial["access"]["workspaceId"], workspace);
+    assert_eq!(initial["access"]["role"], "operator");
+
+    // 1. Connect using server-side token file + parameters (no token in body).
+    let (status, connected) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connected}");
+    assert_eq!(connected["access"]["workspaceId"], workspace);
     assert!(
         !connected.to_string().contains(TOKEN),
         "raw token leaked in connect response"
     );
 
-    // Verify token is sealed at rest (raw bytes absent from DB)
+    // Re-calling /connect does not append a duplicate `configured` health event (health::record_change).
+    let health_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_health_events WHERE workspace_id = $1 AND provider = 'heroku'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (reconnect_status, _) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(reconnect_status, StatusCode::OK);
+    let health_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_health_events WHERE workspace_id = $1 AND provider = 'heroku'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(health_after, health_before);
+
+    // Verify token is sealed at rest (raw bytes absent from DB).
     let sealed: Vec<u8> =
         sqlx::query_scalar("SELECT sealed_token FROM heroku_connections WHERE workspace_id = $1")
             .bind(&workspace)
@@ -146,7 +361,7 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
             .unwrap();
     assert!(!sealed.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()));
 
-    // 2. Verify connection
+    // 2. Verify connection.
     let (status, verified) = post(
         &router,
         "/api/connectors/heroku/verify",
@@ -155,9 +370,11 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["health"], "verified");
+    assert_eq!(verified["access"]["workspaceId"], workspace);
     assert!(!verified.to_string().contains(TOKEN));
 
-    // 3. Configure schedule (reject invalid interval, accept valid)
+    // 3. Configure schedule (reject invalid interval, accept valid).
     let (bad_sched, _) = post(
         &router,
         "/api/connectors/heroku/schedule",
@@ -175,8 +392,9 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(ok_sched, StatusCode::OK, "{sched_body}");
+    assert_eq!(sched_body["access"]["workspaceId"], workspace);
 
-    // 4. Run now -> records all 28 checks with offline-replayable receipts and zero secret leakage
+    // 4. Run now -> records all 28 checks with offline-replayable receipts, portable exports, and zero leakage.
     let (run_status, run_body) = post(
         &router,
         "/api/connectors/heroku/runs",
@@ -186,9 +404,11 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await;
     assert!(run_status.is_success(), "{run_status}: {run_body}");
     assert!(!run_body.to_string().contains(TOKEN));
+    assert_eq!(run_body["latestRun"]["complete"], true);
+    assert_eq!(run_body["health"], "verified");
 
-    let records: Vec<(String, String, Value)> = sqlx::query_as(
-        "SELECT r.rule_id, c.status::text, r.record
+    let records: Vec<(String, String, String, Value)> = sqlx::query_as(
+        "SELECT r.check_id, r.rule_id, c.status::text, r.record
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.provider = 'heroku'",
@@ -213,26 +433,46 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
         !receipt_json.to_string().contains(TOKEN),
         "raw token leaked in heroku_runs receipt"
     );
-    let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode Heroku receipt");
-    let replayed = receipt.replay();
-    for (rule_id, status_str, record_json) in &records {
+    assert!(verify_receipt_matches_replay(receipt_json.clone()).unwrap());
+
+    // Tampered receipt must fail offline replay comparison.
+    let mut tampered_receipt = receipt_json.clone();
+    tampered_receipt["assessments"][0]["outcome"] = json!("failed");
+    assert!(!verify_receipt_matches_replay(tampered_receipt).unwrap());
+
+    let replayed = replay_receipt_outcomes(receipt_json).unwrap();
+    for (_, rule_id, status_str, record_json) in &records {
         assert!(
             !record_json.to_string().contains(TOKEN),
             "raw token leaked in record for {rule_id}"
         );
-        let assessment = replayed
-            .assessments
+        let (_, outcome) = replayed
             .iter()
-            .find(|a| a.rule_id == *rule_id)
+            .find(|(id, _)| id == rule_id)
             .unwrap_or_else(|| panic!("missing replayed assessment for {rule_id}"));
         assert_eq!(
-            serde_json::to_value(assessment.outcome).unwrap(),
+            serde_json::to_value(outcome).unwrap(),
             json!(status_str),
             "offline replay mismatch for {rule_id}"
         );
     }
 
-    // 5. Missing permission (403 on Enterprise audit archives) -> InsufficientEvidence naming permission
+    // Export one check via POST /api/checks/{id}/connector-record and verify offline + tamper check.
+    let first_check_id = &records[0].0;
+    let (exp_status, exp_digest, exp_bytes) =
+        export_record(&router, first_check_id, &operator, &workspace).await;
+    assert_eq!(exp_status, StatusCode::OK);
+    let verified_bundle = portable::verify(&exp_bytes[..], &exp_digest, RULES.iter().copied())
+        .expect("portable::verify must succeed on exported Heroku check");
+    assert_eq!(verified_bundle.check_id, *first_check_id);
+
+    let mut tampered_bundle: Value = serde_json::from_slice(&exp_bytes).unwrap();
+    tampered_bundle["record"]["outcome"] = json!("failed");
+    let tampered_bytes = serde_json::to_vec(&tampered_bundle).unwrap();
+    assert!(portable::verify(&tampered_bytes[..], &exp_digest, RULES.iter().copied()).is_err());
+
+    // 5. Missing permission (403 on Enterprise audit archives — elevated tier) keeps run complete &
+    // healthy while recording exact per-check MissingPermission gap.
     fake.set(
         "/enterprise-accounts/ent-nw-1/archives",
         vec![Page::status(
@@ -241,14 +481,16 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
             "Requires Enterprise manage permission",
         )],
     );
-    let (run2_status, _) = post(
+    let (run2_status, run2_body) = post(
         &router,
         "/api/connectors/heroku/runs",
         Some(&operator),
         json!({}),
     )
     .await;
-    assert!(run2_status.is_success());
+    assert!(run2_status.is_success(), "{run2_body}");
+    assert_eq!(run2_body["latestRun"]["complete"], true);
+    assert_eq!(run2_body["health"], "verified");
     let (audit_status, audit_reasons): (String, Vec<String>) = sqlx::query_as(
         "SELECT c.status::text, r.coverage_reasons
          FROM connector_check_records r
@@ -266,7 +508,8 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
         "{audit_reasons:?}"
     );
 
-    // 6. Inventory disconnect stops collection immediately without extra upstream hits
+    // 6. Inventory disconnect deletes sealed token, disables schedule, records NotConfigured health,
+    // stops collection with zero upstream hits, and prevents claim_due from advancing next_due_at.
     let hits_before = fake.hits("/account");
     let (inv_disc, inv_body) = post(
         &router,
@@ -276,6 +519,51 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(inv_disc, StatusCode::OK, "{inv_body}");
+    assert_eq!(inv_body["connector"]["collection"], "disconnected");
+
+    let remaining_after_inv: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM heroku_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining_after_inv, 0);
+    let sched_enabled: bool = sqlx::query_scalar(
+        "SELECT enabled FROM heroku_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!sched_enabled);
+
+    // Force schedule enabled + past-due to prove store::claim_due SQL guard refuses disconnected
+    // workspace and NEVER advances next_due_at.
+    sqlx::query(
+        "UPDATE heroku_check_schedules
+         SET enabled = true, next_due_at = now() - interval '2 hours'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let due_before: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM heroku_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!try_claim_due(&pool, &workspace).await.unwrap());
+    let due_after: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM heroku_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(due_after, due_before);
 
     let (refused_run, refused_body) = post(
         &router,
@@ -299,7 +587,17 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
         "disconnected connector must not call Heroku"
     );
 
-    // 7. Connector disconnect removes sealed secret while keeping recorded checks readable
+    // 7. Reconnect and test connector-native /api/connectors/heroku/disconnect: deletes sealed
+    // secret, disables schedule, updates inventory, and keeps recorded checks readable.
+    let (reconn_status, reconn_body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(reconn_status, StatusCode::OK, "{reconn_body}");
+
     let (disc_status, disc_body) = post(
         &router,
         "/api/connectors/heroku/disconnect",
@@ -308,6 +606,9 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     )
     .await;
     assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+    assert_eq!(disc_body["disconnected"], true);
+    assert_eq!(disc_body["health"], "not_configured");
+    assert_eq!(disc_body["access"]["workspaceId"], workspace);
     let remaining: i64 =
         sqlx::query_scalar("SELECT count(*) FROM heroku_connections WHERE workspace_id = $1")
             .bind(&workspace)
@@ -315,6 +616,16 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
             .await
             .unwrap();
     assert_eq!(remaining, 0);
+
+    let (inv_get_status, inv_list) = get(&router, "/api/connectors/inventory", &operator).await;
+    assert_eq!(inv_get_status, StatusCode::OK);
+    let heroku_inv = inv_list["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "heroku")
+        .expect("heroku in inventory");
+    assert_eq!(heroku_inv["collection"], "disconnected");
 
     let checks_kept: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND provider = 'heroku'",
@@ -324,4 +635,180 @@ async fn heroku_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await
     .unwrap();
     assert!(checks_kept >= RULES.len() as i64);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn heroku_concurrency_verify_disconnect_race_in_progress_409_and_scheduled_run() {
+    let pool = database().await;
+    let fake = FakeHeroku::start_northwind().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(dir.path(), TOKEN);
+    let workspace = unique_workspace("ws-heroku-race");
+    let (router, config) = router_with_heroku(&pool, &workspace, &fake, token_file);
+    let operator = sign_in(&pool, &router, &workspace, "op-race", Role::Operator).await;
+
+    // Connect initially.
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // 1. In-flight POST /verify racing with POST /api/connectors/inventory/heroku/disconnect ->
+    // returns 409 connector_disconnected without writing Verified health.
+    let verify_hit = Arc::new(Notify::new());
+    let verify_release = Arc::new(Notify::new());
+    fake.set_gate("/account", verify_hit.clone(), verify_release.clone());
+
+    let verify_router = router.clone();
+    let verify_cookie = operator.clone();
+    let verify_task = tokio::spawn(async move {
+        post(
+            &verify_router,
+            "/api/connectors/heroku/verify",
+            Some(&verify_cookie),
+            json!({}),
+        )
+        .await
+    });
+    verify_hit.notified().await;
+
+    let (disc_status, disc_body) = post(
+        &router,
+        "/api/connectors/inventory/heroku/disconnect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
+    verify_release.notify_one();
+
+    let (verify_status, verify_body) = verify_task.await.unwrap();
+    assert_eq!(verify_status, StatusCode::CONFLICT, "{verify_body}");
+    assert_eq!(verify_body["error"], "connector_disconnected");
+
+    let latest_health: String = sqlx::query_scalar(
+        "SELECT state FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'heroku'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(latest_health, "not_configured");
+
+    // 2. Reconnect, gate POST /runs in flight, prove concurrent POST /runs returns 409
+    // heroku_run_in_progress, and prove in-flight inventory disconnect makes the first run return
+    // 409 connector_disconnected without recording a heroku_runs row.
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let run_hit = Arc::new(Notify::new());
+    let run_release = Arc::new(Notify::new());
+    fake.set_gate("/teams", run_hit.clone(), run_release.clone());
+
+    let run_router = router.clone();
+    let run_cookie = operator.clone();
+    let run_task = tokio::spawn(async move {
+        post(
+            &run_router,
+            "/api/connectors/heroku/runs",
+            Some(&run_cookie),
+            json!({}),
+        )
+        .await
+    });
+    run_hit.notified().await;
+
+    // Second concurrent run -> 409 heroku_run_in_progress.
+    let (dup_status, dup_body) = post(
+        &router,
+        "/api/connectors/heroku/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(dup_status, StatusCode::CONFLICT, "{dup_body}");
+    assert_eq!(dup_body["error"], "heroku_run_in_progress");
+
+    // Disconnect while first run is in flight -> first run must return 409 connector_disconnected.
+    let (disc2_status, _) = post(
+        &router,
+        "/api/connectors/inventory/heroku/disconnect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(disc2_status, StatusCode::OK);
+    run_release.notify_one();
+
+    let (first_run_status, first_run_body) = run_task.await.unwrap();
+    assert_eq!(first_run_status, StatusCode::CONFLICT, "{first_run_body}");
+    assert_eq!(first_run_body["error"], "connector_disconnected");
+
+    let run_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM heroku_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(run_count, 0);
+
+    // 3. Reconnect, enable schedule, mark due, and execute store::claim_due + run_scheduled_claim.
+    let (status, body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (sched_status, _) = post(
+        &router,
+        "/api/connectors/heroku/schedule",
+        Some(&operator),
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(sched_status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE heroku_check_schedules
+         SET next_due_at = now() - interval '5 minutes'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(claim_due_and_run_scheduled(&pool, &config).await.unwrap());
+    let (trigger, complete): (String, bool) = sqlx::query_as(
+        "SELECT trigger, complete FROM heroku_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(trigger, "scheduled");
+    assert!(complete);
+
+    let next_due: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM heroku_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(next_due > Utc::now());
 }

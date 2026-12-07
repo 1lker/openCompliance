@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 use super::{
     DROPLETS_HAVE_FIREWALL, Evaluation, FIREWALL_NO_OPEN_ADMIN_PORTS,
@@ -12,7 +12,8 @@ use super::{
     PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS,
     PERMS_VPC_ISOLATION, Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, SSH_PORT, SourceError,
-    VPC_CUSTOM_ISOLATION, firewall_ports_cover, is_unrestricted_cidr, obs, parse_ssh_public_key,
+    VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
+    parse_ssh_public_key,
 };
 use crate::connector_contract::{Coverage, CoverageReason, Outcome};
 
@@ -153,7 +154,24 @@ pub(super) fn spaces_keys_rotated(
         };
     };
 
-    let limit = Duration::days(i64::from(max_days));
+    let Some(limit) = checked_days(max_days) else {
+        observations.push(obs(
+            "param-max-spaces-key-age-days",
+            "Out-of-range parameter: maxSpacesKeyAgeDays",
+            format!("maxSpacesKeyAgeDays={max_days} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: SPACES_KEYS_ROTATED,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.spaces_keys.len(),
+            failing_count: 0,
+            observations,
+            description: format!("maxSpacesKeyAgeDays={max_days} is out of representable range."),
+        };
+    };
     let mut failing = 0_usize;
     let mut missing_timestamp = false;
 
@@ -483,22 +501,24 @@ pub(super) fn log_export_configured(
         !inputs.insights_log_destinations.is_empty() || !inputs.insights_log_policies.is_empty();
     let monitoring_provisioned = !inputs.monitoring_sinks.is_empty();
     let app_provisioned = app_log_dest_count > 0;
+    let any_provisioned = insights_provisioned || monitoring_provisioned || app_provisioned;
 
-    if !insights_provisioned && !monitoring_provisioned && !app_provisioned {
-        let mut recorded_err = false;
-        for err in [
-            inputs.monitoring_sinks_error,
-            inputs.apps_error,
-            inputs.insights_log_export_error,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if !matches!(err, SourceError::NotSupported) {
-                coverage = coverage.and(false, err.coverage_reason());
-                recorded_err = true;
-            }
+    let mut recorded_err = false;
+    for err in [
+        inputs.monitoring_sinks_error,
+        inputs.apps_error,
+        inputs.insights_log_export_error,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !matches!(err, SourceError::NotSupported) {
+            coverage = coverage.and(any_provisioned, err.coverage_reason());
+            recorded_err = true;
         }
+    }
+
+    if !any_provisioned {
         if !recorded_err {
             coverage = coverage.and(false, CoverageReason::OutOfLicence);
             observations.push(obs(
@@ -526,19 +546,41 @@ pub(super) fn log_export_configured(
 
     let mut failing = 0_usize;
     let mut has_passing_path = false;
+    let mut has_undetermined_path = false;
 
     // 1. Insights OTLP/HTTP log export
+    // Delivery status enum per DO OpenAPI v2 (`log_export_destination.status.delivery_status`):
+    // DELIVERY_STATUS_ACTIVE | DELIVERY_STATUS_ERROR | DELIVERY_STATUS_PENDING |
+    // DELIVERY_STATUS_STALE | DELIVERY_STATUS_DISABLED | DELIVERY_STATUS_UNSPECIFIED.
+    // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
     if insights_provisioned {
-        let enabled_dests: BTreeSet<&str> = inputs
+        let active_dests: BTreeSet<&str> = inputs
             .insights_log_destinations
             .iter()
-            .filter(|d| d.enabled)
+            .filter(|d| d.enabled && d.status.trim().eq_ignore_ascii_case("DELIVERY_STATUS_ACTIVE"))
+            .map(|d| d.uuid.as_str())
+            .collect();
+        let pending_dests: BTreeSet<&str> = inputs
+            .insights_log_destinations
+            .iter()
+            .filter(|d| {
+                d.enabled
+                    && matches!(
+                        d.status.trim().to_ascii_uppercase().as_str(),
+                        "" | "DELIVERY_STATUS_PENDING" | "DELIVERY_STATUS_UNSPECIFIED"
+                    )
+            })
             .map(|d| d.uuid.as_str())
             .collect();
         let active_policies: Vec<&super::InsightsLogPolicy> = inputs
             .insights_log_policies
             .iter()
-            .filter(|p| p.enabled && enabled_dests.contains(p.destination_uuid.as_str()))
+            .filter(|p| p.enabled && active_dests.contains(p.destination_uuid.as_str()))
+            .collect();
+        let pending_policies: Vec<&super::InsightsLogPolicy> = inputs
+            .insights_log_policies
+            .iter()
+            .filter(|p| p.enabled && pending_dests.contains(p.destination_uuid.as_str()))
             .collect();
 
         let in_scope_regions = params.in_scope_regions.as_deref().filter(|r| !r.is_empty());
@@ -550,6 +592,16 @@ pub(super) fn log_export_configured(
             }),
             None => !active_policies.is_empty(),
         };
+        let insights_pending_only = !insights_ok
+            && match in_scope_regions {
+                Some(regions) => regions.iter().all(|region| {
+                    active_policies
+                        .iter()
+                        .chain(pending_policies.iter())
+                        .any(|p| p.region.trim().eq_ignore_ascii_case(region))
+                }),
+                None => !pending_policies.is_empty(),
+            };
 
         if insights_ok {
             has_passing_path = true;
@@ -557,8 +609,21 @@ pub(super) fn log_export_configured(
                 "insights-log-export",
                 "Insights log export",
                 format!(
-                    "{} active policy/destination pair(s) enabled covering in-scope regions — PASS.",
+                    "{} active policy/destination pair(s) with DELIVERY_STATUS_ACTIVE covering in-scope regions — PASS.",
                     active_policies.len()
+                ),
+                "GET /v2/insights/log-export/policies",
+                observed_at,
+            ));
+        } else if insights_pending_only {
+            has_undetermined_path = true;
+            observations.push(obs(
+                "insights-log-export",
+                "Insights log export",
+                format!(
+                    "Insights log export is provisioned ({} destinations, {} policies) but delivery_status is pending/unspecified — insufficientEvidence.",
+                    inputs.insights_log_destinations.len(),
+                    inputs.insights_log_policies.len()
                 ),
                 "GET /v2/insights/log-export/policies",
                 observed_at,
@@ -569,7 +634,7 @@ pub(super) fn log_export_configured(
                 "insights-log-export",
                 "Insights log export",
                 format!(
-                    "Insights log export is provisioned ({} destinations, {} policies) but disabled or missing enabled coverage for in-scope regions — FAIL.",
+                    "Insights log export is provisioned ({} destinations, {} policies) but disabled, unhealthy delivery_status, or missing active coverage for in-scope regions — FAIL.",
                     inputs.insights_log_destinations.len(),
                     inputs.insights_log_policies.len()
                 ),
@@ -583,11 +648,12 @@ pub(super) fn log_export_configured(
     if monitoring_provisioned {
         match params.min_log_retention_days {
             None => {
+                has_undetermined_path = true;
                 observations.push(obs(
                     "monitoring-sinks-param",
                     "Monitoring OpenSearch sinks retention parameter missing",
                     format!(
-                        "{} Monitoring log sink(s) configured, but minLogRetentionDays is not set.",
+                        "{} Monitoring log sink(s) configured, but minLogRetentionDays is not set — insufficientEvidence.",
                         inputs.monitoring_sinks.len()
                     ),
                     "GET /v2/monitoring/sinks",
@@ -596,12 +662,15 @@ pub(super) fn log_export_configured(
             }
             Some(min_days) => {
                 let mut sink_failed = false;
+                let mut unknown_retention = false;
                 for sink in &inputs.monitoring_sinks {
                     let retention = sink.retention_days;
                     let below = retention.is_some_and(|days| days < min_days);
                     if below {
                         sink_failed = true;
                         failing = failing.saturating_add(1);
+                    } else if retention.is_none() {
+                        unknown_retention = true;
                     }
                     observations.push(obs(
                         format!("monitoring-sink-{}", sink.id),
@@ -616,19 +685,16 @@ pub(super) fn log_export_configured(
                             } else if retention.is_some() {
                                 "PASS"
                             } else {
-                                "retention_days omitted"
+                                "insufficientEvidence: retention_days omitted"
                             }
                         ),
                         "GET /v2/monitoring/sinks",
                         observed_at,
                     ));
                 }
-                if !sink_failed
-                    && inputs
-                        .monitoring_sinks
-                        .iter()
-                        .any(|s| s.retention_days.is_some_and(|d| d >= min_days))
-                {
+                if unknown_retention {
+                    has_undetermined_path = true;
+                } else if !sink_failed {
                     has_passing_path = true;
                 }
             }
@@ -656,6 +722,8 @@ pub(super) fn log_export_configured(
 
     let evaluated = if failing > 0 {
         Outcome::Failed
+    } else if has_undetermined_path {
+        Outcome::InsufficientEvidence
     } else if has_passing_path {
         Outcome::Passed
     } else {
@@ -772,30 +840,45 @@ pub(super) fn microvm_tokens_expire(
                             observed_at,
                         ));
                     }
-                    Some(max_days) => {
-                        let exceeds = lifetime > Duration::days(i64::from(max_days));
-                        if exceeds {
-                            failing = failing.saturating_add(1);
+                    Some(max_days) => match checked_days(max_days) {
+                        None => {
+                            missing_param = true;
+                            observations.push(obs(
+                                format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
+                                format!("MicroVM token {}", token.name),
+                                format!(
+                                    "micro_vm_id={}, id={} — insufficientEvidence: maxMicrovmTokenLifetimeDays={max_days} out of range.",
+                                    token.micro_vm_id, token.id
+                                ),
+                                "GET /v2/microvms/{microvm_id}/access_tokens",
+                                observed_at,
+                            ));
                         }
-                        observations.push(obs(
-                            format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
-                            format!("MicroVM token {}", token.name),
-                            format!(
-                                "micro_vm_id={}, id={}, lifetime={}d (limit {}d) — {}.",
-                                token.micro_vm_id,
-                                token.id,
-                                lifetime_days,
-                                max_days,
-                                if exceeds {
-                                    "FAIL: exceeds limit"
-                                } else {
-                                    "PASS"
-                                }
-                            ),
-                            "GET /v2/microvms/{microvm_id}/access_tokens",
-                            observed_at,
-                        ));
-                    }
+                        Some(limit) => {
+                            let exceeds = lifetime > limit;
+                            if exceeds {
+                                failing = failing.saturating_add(1);
+                            }
+                            observations.push(obs(
+                                format!("microvm-token-{}-{}", token.micro_vm_id, token.id),
+                                format!("MicroVM token {}", token.name),
+                                format!(
+                                    "micro_vm_id={}, id={}, lifetime={}d (limit {}d) — {}.",
+                                    token.micro_vm_id,
+                                    token.id,
+                                    lifetime_days,
+                                    max_days,
+                                    if exceeds {
+                                        "FAIL: exceeds limit"
+                                    } else {
+                                        "PASS"
+                                    }
+                                ),
+                                "GET /v2/microvms/{microvm_id}/access_tokens",
+                                observed_at,
+                            ));
+                        }
+                    },
                 }
             }
         }
@@ -1234,6 +1317,50 @@ pub(super) fn vpc_custom_isolation(
 
     let mut evaluated_members = 0_usize;
     let mut failing = 0_usize;
+    let mut saw_droplet_member = false;
+    let mut saw_db_member = false;
+    let mut saw_doks_member = false;
+
+    // `GET /v2/vpcs/{vpc_id}/members` returns `{ name, urn, created_at }` without `tags`
+    // (DO OpenAPI v2 `components.schemas.vpc_member`: https://docs.digitalocean.com/reference/api/reference/openapi.json).
+    // Resolve tags from both enriched member tags and collected Droplet/Database/DOKS lists.
+    let member_has_prod_tag = |member: &super::VpcMember| -> bool {
+        if member
+            .tags
+            .iter()
+            .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
+        {
+            return true;
+        }
+        let urn = member.urn.trim();
+        if let Some(id_str) = urn.strip_prefix("do:droplet:") {
+            id_str.parse::<u64>().ok().is_some_and(|id| {
+                inputs.droplets.iter().any(|d| {
+                    d.id == id
+                        && d.tags
+                            .iter()
+                            .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
+                })
+            })
+        } else if let Some(id) = urn.strip_prefix("do:dbaas:") {
+            inputs.databases.iter().any(|db| {
+                db.id.eq_ignore_ascii_case(id)
+                    && db
+                        .tags
+                        .iter()
+                        .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
+            })
+        } else if let Some(id) = urn.strip_prefix("do:kubernetes:") {
+            inputs.doks_clusters.iter().any(|c| {
+                c.id.eq_ignore_ascii_case(id)
+                    && c.tags
+                        .iter()
+                        .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
+            })
+        } else {
+            false
+        }
+    };
 
     for vpc in &inputs.vpcs {
         if !in_scope_regions.is_empty()
@@ -1241,15 +1368,20 @@ pub(super) fn vpc_custom_isolation(
         {
             continue;
         }
+        for member in &vpc.members {
+            let urn = member.urn.trim();
+            if urn.starts_with("do:droplet:") {
+                saw_droplet_member = true;
+            } else if urn.starts_with("do:dbaas:") {
+                saw_db_member = true;
+            } else if urn.starts_with("do:kubernetes:") {
+                saw_doks_member = true;
+            }
+        }
         let matching_members: Vec<&super::VpcMember> = vpc
             .members
             .iter()
-            .filter(|m| {
-                prod_tags.is_empty()
-                    || m.tags
-                        .iter()
-                        .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
-            })
+            .filter(|m| prod_tags.is_empty() || member_has_prod_tag(m))
             .collect();
         evaluated_members = evaluated_members.saturating_add(matching_members.len());
         let in_default = vpc.is_default && !matching_members.is_empty();
@@ -1274,6 +1406,48 @@ pub(super) fn vpc_custom_isolation(
             "GET /v2/vpcs",
             observed_at,
         ));
+    }
+
+    // When `productionTags` filters members, record coverage gaps if any underlying resource
+    // listing needed to resolve member tags failed.
+    if !prod_tags.is_empty() {
+        for (needed, err, key, label, source, scopes) in [
+            (
+                saw_droplet_member,
+                inputs.droplets_error,
+                "vpc-droplets-tags-error",
+                "Droplet tag enrichment error",
+                "GET /v2/droplets",
+                &["droplet:read"][..],
+            ),
+            (
+                saw_db_member,
+                inputs.databases_error,
+                "vpc-databases-tags-error",
+                "Database tag enrichment error",
+                "GET /v2/databases",
+                &["database:read"][..],
+            ),
+            (
+                saw_doks_member,
+                inputs.doks_error,
+                "vpc-doks-tags-error",
+                "DOKS tag enrichment error",
+                "GET /v2/kubernetes/clusters",
+                &["kubernetes:read"][..],
+            ),
+        ] {
+            if needed && let Some(err) = err {
+                coverage = coverage.and(observed_any, err.coverage_reason());
+                observations.push(obs(
+                    key,
+                    label,
+                    err.describe(scopes),
+                    source,
+                    observed_at,
+                ));
+            }
+        }
     }
 
     let evaluated = if failing > 0 {
@@ -1339,26 +1513,54 @@ pub(super) fn lb_https_and_redirect(
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
 
+    // DO OpenAPI v2 (`components.schemas.load_balancer`) defaults `type` to `REGIONAL` and
+    // `network` to `EXTERNAL`, with `forwarding_rules[].entry_protocol` in
+    // `http|https|http2|http3|tcp|udp`.
+    // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
     for lb in &inputs.load_balancers {
         let external = lb.network.trim().is_empty() || lb.network.eq_ignore_ascii_case("EXTERNAL");
-        let http_lb = lb.lb_type.eq_ignore_ascii_case("REGIONAL")
-            || lb.lb_type.eq_ignore_ascii_case("GLOBAL");
-        if !external || !http_lb || exempt.contains(lb.id.trim().to_ascii_lowercase().as_str()) {
+        let effective_type = if lb.lb_type.trim().is_empty() {
+            "REGIONAL"
+        } else {
+            lb.lb_type.trim()
+        };
+        let http_capable_lb = effective_type.eq_ignore_ascii_case("REGIONAL")
+            || effective_type.eq_ignore_ascii_case("GLOBAL");
+        if !external
+            || !http_capable_lb
+            || exempt.contains(lb.id.trim().to_ascii_lowercase().as_str())
+        {
+            continue;
+        }
+        let http_family_rules: Vec<&super::LbForwardingRule> = lb
+            .forwarding_rules
+            .iter()
+            .filter(|r| {
+                r.entry_protocol.trim().eq_ignore_ascii_case("http")
+                    || is_https_protocol(&r.entry_protocol)
+            })
+            .collect();
+        // Pure TCP/UDP regional load balancers have no HTTP/HTTPS listeners to enforce HTTPS on.
+        if http_family_rules.is_empty() {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
-        let has_https = lb.forwarding_rules.iter().any(|r| {
+        let https_rules: Vec<&super::LbForwardingRule> = http_family_rules
+            .iter()
+            .copied()
+            .filter(|r| is_https_protocol(&r.entry_protocol))
+            .collect();
+        let has_https = !https_rules.is_empty();
+        let all_https_configured = https_rules.iter().all(|r| {
             r.tls_passthrough
-                || (is_https_protocol(&r.entry_protocol)
-                    && r.certificate_id
-                        .as_deref()
-                        .is_some_and(|c| !c.trim().is_empty()))
+                || r.certificate_id
+                    .as_deref()
+                    .is_some_and(|c| !c.trim().is_empty())
         });
-        let has_http = lb
-            .forwarding_rules
+        let has_http = http_family_rules
             .iter()
             .any(|r| r.entry_protocol.trim().eq_ignore_ascii_case("http"));
-        let ok = has_https && (!has_http || lb.redirect_http_to_https);
+        let ok = has_https && all_https_configured && (!has_http || lb.redirect_http_to_https);
         if !ok {
             failing = failing.saturating_add(1);
         }
@@ -1366,17 +1568,18 @@ pub(super) fn lb_https_and_redirect(
             format!("lb-{}", lb.id),
             format!("Load Balancer {}", lb.name),
             format!(
-                "id={}, type={}, network={}, has_tls={}, has_http={}, redirect_http_to_https={} — {}.",
+                "id={}, type={}, network={}, has_tls={}, all_https_configured={}, has_http={}, redirect_http_to_https={} — {}.",
                 lb.id,
-                lb.lb_type,
+                effective_type,
                 lb.network,
                 has_https,
+                all_https_configured,
                 has_http,
                 lb.redirect_http_to_https,
                 if ok {
                     "PASS"
                 } else {
-                    "FAIL: missing TLS listener or HTTP-to-HTTPS redirect"
+                    "FAIL: missing TLS listener, unconfigured HTTPS listener, or HTTP-to-HTTPS redirect"
                 }
             ),
             "GET /v2/load_balancers",

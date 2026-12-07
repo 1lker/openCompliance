@@ -66,7 +66,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: ORG_AUDIT_LOGS_ACTIVE,
         resource_scope: "Organization audit log stream for a Scale or Enterprise Render organization.",
-        how_to_fix: "On Scale or Enterprise organizations, have an Org Owner create a dedicated read-only Organization Audit log API key under Organization Settings -> Audit Logs -> Audit Log API Keys, configure orgId and orgAuditToken on the Render connection, and set orgAuditLogLookbackDays within 90 days.",
+        how_to_fix: "On Scale or Enterprise organizations, have an Org Owner create a dedicated read-only Organization Audit log API key under Organization Settings -> Audit Logs -> Audit Log API Keys, configure OPEN_COMPLIANCE_RENDER_ORG_ID and OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE on the server, and set orgAuditLogLookbackDays within 90 days.",
         versions: &[RuleVersion {
             version: ORG_AUDIT_LOGS_ACTIVE.version,
             checks: "Queries GET /v1/organizations/{orgId}/audit-logs using the configured Organization Audit log API key across orgAuditLogLookbackDays to verify organization-level governance audit logging is active.",

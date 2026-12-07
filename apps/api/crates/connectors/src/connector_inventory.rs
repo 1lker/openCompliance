@@ -287,6 +287,9 @@ pub struct Bootstrap {
     /// Whether a secret directory is configured, so a reference can be rotated.
     pub rotatable: bool,
     pub secret_problem: Option<SecretProblem>,
+    /// Whether the provider has an active stored connection (always true for deployment-only
+    /// providers; false for workspace-connected providers before `/connect` or after disconnect).
+    pub has_connection: bool,
 }
 
 /// GitHub owner and repository names compare case-insensitively, as GitHub treats them.
@@ -335,7 +338,14 @@ pub async fn describe(
             .filter(|_| matches!(health, Health::Degraded | Health::Failing));
         (health, reason)
     };
-    let connected = disconnected.is_none();
+    let connected = disconnected.is_none() && bootstrap.has_connection;
+    let collection = if disconnected.is_some() {
+        CollectionState::Disconnected
+    } else if bootstrap.has_connection {
+        CollectionState::Connected
+    } else {
+        CollectionState::NotConfigured
+    };
     let collected_resource = bootstrap
         .collected
         .as_ref()
@@ -349,11 +359,7 @@ pub async fn describe(
             .is_none_or(|collected| collected.selected);
     Ok(Connector {
         provider,
-        collection: if connected {
-            CollectionState::Connected
-        } else {
-            CollectionState::Disconnected
-        },
+        collection,
         health,
         health_reason,
         resources,

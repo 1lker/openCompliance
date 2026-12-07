@@ -20,17 +20,19 @@ use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     Config, TOKEN_FILE_SETTING, TokenSeal, WORKSPACE_SETTING,
-    client::{AccessToken, DigitaloceanClient},
+    client::{AccessToken, DigitaloceanClient, request_deadline},
     rules::*,
     test_support::{
-        CANARY_APP_ENV_VALUE, CANARY_DB_PASSWORD, FakeDigitalocean, Page, TOKEN,
-        dsa_ssh_public_key, full_parameters, passing_inputs, rsa_ssh_public_key, token_file,
+        CANARY_APP_ENV_VALUE, CANARY_DB_PASSWORD, CANARY_MONITORING_PASSWORD, FakeDigitalocean,
+        Page, TOKEN, dsa_ssh_public_key, full_parameters, passing_inputs, rsa_ssh_public_key,
+        token_file,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, CoverageState, Outcome, Provider, RuleIdentity, portable,
+        CoverageReason, CoverageState, Outcome, Provider, RuleIdentity, health::HealthState,
+        portable,
     },
     server_secret::EncryptionSecret,
 };
@@ -38,7 +40,7 @@ use crate::{
 fn eval(rule: RuleIdentity, inputs: &Inputs) -> crate::connector_contract::CheckResult {
     let finished = inputs.observed_at;
     let started = finished - Duration::seconds(2);
-    evaluate_one(rule, inputs, started, finished)
+    evaluate_one("northwind", rule, inputs, started, finished)
 }
 
 fn assert_replayable(result: &crate::connector_contract::CheckResult) {
@@ -159,7 +161,7 @@ fn all_32_rules_pass_and_replay_offline_on_compliant_fixture() {
     let decoded: Receipt = serde_json::from_str(&encoded).expect("deserialize receipt");
     assert_eq!(decoded.replay(), decoded);
 
-    let results = evaluate_all(&inputs, now - Duration::seconds(5), now);
+    let results = evaluate_all("northwind", &inputs, now - Duration::seconds(5), now);
     assert_eq!(results.len(), 32);
     for (res, assessment) in results.iter().zip(receipt.assessments.iter()) {
         assert_eq!(
@@ -1271,6 +1273,7 @@ fn rule_31_cspm_recent_scan_completed_and_basic_plan_gate() {
     free_only.cspm_settings = Some(CspmSettings {
         has_basic_tier_coverage: false,
         basic_covered_workloads: 0,
+        basic_covered_tags: 0,
         suppressions_count: 0,
     });
     let res = eval(CSPM_RECENT_SCAN_COMPLETED, &free_only);
@@ -1331,6 +1334,7 @@ fn rule_32_cspm_no_critical_high_findings() {
     free_tier.cspm_settings = Some(CspmSettings {
         has_basic_tier_coverage: false,
         basic_covered_workloads: 0,
+        basic_covered_tags: 0,
         suppressions_count: 0,
     });
     assert_eq!(
@@ -1394,7 +1398,8 @@ async fn end_to_end_collect_redacts_all_secrets_and_never_calls_secret_value_end
     // Verify Debug/Display redaction on token, seal, and config
     let secret = EncryptionSecret::from_bytes(&[42; 32]);
     let seal = TokenSeal::new(&secret);
-    let cfg = Config::fixture("northwind", fake.origin.clone(), None);
+    let (_pat_dir, pat_path) = token_file();
+    let cfg = Config::fixture("northwind", fake.origin.clone(), pat_path);
     tracing::info!(?token, %token, ?seal, ?cfg, "testing redaction");
     assert_eq!(format!("{token:?}"), "AccessToken(..)");
     assert_eq!(format!("{token}"), "AccessToken(..)");
@@ -1414,21 +1419,24 @@ async fn end_to_end_collect_redacts_all_secrets_and_never_calls_secret_value_end
     let inputs = client
         .collect(
             &token,
-            "fallback",
-            "Fallback",
+            "team-northwind-1",
+            "Northwind",
             full_parameters(),
             Instant::now() + std::time::Duration::from_secs(30),
         )
         .await;
     let finished = Utc::now().max(inputs.observed_at);
 
-    // Confirm GET /v2/security/secrets/{secret} was NEVER requested
+    // Confirm GET /v2/security/secrets/{secret} and unused DOKS /upgrades were NEVER requested
     assert_eq!(fake.hits("/v2/security/secrets/stripe-api-key"), 0);
+    assert_eq!(fake.hits("/v2/kubernetes/clusters/doks-prod-1/upgrades"), 0);
     assert_eq!(fake.hits("/v2/security/secrets?per_page=200&page=1"), 1);
+    assert_eq!(inputs.secrets_metadata[0].version, "3");
+    assert_eq!(inputs.vpcs[0].members[0].tags, vec!["prod".to_owned()]);
 
     let receipt = Receipt::new(inputs.clone());
     assert_eq!(receipt.replay(), receipt);
-    let results = evaluate_all(&inputs, started, finished);
+    let results = evaluate_all("northwind", &inputs, started, finished);
     assert_eq!(results.len(), 32);
     for result in &results {
         assert_eq!(
@@ -1449,6 +1457,7 @@ async fn end_to_end_collect_redacts_all_secrets_and_never_calls_secret_value_end
         TOKEN,
         CANARY_APP_ENV_VALUE,
         CANARY_DB_PASSWORD,
+        CANARY_MONITORING_PASSWORD,
         "must-never-be-stored",
         "secret-pass",
     ] {
@@ -1470,7 +1479,9 @@ async fn end_to_end_collect_redacts_all_secrets_and_never_calls_secret_value_end
 #[tokio::test]
 async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
     let fake = FakeDigitalocean::start().await;
-    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let client = DigitaloceanClient::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(std::time::Duration::from_millis(5));
     let token = AccessToken::parse(TOKEN).unwrap();
 
     // Multi-page firewalls across 2 pages, with first request returning 429 + Retry-After: 0
@@ -1516,7 +1527,7 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
         }))],
     );
 
-    // Token-based multi-page Insights destinations
+    // Token-based multi-page Insights destinations (also exercises clearing page_token on has_more_pages)
     fake.set(
         "/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=1",
         vec![Page::ok(json!({
@@ -1525,7 +1536,7 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
                 "name": "Dest 1",
                 "endpoint": "https://logs1.northwind.example/otlp",
                 "enabled": true,
-                "status": "ACTIVE"
+                "status": { "delivery_status": "DELIVERY_STATUS_ACTIVE" }
             }],
             "pagination": { "next_page_token": "tok-page-2" }
         }))],
@@ -1538,9 +1549,22 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
                 "name": "Dest 2",
                 "endpoint": "https://logs2.northwind.example/otlp",
                 "enabled": true,
-                "status": "ACTIVE"
+                "status": { "delivery_status": "DELIVERY_STATUS_ACTIVE" }
             }],
-            "pagination": {}
+            "pagination": { "page": 1, "pages": 2 }
+        }))],
+    );
+    fake.set(
+        "/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=2",
+        vec![Page::ok(json!({
+            "destinations": [{
+                "uuid": "dest-siem-2",
+                "name": "Dest 3",
+                "endpoint": "https://logs3.northwind.example/otlp",
+                "enabled": true,
+                "status": { "delivery_status": "DELIVERY_STATUS_ACTIVE" }
+            }],
+            "pagination": { "page": 2, "pages": 2 }
         }))],
     );
 
@@ -1557,7 +1581,11 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
     assert_eq!(inputs.firewalls_error, None);
     assert_eq!(fake.hits("/v2/firewalls?per_page=200&page=1"), 2);
     assert_eq!(fake.hits("/v2/firewalls?per_page=200&page=2"), 1);
-    assert_eq!(inputs.insights_log_destinations.len(), 2);
+    assert_eq!(inputs.insights_log_destinations.len(), 3);
+    assert_eq!(
+        fake.hits("/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=2"),
+        1
+    );
     assert_eq!(
         eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &inputs).outcome(),
         Outcome::Failed
@@ -1609,10 +1637,10 @@ async fn error_classification_distinguishes_401_403_402_and_revoked_token() {
     let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
     let token = AccessToken::parse(TOKEN).unwrap();
 
-    // 401 on revoked token -> Authentication (never MissingScope/PermissionDenied)
+    // 401 on revoked token -> Authentication (never MissingScope/PermissionDenied) and Revoked with reason: None
     fake.revoke();
     assert_eq!(
-        client.verify_account(&token).await,
+        client.verify_account(&token, request_deadline()).await,
         Err(SourceError::Authentication)
     );
     let revoked_inputs = client
@@ -1628,10 +1656,10 @@ async fn error_classification_distinguishes_401_403_402_and_revoked_token() {
         revoked_inputs.firewalls_error,
         Some(SourceError::Authentication)
     );
-    assert_eq!(
-        revoked_inputs.health().state,
-        crate::connector_contract::health::HealthState::Revoked
-    );
+    assert!(!revoked_inputs.observed_any());
+    let revoked_health = revoked_inputs.health();
+    assert_eq!(revoked_health.state, HealthState::Revoked);
+    assert_eq!(revoked_health.reason, None);
 
     // Fresh server with 402 plan gate on MicroVMs and 403 permission denied on certificates
     let fake2 = FakeDigitalocean::start().await;
@@ -1664,6 +1692,8 @@ async fn error_classification_distinguishes_401_403_402_and_revoked_token() {
         inputs2.certificates_error,
         Some(SourceError::PermissionDenied)
     );
+    assert!(!inputs2.is_minimal_starting_scope());
+    assert_eq!(inputs2.health().state, HealthState::Degraded);
 }
 
 #[test]
@@ -1695,22 +1725,69 @@ fn token_parser_and_config_loader_enforce_security_boundaries() {
     // Missing shared OIDC refused
     assert!(Config::load_with(&private_policy, false, &ws_only, make_secret).is_err());
 
-    // Missing encryption secret refused
-    assert!(Config::load_with(&private_policy, true, &ws_only, || Ok(None)).is_err());
+    // Missing OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE refused (319-1)
+    let missing_file_err = Config::load_with(&private_policy, true, &ws_only, make_secret)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_file_err.contains("OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE"));
 
-    // Demo workspace name refused
-    let demo_ws = |key: &str| (key == WORKSPACE_SETTING).then(|| "demo".to_owned());
-    assert!(Config::load_with(&private_policy, true, &demo_ws, make_secret).is_err());
+    // Missing file path on disk refused
+    let missing_disk = |key: &str| match key {
+        WORKSPACE_SETTING => Some("northwind".to_owned()),
+        TOKEN_FILE_SETTING => Some("/nonexistent/digitalocean-pat-file".to_owned()),
+        _ => None,
+    };
+    let unreadable_err = Config::load_with(&private_policy, true, &missing_disk, make_secret)
+        .unwrap_err()
+        .to_string();
+    assert!(unreadable_err.contains("could not be read"));
 
-    // Valid without token file
-    let cfg = Config::load_with(&private_policy, true, &ws_only, make_secret)
-        .unwrap()
-        .unwrap();
-    assert_eq!(cfg.workspace(), "northwind");
-    assert!(!cfg.has_token_file());
-    assert!(!cfg.secret_reference_label().is_empty());
+    // Non-regular file (directory) refused
+    let dir = tempfile::tempdir().expect("temp dir");
+    let dir_str = dir.path().to_str().unwrap().to_owned();
+    let dir_lookup = |key: &str| match key {
+        WORKSPACE_SETTING => Some("northwind".to_owned()),
+        TOKEN_FILE_SETTING => Some(dir_str.clone()),
+        _ => None,
+    };
+    let non_reg_err = Config::load_with(&private_policy, true, &dir_lookup, make_secret)
+        .unwrap_err()
+        .to_string();
+    assert!(non_reg_err.contains("regular file"));
 
-    // Valid with token file
+    // Symlink refused
+    #[cfg(unix)]
+    {
+        let (_tdir, target) = token_file();
+        let link = dir.path().join("pat-link");
+        std::os::unix::fs::symlink(&target, &link).expect("create symlink");
+        let link_str = link.to_str().unwrap().to_owned();
+        let link_lookup = |key: &str| match key {
+            WORKSPACE_SETTING => Some("northwind".to_owned()),
+            TOKEN_FILE_SETTING => Some(link_str.clone()),
+            _ => None,
+        };
+        let sym_err = Config::load_with(&private_policy, true, &link_lookup, make_secret)
+            .unwrap_err()
+            .to_string();
+        assert!(sym_err.contains("regular file"));
+    }
+
+    // Invalid credential content refused
+    let bad_pat = dir.path().join("bad-pat");
+    std::fs::write(&bad_pat, "not-a-valid-do-pat\n").expect("write bad pat");
+    let bad_str = bad_pat.to_str().unwrap().to_owned();
+    let bad_lookup = |key: &str| match key {
+        WORKSPACE_SETTING => Some("northwind".to_owned()),
+        TOKEN_FILE_SETTING => Some(bad_str.clone()),
+        _ => None,
+    };
+    let bad_err = Config::load_with(&private_policy, true, &bad_lookup, make_secret)
+        .unwrap_err()
+        .to_string();
+    assert!(bad_err.contains("valid credential"));
+
+    // Valid token file + missing encryption secret refused
     let (_dir, path) = token_file();
     let path_str = path.to_str().unwrap().to_owned();
     let with_file = |key: &str| match key {
@@ -1718,9 +1795,739 @@ fn token_parser_and_config_loader_enforce_security_boundaries() {
         TOKEN_FILE_SETTING => Some(path_str.clone()),
         _ => None,
     };
+    assert!(Config::load_with(&private_policy, true, &with_file, || Ok(None)).is_err());
+
+    // Demo workspace name refused
+    let demo_ws = |key: &str| match key {
+        WORKSPACE_SETTING => Some("demo".to_owned()),
+        TOKEN_FILE_SETTING => Some(path_str.clone()),
+        _ => None,
+    };
+    assert!(Config::load_with(&private_policy, true, &demo_ws, make_secret).is_err());
+
+    // Valid configuration with regular readable token file
     let cfg_file = Config::load_with(&private_policy, true, &with_file, make_secret)
         .unwrap()
         .unwrap();
-    assert!(cfg_file.has_token_file());
-    assert_eq!(cfg_file.secret_reference_label(), path_str);
+    assert_eq!(cfg_file.workspace(), "northwind");
+    assert_eq!(cfg_file.secret_reference().reference(), path_str);
+}
+
+// ============================================================================
+// 4. Regression tests for PR #319 review findings
+// ============================================================================
+
+#[tokio::test]
+async fn rate_limit_retry_after_u64_max_and_zero_storm_do_not_panic_or_spin() {
+    let fake = FakeDigitalocean::start().await;
+    let client = DigitaloceanClient::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(std::time::Duration::from_millis(5));
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    // Retry-After: u64::MAX must never panic on Instant arithmetic and must immediately return RateLimited
+    fake.set(
+        "/v2/account",
+        vec![
+            Page::status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "id": "too_many_requests", "message": "Rate limit exceeded." }),
+            )
+            .header("Retry-After", &u64::MAX.to_string()),
+        ],
+    );
+    let err = client
+        .verify_account(&token, Instant::now() + std::time::Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    assert_eq!(err, SourceError::RateLimited);
+    assert_eq!(fake.hits("/v2/account"), 1);
+
+    // Retry-After: 0 storm must stop at existing retry bound (1 initial + 3 retries = 4 hits)
+    let fake2 = FakeDigitalocean::start().await;
+    let client2 = DigitaloceanClient::new(fake2.origin.clone())
+        .unwrap()
+        .with_backoff_unit(std::time::Duration::from_millis(5));
+    fake2.set(
+        "/v2/account",
+        vec![
+            Page::status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "id": "too_many_requests", "message": "Rate limit exceeded." }),
+            )
+            .header("Retry-After", "0"),
+        ],
+    );
+    let err2 = client2
+        .verify_account(&token, Instant::now() + std::time::Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    assert_eq!(err2, SourceError::RateLimited);
+    assert_eq!(fake2.hits("/v2/account"), 4);
+}
+
+#[test]
+fn numeric_parameter_bounds_reject_u32_max_and_replay_never_panics() {
+    let now = Utc::now();
+    assert!(full_parameters().validate(now).is_ok());
+
+    let cases: &[(&str, fn(&mut Parameters))] = &[
+        ("invalid_maxSpacesKeyAgeDays", |p| {
+            p.max_spaces_key_age_days = Some(u32::MAX);
+        }),
+        ("invalid_minRsaKeyBits", |p| {
+            p.min_rsa_key_bits = Some(u32::MAX);
+        }),
+        ("invalid_minRsaKeyBits", |p| {
+            p.min_rsa_key_bits = Some(0);
+        }),
+        ("invalid_minLogRetentionDays", |p| {
+            p.min_log_retention_days = Some(u32::MAX);
+        }),
+        ("invalid_maxMicrovmTokenLifetimeDays", |p| {
+            p.max_microvm_token_lifetime_days = Some(u32::MAX);
+        }),
+        ("invalid_eolWarningDays", |p| {
+            p.eol_warning_days = Some(u32::MAX);
+        }),
+        ("invalid_maxBackupAgeHours", |p| {
+            p.max_backup_age_hours = Some(u32::MAX);
+        }),
+        ("invalid_minCertificateValidityDays", |p| {
+            p.min_certificate_validity_days = Some(u32::MAX);
+        }),
+        ("invalid_maxDropletBackupAgeDays", |p| {
+            p.max_droplet_backup_age_days = Some(u32::MAX);
+        }),
+        ("invalid_maxVolumeSnapshotAgeDays", |p| {
+            p.max_volume_snapshot_age_days = Some(u32::MAX);
+        }),
+        ("invalid_maxSecretAgeDays", |p| {
+            p.max_secret_age_days = Some(u32::MAX);
+        }),
+        ("invalid_maxScanAgeDays", |p| {
+            p.max_scan_age_days = Some(u32::MAX);
+        }),
+        ("invalid_maxFindingAgeDays", |p| {
+            p.max_finding_age_days = Some(u32::MAX);
+        }),
+    ];
+
+    for &(expected_err, mutate) in cases {
+        let mut params = full_parameters();
+        mutate(&mut params);
+        assert_eq!(params.validate(now), Err(expected_err));
+    }
+
+    // Stored/replayed receipt with u32::MAX in EVERY numeric parameter must never panic
+    let mut extreme = passing_inputs(now);
+    extreme.parameters.max_spaces_key_age_days = Some(u32::MAX);
+    extreme.parameters.min_rsa_key_bits = Some(u32::MAX);
+    extreme.parameters.min_log_retention_days = Some(u32::MAX);
+    extreme.parameters.max_microvm_token_lifetime_days = Some(u32::MAX);
+    extreme.parameters.eol_warning_days = Some(u32::MAX);
+    extreme.parameters.max_backup_age_hours = Some(u32::MAX);
+    extreme.parameters.min_certificate_validity_days = Some(u32::MAX);
+    extreme.parameters.max_droplet_backup_age_days = Some(u32::MAX);
+    extreme.parameters.max_volume_snapshot_age_days = Some(u32::MAX);
+    extreme.parameters.max_secret_age_days = Some(u32::MAX);
+    extreme.parameters.max_scan_age_days = Some(u32::MAX);
+    extreme.parameters.max_finding_age_days = Some(u32::MAX);
+
+    let receipt = Receipt::new(extreme.clone());
+    assert_eq!(receipt.replay(), receipt);
+    let results = evaluate_all("northwind", &extreme, now - Duration::seconds(2), now);
+    assert_eq!(results.len(), 32);
+    for r in &results {
+        assert_replayable(r);
+    }
+    assert_eq!(
+        eval(DATABASE_SUPPORTED_VERSION, &extreme).outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        eval(CERTIFICATES_VALID_AND_NOT_EXPIRING, &extreme).outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        eval(DATABASE_BACKUPS_PRESENT, &extreme).outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn collect_refuses_target_mismatch_without_calling_other_endpoints() {
+    let fake = FakeDigitalocean::start().await;
+    fake.set_target("team-foreign-99", "Foreign Team");
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    let inputs = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(10),
+        )
+        .await;
+    assert_eq!(inputs.target_id, "team-northwind-1");
+    assert_eq!(
+        inputs.target_mismatch,
+        Some(TargetMismatch {
+            stored_target_id: "team-northwind-1".to_owned(),
+            observed_target_id: "team-foreign-99".to_owned(),
+        })
+    );
+    assert!(!inputs.observed_any());
+    assert_eq!(inputs.health().state, HealthState::Revoked);
+    assert_eq!(inputs.health().reason, None);
+    assert_eq!(fake.hits("/v2/firewalls?per_page=200&page=1"), 0);
+    assert_eq!(fake.hits("/v2/droplets?per_page=200&page=1"), 0);
+}
+
+#[tokio::test]
+async fn nullable_json_arrays_deserialize_and_missing_required_wrappers_fail_closed() {
+    let fake = FakeDigitalocean::start().await;
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    // Nullable arrays on firewalls, databases, volumes, droplets must deserialize as empty Vec
+    fake.set(
+        "/v2/firewalls?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "firewalls": [{
+                "id": "fw-nulls",
+                "name": "null-arrays-fw",
+                "status": "succeeded",
+                "droplet_ids": null,
+                "tags": null,
+                "inbound_rules": null
+            }],
+            "meta": { "total": 1 }
+        }))],
+    );
+    fake.set(
+        "/v2/databases",
+        vec![Page::ok(json!({
+            "databases": [{
+                "id": "db-nulls",
+                "name": "db-null-tags",
+                "engine": "pg",
+                "version": "16",
+                "tags": null
+            }]
+        }))],
+    );
+    fake.set(
+        "/v2/databases/db-nulls/firewall",
+        vec![Page::ok(json!({ "rules": null }))],
+    );
+    fake.set(
+        "/v2/databases/db-nulls/config",
+        vec![Page::ok(json!({ "config": {} }))],
+    );
+    fake.set(
+        "/v2/databases/db-nulls/backups",
+        vec![Page::ok(json!({ "backups": null }))],
+    );
+    fake.set(
+        "/v2/databases/db-nulls/logsink",
+        vec![Page::ok(json!({ "sinks": null }))],
+    );
+    fake.set(
+        "/v2/volumes?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "volumes": [{
+                "id": "vol-nulls",
+                "name": "vol-null",
+                "size_gigabytes": 50,
+                "droplet_ids": null,
+                "tags": null
+            }],
+            "meta": { "total": 1 }
+        }))],
+    );
+
+    // Missing required wrappers must fail closed with InvalidResponse
+    fake.set(
+        "/v2/monitoring/alerts?per_page=200&page=1",
+        vec![Page::ok(json!({ "meta": { "total": 0 } }))],
+    );
+    fake.set(
+        "/v2/insights/alert-rules?per_page=200&page=1",
+        vec![Page::ok(json!({}))],
+    );
+
+    let inputs = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(inputs.firewalls_error, None);
+    assert_eq!(inputs.firewalls.len(), 1);
+    assert!(inputs.firewalls[0].droplet_ids.is_empty());
+    assert!(inputs.firewalls[0].tags.is_empty());
+    assert!(inputs.firewalls[0].inbound_rules.is_empty());
+    assert_eq!(inputs.databases_error, None);
+    assert!(inputs.databases[0].tags.is_empty());
+    assert_eq!(inputs.volumes_error, None);
+    assert!(inputs.volumes[0].droplet_ids.is_empty());
+    assert!(inputs.volumes[0].tags.is_empty());
+    assert_eq!(
+        inputs.monitoring_alerts_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs.insights_alert_rules_error,
+        Some(SourceError::InvalidResponse)
+    );
+}
+
+#[test]
+fn large_population_and_cspm_urns_trim_to_portable_fits_with_failing_rows_first() {
+    let now = Utc::now();
+
+    // 1. Large Droplet population (5,000 droplets: 5 failing + 4,995 passing)
+    let mut inputs = passing_inputs(now);
+    inputs.droplets.clear();
+    inputs.firewalls[0].droplet_ids.clear();
+    for i in 1..=5_000_u64 {
+        let protected = i > 5;
+        if protected {
+            inputs.firewalls[0].droplet_ids.push(i);
+        }
+        inputs.droplets.push(Droplet {
+            id: i,
+            name: format!("prod-web-node-with-long-descriptive-hostname-{i:05}"),
+            status: "active".to_owned(),
+            region: "nyc3".to_owned(),
+            created_at: Some(now - Duration::days(10)),
+            tags: vec![],
+            features: vec!["monitoring".to_owned()],
+            has_public_ipv4: true,
+            has_public_ipv6: false,
+            latest_backup_at: None,
+        });
+    }
+    let result = eval(DROPLETS_HAVE_FIREWALL, &inputs);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(
+        portable::fits("northwind", &result),
+        "trimmed droplet result must fit within portable::MAX_BYTES"
+    );
+    assert_replayable(&result);
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|o| o.key == "items-not-listed"),
+        "expected omitted-count observation"
+    );
+    // All 5 failing droplets must be retained ahead of passing droplets
+    for failing_id in 1..=5 {
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|o| o.key == format!("droplet-{failing_id}")),
+            "failing droplet-{failing_id} must be prioritized first"
+        );
+    }
+
+    // 2. Single CSPM finding with 25,000 affected_resource_urns (exceeds MAX_BYTES)
+    let mut cspm = passing_inputs(now);
+    let urns: Vec<String> = (0..25_000)
+        .map(|i| format!("do:droplet:resource-identifier-{i:08}-northwind-production"))
+        .collect();
+    cspm.cspm_critical_high_findings = vec![CspmFinding {
+        uuid: "find-huge".to_owned(),
+        rule_uuid: "rule-huge".to_owned(),
+        name: "Massive finding".to_owned(),
+        severity: "CRITICAL".to_owned(),
+        affected_resources_count: 25_000,
+        found_at: Some(now - Duration::days(1)),
+        suppressed: false,
+        affected_resource_urns: urns,
+    }];
+    let cspm_res = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &cspm);
+    assert_eq!(cspm_res.outcome(), Outcome::Failed);
+    assert!(
+        portable::fits("northwind", &cspm_res),
+        "trimmed CSPM finding must fit within portable::MAX_BYTES"
+    );
+    assert_replayable(&cspm_res);
+    let finding_obs = cspm_res
+        .observations()
+        .iter()
+        .find(|o| o.key == "cspm-finding-find-huge")
+        .expect("finding observation must be retained with truncated URN list");
+    assert!(finding_obs.detail.contains("omitted)"));
+}
+
+#[tokio::test]
+async fn minimal_starting_scope_with_zero_firewalls_observes_any_and_stays_verified() {
+    let fake = FakeDigitalocean::start().await;
+    fake.set_minimal_starting_scope(json!([]));
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    let inputs = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert!(inputs.firewalls.is_empty());
+    assert_eq!(inputs.firewalls_error, None);
+    assert!(inputs.observed_any());
+    assert!(inputs.is_minimal_starting_scope());
+    assert_eq!(inputs.health().state, HealthState::Verified);
+    assert_eq!(inputs.health().reason, None);
+    assert_eq!(
+        eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &inputs).outcome(),
+        Outcome::Passed
+    );
+    assert_missing_scope_names(&eval(SPACES_KEYS_LEAST_PRIVILEGE, &inputs), "spaces_key:read");
+}
+
+#[tokio::test]
+async fn rule_edge_cases_319_8_9_32_33_34_behave_per_do_openapi() {
+    let now = Utc::now();
+
+    // 319-8 + 319-33: Insights delivery_status error/pending, unknown retention_days, surface errors
+    let mut log_err = passing_inputs(now);
+    log_err.insights_log_destinations[0].status = "DELIVERY_STATUS_ERROR".to_owned();
+    assert_eq!(
+        eval(LOG_EXPORT_CONFIGURED, &log_err).outcome(),
+        Outcome::Failed
+    );
+
+    let mut log_pending = passing_inputs(now);
+    log_pending.monitoring_sinks.clear();
+    log_pending.apps[0].log_destinations.clear();
+    log_pending.insights_log_destinations[0].status = "DELIVERY_STATUS_PENDING".to_owned();
+    assert_eq!(
+        eval(LOG_EXPORT_CONFIGURED, &log_pending).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut log_unknown_ret = passing_inputs(now);
+    log_unknown_ret.monitoring_sinks.push(MonitoringSink {
+        id: "sink-unknown".to_owned(),
+        name: "unknown-ret".to_owned(),
+        destination_type: "opensearch_ext".to_owned(),
+        retention_days: None,
+        resource_urns: vec![],
+    });
+    assert_eq!(
+        eval(LOG_EXPORT_CONFIGURED, &log_unknown_ret).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut log_surface_err = passing_inputs(now);
+    log_surface_err.apps_error = Some(SourceError::PermissionDenied);
+    let log_surface_res = eval(LOG_EXPORT_CONFIGURED, &log_surface_err);
+    assert_eq!(log_surface_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        log_surface_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+
+    // 319-33: rsyslog_tls: None fails closed as InsufficientEvidence
+    let mut rsyslog_none = passing_inputs(now);
+    rsyslog_none.databases[0].logsinks.as_mut().unwrap()[0].rsyslog_tls = None;
+    assert_eq!(
+        eval(DATABASE_LOGSINK_AND_AUDIT_LOGGING, &rsyslog_none).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 319-33: database_supported_version checks options[engine].versions when EOL is None
+    let mut db_ver = passing_inputs(now);
+    db_ver.databases[0].version_end_of_life = None;
+    db_ver.database_options.clear();
+    db_ver.databases[0].version = "16".to_owned();
+    assert_eq!(
+        eval(DATABASE_SUPPORTED_VERSION, &db_ver).outcome(),
+        Outcome::Passed
+    );
+    db_ver.databases[0].version = "12".to_owned();
+    assert_eq!(
+        eval(DATABASE_SUPPORTED_VERSION, &db_ver).outcome(),
+        Outcome::Failed
+    );
+    db_ver.database_supported_versions.clear();
+    assert_eq!(
+        eval(DATABASE_SUPPORTED_VERSION, &db_ver).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 319-9: VPC custom isolation records missing-scope gap when droplets list failed
+    let mut vpc_gap = passing_inputs(now);
+    vpc_gap.vpcs[0].members[0].tags.clear();
+    vpc_gap.droplets.clear();
+    vpc_gap.droplets_error = Some(SourceError::PermissionDenied);
+    let vpc_res = eval(VPC_CUSTOM_ISOLATION, &vpc_gap);
+    assert_eq!(vpc_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        vpc_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+
+    // 319-34: LB defaults empty type to REGIONAL, skips pure TCP/UDP, checks every HTTPS listener
+    let mut lb_inputs = passing_inputs(now);
+    lb_inputs.load_balancers = vec![LoadBalancer {
+        id: "lb-empty-type".to_owned(),
+        name: "default-regional".to_owned(),
+        lb_type: String::new(),
+        network: String::new(),
+        status: "active".to_owned(),
+        redirect_http_to_https: false,
+        tls_cipher_policy: None,
+        forwarding_rules: vec![LbForwardingRule {
+            entry_protocol: "http".to_owned(),
+            entry_port: 80,
+            target_protocol: "http".to_owned(),
+            target_port: 8080,
+            certificate_id: None,
+            tls_passthrough: false,
+        }],
+    }];
+    assert_eq!(
+        eval(LB_HTTPS_AND_REDIRECT, &lb_inputs).outcome(),
+        Outcome::Failed
+    );
+    // Pure TCP/UDP regional LB is skipped
+    lb_inputs.load_balancers[0].forwarding_rules = vec![LbForwardingRule {
+        entry_protocol: "tcp".to_owned(),
+        entry_port: 9000,
+        target_protocol: "tcp".to_owned(),
+        target_port: 9000,
+        certificate_id: None,
+        tls_passthrough: false,
+    }];
+    assert_eq!(
+        eval(LB_HTTPS_AND_REDIRECT, &lb_inputs).outcome(),
+        Outcome::Passed
+    );
+    // Second HTTPS rule without cert or tls_passthrough MUST fail
+    lb_inputs.load_balancers[0].forwarding_rules = vec![
+        LbForwardingRule {
+            entry_protocol: "https".to_owned(),
+            entry_port: 443,
+            target_protocol: "http".to_owned(),
+            target_port: 8080,
+            certificate_id: Some("cert-1".to_owned()),
+            tls_passthrough: false,
+        },
+        LbForwardingRule {
+            entry_protocol: "https".to_owned(),
+            entry_port: 8443,
+            target_protocol: "http".to_owned(),
+            target_port: 8080,
+            certificate_id: None,
+            tls_passthrough: false,
+        },
+    ];
+    assert_eq!(
+        eval(LB_HTTPS_AND_REDIRECT, &lb_inputs).outcome(),
+        Outcome::Failed
+    );
+
+    // 319-34: requireEnhancedThreatControl applies ONLY to apps with custom domains
+    let mut app_inputs = passing_inputs(now);
+    app_inputs.parameters.require_enhanced_threat_control = Some(true);
+    app_inputs.apps[0].enhanced_threat_control_enabled = false;
+    app_inputs.apps[0].domains = vec![AppDomain {
+        domain: "northwind-starter.ondigitalocean.app".to_owned(),
+        domain_type: "DEFAULT".to_owned(),
+        minimum_tls_version: Some("1.3".to_owned()),
+        phase: "ACTIVE".to_owned(),
+        certificate_expires_at: Some(now + Duration::days(60)),
+    }];
+    assert_eq!(
+        eval(APP_PLATFORM_TLS_AND_THREAT_CONTROL, &app_inputs).outcome(),
+        Outcome::Passed
+    );
+    app_inputs.apps[0].domains.clear(); // worker-only app
+    assert_eq!(
+        eval(APP_PLATFORM_TLS_AND_THREAT_CONTROL, &app_inputs).outcome(),
+        Outcome::Passed
+    );
+
+    // 319-34: cspm_settings_error does NOT degrade coverage when requireBasicWorkloadCoverage is disabled
+    let mut cspm_err = passing_inputs(now);
+    cspm_err.parameters.require_basic_workload_coverage = Some(false);
+    cspm_err.cspm_settings = None;
+    cspm_err.cspm_settings_error = Some(SourceError::Unavailable);
+    assert_eq!(
+        eval(CSPM_RECENT_SCAN_COMPLETED, &cspm_err).outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &cspm_err).outcome(),
+        Outcome::Passed
+    );
+
+    // 319-32 + 319-34 HTTP check: settings.suppressions.meta.total, case-insensitive tier_coverage,
+    // and /v2/security/scans error surfaced during IN_PROGRESS
+    let fake = FakeDigitalocean::start().await;
+    fake.set(
+        "/v2/security/settings",
+        vec![Page::ok(json!({
+            "settings": {
+                "suppressions": {
+                    "resources": [{ "urn": "do:droplet:1" }],
+                    "meta": { "page": 1, "pages": 2, "total": 17 }
+                }
+            },
+            "tier_coverage": {
+                "BASIC": {
+                    "resources": ["do:droplet:201", "do:dbaas:db-prod-1"],
+                    "tags": ["prod", "tier-1", "pci"]
+                }
+            }
+        }))],
+    );
+    fake.set(
+        "/v2/security/scans/latest",
+        vec![Page::ok(json!({
+            "scan": { "id": "scan-running", "status": "IN_PROGRESS", "created_at": now.to_rfc3339() }
+        }))],
+    );
+    fake.set(
+        "/v2/security/scans?per_page=200&page=1",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "id": "server_error", "message": "backend error" }),
+        )],
+    );
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let collected = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    let settings = collected.cspm_settings.as_ref().expect("cspm settings");
+    assert!(settings.has_basic_tier_coverage);
+    assert_eq!(settings.basic_covered_workloads, 2);
+    assert_eq!(settings.basic_covered_tags, 3);
+    assert_eq!(settings.suppressions_count, 17);
+    assert_eq!(collected.cspm_scans_error, Some(SourceError::Unavailable));
+    let scan_res = eval(CSPM_RECENT_SCAN_COMPLETED, &collected);
+    assert_eq!(scan_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        scan_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn deadline_bounds_each_http_call_and_preserves_partial_evidence() {
+    let fake = FakeDigitalocean::start().await;
+    // Stall /v2/certificates well beyond our run deadline so earlier endpoints finish first.
+    fake.set_delay(
+        "/v2/certificates?per_page=200&page=1",
+        std::time::Duration::from_millis(800),
+    );
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    let start = Instant::now();
+    let inputs = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            start + std::time::Duration::from_millis(200),
+        )
+        .await;
+    assert!(
+        start.elapsed() < std::time::Duration::from_millis(600),
+        "collect must stop at deadline rather than waiting for stalled endpoint"
+    );
+    // Earlier endpoints succeeded and were preserved instead of discarded!
+    assert!(inputs.observed_any());
+    assert_eq!(inputs.firewalls_error, None);
+    assert_eq!(inputs.firewalls.len(), 1);
+    assert_eq!(inputs.certificates_error, Some(SourceError::Unavailable));
+}
+
+#[tokio::test]
+async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_detection() {
+    // 319-42: HTTP 3xx redirect must be refused (Policy::none())
+    let fake = FakeDigitalocean::start().await;
+    fake.set(
+        "/v2/account",
+        vec![
+            Page::status(StatusCode::FOUND, json!({}))
+                .header("Location", &fake.link("/v2/redirect-target")),
+        ],
+    );
+    fake.set(
+        "/v2/redirect-target",
+        vec![Page::ok(json!({ "account": { "uuid": "evil" } }))],
+    );
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+    assert_eq!(
+        client.verify_account(&token, request_deadline()).await,
+        Err(SourceError::Unavailable)
+    );
+    assert_eq!(fake.hits("/v2/redirect-target"), 0);
+
+    // 319-46: build_url rejects empty, ".", and ".." path segments
+    for bad in ["", ".", ".."] {
+        assert_eq!(
+            client.build_url(&["v2", "vpcs", bad, "members"], &[]),
+            Err(SourceError::InvalidResponse)
+        );
+    }
+
+    // 319-42: offline replay tamper detection
+    let sha256_digest = |bytes: &[u8]| -> String {
+        let hash = ring::digest::digest(&ring::digest::SHA256, bytes);
+        let mut out = String::from("sha256:");
+        for byte in hash.as_ref() {
+            use std::fmt::Write as _;
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        out
+    };
+    let now = Utc::now();
+    let inputs = passing_inputs(now);
+    let result = eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &inputs);
+    let mut bundle = portable::export("northwind", &result).expect("export");
+    let raw = serde_json::to_vec(&bundle).expect("serialize");
+    let digest = sha256_digest(&raw);
+    assert!(portable::verify(raw.as_slice(), &digest, RULES.iter().copied()).is_ok());
+    assert!(portable::verify(raw.as_slice(), "sha256:0000", RULES.iter().copied()).is_err());
+
+    // Tamper with outcome inside record -> portable::verify MUST reject even with recomputed digest
+    bundle.record["outcome"] = json!("failed");
+    let tampered = serde_json::to_vec(&bundle).expect("serialize tampered");
+    let tampered_digest = sha256_digest(&tampered);
+    assert!(portable::verify(tampered.as_slice(), &tampered_digest, RULES.iter().copied()).is_err());
 }

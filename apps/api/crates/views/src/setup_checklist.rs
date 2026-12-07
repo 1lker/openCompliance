@@ -47,7 +47,8 @@ use crate::{
     control_register::{CONTROL_OWNERS, current_control_definitions, reviews::review_due_on},
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, DigitaloceanConfig, EntraConfig, GoogleCloudConfig, HerokuConfig,
+        MongodbAtlasConfig, OktaConfig, RenderConfig, RipplingConfig,
     },
 };
 
@@ -673,6 +674,10 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     headers: HeaderMap,
 ) -> Result<Json<SetupChecklist>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -694,6 +699,10 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
+            heroku,
+            render,
+            digitalocean,
+            mongodb_atlas,
         },
     )
     .await?;

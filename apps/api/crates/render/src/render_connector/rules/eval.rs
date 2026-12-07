@@ -5,7 +5,7 @@ use std::{
     net::Ipv4Addr,
 };
 
-use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 
 use super::{
     ADMIN_COUNT, ADMINS_MFA, ALL_MEMBERS_MFA, COLLECTOR_VERSION,
@@ -19,21 +19,25 @@ use super::{
     POSTGRES_CREDENTIAL_ROTATION, POSTGRES_HIGH_AVAILABILITY, POSTGRES_IP_ALLOWLIST_RESTRICTED,
     POSTGRES_PITR_AVAILABLE, POSTGRES_STORAGE_AUTOSCALING, POSTGRES_SUPPORTED_VERSION,
     PRODUCTION_ENVIRONMENTS_PROTECTED, PUBLIC_SERVICES_APPROVED, Parameters, Plan,
-    RENDER_AUDIT_LOG_MAX_RETENTION_DAYS, SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ,
-    SCOPE_KEY_VALUE_READ, SCOPE_ORG_AUDIT_KEY, SCOPE_POSTGRES_READ, SCOPE_PROJECTS_READ,
-    SCOPE_SERVICES_READ, SCOPE_WORKSPACES_READ, SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
-    STATIC_SITES_HSTS_HEADER, SourceError, TARGET_DEFAULT, TeamMember,
-    WEB_SERVICES_IP_ALLOWLIST_RESTRICTED, WORKSPACE_AUDIT_LOGS_ACTIVE, coverage_reason,
+    RENDER_AUDIT_LOG_MAX_RETENTION_DAYS, RENDER_PITR_MAX_RETENTION_DAYS, RULES,
+    SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ, SCOPE_KEY_VALUE_READ, SCOPE_ORG_AUDIT_KEY,
+    SCOPE_POSTGRES_READ, SCOPE_PROJECTS_READ, SCOPE_SERVICES_READ, SCOPE_WORKSPACES_READ,
+    SERVICES_DEPLOY_AFTER_CI_OR_MANUAL, STATIC_SITES_HSTS_HEADER, SourceError, TARGET_DEFAULT,
+    TeamMember, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED, WORKSPACE_AUDIT_LOGS_ACTIVE, coverage_reason,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
+        Provider, RuleIdentity, Target, portable,
     },
     hr_roster::{MatchKey, Status as HrStatus},
 };
 
 const SOURCE_API: &str = "Render Public API v1";
+/// Worst-case 64-byte valid workspace ID (`valid_id` max length) used when trimming observations
+/// with `portable::fits` so any valid workspace ID is guaranteed to fit within `portable::MAX_BYTES`.
+const MAX_LEN_WORKSPACE_ID: &str =
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
 pub(super) fn evaluate_all(
     inputs: &Inputs,
@@ -41,6 +45,13 @@ pub(super) fn evaluate_all(
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     let ctx = Context::new(inputs, started_at, finished_at);
+    if ctx.inputs.owner_not_found {
+        return RULES
+            .iter()
+            .copied()
+            .map(|rule| ctx.owner_not_found_result(rule))
+            .collect();
+    }
     vec![
         eval_admins_mfa(&ctx),
         eval_all_members_mfa(&ctx),
@@ -96,7 +107,15 @@ impl<'a> Context<'a> {
                 };
                 (id, name)
             }
-            _ => (TARGET_DEFAULT.to_owned(), "Render".to_owned()),
+            _ => match inputs
+                .expected_owner_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+            {
+                Some(expected) => (expected.to_owned(), format!("Render {expected}")),
+                None => (TARGET_DEFAULT.to_owned(), "Render".to_owned()),
+            },
         };
         let scope = vec![target_id.clone()];
         Self {
@@ -161,11 +180,129 @@ impl<'a> Context<'a> {
         if facts.items.is_empty() {
             facts.push("summary", "Summary", description.clone(), SOURCE_API);
         }
-        CheckResult::new(
-            self.collection(rule, coverage, window_from),
+        let all_obs: Vec<Observation> = facts.items.iter().map(|(_, obs)| obs.clone()).collect();
+        let full = CheckResult::new(
+            self.collection(rule, coverage.clone(), window_from),
             evaluated,
-            facts.items,
-            description,
+            all_obs,
+            description.clone(),
+        );
+        if portable::fits(MAX_LEN_WORKSPACE_ID, &full) {
+            return full;
+        }
+        // Binary-search largest trimmable prefix (failing rows first, then undecided, then
+        // passing) keeping all summary/gap rows and adding one omitted-count observation,
+        // matching `connector_contract/google_directory.rs`.
+        let mut fixed_indices: Vec<usize> = Vec::new();
+        let mut trimmable: Vec<(FactPriority, usize)> = Vec::new();
+        for (idx, (priority, _)) in facts.items.iter().enumerate() {
+            if *priority == FactPriority::AlwaysKeep {
+                fixed_indices.push(idx);
+            } else {
+                trimmable.push((*priority, idx));
+            }
+        }
+        trimmable.sort_by_key(|&(priority, idx)| (priority, idx));
+
+        let keeping = |kept: usize| -> CheckResult {
+            let mut obs: Vec<Observation> = Vec::with_capacity(fixed_indices.len() + kept + 1);
+            for &idx in &fixed_indices {
+                obs.push(facts.items[idx].1.clone());
+            }
+            for &(_, idx) in &trimmable[..kept] {
+                obs.push(facts.items[idx].1.clone());
+            }
+            let omitted = &trimmable[kept..];
+            if !omitted.is_empty() {
+                let failing_omitted = omitted
+                    .iter()
+                    .filter(|&&(p, _)| p == FactPriority::FailingItem)
+                    .count();
+                let undecided_omitted = omitted
+                    .iter()
+                    .filter(|&&(p, _)| p == FactPriority::UndecidedItem)
+                    .count();
+                let passing_omitted = omitted
+                    .iter()
+                    .filter(|&&(p, _)| p == FactPriority::PassingItem)
+                    .count();
+                let mut parts = Vec::new();
+                if failing_omitted > 0 {
+                    parts.push(format!("{failing_omitted} failing"));
+                }
+                if undecided_omitted > 0 {
+                    parts.push(format!("{undecided_omitted} undecided"));
+                }
+                if passing_omitted > 0 {
+                    parts.push(format!("{passing_omitted} passing"));
+                }
+                let verb = if omitted.len() == 1 { "is" } else { "are" };
+                let mut omitted_key = "observations-not-listed".to_owned();
+                let mut suffix: usize = 2;
+                while obs.iter().any(|existing| existing.key == omitted_key) {
+                    omitted_key = format!("observations-not-listed-{suffix}");
+                    suffix = suffix.saturating_add(1);
+                }
+                obs.push(Observation {
+                    key: omitted_key,
+                    label: "Not listed".to_owned(),
+                    detail: format!(
+                        "{} additional observation(s) ({}) {verb} not listed here, so that the record fits in one export.",
+                        omitted.len(),
+                        parts.join(", ")
+                    ),
+                    source: SOURCE_API.to_owned(),
+                    observed_at: self.finished_at,
+                });
+            }
+            CheckResult::new(
+                self.collection(rule, coverage.clone(), window_from),
+                evaluated,
+                obs,
+                description.clone(),
+            )
+        };
+
+        let mut fitting = 0usize;
+        let mut over = trimmable.len();
+        while over.saturating_sub(fitting) > 1 {
+            let middle = fitting + (over - fitting) / 2;
+            if portable::fits(MAX_LEN_WORKSPACE_ID, &keeping(middle)) {
+                fitting = middle;
+            } else {
+                over = middle;
+            }
+        }
+        keeping(fitting)
+    }
+
+    fn owner_not_found_result(&self, rule: RuleIdentity) -> CheckResult {
+        let mut facts = self.facts();
+        let wanted = self
+            .inputs
+            .expected_owner_id
+            .as_deref()
+            .unwrap_or(self.target.id.as_str());
+        let error = self
+            .inputs
+            .owner_error
+            .unwrap_or(SourceError::PermissionDenied);
+        facts.push(
+            "owner-not-found",
+            "Configured Render owner not found",
+            format!(
+                "Configured Render owner `{wanted}` was not returned by GET /v1/owners; collection stopped without falling back to another workspace."
+            ),
+            "Render GET /v1/owners",
+        );
+        self.finish(
+            rule,
+            Coverage::interrupted(false, coverage_reason(error)),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!(
+                "Configured Render workspace `{wanted}` was not found in GET /v1/owners; collection stopped."
+            ),
         )
     }
 
@@ -177,10 +314,18 @@ impl<'a> Context<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum FactPriority {
+    AlwaysKeep,
+    FailingItem,
+    UndecidedItem,
+    PassingItem,
+}
+
 struct Facts {
     observed_at: DateTime<Utc>,
     keys: BTreeSet<String>,
-    items: Vec<Observation>,
+    items: Vec<(FactPriority, Observation)>,
 }
 
 impl Facts {
@@ -192,8 +337,9 @@ impl Facts {
         }
     }
 
-    fn push(
+    fn push_with(
         &mut self,
+        priority: FactPriority,
         key: impl AsRef<str>,
         label: impl Into<String>,
         detail: impl Into<String>,
@@ -210,18 +356,97 @@ impl Facts {
         let label = non_empty(label.into(), "Observation");
         let detail = non_empty(detail.into(), "Recorded by collector.");
         let source = non_empty(source.into(), SOURCE_API);
-        self.items.push(Observation {
-            key: unique,
-            label,
-            detail,
-            source,
-            observed_at: self.observed_at,
-        });
+        self.items.push((
+            priority,
+            Observation {
+                key: unique,
+                label,
+                detail,
+                source,
+                observed_at: self.observed_at,
+            },
+        ));
+    }
+
+    fn push(
+        &mut self,
+        key: impl AsRef<str>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_with(FactPriority::AlwaysKeep, key, label, detail, source);
+    }
+
+    fn push_fail(
+        &mut self,
+        key: impl AsRef<str>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_with(FactPriority::FailingItem, key, label, detail, source);
+    }
+
+    fn push_undecided(
+        &mut self,
+        key: impl AsRef<str>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_with(FactPriority::UndecidedItem, key, label, detail, source);
+    }
+
+    fn push_pass(
+        &mut self,
+        key: impl AsRef<str>,
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        source: impl Into<String>,
+    ) {
+        self.push_with(FactPriority::PassingItem, key, label, detail, source);
     }
 
     fn gap(&mut self, key: &str, scope_name: &str, error: SourceError, source: &str) {
         self.push(key, "Evidence gap", error_detail(error, scope_name), source);
     }
+
+    fn item_gap(&mut self, key: &str, scope_name: &str, error: SourceError, source: &str) {
+        self.push_undecided(key, "Evidence gap", error_detail(error, scope_name), source);
+    }
+}
+
+fn days_delta(days: u32) -> Option<TimeDelta> {
+    TimeDelta::try_days(i64::from(days))
+}
+
+fn hours_delta(hours: u32) -> Option<TimeDelta> {
+    TimeDelta::try_hours(i64::from(hours))
+}
+
+fn elapsed_at_least(start: DateTime<Utc>, end: DateTime<Utc>, delta: TimeDelta) -> bool {
+    start
+        .checked_add_signed(delta)
+        .is_some_and(|threshold| end >= threshold)
+}
+
+fn elapsed_less_than(start: DateTime<Utc>, end: DateTime<Utc>, delta: TimeDelta) -> bool {
+    start
+        .checked_add_signed(delta)
+        .is_none_or(|threshold| end < threshold)
+}
+
+fn elapsed_greater_than(start: DateTime<Utc>, end: DateTime<Utc>, delta: TimeDelta) -> bool {
+    start
+        .checked_add_signed(delta)
+        .is_some_and(|threshold| end > threshold)
+}
+
+fn elapsed_within(start: DateTime<Utc>, end: DateTime<Utc>, delta: TimeDelta) -> bool {
+    start
+        .checked_add_signed(delta)
+        .is_none_or(|threshold| end <= threshold)
 }
 
 fn non_empty(value: String, fallback: &str) -> String {
@@ -272,6 +497,10 @@ fn is_inactive_member(member: &TeamMember) -> bool {
         .status
         .as_deref()
         .is_some_and(|status| status.eq_ignore_ascii_case("inactive"))
+}
+
+fn is_unknown_member_status(member: &TeamMember) -> bool {
+    !is_active_member(member) && !is_inactive_member(member)
 }
 
 fn is_admin_member(member: &TeamMember) -> bool {
@@ -542,7 +771,15 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .filter(|member| is_active_member(member) && is_admin_member(member))
         .collect();
-    if ctx.inputs.members.is_empty() || active_admins.is_empty() {
+    let unknown_status_admins: Vec<&TeamMember> = ctx
+        .inputs
+        .members
+        .iter()
+        .filter(|member| is_unknown_member_status(member) && is_admin_member(member))
+        .collect();
+    if ctx.inputs.members.is_empty()
+        || (active_admins.is_empty() && unknown_status_admins.is_empty())
+    {
         facts.push(
             "no-active-admins",
             "Evidence gap",
@@ -560,11 +797,26 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
             format!("No active ADMIN members were found in {}.", owner.name),
         );
     }
+    let mut coverage = Coverage::complete();
     let mut without_mfa: usize = 0;
     let mut unknown_mfa: usize = 0;
+    let mut unknown_status: usize = 0;
+    for admin in &unknown_status_admins {
+        unknown_status = unknown_status.saturating_add(1);
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push_undecided(
+            format!("admin-{}", admin.user_id),
+            "ADMIN member status absent or unknown",
+            format!(
+                "{} ({}) holds ADMIN with absent or unknown status ({:?}).",
+                admin.name, admin.email, admin.status
+            ),
+            "Render GET /v1/owners/{ownerId}/members",
+        );
+    }
     for admin in &active_admins {
         match admin.mfa_enabled {
-            Some(true) => facts.push(
+            Some(true) => facts.push_pass(
                 format!("admin-{}", admin.user_id),
                 "Active ADMIN with MFA",
                 format!("{} ({}) has mfaEnabled: true.", admin.name, admin.email),
@@ -572,7 +824,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(false) => {
                 without_mfa = without_mfa.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("admin-{}", admin.user_id),
                     "Active ADMIN without MFA",
                     format!("{} ({}) has mfaEnabled: false.", admin.name, admin.email),
@@ -581,7 +833,8 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown_mfa = unknown_mfa.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
                     format!("admin-{}", admin.user_id),
                     "Active ADMIN MFA absent",
                     format!("{} ({}) omitted mfaEnabled.", admin.name, admin.email),
@@ -594,23 +847,21 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
         "summary",
         "Admin MFA summary",
         format!(
-            "Checked {} active ADMIN members in {}: {} without MFA, {} with MFA status absent.",
+            "Checked {} active ADMIN members in {}: {} without MFA, {} with MFA status absent, {} ADMIN with unknown status.",
             active_admins.len(),
             owner.name,
             without_mfa,
-            unknown_mfa
+            unknown_mfa,
+            unknown_status
         ),
         "Render GET /v1/owners/{ownerId}/members",
     );
-    let (coverage, outcome) = if without_mfa > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown_mfa > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let outcome = if without_mfa > 0 {
+        Outcome::Failed
+    } else if unknown_mfa > 0 || unknown_status > 0 || active_admins.is_empty() {
+        Outcome::InsufficientEvidence
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Outcome::Passed
     };
     ctx.finish(
         ADMINS_MFA,
@@ -707,6 +958,21 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             }
         };
     }
+    if !is_team_workspace(owner) {
+        facts.push(
+            "owner-type-unknown",
+            "Evidence gap",
+            format!("Unrecognised workspace owner type `{}`.", owner.owner_type),
+            "Render GET /v1/owners",
+        );
+        return ctx.finish(
+            ALL_MEMBERS_MFA,
+            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!("Unrecognised workspace type for {}.", owner.name),
+        );
+    }
     if let Some(error) = ctx.inputs.members_error {
         facts.gap(
             "members-error",
@@ -728,7 +994,13 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .filter(|member| is_active_member(member))
         .collect();
-    if active.is_empty() {
+    let unknown_status_members: Vec<&TeamMember> = ctx
+        .inputs
+        .members
+        .iter()
+        .filter(|member| is_unknown_member_status(member))
+        .collect();
+    if active.is_empty() && unknown_status_members.is_empty() {
         facts.push(
             "no-active-members",
             "Evidence gap",
@@ -743,11 +1015,26 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             format!("No active members were returned for {}.", owner.name),
         );
     }
+    let mut coverage = Coverage::complete();
     let mut without_mfa: usize = 0;
     let mut unknown_mfa: usize = 0;
+    let mut unknown_status: usize = 0;
+    for member in &unknown_status_members {
+        unknown_status = unknown_status.saturating_add(1);
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push_undecided(
+            format!("member-{}", member.user_id),
+            "Member status absent or unknown",
+            format!(
+                "{} ({}, {}) has absent or unknown status ({:?}).",
+                member.name, member.email, member.workspace_role, member.status
+            ),
+            "Render GET /v1/owners/{ownerId}/members",
+        );
+    }
     for member in &active {
         match member.mfa_enabled {
-            Some(true) => facts.push(
+            Some(true) => facts.push_pass(
                 format!("member-{}", member.user_id),
                 "Active member with MFA",
                 format!(
@@ -758,7 +1045,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(false) => {
                 without_mfa = without_mfa.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("member-{}", member.user_id),
                     "Active member without MFA",
                     format!(
@@ -770,7 +1057,8 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown_mfa = unknown_mfa.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
                     format!("member-{}", member.user_id),
                     "Active member MFA absent",
                     format!("{} ({}) omitted mfaEnabled.", member.name, member.email),
@@ -783,23 +1071,21 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
         "summary",
         "Member MFA summary",
         format!(
-            "Checked {} active members in {}: {} without MFA, {} with MFA status absent.",
+            "Checked {} active members in {}: {} without MFA, {} with MFA status absent, {} with unknown status.",
             active.len(),
             owner.name,
             without_mfa,
-            unknown_mfa
+            unknown_mfa,
+            unknown_status
         ),
         "Render GET /v1/owners/{ownerId}/members",
     );
-    let (coverage, outcome) = if without_mfa > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown_mfa > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let outcome = if without_mfa > 0 {
+        Outcome::Failed
+    } else if unknown_mfa > 0 || unknown_status > 0 || active.is_empty() {
+        Outcome::InsufficientEvidence
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Outcome::Passed
     };
     ctx.finish(
         ALL_MEMBERS_MFA,
@@ -948,6 +1234,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         }
     }
     let today = ctx.finished_at.date_naive();
+    let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
     let mut undecided: usize = 0;
     let mut passed: usize = 0;
@@ -961,7 +1248,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         total_leavers = total_leavers.saturating_add(1);
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided = undecided.saturating_add(1);
-            facts.push(
+            coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+            facts.push_undecided(
                 format!("leaver-{}", person.id),
                 "Undecided leaver (no work email)",
                 format!(
@@ -979,7 +1267,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         match matched {
             [] => {
                 passed = passed.saturating_add(1);
-                facts.push(
+                facts.push_pass(
                     format!("leaver-{}", person.id),
                     "Leaver removed",
                     format!("{email} has no Render workspace membership (NoAccount)."),
@@ -988,7 +1276,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             }
             [member] if is_inactive_member(member) => {
                 passed = passed.saturating_add(1);
-                facts.push(
+                facts.push_pass(
                     format!("leaver-{}", person.id),
                     "Leaver inactive",
                     format!(
@@ -1000,7 +1288,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             }
             [member] if !is_active_member(member) => {
                 undecided = undecided.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
                     format!("leaver-{}", person.id),
                     "Undecided leaver (unknown status)",
                     format!(
@@ -1012,7 +1301,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             }
             [member] if holders.get(member.user_id.as_str()).copied().unwrap_or(0) > 1 => {
                 undecided = undecided.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                facts.push_undecided(
                     format!("leaver-{}", person.id),
                     "Undecided leaver (ambiguous)",
                     format!(
@@ -1025,7 +1315,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             [member] => match person.end_date {
                 None => {
                     undecided = undecided.saturating_add(1);
-                    facts.push(
+                    coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                    facts.push_undecided(
                         format!("leaver-{}", person.id),
                         "Undecided leaver (no end date)",
                         format!(
@@ -1037,7 +1328,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
                 }
                 Some(end_date) if leaver_due(end_date, grace_days, today) => {
                     failed = failed.saturating_add(1);
-                    facts.push(
+                    facts.push_fail(
                         format!("leaver-{}", person.id),
                         "Leaver still active after grace",
                         format!(
@@ -1049,7 +1340,7 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
                 }
                 Some(end_date) => {
                     not_due = not_due.saturating_add(1);
-                    facts.push(
+                    facts.push_pass(
                         format!("leaver-{}", person.id),
                         "Leaver not due yet",
                         format!(
@@ -1061,7 +1352,8 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
             },
             _ => {
                 undecided = undecided.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                facts.push_undecided(
                     format!("leaver-{}", person.id),
                     "Undecided leaver (duplicate email)",
                     format!("Multiple Render members share email {email} (Ambiguous)."),
@@ -1078,17 +1370,14 @@ fn eval_leavers_removed(ctx: &Context<'_>) -> CheckResult {
         ),
         format!("{source} people roster and Render GET /v1/owners/{{ownerId}}/members"),
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
+    let outcome = if failed > 0 {
+        Outcome::Failed
     } else if undecided > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
-            Outcome::InsufficientEvidence,
-        )
+        Outcome::InsufficientEvidence
     } else if passed > 0 {
-        (Coverage::complete(), Outcome::Passed)
+        Outcome::Passed
     } else {
-        (Coverage::complete(), Outcome::NotApplicable)
+        Outcome::NotApplicable
     };
     ctx.finish(
         LEAVERS_REMOVED,
@@ -1203,11 +1492,16 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
     let oldest = window.events.iter().map(|e| e.timestamp).min();
     let newest = window.events.iter().map(|e| e.timestamp).max();
     let event_types: BTreeSet<&str> = window.events.iter().map(|e| e.event.as_str()).collect();
+    let count_phrase = if window.sampled {
+        format!("at least {count} events (newest-first sample)")
+    } else {
+        format!("{count} events")
+    };
     facts.push(
         "audit-log-summary",
         "Workspace audit log window",
         format!(
-            "Queried {} to {} ({lookback_days}d window; Render guarantees >= 90d retention): {count} events, {} distinct event types (oldest: {:?}, newest: {:?}).",
+            "Queried {} to {} ({lookback_days}d window; Render guarantees >= 90d retention): {count_phrase}, {} distinct event types (oldest: {:?}, newest: {:?}).",
             window.start_time.to_rfc3339(),
             window.end_time.to_rfc3339(),
             event_types.len(),
@@ -1227,7 +1521,7 @@ fn eval_workspace_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         outcome,
         facts,
         format!(
-            "Observed {count} Render workspace audit log events over the last {lookback_days} days in {}.",
+            "Observed {count_phrase} in Render workspace audit logs over the last {lookback_days} days in {}.",
             ctx.target.name
         ),
         Some(window.start_time),
@@ -1260,6 +1554,11 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             "Organization audit logs require a Render Scale or Enterprise plan.".to_owned(),
         );
     }
+    let unconfigured_reason = if ctx.inputs.plan == Plan::Unknown {
+        CoverageReason::OutOfLicence
+    } else {
+        CoverageReason::MissingPermission
+    };
     let Some(org_id) = ctx
         .inputs
         .org_id
@@ -1271,13 +1570,13 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
             "org-unconfigured",
             "Organization audit logs not configured",
             format!(
-                "Configure orgId and a read-only `{SCOPE_ORG_AUDIT_KEY}` on Scale or Enterprise to inspect organization audit logs."
+                "Configure OPEN_COMPLIANCE_RENDER_ORG_ID and a read-only `{SCOPE_ORG_AUDIT_KEY}` on Scale or Enterprise to inspect organization audit logs."
             ),
             "Open Compliance Render connection",
         );
         return ctx.finish(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::MissingPermission),
+            Coverage::interrupted(false, unconfigured_reason),
             Outcome::InsufficientEvidence,
             facts,
             "Render organization ID and Organization Audit log API key are not configured."
@@ -1293,7 +1592,7 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ORG_AUDIT_LOGS_ACTIVE,
-            Coverage::interrupted(false, CoverageReason::MissingPermission),
+            Coverage::interrupted(false, unconfigured_reason),
             Outcome::InsufficientEvidence,
             facts,
             format!("No Organization Audit log API key is configured for org `{org_id}`."),
@@ -1366,11 +1665,16 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
     };
     let count = window.events.len();
     let distinct: BTreeSet<&str> = window.events.iter().map(|e| e.event.as_str()).collect();
+    let count_phrase = if window.sampled {
+        format!("at least {count} events (newest-first sample)")
+    } else {
+        format!("{count} events")
+    };
     facts.push(
         "org-audit-summary",
         "Organization audit log window",
         format!(
-            "Org `{org_id}` queried {} to {} ({lookback_days}d): {count} events across {} distinct event types.",
+            "Org `{org_id}` queried {} to {} ({lookback_days}d): {count_phrase} across {} distinct event types.",
             window.start_time.to_rfc3339(),
             window.end_time.to_rfc3339(),
             distinct.len(),
@@ -1388,7 +1692,7 @@ fn eval_org_audit_logs_active(ctx: &Context<'_>) -> CheckResult {
         outcome,
         facts,
         format!(
-            "Observed {count} Render organization audit log events for org `{org_id}` over the last {lookback_days} days."
+            "Observed {count_phrase} in Render organization audit logs for org `{org_id}` over the last {lookback_days} days."
         ),
         Some(window.start_time),
     )
@@ -1502,37 +1806,74 @@ fn eval_admin_count(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .filter(|member| is_active_member(member) && is_admin_member(member))
         .collect();
+    let unknown_admins: Vec<&TeamMember> = ctx
+        .inputs
+        .members
+        .iter()
+        .filter(|member| is_unknown_member_status(member) && is_admin_member(member))
+        .collect();
+    let count = u64::try_from(admins.len()).unwrap_or(u64::MAX);
+    let unknown = u64::try_from(unknown_admins.len()).unwrap_or(u64::MAX);
+    let confirmed_below_min = min.is_some_and(|lo| count.saturating_add(unknown) < u64::from(lo));
+    let confirmed_above_max = max.is_some_and(|hi| count > u64::from(hi));
     for admin in &admins {
-        facts.push(
-            format!("admin-{}", admin.user_id),
-            "Active ADMIN",
+        if confirmed_above_max {
+            facts.push_fail(
+                format!("admin-{}", admin.user_id),
+                "Active ADMIN",
+                format!(
+                    "{} ({}) holds ADMIN (mfaEnabled: {:?}).",
+                    admin.name, admin.email, admin.mfa_enabled
+                ),
+                "Render GET /v1/owners/{ownerId}/members",
+            );
+        } else {
+            facts.push_pass(
+                format!("admin-{}", admin.user_id),
+                "Active ADMIN",
+                format!(
+                    "{} ({}) holds ADMIN (mfaEnabled: {:?}).",
+                    admin.name, admin.email, admin.mfa_enabled
+                ),
+                "Render GET /v1/owners/{ownerId}/members",
+            );
+        }
+    }
+    for admin in &unknown_admins {
+        facts.push_undecided(
+            format!("admin-status-{}", admin.user_id),
+            "ADMIN member status absent",
             format!(
-                "{} ({}) holds ADMIN (mfaEnabled: {:?}).",
-                admin.name, admin.email, admin.mfa_enabled
+                "{} ({}) holds ADMIN with missing or unknown status ({:?}).",
+                admin.name, admin.email, admin.status
             ),
             "Render GET /v1/owners/{ownerId}/members",
         );
     }
-    let count = admins.len();
-    let below_min = min.is_some_and(|lo| count < usize::try_from(lo).unwrap_or(usize::MAX));
-    let above_max = max.is_some_and(|hi| count > usize::try_from(hi).unwrap_or(usize::MAX));
     facts.push(
         "summary",
         "Admin count summary",
         format!(
-            "{count} active ADMIN members in {} (minAdmins: {:?}, maxAdmins: {:?}).",
+            "{count} active ADMIN members ({unknown} ADMIN with unknown status) in {} (minAdmins: {:?}, maxAdmins: {:?}).",
             owner.name, min, max
         ),
         "Render GET /v1/owners/{ownerId}/members",
     );
-    let outcome = if below_min || above_max {
+    let coverage = if unknown > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+    } else {
+        Coverage::complete()
+    };
+    let outcome = if confirmed_below_min || confirmed_above_max {
         Outcome::Failed
+    } else if unknown > 0 {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
     ctx.finish(
         ADMIN_COUNT,
-        Coverage::complete(),
+        coverage,
         outcome,
         facts,
         format!(
@@ -1599,7 +1940,13 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .filter(|member| is_active_member(member))
         .collect();
-    if active.is_empty() {
+    let unknown_status_members: Vec<&TeamMember> = ctx
+        .inputs
+        .members
+        .iter()
+        .filter(|member| is_unknown_member_status(member))
+        .collect();
+    if active.is_empty() && unknown_status_members.is_empty() {
         facts.push(
             "empty-members",
             "Evidence gap",
@@ -1649,13 +1996,14 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .map(String::as_str)
         .collect();
+    let mut coverage = Coverage::complete();
     let mut unmatched: usize = 0;
     let mut matched: usize = 0;
     for member in &active {
         let email = member.email.trim().to_ascii_lowercase();
         if active_hr_emails.contains(&email) {
             matched = matched.saturating_add(1);
-            facts.push(
+            facts.push_pass(
                 format!("member-{}", member.user_id),
                 "Matched to active HR person",
                 format!(
@@ -1666,7 +2014,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             );
         } else if approved_external.contains(email.as_str()) {
             matched = matched.saturating_add(1);
-            facts.push(
+            facts.push_pass(
                 format!("member-{}", member.user_id),
                 "Approved external account",
                 format!(
@@ -1677,7 +2025,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             unmatched = unmatched.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("member-{}", member.user_id),
                 "Unmatched Render member",
                 format!(
@@ -1688,11 +2036,24 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
             );
         }
     }
+    let unknown_status = unknown_status_members.len();
+    for member in &unknown_status_members {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push_undecided(
+            format!("member-status-{}", member.user_id),
+            "Member status absent",
+            format!(
+                "{} ({}) has missing or unknown status ({:?}); active membership could not be confirmed.",
+                member.name, member.email, member.status
+            ),
+            "Render GET /v1/owners/{ownerId}/members",
+        );
+    }
     facts.push(
         "summary",
         "Member roster linkage summary",
         format!(
-            "Checked {} active members in {}: {matched} matched or approved external, {unmatched} unmatched.",
+            "Checked {} active members in {}: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status.",
             active.len(),
             owner.name
         ),
@@ -1700,12 +2061,14 @@ fn eval_members_linked_to_people(ctx: &Context<'_>) -> CheckResult {
     );
     let outcome = if unmatched > 0 {
         Outcome::Failed
+    } else if unknown_status > 0 {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
     ctx.finish(
         MEMBERS_LINKED_TO_PEOPLE,
-        Coverage::complete(),
+        coverage,
         outcome,
         facts,
         format!(
@@ -1773,7 +2136,13 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .filter(|member| is_active_member(member))
         .collect();
-    if active.is_empty() {
+    let unknown_status_members: Vec<&TeamMember> = ctx
+        .inputs
+        .members
+        .iter()
+        .filter(|member| is_unknown_member_status(member))
+        .collect();
+    if active.is_empty() && unknown_status_members.is_empty() {
         facts.push(
             "empty-members",
             "Evidence gap",
@@ -1817,12 +2186,13 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .map(String::as_str)
         .collect();
+    let mut coverage = Coverage::complete();
     let mut violations: usize = 0;
     for member in &active {
         let email = member.email.trim().to_ascii_lowercase();
         let domain = email.rsplit_once('@').map(|(_, dom)| dom).unwrap_or("");
         if approved_external.contains(email.as_str()) || allowed_set.contains(domain) {
-            facts.push(
+            facts.push_pass(
                 format!("member-{}", member.user_id),
                 "Approved email domain",
                 format!("{} ({}) is permitted.", member.name, member.email),
@@ -1830,7 +2200,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             violations = violations.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("member-{}", member.user_id),
                 "Outside allowed email domains",
                 format!(
@@ -1841,11 +2211,24 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
             );
         }
     }
+    let unknown_status = unknown_status_members.len();
+    for member in &unknown_status_members {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push_undecided(
+            format!("member-status-{}", member.user_id),
+            "Member status absent",
+            format!(
+                "{} ({}) has missing or unknown status ({:?}); active membership could not be confirmed.",
+                member.name, member.email, member.status
+            ),
+            "Render GET /v1/owners/{ownerId}/members",
+        );
+    }
     facts.push(
         "summary",
         "Member domain summary",
         format!(
-            "Checked {} active members against {} allowed domains: {violations} outside allowed domains.",
+            "Checked {} active members against {} allowed domains: {violations} outside allowed domains, {unknown_status} unknown status.",
             active.len(),
             allowed_domains.len()
         ),
@@ -1853,12 +2236,14 @@ fn eval_members_allowed_domains(ctx: &Context<'_>) -> CheckResult {
     );
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if unknown_status > 0 {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
     ctx.finish(
         MEMBERS_ALLOWED_DOMAINS,
-        Coverage::complete(),
+        coverage,
         outcome,
         facts,
         format!(
@@ -1940,7 +2325,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
     for member in &ctx.inputs.members {
         if is_inactive_member(member) {
             inactive = inactive.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("member-{}", member.user_id),
                 "Inactive workspace member",
                 format!(
@@ -1951,7 +2336,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
             );
         } else if !is_active_member(member) {
             unknown_status = unknown_status.saturating_add(1);
-            facts.push(
+            facts.push_undecided(
                 format!("member-{}", member.user_id),
                 "Member status absent",
                 format!(
@@ -1972,15 +2357,17 @@ fn eval_no_inactive_members(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/owners/{ownerId}/members",
     );
-    let (coverage, outcome) = if inactive > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown_status > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if unknown_status > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if inactive > 0 {
+        Outcome::Failed
+    } else if unknown_status > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         NO_INACTIVE_MEMBERS,
@@ -2034,7 +2421,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     for pg in &in_scope {
         let Some(allow_list) = &pg.ip_allow_list else {
             missing_field = missing_field.saturating_add(1);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "Postgres ipAllowList missing",
                 format!("{} ({}) omitted ipAllowList.", pg.name, pg.id),
@@ -2048,7 +2435,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             ctx.params.approved_external_cidrs.as_deref(),
         );
         if bad.is_empty() {
-            facts.push(
+            facts.push_pass(
                 format!("pg-{}", pg.id),
                 "Postgres IP allow list restricted",
                 format!(
@@ -2062,7 +2449,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             failed = failed.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("pg-{}", pg.id),
                 "Postgres IP allow list unrestricted",
                 format!(
@@ -2085,15 +2472,17 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/postgres",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if missing_field > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if missing_field > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if missing_field > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         POSTGRES_IP_ALLOWLIST_RESTRICTED,
@@ -2138,7 +2527,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     for kv in &in_scope {
         let Some(allow_list) = &kv.ip_allow_list else {
             missing_field = missing_field.saturating_add(1);
-            facts.push(
+            facts.push_undecided(
                 format!("kv-{}", kv.id),
                 "Key Value ipAllowList missing",
                 format!("{} ({}) omitted ipAllowList.", kv.name, kv.id),
@@ -2152,7 +2541,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             ctx.params.approved_external_cidrs.as_deref(),
         );
         if bad.is_empty() {
-            facts.push(
+            facts.push_pass(
                 format!("kv-{}", kv.id),
                 "Key Value IP allow list restricted",
                 format!(
@@ -2165,7 +2554,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             failed = failed.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("kv-{}", kv.id),
                 "Key Value IP allow list unrestricted",
                 format!(
@@ -2187,15 +2576,17 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/key-value",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if missing_field > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if missing_field > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if missing_field > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         KEY_VALUE_IP_ALLOWLIST_RESTRICTED,
@@ -2229,6 +2620,27 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             "Could not list Render Postgres instances for PITR verification.".to_owned(),
         );
     }
+    if let Some(req_days) = ctx.params.min_recovery_window_days
+        && (req_days == 0 || req_days > RENDER_PITR_MAX_RETENTION_DAYS)
+    {
+        facts.push(
+            "pitr-window-invalid",
+            "PITR window outside Render retention",
+            format!(
+                "minRecoveryWindowDays ({req_days}) must be between 1 and {RENDER_PITR_MAX_RETENTION_DAYS} days."
+            ),
+            "Open Compliance Render parameters",
+        );
+        return ctx.finish(
+            POSTGRES_PITR_AVAILABLE,
+            Coverage::interrupted(false, CoverageReason::UnconfirmedRoster),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!(
+                "minRecoveryWindowDays ({req_days}) is outside Render's 1..={RENDER_PITR_MAX_RETENTION_DAYS} day PITR retention window."
+            ),
+        );
+    }
     let primaries: Vec<&super::PostgresInstance> = ctx
         .inputs
         .postgres
@@ -2249,7 +2661,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         if plan_lower == "free" {
             free_gated = free_gated.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::OutOfLicence);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "Free Postgres plan (PITR unavailable)",
                 format!(
@@ -2265,7 +2677,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.postgres_recovery.get(&pg.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "Recovery status not collected",
                 format!(
@@ -2279,7 +2691,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("pg-{}", pg.id),
                 SCOPE_POSTGRES_READ,
                 error,
@@ -2290,7 +2702,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         let Some(recovery) = &read.recovery else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "Recovery status absent",
                 format!(
@@ -2306,7 +2718,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             let Some(starts_at) = recovery.starts_at else {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push(
+                facts.push_undecided(
                     format!("pg-{}", pg.id),
                     "PITR startsAt absent",
                     format!(
@@ -2321,7 +2733,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 if req_days > 3 && !ctx.inputs.plan.is_pro_or_higher() {
                     free_gated = free_gated.saturating_add(1);
                     coverage = coverage.and(true, CoverageReason::OutOfLicence);
-                    facts.push(
+                    facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "PITR window requires Pro+ workspace",
                         format!(
@@ -2332,29 +2744,68 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                     );
                     continue;
                 }
-                let required = Duration::days(i64::from(req_days));
-                let mature = pg
-                    .created_at
-                    .is_some_and(|created| ctx.finished_at - created >= required);
-                let window = ctx.finished_at - starts_at;
-                if mature && window < required {
-                    failed = failed.saturating_add(1);
-                    facts.push(
-                        format!("pg-{}", pg.id),
-                        "PITR window shorter than required",
-                        format!(
-                            "{} ({}) PITR starts at {} ({}h window), shorter than required {req_days}d.",
-                            pg.name,
-                            pg.id,
-                            starts_at.to_rfc3339(),
-                            window.num_hours()
-                        ),
-                        "Render GET /v1/postgres/{postgresId}/recovery",
-                    );
-                    continue;
+                let required = days_delta(req_days);
+                let window_ok = required
+                    .is_some_and(|delta| elapsed_at_least(starts_at, ctx.finished_at, delta));
+                if !window_ok {
+                    let window_hours = ctx
+                        .finished_at
+                        .signed_duration_since(starts_at)
+                        .num_hours();
+                    match pg.created_at {
+                        None => {
+                            undecided = undecided.saturating_add(1);
+                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            facts.push_undecided(
+                                format!("pg-{}", pg.id),
+                                "PITR window unconfirmed (createdAt absent)",
+                                format!(
+                                    "{} ({}) PITR starts at {} ({window_hours}h window, shorter than {req_days}d), and createdAt was omitted so database age cannot be confirmed.",
+                                    pg.name,
+                                    pg.id,
+                                    starts_at.to_rfc3339(),
+                                ),
+                                "Render GET /v1/postgres/{postgresId}/recovery",
+                            );
+                            continue;
+                        }
+                        Some(created)
+                            if required.is_some_and(|delta| {
+                                elapsed_at_least(created, ctx.finished_at, delta)
+                            }) =>
+                        {
+                            failed = failed.saturating_add(1);
+                            facts.push_fail(
+                                format!("pg-{}", pg.id),
+                                "PITR window shorter than required",
+                                format!(
+                                    "{} ({}) PITR starts at {} ({window_hours}h window), shorter than required {req_days}d.",
+                                    pg.name,
+                                    pg.id,
+                                    starts_at.to_rfc3339(),
+                                ),
+                                "Render GET /v1/postgres/{postgresId}/recovery",
+                            );
+                            continue;
+                        }
+                        Some(_) => {
+                            undecided = undecided.saturating_add(1);
+                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            facts.push_undecided(
+                                format!("pg-{}", pg.id),
+                                "PITR window still accumulating",
+                                format!(
+                                    "{} ({}) is newer than {req_days}d and currently has a {window_hours}h PITR window.",
+                                    pg.name, pg.id
+                                ),
+                                "Render GET /v1/postgres/{postgresId}/recovery",
+                            );
+                            continue;
+                        }
+                    }
                 }
             }
-            facts.push(
+            facts.push_pass(
                 format!("pg-{}", pg.id),
                 "PITR available",
                 format!(
@@ -2367,43 +2818,69 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 "Render GET /v1/postgres/{postgresId}/recovery",
             );
         } else if status.eq_ignore_ascii_case("BACKUP_NOT_READY") {
-            let within_grace = ctx
-                .params
-                .initial_backup_grace_hours
-                .zip(pg.created_at)
-                .is_some_and(|(grace, created)| {
-                    ctx.finished_at - created < Duration::hours(i64::from(grace))
-                });
-            if within_grace {
-                undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push(
-                    format!("pg-{}", pg.id),
-                    "PITR initial backup in grace period",
-                    format!(
-                        "{} ({}) reports BACKUP_NOT_READY within initialBackupGraceHours.",
-                        pg.name, pg.id
-                    ),
-                    "Render GET /v1/postgres/{postgresId}/recovery",
-                );
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(
-                    format!("pg-{}", pg.id),
-                    "PITR backup not ready",
-                    format!(
-                        "{} ({}) reports recoveryStatus BACKUP_NOT_READY past initial provisioning grace.",
-                        pg.name, pg.id
-                    ),
-                    "Render GET /v1/postgres/{postgresId}/recovery",
-                );
+            match (ctx.params.initial_backup_grace_hours, pg.created_at) {
+                (Some(grace), Some(created))
+                    if hours_delta(grace)
+                        .is_none_or(|delta| elapsed_less_than(created, ctx.finished_at, delta)) =>
+                {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_undecided(
+                        format!("pg-{}", pg.id),
+                        "PITR initial backup in grace period",
+                        format!(
+                            "{} ({}) reports BACKUP_NOT_READY within initialBackupGraceHours.",
+                            pg.name, pg.id
+                        ),
+                        "Render GET /v1/postgres/{postgresId}/recovery",
+                    );
+                }
+                (Some(_), None) => {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_undecided(
+                        format!("pg-{}", pg.id),
+                        "PITR initial backup grace unconfirmed (createdAt absent)",
+                        format!(
+                            "{} ({}) reports BACKUP_NOT_READY and omitted createdAt, so initialBackupGraceHours cannot be evaluated.",
+                            pg.name, pg.id
+                        ),
+                        "Render GET /v1/postgres/{postgresId}/recovery",
+                    );
+                }
+                _ => {
+                    failed = failed.saturating_add(1);
+                    facts.push_fail(
+                        format!("pg-{}", pg.id),
+                        "PITR backup not ready",
+                        format!(
+                            "{} ({}) reports recoveryStatus BACKUP_NOT_READY past initial provisioning grace.",
+                            pg.name, pg.id
+                        ),
+                        "Render GET /v1/postgres/{postgresId}/recovery",
+                    );
+                }
             }
-        } else {
+        } else if status.eq_ignore_ascii_case("NOT_AVAILABLE") {
             failed = failed.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("pg-{}", pg.id),
                 "PITR not available",
                 format!("{} ({}) reports recoveryStatus `{status}`.", pg.name, pg.id),
+                "Render GET /v1/postgres/{postgresId}/recovery",
+            );
+        } else {
+            // Source: https://api-docs.render.com/openapi/render-public-api-1.json
+            // (recoveryStatus enum: AVAILABLE, BACKUP_NOT_READY, NOT_AVAILABLE)
+            undecided = undecided.saturating_add(1);
+            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            facts.push_undecided(
+                format!("pg-{}", pg.id),
+                "PITR recoveryStatus unknown",
+                format!(
+                    "{} ({}) returned unrecognized recoveryStatus `{status}`.",
+                    pg.name, pg.id
+                ),
                 "Render GET /v1/postgres/{postgresId}/recovery",
             );
         }
@@ -2470,7 +2947,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
     let mut unknown: usize = 0;
     for pg in &active {
         match pg.version.as_deref().and_then(parse_major_version) {
-            Some(major) if major >= min_major => facts.push(
+            Some(major) if major >= min_major => facts.push_pass(
                 format!("pg-{}", pg.id),
                 "Supported PostgreSQL version",
                 format!(
@@ -2481,7 +2958,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(major) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("pg-{}", pg.id),
                     "Unsupported PostgreSQL version",
                     format!(
@@ -2493,7 +2970,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown = unknown.saturating_add(1);
-                facts.push(
+                facts.push_undecided(
                     format!("pg-{}", pg.id),
                     "PostgreSQL version missing",
                     format!(
@@ -2514,15 +2991,17 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/postgres",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if unknown > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if unknown > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         POSTGRES_SUPPORTED_VERSION,
@@ -2581,26 +3060,31 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         .protected_environment_name_patterns
         .as_deref()
         .unwrap_or_default();
-    let matched: Vec<&super::Environment> = if !ids.is_empty() {
-        let id_set: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
-        ctx.inputs
-            .environments
-            .iter()
-            .filter(|env| id_set.contains(env.id.as_str()))
-            .collect()
-    } else if !patterns.is_empty() {
-        ctx.inputs
-            .environments
-            .iter()
-            .filter(|env| {
-                let lower = env.name.trim().to_ascii_lowercase();
-                patterns.iter().any(|pat| lower.contains(pat.as_str()))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    if matched.is_empty() {
+    let id_set: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let matched: Vec<&super::Environment> = ctx
+        .inputs
+        .environments
+        .iter()
+        .filter(|env| {
+            id_set.contains(env.id.as_str())
+                || (!patterns.is_empty() && {
+                    let lower = env.name.trim().to_ascii_lowercase();
+                    patterns.iter().any(|pat| lower.contains(pat.as_str()))
+                })
+        })
+        .collect();
+    let existing_ids: BTreeSet<&str> = ctx
+        .inputs
+        .environments
+        .iter()
+        .map(|env| env.id.as_str())
+        .collect();
+    let unmatched_ids: Vec<&str> = ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !existing_ids.contains(*id))
+        .collect();
+    if matched.is_empty() && unmatched_ids.is_empty() {
         facts.push(
             "scope-unidentified",
             "Production environment scope not matched",
@@ -2616,11 +3100,23 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
                 .to_owned(),
         );
     }
+    let mut coverage = Coverage::complete();
+    for missing_id in &unmatched_ids {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        facts.push_undecided(
+            format!("env-missing-{missing_id}"),
+            "Configured protected environment missing",
+            format!(
+                "Configured protectedEnvironmentIds entry `{missing_id}` was not found in the workspace."
+            ),
+            "Open Compliance Render parameters",
+        );
+    }
     let mut failed: usize = 0;
     let mut unknown: usize = 0;
     for env in &matched {
         match env.protected_status.as_deref() {
-            Some(status) if status.eq_ignore_ascii_case("protected") => facts.push(
+            Some(status) if status.eq_ignore_ascii_case("protected") => facts.push_pass(
                 format!("env-{}", env.id),
                 "Protected environment",
                 format!("{} ({}) has protectedStatus: protected.", env.name, env.id),
@@ -2628,7 +3124,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(status) if status.eq_ignore_ascii_case("unprotected") => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("env-{}", env.id),
                     "Unprotected production environment",
                     format!(
@@ -2640,7 +3136,8 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
             }
             other => {
                 unknown = unknown.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
                     format!("env-{}", env.id),
                     "Environment protection status absent",
                     format!(
@@ -2656,20 +3153,18 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         "summary",
         "Production environment protection summary",
         format!(
-            "Checked {} designated production environments: {failed} unprotected, {unknown} unknown.",
-            matched.len()
+            "Checked {} designated production environments: {failed} unprotected, {unknown} unknown, {} configured ID(s) not found.",
+            matched.len(),
+            unmatched_ids.len()
         ),
         "Render GET /v1/environments",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if unknown > 0 || !unmatched_ids.is_empty() {
+        Outcome::InsufficientEvidence
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Outcome::Passed
     };
     ctx.finish(
         PRODUCTION_ENVIRONMENTS_PROTECTED,
@@ -2841,23 +3336,37 @@ fn eval_log_stream_configured(ctx: &Context<'_>) -> CheckResult {
         .iter()
         .map(String::as_str)
         .collect();
-    let ignored_services: BTreeSet<&str> = ctx
+    let ignored_resources: BTreeSet<&str> = ctx
         .inputs
         .services
         .iter()
         .filter(|svc| !svc.is_active() || svc.service_type.eq_ignore_ascii_case("static_site"))
         .map(|svc| svc.id.as_str())
+        .chain(
+            ctx.inputs
+                .postgres
+                .iter()
+                .filter(|pg| !pg.is_active())
+                .map(|pg| pg.id.as_str()),
+        )
+        .chain(
+            ctx.inputs
+                .key_value
+                .iter()
+                .filter(|kv| !kv.is_active())
+                .map(|kv| kv.id.as_str()),
+        )
         .collect();
     let mut dropped: usize = 0;
     for entry in &ctx.inputs.resource_log_streams {
         if excluded.contains(entry.resource_id.as_str())
-            || ignored_services.contains(entry.resource_id.as_str())
+            || ignored_resources.contains(entry.resource_id.as_str())
         {
             continue;
         }
         if entry.setting.eq_ignore_ascii_case("drop") {
             dropped = dropped.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("stream-drop-{}", entry.resource_id),
                 "Resource log stream dropped",
                 format!(
@@ -2925,6 +3434,17 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
         .isolated_environment_ids
         .as_deref()
         .unwrap_or_default();
+    let existing_ids: BTreeSet<&str> = ctx
+        .inputs
+        .environments
+        .iter()
+        .map(|env| env.id.as_str())
+        .collect();
+    let unmatched_ids: Vec<&str> = isolated_ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !existing_ids.contains(*id))
+        .collect();
     let in_scope: Vec<&super::Environment> = if isolated_ids.is_empty() {
         ctx.inputs.environments.iter().collect()
     } else {
@@ -2950,12 +3470,24 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             "No Render environments matched isolatedEnvironmentIds.".to_owned(),
         );
     }
+    let mut coverage = Coverage::complete();
+    for missing_id in &unmatched_ids {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        facts.push_undecided(
+            format!("env-missing-{missing_id}"),
+            "Configured isolated environment missing",
+            format!(
+                "Configured isolatedEnvironmentIds entry `{missing_id}` was not found in the workspace."
+            ),
+            "Open Compliance Render parameters",
+        );
+    }
     let all_isolated = in_scope
         .iter()
         .all(|env| env.network_isolation_enabled == Some(true));
     if all_isolated {
         for env in &in_scope {
-            facts.push(
+            facts.push_pass(
                 format!("env-{}", env.id),
                 "Network isolation enabled",
                 format!(
@@ -2965,14 +3497,36 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
                 "Render GET /v1/environments",
             );
         }
+        facts.push(
+            "summary",
+            "Network isolation summary",
+            format!(
+                "Checked {} matched Render project environments (all isolated; {} configured ID(s) not found).",
+                in_scope.len(),
+                unmatched_ids.len()
+            ),
+            "Render GET /v1/environments",
+        );
+        if unmatched_ids.is_empty() {
+            return ctx.finish(
+                ENVIRONMENT_NETWORK_ISOLATION,
+                Coverage::complete(),
+                Outcome::Passed,
+                facts,
+                format!(
+                    "All {} in-scope Render project environments enable network isolation.",
+                    in_scope.len()
+                ),
+            );
+        }
         return ctx.finish(
             ENVIRONMENT_NETWORK_ISOLATION,
-            Coverage::complete(),
-            Outcome::Passed,
+            coverage,
+            Outcome::InsufficientEvidence,
             facts,
             format!(
-                "All {} in-scope Render project environments enable network isolation.",
-                in_scope.len()
+                "{} configured isolatedEnvironmentIds entries were not found in the Render workspace.",
+                unmatched_ids.len()
             ),
         );
     }
@@ -2985,6 +3539,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
     let is_hobby = ctx.inputs.plan == Plan::Hobby
         || ctx.inputs.owner.as_ref().is_some_and(is_personal_workspace);
     if is_hobby || !pro_plus_confirmed {
+        coverage = coverage.and(true, CoverageReason::OutOfLicence);
         facts.push(
             "plan-gate",
             "Network isolation requires Pro, Scale, or Enterprise",
@@ -2996,7 +3551,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ENVIRONMENT_NETWORK_ISOLATION,
-            Coverage::interrupted(true, CoverageReason::OutOfLicence),
+            coverage,
             Outcome::InsufficientEvidence,
             facts,
             "Cross-environment network isolation requires a confirmed Pro, Scale, or Enterprise plan."
@@ -3007,7 +3562,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
     let mut unknown: usize = 0;
     for env in &in_scope {
         match env.network_isolation_enabled {
-            Some(true) => facts.push(
+            Some(true) => facts.push_pass(
                 format!("env-{}", env.id),
                 "Network isolation enabled",
                 format!(
@@ -3018,7 +3573,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(false) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("env-{}", env.id),
                     "Network isolation disabled",
                     format!(
@@ -3030,7 +3585,8 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown = unknown.saturating_add(1);
-                facts.push(
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
                     format!("env-{}", env.id),
                     "Network isolation absent",
                     format!("{} ({}) omitted networkIsolationEnabled.", env.name, env.id),
@@ -3039,13 +3595,22 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             }
         }
     }
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
+    facts.push(
+        "summary",
+        "Network isolation summary",
+        format!(
+            "Checked {} Render project environments: {failed} disabled, {unknown} unknown, {} configured ID(s) not found.",
+            in_scope.len(),
+            unmatched_ids.len()
+        ),
+        "Render GET /v1/environments",
+    );
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if unknown > 0 || !unmatched_ids.is_empty() {
+        Outcome::InsufficientEvidence
     } else {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+        Outcome::Passed
     };
     ctx.finish(
         ENVIRONMENT_NETWORK_ISOLATION,
@@ -3108,7 +3673,7 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
     let mut unapproved: usize = 0;
     for svc in &public_services {
         if approved.contains(svc.id.as_str()) {
-            facts.push(
+            facts.push_pass(
                 format!("svc-{}", svc.id),
                 "Approved public service",
                 format!(
@@ -3119,7 +3684,7 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             unapproved = unapproved.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("svc-{}", svc.id),
                 "Unapproved internet-facing service",
                 format!(
@@ -3194,7 +3759,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.service_custom_domains.get(&svc.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("svc-domains-{}", svc.id),
                 "Custom domains not collected",
                 format!(
@@ -3208,7 +3773,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("svc-domains-{}", svc.id),
                 SCOPE_SERVICES_READ,
                 error,
@@ -3219,7 +3784,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
         for domain in &read.domains {
             total_domains = total_domains.saturating_add(1);
             match domain.verification_status.as_deref() {
-                Some(status) if status.eq_ignore_ascii_case("verified") => facts.push(
+                Some(status) if status.eq_ignore_ascii_case("verified") => facts.push_pass(
                     format!("domain-{}-{}", svc.id, domain.id),
                     "Verified custom domain",
                     format!(
@@ -3234,10 +3799,12 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
                         .verification_grace_hours
                         .zip(domain.created_at)
                         .is_some_and(|(grace, created)| {
-                            ctx.finished_at - created < Duration::hours(i64::from(grace))
+                            hours_delta(grace).is_none_or(|delta| {
+                                elapsed_less_than(created, ctx.finished_at, delta)
+                            })
                         });
                     if within_grace {
-                        facts.push(
+                        facts.push_pass(
                             format!("domain-{}-{}", svc.id, domain.id),
                             "Unverified domain within grace",
                             format!(
@@ -3248,7 +3815,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
                         );
                     } else {
                         failed = failed.saturating_add(1);
-                        facts.push(
+                        facts.push_fail(
                             format!("domain-{}-{}", svc.id, domain.id),
                             "Unverified custom domain",
                             format!(
@@ -3262,7 +3829,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
                 other => {
                     undecided = undecided.saturating_add(1);
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    facts.push(
+                    facts.push_undecided(
                         format!("domain-{}-{}", svc.id, domain.id),
                         "Custom domain verification status absent",
                         format!(
@@ -3351,7 +3918,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
     let mut unknown: usize = 0;
     for pg in &in_scope {
         if pg.high_availability_enabled == Some(true) {
-            facts.push(
+            facts.push_pass(
                 format!("pg-{}", pg.id),
                 "High Availability enabled",
                 format!(
@@ -3369,7 +3936,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
             Some(true) => match pg.high_availability_enabled {
                 Some(false) => {
                     failed = failed.saturating_add(1);
-                    facts.push(
+                    facts.push_fail(
                         format!("pg-{}", pg.id),
                         "High Availability disabled on eligible database",
                         format!(
@@ -3385,7 +3952,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
                 _ => {
                     unknown = unknown.saturating_add(1);
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    facts.push(
+                    facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "High Availability status absent",
                         format!("{} ({}) omitted highAvailabilityEnabled.", pg.name, pg.id),
@@ -3396,7 +3963,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
             Some(false) | None => {
                 plan_gated = plan_gated.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::OutOfLicence);
-                facts.push(
+                facts.push_undecided(
                     format!("pg-{}", pg.id),
                     "Database plan/version ineligible for High Availability",
                     format!(
@@ -3528,7 +4095,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
         .params
         .max_snapshot_age_hours
         .unwrap_or(DEFAULT_MAX_SNAPSHOT_AGE_HOURS);
-    let max_age = Duration::hours(i64::from(max_age_hours));
+    let max_age = hours_delta(max_age_hours);
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
     let mut undecided: usize = 0;
@@ -3536,7 +4103,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.disk_snapshots.get(&disk.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("disk-{}", disk.id),
                 "Disk snapshots not collected",
                 format!(
@@ -3550,7 +4117,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("disk-{}", disk.id),
                 SCOPE_SERVICES_READ,
                 error,
@@ -3558,27 +4125,47 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             );
             continue;
         }
-        let newest = read.snapshots.iter().map(|s| s.created_at).max();
-        let young_disk = disk
-            .created_at
-            .is_some_and(|created| ctx.finished_at - created < max_age);
+        let newest = read.snapshots.iter().filter_map(|s| s.created_at).max();
+        let any_missing_timestamp = read.snapshots.iter().any(|s| s.created_at.is_none());
+        let young_disk = disk.created_at.is_some_and(|created| {
+            max_age.is_none_or(|delta| elapsed_less_than(created, ctx.finished_at, delta))
+        });
         match newest {
-            Some(at) if ctx.finished_at - at <= max_age => facts.push(
-                format!("disk-{}", disk.id),
-                "Recent disk snapshot",
-                format!(
-                    "Disk {} ({}) has {} snapshot(s); newest at {} (within {max_age_hours}h).",
-                    disk.name,
-                    disk.id,
-                    read.snapshots.len(),
-                    at.to_rfc3339()
-                ),
-                "Render GET /v1/disks/{diskId}/snapshots",
-            ),
+            Some(at)
+                if max_age.is_none_or(|delta| elapsed_within(at, ctx.finished_at, delta)) =>
+            {
+                facts.push_pass(
+                    format!("disk-{}", disk.id),
+                    "Recent disk snapshot",
+                    format!(
+                        "Disk {} ({}) has {} snapshot(s); newest at {} (within {max_age_hours}h).",
+                        disk.name,
+                        disk.id,
+                        read.snapshots.len(),
+                        at.to_rfc3339()
+                    ),
+                    "Render GET /v1/disks/{diskId}/snapshots",
+                );
+            }
+            _ if any_missing_timestamp => {
+                // Source: https://api-docs.render.com/openapi/render-public-api-1.json
+                // (DiskSnapshot has no required properties; absent createdAt leaves age undecided)
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                facts.push_undecided(
+                    format!("disk-{}", disk.id),
+                    "Disk snapshot timestamp absent",
+                    format!(
+                        "Disk {} ({}) returned snapshot metadata omitting createdAt; snapshot freshness cannot be confirmed.",
+                        disk.name, disk.id
+                    ),
+                    "Render GET /v1/disks/{diskId}/snapshots",
+                );
+            }
             _ if young_disk => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push(
+                facts.push_undecided(
                     format!("disk-{}", disk.id),
                     "New disk awaiting first snapshot",
                     format!(
@@ -3590,7 +4177,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             }
             Some(at) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("disk-{}", disk.id),
                     "Stale disk snapshot",
                     format!(
@@ -3604,7 +4191,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("disk-{}", disk.id),
                     "Missing disk snapshots",
                     format!(
@@ -3705,7 +4292,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
     let mut unscoped: usize = 0;
     for group in &ctx.inputs.env_groups {
         if approved_global.contains(group.id.as_str()) {
-            facts.push(
+            facts.push_pass(
                 format!("evg-{}", group.id),
                 "Approved global environment group",
                 format!(
@@ -3722,7 +4309,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
             .map(str::trim)
             .filter(|id| !id.is_empty());
         match env_id {
-            Some(env_id) => facts.push(
+            Some(env_id) => facts.push_pass(
                 format!("evg-{}", group.id),
                 "Scoped environment group",
                 format!(
@@ -3735,7 +4322,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
             ),
             None => {
                 unscoped = unscoped.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("evg-{}", group.id),
                     "Workspace-global environment group",
                     format!(
@@ -3809,7 +4396,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
     let mut unknown: usize = 0;
     for kv in &active {
         match kv.version.as_deref().and_then(parse_major_version) {
-            Some(major) if major >= min_major => facts.push(
+            Some(major) if major >= min_major => facts.push_pass(
                 format!("kv-{}", kv.id),
                 "Supported Key Value engine",
                 format!(
@@ -3822,7 +4409,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(major) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("kv-{}", kv.id),
                     "Legacy Key Value engine",
                     format!(
@@ -3836,7 +4423,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown = unknown.saturating_add(1);
-                facts.push(
+                facts.push_undecided(
                     format!("kv-{}", kv.id),
                     "Key Value version missing",
                     format!(
@@ -3857,15 +4444,17 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/key-value",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if unknown > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if unknown > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         KEY_VALUE_SUPPORTED_ENGINE,
@@ -3986,7 +4575,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             Some(_) => None,
         };
         match verdict {
-            Some(true) => facts.push(
+            Some(true) => facts.push_pass(
                 format!("svc-{}", svc.id),
                 "CI-gated or manual deploy",
                 format!(
@@ -3997,7 +4586,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(false) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("svc-{}", svc.id),
                     "Auto-deploys on raw commit",
                     format!(
@@ -4013,7 +4602,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown = unknown.saturating_add(1);
-                facts.push(
+                facts.push_undecided(
                     format!("svc-{}", svc.id),
                     "Deploy trigger unknown",
                     format!(
@@ -4034,15 +4623,17 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
         ),
         "Render GET /v1/services",
     );
-    let (coverage, outcome) = if failed > 0 {
-        (Coverage::complete(), Outcome::Failed)
-    } else if unknown > 0 {
-        (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
-            Outcome::InsufficientEvidence,
-        )
+    let coverage = if unknown > 0 {
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
     } else {
-        (Coverage::complete(), Outcome::Passed)
+        Coverage::complete()
+    };
+    let outcome = if failed > 0 {
+        Outcome::Failed
+    } else if unknown > 0 {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
     };
     ctx.finish(
         SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
@@ -4229,7 +4820,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             .is_some_and(|env| level_restricts_inbound(env.ip_allow_list.as_deref()));
         let svc_restricts = level_restricts_inbound(svc.ip_allow_list.as_deref());
         if owner_restricts || env_restricts || svc_restricts {
-            facts.push(
+            facts.push_pass(
                 format!("svc-{}", svc.id),
                 "Inbound IP allow list enforced",
                 format!(
@@ -4240,7 +4831,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             );
         } else {
             unrestricted = unrestricted.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("svc-{}", svc.id),
                 "Unrestricted inbound IP allow list",
                 format!(
@@ -4251,6 +4842,15 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
             );
         }
     }
+    facts.push(
+        "summary",
+        "Web inbound IP allow list summary",
+        format!(
+            "Checked {} designated restricted web/static services: {unrestricted} effectively allow 0.0.0.0/0.",
+            in_scope.len()
+        ),
+        "Render GET /v1/services",
+    );
     if unrestricted == 0 {
         return ctx.finish(
             WEB_SERVICES_IP_ALLOWLIST_RESTRICTED,
@@ -4340,7 +4940,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.service_custom_domains.get(&svc.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("svc-{}", svc.id),
                 "Custom domains not collected",
                 format!(
@@ -4354,7 +4954,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("svc-{}", svc.id),
                 SCOPE_SERVICES_READ,
                 error,
@@ -4377,7 +4977,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
         }
         checked_with_verified = checked_with_verified.saturating_add(1);
         match svc.render_subdomain_policy.as_deref() {
-            Some(policy) if policy.eq_ignore_ascii_case("disabled") => facts.push(
+            Some(policy) if policy.eq_ignore_ascii_case("disabled") => facts.push_pass(
                 format!("svc-{}", svc.id),
                 "onrender.com subdomain disabled",
                 format!(
@@ -4390,7 +4990,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(policy) if policy.eq_ignore_ascii_case("enabled") => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("svc-{}", svc.id),
                     "onrender.com subdomain still enabled",
                     format!(
@@ -4405,7 +5005,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
             other => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push(
+                facts.push_undecided(
                     format!("svc-{}", svc.id),
                     "Subdomain policy absent",
                     format!(
@@ -4519,7 +5119,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.service_headers.get(&site.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("site-{}", site.id),
                 "Headers not collected",
                 format!(
@@ -4533,7 +5133,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("site-{}", site.id),
                 SCOPE_SERVICES_READ,
                 error,
@@ -4554,7 +5154,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             .filter_map(|hdr| parse_hsts_max_age(&hdr.value))
             .max();
         match best_max_age {
-            Some(age) if age >= min_max_age => facts.push(
+            Some(age) if age >= min_max_age => facts.push_pass(
                 format!("site-{}", site.id),
                 "HSTS header compliant",
                 format!(
@@ -4565,7 +5165,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             ),
             Some(age) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("site-{}", site.id),
                     "HSTS max-age too low",
                     format!(
@@ -4577,7 +5177,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("site-{}", site.id),
                     "HSTS header missing",
                     format!(
@@ -4678,7 +5278,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
         let Some(kv) = kv_map.get(id.as_str()) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("kv-{id}"),
                 "Designated Key Value instance missing",
                 format!("Configured stateful Key Value ID `{id}` was not found in the workspace."),
@@ -4693,7 +5293,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
         {
             plan_gated = plan_gated.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::OutOfLicence);
-            facts.push(
+            facts.push_undecided(
                 format!("kv-{}", kv.id),
                 "Free Key Value plan (persistence unavailable)",
                 format!(
@@ -4710,7 +5310,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
                     .iter()
                     .any(|req| req.eq_ignore_ascii_case(mode.trim())) =>
             {
-                facts.push(
+                facts.push_pass(
                     format!("kv-{}", kv.id),
                     "Key Value persistence enabled",
                     format!(
@@ -4722,7 +5322,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
             }
             Some(mode) => {
                 failed = failed.saturating_add(1);
-                facts.push(
+                facts.push_fail(
                     format!("kv-{}", kv.id),
                     "Key Value persistence disabled or unapproved",
                     format!(
@@ -4737,7 +5337,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
             None => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push(
+                facts.push_undecided(
                     format!("kv-{}", kv.id),
                     "Key Value persistenceMode absent",
                     format!("{} ({}) omitted options.persistenceMode.", kv.name, kv.id),
@@ -4814,7 +5414,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
     let mut unknown: usize = 0;
     for pg in &in_scope {
         if pg.disk_autoscaling_enabled == Some(true) {
-            facts.push(
+            facts.push_pass(
                 format!("pg-{}", pg.id),
                 "Storage autoscaling enabled",
                 format!(
@@ -4832,7 +5432,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
             Some(true) => match pg.disk_autoscaling_enabled {
                 Some(false) => {
                     failed = failed.saturating_add(1);
-                    facts.push(
+                    facts.push_fail(
                         format!("pg-{}", pg.id),
                         "Storage autoscaling disabled",
                         format!(
@@ -4847,7 +5447,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
                 _ => {
                     unknown = unknown.saturating_add(1);
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    facts.push(
+                    facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "Storage autoscaling field absent",
                         format!("{} ({}) omitted diskAutoscalingEnabled.", pg.name, pg.id),
@@ -4858,7 +5458,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>) -> CheckResult {
             Some(false) | None => {
                 plan_gated = plan_gated.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::OutOfLicence);
-                facts.push(
+                facts.push_undecided(
                     format!("pg-{}", pg.id),
                     "Plan does not confirm flexible storage autoscaling",
                     format!(
@@ -4924,7 +5524,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         .params
         .max_credential_age_days
         .unwrap_or(DEFAULT_MAX_CREDENTIAL_AGE_DAYS);
-    let max_age = Duration::days(i64::from(max_age_days));
+    let max_age = days_delta(max_age_days);
     let primaries: Vec<&super::PostgresInstance> = ctx
         .inputs
         .postgres
@@ -4938,7 +5538,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         let Some(read) = ctx.inputs.postgres_credentials.get(&pg.id) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-creds-{}", pg.id),
                 "Credentials metadata not collected",
                 format!(
@@ -4952,7 +5552,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         if let Some(error) = read.error {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, coverage_reason(error));
-            facts.gap(
+            facts.item_gap(
                 &format!("pg-creds-{}", pg.id),
                 SCOPE_POSTGRES_READ,
                 error,
@@ -4964,7 +5564,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         let Some(default_cred) = default_cred else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-creds-{}", pg.id),
                 "Default credential missing",
                 format!(
@@ -4978,7 +5578,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         let Some(default_created) = default_cred.created_at else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-            facts.push(
+            facts.push_undecided(
                 format!("pg-creds-{}", pg.id),
                 "Default credential createdAt absent",
                 format!(
@@ -4989,81 +5589,92 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
             );
             continue;
         };
-        let age = ctx.finished_at - default_created;
-        if age > max_age {
+        let age_days = ctx
+            .finished_at
+            .signed_duration_since(default_created)
+            .num_days();
+        if max_age.is_some_and(|delta| elapsed_greater_than(default_created, ctx.finished_at, delta))
+        {
             failed = failed.saturating_add(1);
-            facts.push(
+            facts.push_fail(
                 format!("pg-cred-{}-{}", pg.id, default_cred.username),
                 "Default credential overdue for rotation",
                 format!(
-                    "{} ({}) default user `{}` is {} days old (limit {max_age_days}d).",
-                    pg.name,
-                    pg.id,
-                    default_cred.username,
-                    age.num_days()
+                    "{} ({}) default user `{}` is {age_days} days old (limit {max_age_days}d).",
+                    pg.name, pg.id, default_cred.username,
                 ),
                 "Render GET /v1/postgres/{postgresId}/credentials",
             );
         } else {
-            facts.push(
+            facts.push_pass(
                 format!("pg-cred-{}-{}", pg.id, default_cred.username),
                 "Default credential within rotation age",
                 format!(
-                    "{} ({}) default user `{}` is {} days old (limit {max_age_days}d).",
-                    pg.name,
-                    pg.id,
-                    default_cred.username,
-                    age.num_days()
+                    "{} ({}) default user `{}` is {age_days} days old (limit {max_age_days}d).",
+                    pg.name, pg.id, default_cred.username,
                 ),
                 "Render GET /v1/postgres/{postgresId}/credentials",
             );
         }
-        for cred in read
-            .credentials
-            .iter()
-            .filter(|c| !c.is_default && c.open_connections == Some(0))
-        {
-            match ctx.params.stale_credential_grace_days {
-                None => {
-                    undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
-                    facts.push(
-                        format!("pg-cred-{}-{}", pg.id, cred.username),
-                        "Zero-connection non-default user (grace unset)",
-                        format!(
-                            "{} ({}) non-default user `{}` has 0 open connections, but staleCredentialGraceDays is unset.",
-                            pg.name, pg.id, cred.username
-                        ),
-                        "Open Compliance Render parameters",
-                    );
-                }
-                Some(grace_days) => {
-                    let since_rotation = ctx.finished_at - default_created;
-                    if since_rotation > Duration::days(i64::from(grace_days)) {
-                        failed = failed.saturating_add(1);
-                        facts.push(
+        // Source: https://api-docs.render.com/openapi/render-public-api-1.json
+        // (PostgresCredential has no required fields; absent openConnections cannot be skipped as safe)
+        for cred in read.credentials.iter().filter(|c| !c.is_default) {
+            match cred.open_connections {
+                Some(0) => match ctx.params.stale_credential_grace_days {
+                    None => {
+                        undecided = undecided.saturating_add(1);
+                        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                        facts.push_undecided(
                             format!("pg-cred-{}-{}", pg.id, cred.username),
-                            "Stale non-default credential not removed",
+                            "Zero-connection non-default user (grace unset)",
                             format!(
-                                "{} ({}) retired user `{}` still exists with 0 open connections {}d after rotation (grace {grace_days}d).",
-                                pg.name,
-                                pg.id,
-                                cred.username,
-                                since_rotation.num_days()
-                            ),
-                            "Render GET /v1/postgres/{postgresId}/credentials",
-                        );
-                    } else {
-                        facts.push(
-                            format!("pg-cred-{}-{}", pg.id, cred.username),
-                            "Retired credential within cleanup grace",
-                            format!(
-                                "{} ({}) non-default user `{}` has 0 open connections within {grace_days}d cleanup grace.",
+                                "{} ({}) non-default user `{}` has 0 open connections, but staleCredentialGraceDays is unset.",
                                 pg.name, pg.id, cred.username
                             ),
-                            "Render GET /v1/postgres/{postgresId}/credentials",
+                            "Open Compliance Render parameters",
                         );
                     }
+                    Some(grace_days) => {
+                        let overdue = days_delta(grace_days).is_some_and(|delta| {
+                            elapsed_greater_than(default_created, ctx.finished_at, delta)
+                        });
+                        if overdue {
+                            failed = failed.saturating_add(1);
+                            facts.push_fail(
+                                format!("pg-cred-{}-{}", pg.id, cred.username),
+                                "Stale non-default credential not removed",
+                                format!(
+                                    "{} ({}) retired user `{}` still exists with 0 open connections {age_days}d after rotation (grace {grace_days}d).",
+                                    pg.name, pg.id, cred.username,
+                                ),
+                                "Render GET /v1/postgres/{postgresId}/credentials",
+                            );
+                        } else {
+                            facts.push_pass(
+                                format!("pg-cred-{}-{}", pg.id, cred.username),
+                                "Retired credential within cleanup grace",
+                                format!(
+                                    "{} ({}) non-default user `{}` has 0 open connections within {grace_days}d cleanup grace.",
+                                    pg.name, pg.id, cred.username
+                                ),
+                                "Render GET /v1/postgres/{postgresId}/credentials",
+                            );
+                        }
+                    }
+                },
+                Some(_) => {}
+                None => {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_undecided(
+                        format!("pg-cred-{}-{}", pg.id, cred.username),
+                        "Non-default credential openConnections absent",
+                        format!(
+                            "{} ({}) non-default user `{}` omitted openConnections; retired credential cleanup cannot be confirmed.",
+                            pg.name, pg.id, cred.username
+                        ),
+                        "Render GET /v1/postgres/{postgresId}/credentials",
+                    );
                 }
             }
         }

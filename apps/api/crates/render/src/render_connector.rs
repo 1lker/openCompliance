@@ -1,22 +1,30 @@
 //! Render connector: strictly non-secret read-only scoped API key integration, sealed token
 //! storage, scheduled and manual collection runs, and 29 offline-replayable compliance rules.
 
-pub mod client;
+pub(crate) mod client;
 pub mod routes;
 pub mod rules;
-pub mod store;
+pub(crate) mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+pub use store::{Run, TestResult};
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use std::{
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+use chrono::{DateTime, TimeDelta, Utc};
 use ring::aead::LessSafeKey;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
 use tokio::time::Instant;
+#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
@@ -27,19 +35,23 @@ use self::{
         Plan, PostgresCredentialsRead, PostgresRecoveryRead, RENDER_AUDIT_LOG_MAX_RETENTION_DAYS,
         Receipt, RuleOutcome, SourceError, TARGET_DEFAULT, coverage_reason,
     },
-    store::{NewRun, Stored, TestResult},
+    store::{NewRun, Stored},
 };
 use crate::{
     access,
     config::{Lookup, setting},
     connector_contract::{
-        CoverageReason, CoverageState, Provider,
+        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as check_store,
     },
-    connector_inventory::{self, CollectionState},
+    connector_inventory::{
+        self, CollectionState, SecretReference,
+        secret_reference::{self, ReferenceError},
+    },
     hr_roster,
+    oidc_provider::REQUEST_TIMEOUT,
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -64,7 +76,7 @@ pub(crate) const EVENT_SCHEDULE_CONFIGURED: &str = "render_schedule_configured";
 
 /// AES-256-GCM key derived via HKDF-SHA256 (`Purpose::RenderToken`) that seals Render API keys
 /// at rest in `render_connections`. Its key bytes never leave this type.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -83,11 +95,11 @@ fn aad(workspace: &str, subject: &str, kind: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::RenderToken))
     }
 
-    pub fn seal_workspace_token(
+    pub(crate) fn seal_workspace_token(
         &self,
         workspace: &str,
         target_id: &str,
@@ -101,7 +113,7 @@ impl TokenSeal {
         .ok()
     }
 
-    pub fn open_workspace_token(
+    pub(crate) fn open_workspace_token(
         &self,
         workspace: &str,
         target_id: &str,
@@ -115,7 +127,7 @@ impl TokenSeal {
         )
     }
 
-    pub fn seal_org_audit_token(
+    pub(crate) fn seal_org_audit_token(
         &self,
         workspace: &str,
         org_id: &str,
@@ -129,7 +141,7 @@ impl TokenSeal {
         .ok()
     }
 
-    pub fn open_org_audit_token(
+    pub(crate) fn open_org_audit_token(
         &self,
         workspace: &str,
         org_id: &str,
@@ -147,7 +159,7 @@ impl TokenSeal {
 /// Render connector deployment configuration for one private workspace.
 pub struct Config {
     workspace: String,
-    token_file: Option<PathBuf>,
+    token_file: PathBuf,
     org_id: Option<String>,
     org_audit_token_file: Option<PathBuf>,
     seal: TokenSeal,
@@ -159,7 +171,7 @@ impl fmt::Debug for Config {
         formatter
             .debug_struct("Config")
             .field("workspace", &self.workspace)
-            .field("has_token_file", &self.token_file.is_some())
+            .field("has_token_file", &true)
             .field("has_org_audit_config", &self.org_id.is_some())
             .finish_non_exhaustive()
     }
@@ -168,9 +180,34 @@ impl fmt::Debug for Config {
 pub(crate) fn valid_org_id(value: &str) -> bool {
     let trimmed = value.trim();
     (1..=128).contains(&trimmed.len())
+        && trimmed != "."
+        && trimmed != ".."
         && trimmed
             .bytes()
             .all(|byte| byte.is_ascii_graphic() && byte != b'/')
+}
+
+fn read_key_file_blocking(path: &Path, env_name: &str) -> Result<ApiKey, String> {
+    let raw = secret_reference::read_path_blocking(path).map_err(|error| match error {
+        ReferenceError::Refused => {
+            format!("{env_name} must name a regular file within the size limit")
+        }
+        ReferenceError::Unreadable => format!("{env_name} could not be read"),
+    })?;
+    let parsed = ApiKey::parse(&raw);
+    let mut bytes = raw.into_bytes();
+    bytes.fill(0);
+    drop(bytes);
+    parsed.ok_or_else(|| format!("{env_name} does not hold a valid credential"))
+}
+
+async fn read_key_file(path: &Path) -> Result<ApiKey, ReferenceError> {
+    let raw = secret_reference::read_path(path).await?;
+    let parsed = ApiKey::parse(&raw);
+    let mut bytes = raw.into_bytes();
+    bytes.fill(0);
+    drop(bytes);
+    parsed.ok_or(ReferenceError::Unreadable)
 }
 
 impl Config {
@@ -178,16 +215,18 @@ impl Config {
         &self.workspace
     }
 
-    /// Safe human-readable secret reference label (never exposes token bytes).
-    pub fn secret_reference_label(&self) -> String {
-        match &self.token_file {
-            Some(path) => path.display().to_string(),
-            None => "Sealed workspace API key (OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE)".to_owned(),
-        }
+    /// Safe secret reference metadata for connector inventory and operator responses (never exposes
+    /// token bytes).
+    pub fn secret_reference(&self) -> SecretReference {
+        SecretReference::file(self.token_file.display().to_string())
     }
 
-    pub fn has_token_file(&self) -> bool {
-        self.token_file.is_some()
+    pub(crate) fn has_token_file(&self) -> bool {
+        !self.token_file.as_os_str().is_empty()
+    }
+
+    pub(crate) fn has_org_audit_token_file(&self) -> bool {
+        self.org_audit_token_file.is_some()
     }
 
     pub(crate) fn render(&self) -> &Render {
@@ -202,20 +241,67 @@ impl Config {
         self.org_id.as_deref()
     }
 
-    pub(crate) async fn read_bootstrap_token(&self) -> Option<ApiKey> {
-        let path = self.token_file.as_ref()?;
-        let raw = tokio::fs::read_to_string(path).await.ok()?;
-        ApiKey::parse(&raw)
+    pub(crate) async fn read_bootstrap_token(&self) -> Result<ApiKey, ReferenceError> {
+        read_key_file(&self.token_file).await
     }
 
-    pub(crate) async fn read_bootstrap_org_audit_token(&self) -> Option<ApiKey> {
-        let path = self.org_audit_token_file.as_ref()?;
-        let raw = tokio::fs::read_to_string(path).await.ok()?;
-        ApiKey::parse(&raw)
+    pub(crate) async fn read_bootstrap_org_audit_token(
+        &self,
+    ) -> Option<Result<ApiKey, ReferenceError>> {
+        let path = self.org_audit_token_file.as_deref()?;
+        Some(read_key_file(path).await)
+    }
+
+    /// Live startup / deployment check against Render using the configured secret file(s).
+    pub async fn probe_live(&self) -> LiveProbeOutcome {
+        let Ok(token) = read_key_file(&self.token_file).await else {
+            return LiveProbeOutcome::CredentialUnreadable;
+        };
+        let org_audit = match (&self.org_id, &self.org_audit_token_file) {
+            (Some(oid), Some(path)) => match read_key_file(path).await {
+                Ok(tok) => Some((oid.as_str(), tok)),
+                Err(_) => return LiveProbeOutcome::CredentialUnreadable,
+            },
+            _ => None,
+        };
+        let probe_deadline = Instant::now() + REQUEST_TIMEOUT;
+        let owners = self.render.owners(&token, probe_deadline).await;
+        if let Some(error) = owners.error {
+            return match error {
+                SourceError::Authentication | SourceError::PermissionDenied => {
+                    LiveProbeOutcome::CredentialRefused
+                }
+                SourceError::PlanNotIncluded
+                | SourceError::RateLimited
+                | SourceError::PaginationGap
+                | SourceError::Unavailable
+                | SourceError::InvalidResponse => LiveProbeOutcome::Unreachable,
+            };
+        }
+        if let Some((oid, org_tok)) = org_audit {
+            match self
+                .render
+                .probe_org_audit_logs(&org_tok, oid, probe_deadline)
+                .await
+            {
+                Ok(()) | Err(SourceError::PlanNotIncluded) => {}
+                Err(SourceError::Authentication | SourceError::PermissionDenied) => {
+                    return LiveProbeOutcome::CredentialRefused;
+                }
+                Err(
+                    SourceError::RateLimited
+                    | SourceError::PaginationGap
+                    | SourceError::Unavailable
+                    | SourceError::InvalidResponse,
+                ) => return LiveProbeOutcome::Unreachable,
+            }
+        }
+        LiveProbeOutcome::Verified
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when no Render setting is present.
-    /// Refuses public demo mode, missing shared OIDC sign-in, or missing encryption secret.
+    /// Refuses public demo mode, missing shared OIDC sign-in, missing or unreadable regular secret
+    /// files, or missing encryption secret.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::load_with(policy, shared_oidc, &setting, server_secret::configure)
     }
@@ -233,10 +319,14 @@ impl Config {
             io::Error::other(format!("Invalid Render connector configuration: {reason}"))
         };
         if policy.public_demo {
-            return Err(invalid("the public demo cannot hold Render credentials"));
+            return Err(invalid(
+                "the Render connector is unavailable in public demo mode",
+            ));
         }
         if !shared_oidc {
-            return Err(invalid("shared OIDC sign-in is required"));
+            return Err(invalid(
+                "configure shared OIDC sign-in before enabling the Render connector",
+            ));
         }
         let workspace = lookup(WORKSPACE_ENV)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
@@ -244,16 +334,24 @@ impl Config {
                 invalid("OPEN_COMPLIANCE_RENDER_WORKSPACE must name a private workspace")
             })?;
         let token_file = match lookup(TOKEN_FILE_ENV) {
-            None => None,
-            Some(path) => {
-                let trimmed = path.trim();
-                if trimmed.is_empty() {
-                    return Err(invalid("OPEN_COMPLIANCE_RENDER_TOKEN_FILE cannot be empty"));
-                }
-                Some(PathBuf::from(trimmed))
+            Some(path) if !path.trim().is_empty() => PathBuf::from(path.trim()),
+            _ => {
+                return Err(invalid(
+                    "OPEN_COMPLIANCE_RENDER_TOKEN_FILE must name the API key file on the server",
+                ));
             }
         };
-        let org_id = match lookup(ORG_ID_ENV) {
+        let _workspace_key =
+            read_key_file_blocking(&token_file, TOKEN_FILE_ENV).map_err(|msg| invalid(&msg))?;
+
+        let raw_org_id = lookup(ORG_ID_ENV);
+        let raw_org_token_file = lookup(ORG_AUDIT_TOKEN_FILE_ENV);
+        if raw_org_id.is_some() != raw_org_token_file.is_some() {
+            return Err(invalid(
+                "OPEN_COMPLIANCE_RENDER_ORG_ID and OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE must be set together",
+            ));
+        }
+        let org_id = match raw_org_id {
             None => None,
             Some(id) => {
                 let trimmed = id.trim();
@@ -265,23 +363,21 @@ impl Config {
                 Some(trimmed.to_owned())
             }
         };
-        let org_audit_token_file = match lookup(ORG_AUDIT_TOKEN_FILE_ENV) {
+        let org_audit_token_file = match raw_org_token_file {
             None => None,
             Some(path) => {
                 let trimmed = path.trim();
                 if trimmed.is_empty() {
                     return Err(invalid(
-                        "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE cannot be empty",
+                        "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE must name the organization audit log API key file",
                     ));
                 }
-                Some(PathBuf::from(trimmed))
+                let path = PathBuf::from(trimmed);
+                let _org_key = read_key_file_blocking(&path, ORG_AUDIT_TOKEN_FILE_ENV)
+                    .map_err(|msg| invalid(&msg))?;
+                Some(path)
             }
         };
-        if org_id.is_some() != org_audit_token_file.is_some() {
-            return Err(invalid(
-                "OPEN_COMPLIANCE_RENDER_ORG_ID and OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE must be set together",
-            ));
-        }
         let Some(encryption_secret) = secret()? else {
             return Err(invalid(
                 "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal Render API keys",
@@ -299,15 +395,10 @@ impl Config {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture(workspace: &str, origin: Url, token_file: Option<PathBuf>) -> Arc<Self> {
-        Self::fixture_with_org(workspace, origin, token_file, None, None)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_org(
+    pub fn fixture(
         workspace: &str,
         origin: Url,
-        token_file: Option<PathBuf>,
+        token_file: PathBuf,
         org_id: Option<String>,
         org_audit_token_file: Option<PathBuf>,
     ) -> Arc<Self> {
@@ -374,25 +465,25 @@ impl Failure {
 
 /// A run's lease fence on `render_check_schedules`.
 #[derive(Clone, Debug)]
-pub struct Claim {
+pub(crate) struct Claim {
     pub(crate) workspace: String,
     pub(crate) fence: i64,
 }
 
 /// Deadline for one run: bounded by the schedule lease.
-pub fn deadline() -> Instant {
+pub(crate) fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
 /// Output of one collection pass prior to database persistence.
-pub struct Collected {
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub target_id: String,
-    pub target_name: Option<String>,
-    pub receipt: Receipt,
-    pub failure: Option<Failure>,
-    pub health: HealthChange,
+pub(crate) struct Collected {
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) target_id: String,
+    pub(crate) target_name: Option<String>,
+    pub(crate) receipt: Receipt,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) health: HealthChange,
 }
 
 fn mark_all_primary_errors(inputs: &mut Inputs, error: SourceError) {
@@ -427,7 +518,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             },
         };
     }
-    match inputs.primary_error() {
+    match inputs.collection_error() {
         Some(SourceError::Authentication) => HealthChange {
             state: HealthState::Revoked,
             reason: None,
@@ -445,7 +536,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 
 /// Collects non-secret Render evidence using in-memory API key(s), with no database connection open.
 #[allow(clippy::too_many_arguments)]
-pub async fn observe_with_tokens(
+pub(crate) async fn observe_with_tokens(
     render: &Render,
     expected_owner_id: Option<&str>,
     plan: Plan,
@@ -459,6 +550,7 @@ pub async fn observe_with_tokens(
     let started_at = Utc::now();
     let params = parameters.normalized();
     let mut inputs = Inputs::empty(started_at, plan, params.clone());
+    inputs.expected_owner_id = expected_owner_id.map(str::to_owned);
     if let Some(recorded) = hr_roster {
         inputs.hr_roster_provider = Some(recorded.provider);
         inputs.hr_roster = Some(recorded.roster);
@@ -502,70 +594,101 @@ pub async fn observe_with_tokens(
         };
     }
 
-    let selected_owner = expected_owner_id.and_then(|wanted| {
-        owners_listing
-            .items
-            .iter()
-            .find(|owner| owner.id == wanted)
-            .cloned()
-    });
-    let selected_owner = selected_owner.or_else(|| owners_listing.items.into_iter().next());
-
-    let selected_owner = match selected_owner {
-        Some(owner) => {
-            inputs.owner_error = owners_listing.error;
-            Some(owner)
-        }
-        None => {
-            if let Some(owner_id) = expected_owner_id {
-                match render.owner(token, owner_id, deadline).await {
-                    Ok(owner) => Some(owner),
+    // Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    // When a specific `expected_owner_id` is configured, never fall back to a different owner
+    // returned by GET /v1/owners. Look up `expected_owner_id` directly via GET /v1/owners/{id}
+    // if absent from the listing; if still unavailable, stop immediately without reading any
+    // workspace resources.
+    let selected_owner = match expected_owner_id {
+        Some(wanted) => {
+            if let Some(found) = owners_listing
+                .items
+                .iter()
+                .find(|owner| owner.id == wanted)
+                .cloned()
+            {
+                inputs.owner_error = owners_listing.error;
+                Some(found)
+            } else {
+                match render.owner(token, wanted, deadline).await {
+                    Ok(owner) if owner.id == wanted => Some(owner),
+                    Ok(_) => {
+                        inputs.owner_not_found = true;
+                        inputs.owner_error = Some(SourceError::InvalidResponse);
+                        None
+                    }
                     Err(error) => {
+                        inputs.owner_not_found = true;
                         inputs.owner_error = Some(error);
                         None
                     }
                 }
-            } else {
+            }
+        }
+        None => match owners_listing.items.into_iter().next() {
+            Some(owner) => {
+                inputs.owner_error = owners_listing.error;
+                Some(owner)
+            }
+            None => {
                 inputs.owner_error = Some(owners_listing.error.unwrap_or(SourceError::Unavailable));
                 None
             }
-        }
+        },
     };
 
-    let target_name = selected_owner.as_ref().map(|owner| owner.name.clone());
-    let effective_owner_id = selected_owner
-        .as_ref()
-        .map(|owner| owner.id.clone())
-        .or_else(|| expected_owner_id.map(str::to_owned));
-    let is_personal = selected_owner
-        .as_ref()
-        .is_some_and(|owner| owner.owner_type.eq_ignore_ascii_case("user"));
-    inputs.owner = selected_owner;
+    let Some(owner) = selected_owner else {
+        let error = inputs.owner_error.unwrap_or(SourceError::Unavailable);
+        mark_all_primary_errors(&mut inputs, error);
+        let finished_at = Utc::now().max(started_at);
+        inputs.observed_at = finished_at;
+        let failure = Some(match error {
+            SourceError::Authentication => Failure::TokenRefused,
+            SourceError::PermissionDenied => Failure::NoScope,
+            _ => Failure::Unavailable,
+        });
+        let health = compute_health(&inputs, failure);
+        return Collected {
+            started_at,
+            finished_at,
+            target_id: expected_owner_id.unwrap_or(TARGET_DEFAULT).to_owned(),
+            target_name: None,
+            receipt: Receipt::new(inputs),
+            failure,
+            health,
+        };
+    };
 
-    if let Some(owner_id) = effective_owner_id.as_deref() {
-        if !is_personal {
-            let members = render.members(token, owner_id, deadline).await;
-            inputs.members = members.items;
-            inputs.members_error = members.error;
-        }
+    let target_name = Some(owner.name.clone());
+    let owner_id = owner.id.clone();
+    let is_personal = owner.owner_type.eq_ignore_ascii_case("user");
+    inputs.owner = Some(owner);
 
-        if plan != Plan::Hobby
-            && !is_personal
-            && let Some(days) = params.audit_log_lookback_days
-            && (1..=RENDER_AUDIT_LOG_MAX_RETENTION_DAYS).contains(&days)
+    if !is_personal {
+        let members = render.members(token, &owner_id, deadline).await;
+        inputs.members = members.items;
+        inputs.members_error = members.error;
+    }
+
+    if plan != Plan::Hobby
+        && !is_personal
+        && let Some(days) = params.audit_log_lookback_days
+        && (1..=RENDER_AUDIT_LOG_MAX_RETENTION_DAYS).contains(&days)
+    {
+        let end_time = Utc::now();
+        if let Some(delta) = TimeDelta::try_days(i64::from(days))
+            && let Some(start_time) = end_time.checked_sub_signed(delta)
         {
-            let end_time = Utc::now();
-            let start_time = end_time - ChronoDuration::days(i64::from(days));
             match (
                 render
-                    .workspace_audit_logs(token, owner_id, start_time, end_time, deadline)
+                    .workspace_audit_logs(token, &owner_id, start_time, end_time, deadline)
                     .await,
                 org_audit_token,
             ) {
                 (Ok(window), _) => inputs.workspace_audit_logs = Some(window),
                 (Err(SourceError::PermissionDenied), Some(org_tok)) => {
                     match render
-                        .workspace_audit_logs(org_tok, owner_id, start_time, end_time, deadline)
+                        .workspace_audit_logs(org_tok, &owner_id, start_time, end_time, deadline)
                         .await
                     {
                         Ok(window) => inputs.workspace_audit_logs = Some(window),
@@ -575,12 +698,14 @@ pub async fn observe_with_tokens(
                 (Err(error), _) => inputs.workspace_audit_logs_error = Some(error),
             }
         }
-
-        inputs.owner_log_stream = render.owner_log_stream(token, owner_id, deadline).await;
-        let resource_streams = render.resource_log_streams(token, owner_id, deadline).await;
-        inputs.resource_log_streams = resource_streams.items;
-        inputs.resource_log_streams_error = resource_streams.error;
     }
+
+    inputs.owner_log_stream = render.owner_log_stream(token, &owner_id, deadline).await;
+    let resource_streams = render
+        .resource_log_streams(token, &owner_id, deadline)
+        .await;
+    inputs.resource_log_streams = resource_streams.items;
+    inputs.resource_log_streams_error = resource_streams.error;
 
     if !matches!(plan, Plan::Hobby | Plan::Pro)
         && !is_personal
@@ -589,26 +714,44 @@ pub async fn observe_with_tokens(
         && (1..=RENDER_AUDIT_LOG_MAX_RETENTION_DAYS).contains(&days)
     {
         let end_time = Utc::now();
-        let start_time = end_time - ChronoDuration::days(i64::from(days));
-        match render
-            .org_audit_logs(org_tok, oid, start_time, end_time, deadline)
-            .await
+        if let Some(delta) = TimeDelta::try_days(i64::from(days))
+            && let Some(start_time) = end_time.checked_sub_signed(delta)
         {
-            Ok(window) => inputs.org_audit_logs = Some(window),
-            Err(error) => inputs.org_audit_logs_error = Some(error),
+            match render
+                .org_audit_logs(org_tok, oid, start_time, end_time, deadline)
+                .await
+            {
+                Ok(window) => inputs.org_audit_logs = Some(window),
+                Err(error) => inputs.org_audit_logs_error = Some(error),
+            }
         }
     }
 
-    let projects = render.projects(token, deadline).await;
+    // Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    // Filter every workspace-filterable list endpoint by `ownerId` so multi-owner API keys
+    // never mix resources from another Render workspace into this target's evidence.
+    let projects = render.projects(token, &owner_id, deadline).await;
     inputs.projects = projects.items;
     inputs.projects_error = projects.error;
 
-    let environments = render.environments(token, deadline).await;
-    inputs.environments = environments.items;
-    inputs.environments_error = environments.error;
+    // Source: https://api-docs.render.com/reference/list-environments.md
+    // `GET /v1/environments` requires `projectId`. Skip cleanly when the workspace has no
+    // projects and the projects listing succeeded; propagate any projects listing error.
+    let project_ids: Vec<&str> = inputs.projects.iter().map(|p| p.id.as_str()).collect();
+    if project_ids.is_empty() {
+        inputs.environments_error = inputs.projects_error;
+    } else {
+        let environments = render
+            .environments(token, &owner_id, &project_ids, deadline)
+            .await;
+        inputs.environments = environments.items;
+        inputs.environments_error = environments.error.or(inputs.projects_error);
+    }
 
     let include_previews = params.include_previews.unwrap_or(false);
-    let services = render.services(token, include_previews, deadline).await;
+    let services = render
+        .services(token, &owner_id, include_previews, deadline)
+        .await;
     inputs.services = services.items;
     inputs.services_error = services.error;
 
@@ -648,7 +791,7 @@ pub async fn observe_with_tokens(
         }
     }
 
-    let postgres = render.postgres(token, deadline).await;
+    let postgres = render.postgres(token, &owner_id, deadline).await;
     inputs.postgres = postgres.items;
     inputs.postgres_error = postgres.error;
 
@@ -697,11 +840,11 @@ pub async fn observe_with_tokens(
         );
     }
 
-    let key_value = render.key_value(token, deadline).await;
+    let key_value = render.key_value(token, &owner_id, deadline).await;
     inputs.key_value = key_value.items;
     inputs.key_value_error = key_value.error;
 
-    let disks = render.disks(token, deadline).await;
+    let disks = render.disks(token, &owner_id, deadline).await;
     inputs.disks = disks.items;
     inputs.disks_error = disks.error;
 
@@ -729,7 +872,7 @@ pub async fn observe_with_tokens(
         );
     }
 
-    let env_groups = render.env_groups(token, deadline).await;
+    let env_groups = render.env_groups(token, &owner_id, deadline).await;
     inputs.env_groups = env_groups.items;
     inputs.env_groups_error = env_groups.error;
 
@@ -773,7 +916,7 @@ pub async fn observe_with_tokens(
     Collected {
         started_at,
         finished_at,
-        target_id: effective_owner_id.unwrap_or_else(|| TARGET_DEFAULT.to_owned()),
+        target_id: owner_id,
         target_name,
         receipt: Receipt::new(inputs),
         failure,
@@ -782,7 +925,7 @@ pub async fn observe_with_tokens(
 }
 
 /// Unseals stored tokens for `stored` and runs one network collection pass (no DB transaction).
-pub async fn observe_stored(
+pub(crate) async fn observe_stored(
     config: &Config,
     stored: &Stored,
     hr_roster: Option<hr_roster::Recorded>,
@@ -816,7 +959,7 @@ pub async fn observe_stored(
 }
 
 #[derive(Debug)]
-pub enum RunError {
+pub(crate) enum RunError {
     NotConnected,
     Disconnected,
     Superseded,
@@ -835,6 +978,51 @@ impl From<check_store::StoreError> for RunError {
     }
 }
 
+/// Returns `true` when a check's coverage gap reflects only non-Render prerequisites, tier gates,
+/// unset operator parameters, or an empty workspace rather than a Render collection error.
+/// Per-check `connector_check_records.coverage` gaps are always preserved verbatim.
+fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
+    let cov = &result.collection().coverage;
+    if cov.state() == CoverageState::Complete {
+        return true;
+    }
+    if cov.reasons().iter().all(|reason| {
+        matches!(
+            reason,
+            CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+        )
+    }) {
+        return true;
+    }
+    if !cov
+        .reasons()
+        .iter()
+        .all(|reason| *reason == CoverageReason::SourceUnavailable)
+    {
+        return false;
+    }
+    let rule_id = result.collection().rule.id;
+    let hr_roster_missing = inputs.hr_roster.as_ref().is_none_or(|r| !r.complete);
+    if (rule_id == rules::LEAVERS_REMOVED.id || rule_id == rules::MEMBERS_LINKED_TO_PEOPLE.id)
+        && hr_roster_missing
+        && inputs.owner_error.is_none()
+        && inputs.members_error.is_none()
+        && !inputs.members.is_empty()
+    {
+        return true;
+    }
+    if (rule_id == rules::PRODUCTION_ENVIRONMENTS_PROTECTED.id
+        || rule_id == rules::ENVIRONMENT_NETWORK_ISOLATION.id
+        || rule_id == rules::ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.id)
+        && inputs.projects_error.is_none()
+        && inputs.environments_error.is_none()
+        && inputs.environments.is_empty()
+    {
+        return true;
+    }
+    false
+}
+
 /// Persists all 29 check results, connection health, `render_runs` row, and optional activity
 /// event inside the caller's already-guarded write transaction.
 pub(crate) async fn persist_run(
@@ -850,18 +1038,11 @@ pub(crate) async fn persist_run(
         collected.finished_at,
     );
     let mut recorded_checks = Vec::with_capacity(results.len());
-    let mut all_complete = collected.failure.is_none();
+    let mut all_complete =
+        collected.failure.is_none() && collected.receipt.inputs.collection_error().is_none();
     for result in &results {
         let check_id = check_store::record(connection, workspace, result).await?;
-        let cov = &result.collection().coverage;
-        if cov.state() != CoverageState::Complete
-            && !cov.reasons().iter().all(|r| {
-                matches!(
-                    r,
-                    CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
-                )
-            })
-        {
+        if !is_expected_non_failure_gap(&collected.receipt.inputs, result) {
             all_complete = false;
         }
         recorded_checks.push(TestResult {
@@ -968,6 +1149,112 @@ async fn run_scheduled_claim(
         }
     }
     outcome
+}
+
+/// Disconnects the Render connector inside the caller's transaction: deletes any sealed
+/// `render_connections` row, disables the schedule, marks any existing inventory row
+/// disconnected (preserving its resources and without inserting a synthetic inventory row when
+/// never connected), records `NotConfigured` health, and records the disconnect activity event.
+pub(crate) async fn disconnect_inner(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let stored = store::connection(connection, workspace, true).await?;
+    let existing =
+        connector_inventory::store::read(connection, workspace, Provider::Render).await?;
+    let had_connection = stored.is_some();
+    let had_inventory = existing.is_some();
+    if had_connection {
+        store::disconnect(connection, workspace).await?;
+    }
+    store::disable_schedule(connection, workspace).await?;
+    let mut recorded_disconnect = false;
+    if let Some(row) = stored {
+        let inv = connector_inventory::store::lock(
+            connection,
+            workspace,
+            Provider::Render,
+            std::slice::from_ref(&row.target_id),
+            member_id,
+        )
+        .await?;
+        if inv.disconnected_at.is_none() {
+            connector_inventory::store::set_connected(
+                connection,
+                workspace,
+                Provider::Render,
+                false,
+                member_id,
+            )
+            .await?;
+        }
+        recorded_disconnect = true;
+    } else if let Some(inv_existing) = existing {
+        let inv = connector_inventory::store::lock(
+            connection,
+            workspace,
+            Provider::Render,
+            &inv_existing.resources,
+            member_id,
+        )
+        .await?;
+        if inv.disconnected_at.is_none() {
+            connector_inventory::store::set_connected(
+                connection,
+                workspace,
+                Provider::Render,
+                false,
+                member_id,
+            )
+            .await?;
+            recorded_disconnect = true;
+        }
+    }
+    health::record_change(
+        connection,
+        workspace,
+        Provider::Render,
+        HealthChange {
+            state: HealthState::NotConfigured,
+            reason: None,
+        },
+    )
+    .await?;
+    if recorded_disconnect {
+        access::event(connection, workspace, member_id, EVENT_DISCONNECTED, None).await?;
+    }
+    Ok(had_connection || had_inventory)
+}
+
+/// Disconnects Render when triggered from `POST /api/connectors/inventory/render/disconnect`.
+pub async fn disconnect_from_inventory(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(), sqlx::Error> {
+    disconnect_inner(connection, workspace, member_id)
+        .await
+        .map(|_| ())
+}
+
+/// Test helper: claims and runs one due scheduled collection, returning the recorded run ID.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn run_due_once(pool: &PgPool, config: &Config) -> Result<Option<i64>, &'static str> {
+    let Some(claim) = store::claim_due(pool, &config.workspace)
+        .await
+        .map_err(|_| "store_error")?
+    else {
+        return Ok(None);
+    };
+    let run_deadline = deadline();
+    match run_scheduled_claim(pool, config, &claim, run_deadline).await {
+        Ok(id) => Ok(Some(id)),
+        Err(RunError::NotConnected) => Err("not_connected"),
+        Err(RunError::Disconnected) => Err("disconnected"),
+        Err(RunError::Superseded) => Err("superseded"),
+        Err(RunError::Store) => Err("store_error"),
+    }
 }
 
 /// Polls `render_check_schedules` on `POLL_INTERVAL`, running due scheduled collections while the

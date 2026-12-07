@@ -23,13 +23,17 @@ use crate::{
 mod aws;
 mod azure;
 mod database;
+pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
 mod github;
 mod google;
 mod google_cloud;
+pub(crate) mod heroku;
+pub(crate) mod mongodb_atlas;
 mod oidc;
 pub(crate) mod okta;
+pub(crate) mod render;
 pub(crate) mod rippling;
 mod tls;
 
@@ -69,6 +73,14 @@ pub(crate) enum ProbeId {
     OktaWorkspace,
     RipplingConnection,
     RipplingWorkspace,
+    HerokuConnection,
+    HerokuWorkspace,
+    RenderConnection,
+    RenderWorkspace,
+    DigitaloceanConnection,
+    DigitaloceanWorkspace,
+    MongodbAtlasConnection,
+    MongodbAtlasWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -255,6 +267,12 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    pub(crate) heroku: ConnectorSetup<Arc<crate::heroku_connector::Config>, heroku::Issue>,
+    pub(crate) render: ConnectorSetup<Arc<crate::render_connector::Config>, render::Issue>,
+    pub(crate) digitalocean:
+        ConnectorSetup<Arc<crate::digitalocean_connector::Config>, digitalocean::Issue>,
+    pub(crate) mongodb_atlas:
+        ConnectorSetup<Arc<crate::mongodb_atlas_connector::Config>, mongodb_atlas::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -279,6 +297,10 @@ impl Target {
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
+            heroku: heroku::load(policy, shared_oidc),
+            render: render::load(policy, shared_oidc),
+            digitalocean: digitalocean::load(policy, shared_oidc),
+            mongodb_atlas: mongodb_atlas::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -302,6 +324,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra,
         okta,
         rippling,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
         tls,
         evidence,
         clock,
@@ -317,6 +343,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
+        heroku::probes(&target.heroku, scope),
+        render::probes(&target.render, scope),
+        digitalocean::probes(&target.digitalocean, scope),
+        mongodb_atlas::probes(&target.mongodb_atlas, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -337,6 +367,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(entra);
     probes.extend(okta);
     probes.extend(rippling);
+    probes.extend(heroku);
+    probes.extend(render);
+    probes.extend(digitalocean);
+    probes.extend(mongodb_atlas);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

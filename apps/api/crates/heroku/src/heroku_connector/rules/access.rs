@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{Datelike, Days, Duration, NaiveDate};
+use chrono::{Datelike, Days, TimeDelta};
 
 use super::{
     ADMIN_COUNT_BOUNDED, ADMINS_MFA_OR_SSO, ALL_MEMBERS_MFA_OR_SSO, APP_COLLABORATORS_AUTHORIZED,
@@ -10,7 +10,8 @@ use super::{
     ENTERPRISE_AUDIT_ARCHIVES_RETAINED, ENTERPRISE_AUDIT_TRAIL_ACTIVE,
     ENTERPRISE_EMAIL_DOMAINS_RESTRICTED, EvalContext, LEAVERS_REMOVED, MEMBERS_SSO_FEDERATED,
     SOURCE, SSO_CONFIGURED, STALE_TEAM_INVITATIONS, TEAM_APPS_LOCKED,
-    TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, coverage_reason, email_domain,
+    TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, coverage_reason, email_domain, valid_archive_months,
+    valid_day_span,
 };
 use crate::{
     connector_contract::{
@@ -78,6 +79,7 @@ fn eval_member_mfa_or_sso(
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() && inputs.enterprise_accounts.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -118,6 +120,9 @@ fn eval_member_mfa_or_sso(
             ));
         }
         let Some(members) = inputs.team_members.get(&team.id) else {
+            if !inputs.team_members_errors.contains_key(&team.id) {
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            }
             continue;
         };
         for member in members {
@@ -171,6 +176,9 @@ fn eval_member_mfa_or_sso(
             ));
         }
         let Some(members) = inputs.enterprise_members.get(&ent.id) else {
+            if !inputs.enterprise_members_errors.contains_key(&ent.id) {
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            }
             continue;
         };
         for member in members {
@@ -331,6 +339,31 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             "Cannot evaluate Heroku leaver removal because leaverGraceDays is not configured.",
         );
     };
+    let cutoff = if valid_day_span(ctx.finished_at, grace) {
+        ctx.finished_at
+            .date_naive()
+            .checked_sub_days(Days::new(u64::from(grace)))
+    } else {
+        None
+    };
+    let Some(cutoff) = cutoff else {
+        facts.push(ctx.obs(
+            "invalid-parameter-leaver-grace-days",
+            "Invalid leaverGraceDays parameter",
+            format!(
+                "leaverGraceDays ({grace}) exceeds representable calendar date bounds for this run."
+            ),
+            "Open Compliance Heroku parameters",
+        ));
+        return ctx.finish(
+            LEAVERS_REMOVED,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "Cannot evaluate Heroku leaver removal because leaverGraceDays is out of range.",
+        );
+    };
 
     // Collect Heroku access surfaces keyed by normalized lowercase email.
     let mut surfaces: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -358,6 +391,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
     if let Some(err) = inputs.apps_error {
         coverage = coverage.and(!inputs.apps.is_empty(), coverage_reason(err));
         facts.push(ctx.error_obs("gap-apps", "GET /apps", "OAuth scope read", err));
@@ -372,8 +406,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 "Team viewer role with OAuth scope read",
                 err,
             ));
-        }
-        if let Some(members) = inputs.team_members.get(&team.id) {
+        } else if let Some(members) = inputs.team_members.get(&team.id) {
             for member in members {
                 observed_any = true;
                 let email = member.email.trim().to_ascii_lowercase();
@@ -385,6 +418,8 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     ));
                 }
             }
+        } else {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         }
         if let Some(err) = inputs.team_invitations_errors.get(&team.id).copied() {
             coverage = coverage.and(observed_any, coverage_reason(err));
@@ -394,8 +429,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 "Team viewer role with OAuth scope read",
                 err,
             ));
-        }
-        if let Some(invitations) = inputs.team_invitations.get(&team.id) {
+        } else if let Some(invitations) = inputs.team_invitations.get(&team.id) {
             for inv in invitations {
                 observed_any = true;
                 let email = inv.user_email.trim().to_ascii_lowercase();
@@ -406,6 +440,8 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                         .push(format!("Pending invitation on team {}", team.name));
                 }
             }
+        } else {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         }
         if let Some(err) = inputs.team_apps_errors.get(&team.id).copied() {
             coverage = coverage.and(observed_any, coverage_reason(err));
@@ -415,6 +451,8 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 "Team viewer role with OAuth scope read",
                 err,
             ));
+        } else if !inputs.team_apps.contains_key(&team.id) {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         }
     }
 
@@ -427,8 +465,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 "Enterprise Account view permission with OAuth scope read",
                 err,
             ));
-        }
-        if let Some(members) = inputs.enterprise_members.get(&ent.id) {
+        } else if let Some(members) = inputs.enterprise_members.get(&ent.id) {
             for member in members {
                 observed_any = true;
                 let email = member.email.trim().to_ascii_lowercase();
@@ -440,15 +477,62 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     ));
                 }
             }
+        } else {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         }
     }
 
-    let app_names: BTreeMap<&str, &str> = inputs
+    let active_apps = ctx.active_apps();
+    let mut app_names: BTreeMap<&str, &str> = inputs
         .apps
         .iter()
         .map(|app| (app.id.as_str(), app.name.as_str()))
         .collect();
+    for app in &active_apps {
+        app_names
+            .entry(app.id.as_str())
+            .or_insert(app.name.as_str());
+    }
+    let mut inspected_apps: BTreeSet<&str> = BTreeSet::new();
+    for app in &active_apps {
+        inspected_apps.insert(app.id.as_str());
+        if let Some(err) = inputs.app_collaborators_errors.get(&app.id).copied() {
+            coverage = coverage.and(observed_any, coverage_reason(err));
+            facts.push(ctx.error_obs(
+                format!("gap-app-collab-{}", app.id),
+                &format!("GET /apps/{}/collaborators", app.name),
+                "Team viewer role or App View permission with OAuth scope read",
+                err,
+            ));
+        }
+        if let Some(collabs) = inputs.app_collaborators.get(&app.id) {
+            for collab in collabs {
+                observed_any = true;
+                let email = collab.user_email.trim().to_ascii_lowercase();
+                if !email.is_empty() {
+                    surfaces
+                        .entry(email)
+                        .or_default()
+                        .push(format!("Collaborator on app {}", app.name));
+                }
+            }
+        } else if !inputs.app_collaborators_errors.contains_key(&app.id) {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            facts.push(ctx.obs(
+                format!("missing-app-collab-{}", app.id),
+                "App collaborators unread",
+                format!(
+                    "Collaborators were not returned for active app {}.",
+                    app.name
+                ),
+                format!("{SOURCE}, app {}", app.name),
+            ));
+        }
+    }
     for (app_id, collabs) in &inputs.app_collaborators {
+        if inspected_apps.contains(app_id.as_str()) {
+            continue;
+        }
         let app_name = app_names.get(app_id.as_str()).copied().unwrap_or(app_id);
         for collab in collabs {
             observed_any = true;
@@ -462,6 +546,9 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         }
     }
     for (app_id, err) in &inputs.app_collaborators_errors {
+        if inspected_apps.contains(app_id.as_str()) {
+            continue;
+        }
         coverage = coverage.and(observed_any, coverage_reason(*err));
         let app_name = app_names.get(app_id.as_str()).copied().unwrap_or(app_id);
         facts.push(ctx.error_obs(
@@ -479,12 +566,6 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             *email_counts.entry(email).or_default() += 1;
         }
     }
-
-    let today = ctx.finished_at.date_naive();
-    let due = |end: NaiveDate, days: u32| -> bool {
-        end.checked_add_days(Days::new(u64::from(days)))
-            .is_some_and(|last| last < today)
-    };
 
     let mut failed = 0u32;
     let mut passed = 0u32;
@@ -538,7 +619,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     format!("{SOURCE} and HR roster"),
                 ));
             }
-            Some(end) if due(end, grace) => {
+            Some(end) if end < cutoff => {
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("leaver-active-{}", person.id),
@@ -621,6 +702,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() && inputs.enterprise_accounts.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -830,6 +912,7 @@ pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> C
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -952,6 +1035,18 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
             "Team viewer role with OAuth scope read",
             err,
         ));
+    }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
+    for team in &inputs.teams {
+        if let Some(err) = inputs.team_apps_errors.get(&team.id).copied() {
+            coverage = coverage.and(!inputs.apps.is_empty(), coverage_reason(err));
+            facts.push(ctx.error_obs(
+                format!("gap-team-apps-{}", team.id),
+                &format!("GET /teams/{}/apps", team.name),
+                "Team viewer role with OAuth scope read",
+                err,
+            ));
+        }
     }
 
     let approved_emails = ctx.params.approved_collaborator_emails.as_deref();
@@ -1163,6 +1258,7 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() && inputs.enterprise_accounts.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -1246,7 +1342,9 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
         {
             let mut has_valid_cert = false;
             let mut has_expired_cert = false;
+            let mut has_not_yet_valid_cert = false;
             let mut has_parse_error = false;
+            let mut has_missing_cert = false;
             for idp in idps {
                 let meta_ok = idp
                     .sso_target_url
@@ -1270,24 +1368,66 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
                 }
                 if idp.certificate_parse_error {
                     has_parse_error = true;
-                } else if let Some(not_after) = idp.certificate_not_after {
-                    if not_after > ctx.finished_at {
-                        has_valid_cert = true;
-                    } else {
-                        has_expired_cert = true;
+                } else {
+                    match (idp.certificate_not_before, idp.certificate_not_after) {
+                        (Some(not_before), Some(not_after)) => {
+                            if not_after <= ctx.finished_at {
+                                has_expired_cert = true;
+                            } else if not_before > ctx.finished_at {
+                                has_not_yet_valid_cert = true;
+                            } else {
+                                has_valid_cert = true;
+                            }
+                        }
+                        (_, Some(not_after)) if not_after <= ctx.finished_at => {
+                            has_expired_cert = true;
+                        }
+                        (Some(not_before), _) if not_before > ctx.finished_at => {
+                            has_not_yet_valid_cert = true;
+                        }
+                        _ => {
+                            has_missing_cert = true;
+                        }
                     }
                 }
             }
-            if !has_valid_cert && has_expired_cert {
+            if !has_valid_cert && (has_expired_cert || has_not_yet_valid_cert) {
                 failed = failed.saturating_add(1);
+                let (key, label, detail) = if has_expired_cert && has_not_yet_valid_cert {
+                    (
+                        format!("fail-idp-cert-validity-{}", team.id),
+                        "SAML signing certificate outside validity window",
+                        format!(
+                            "No SAML signing certificate returned for team {} is currently valid as of {} (certificates are expired or not yet valid).",
+                            team.name,
+                            ctx.finished_at.format("%-d %b %Y")
+                        ),
+                    )
+                } else if has_expired_cert {
+                    (
+                        format!("fail-idp-cert-expired-{}", team.id),
+                        "Expired SAML signing certificate",
+                        format!(
+                            "All SAML signing certificates returned for team {} are expired as of {}.",
+                            team.name,
+                            ctx.finished_at.format("%-d %b %Y")
+                        ),
+                    )
+                } else {
+                    (
+                        format!("fail-idp-cert-not-yet-valid-{}", team.id),
+                        "SAML signing certificate not yet valid",
+                        format!(
+                            "SAML signing certificates returned for team {} are not yet valid as of {}.",
+                            team.name,
+                            ctx.finished_at.format("%-d %b %Y")
+                        ),
+                    )
+                };
                 facts.push(ctx.obs(
-                    format!("fail-idp-cert-expired-{}", team.id),
-                    "Expired SAML signing certificate",
-                    format!(
-                        "All SAML signing certificates returned for team {} are expired as of {}.",
-                        team.name,
-                        ctx.finished_at.format("%-d %b %Y")
-                    ),
+                    key,
+                    label,
+                    detail,
                     format!("{SOURCE}, team {} identity providers", team.name),
                 ));
             } else if !has_valid_cert && has_parse_error {
@@ -1297,6 +1437,18 @@ pub(crate) fn eval_sso_configured(ctx: &EvalContext<'_>) -> CheckResult {
                     "SAML certificate unreadable",
                     format!(
                         "Could not parse X.509 validity dates from the SAML certificate on team {}.",
+                        team.name
+                    ),
+                    format!("{SOURCE}, team {} identity providers", team.name),
+                ));
+            } else if !has_valid_cert && has_missing_cert {
+                cert_undecided = cert_undecided.saturating_add(1);
+                coverage = coverage.and(sso_present > 0, CoverageReason::SourceUnavailable);
+                facts.push(ctx.obs(
+                    format!("undecided-idp-cert-missing-{}", team.id),
+                    "SAML certificate validity missing",
+                    format!(
+                        "SAML identity provider on team {} did not include complete X.509 certificate validity dates.",
                         team.name
                     ),
                     format!("{SOURCE}, team {} identity providers", team.name),
@@ -1381,6 +1533,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     let enterprise_has_idp = inputs
         .enterprise_accounts
@@ -1437,6 +1590,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
     let mut federated_count = 0u32;
     let mut exempt_count = 0u32;
     let mut failed = 0u32;
+    let mut undecided = 0u32;
 
     for team in &sso_teams {
         if let Some(err) = inputs.team_members_errors.get(&team.id).copied() {
@@ -1461,22 +1615,41 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
                 exempt_count = exempt_count.saturating_add(1);
                 continue;
             }
-            if member.federated == Some(true) && member.identity_provider.is_some() {
-                federated_count = federated_count.saturating_add(1);
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-non-sso-team-{}-{}", team.id, member.id),
-                    "Non-federated member on SSO team",
-                    format!(
-                        "{} on SSO-enabled team {} is not federated (federated={:?}, identity_provider={}).",
-                        member.email,
-                        team.name,
-                        member.federated,
-                        member.identity_provider.is_some()
-                    ),
-                    format!("{SOURCE}, team {} member {}", team.name, member.id),
-                ));
+            match member.federated {
+                Some(true) if member.identity_provider.is_some() => {
+                    federated_count = federated_count.saturating_add(1);
+                }
+                Some(false) | Some(true) => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-non-sso-team-{}-{}", team.id, member.id),
+                        "Non-federated member on SSO team",
+                        format!(
+                            "{} on SSO-enabled team {} is not federated (federated={:?}, identity_provider={}).",
+                            member.email,
+                            team.name,
+                            member.federated,
+                            member.identity_provider.is_some()
+                        ),
+                        format!("{SOURCE}, team {} member {}", team.name, member.id),
+                    ));
+                }
+                None => {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(
+                        federated_count > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("undecided-sso-team-{}-{}", team.id, member.id),
+                        "Member SSO federation state missing",
+                        format!(
+                            "{} on SSO-enabled team {} omitted the federated flag.",
+                            member.email, team.name
+                        ),
+                        format!("{SOURCE}, team {} member {}", team.name, member.id),
+                    ));
+                }
             }
         }
     }
@@ -1523,14 +1696,15 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
 
     let total = federated_count
         .saturating_add(exempt_count)
-        .saturating_add(failed);
+        .saturating_add(failed)
+        .saturating_add(undecided);
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "SSO federation summary",
             format!(
-                "Evaluated {total} member(s) on SSO-enabled scopes: {federated_count} federated, {exempt_count} approved non-federated exemption(s), {failed} unapproved local-password bypass(es)."
+                "Evaluated {total} member(s) on SSO-enabled scopes: {federated_count} federated, {exempt_count} approved non-federated exemption(s), {failed} unapproved local-password bypass(es), {undecided} unknown."
             ),
             SOURCE,
         ),
@@ -1538,7 +1712,7 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || total == 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 || total == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1552,6 +1726,19 @@ pub(crate) fn eval_members_sso_federated(ctx: &EvalContext<'_>) -> CheckResult {
         facts,
         format!("Evaluated SSO federation across {total} member(s) ({failed} bypasses)."),
     )
+}
+
+fn year_month_index(year: i32, month: u32) -> Option<i64> {
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    Some(i64::from(year) * 12 + i64::from(month - 1))
+}
+
+fn format_year_month_index(index: i64) -> String {
+    let year = index.div_euclid(12);
+    let month = index.rem_euclid(12) + 1;
+    format!("{year:04}-{month:02}")
 }
 
 fn prev_year_month(year: i32, month: u32) -> (i32, u32) {
@@ -1637,26 +1824,13 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
             ));
         }
         if let Some(err) = events_err {
-            if err == SourceError::InvalidResponse {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-events-invalid-{}", ent.id),
-                    "Invalid Audit Trail events response",
-                    format!(
-                        "Enterprise Account {} returned an invalid events payload.",
-                        ent.name
-                    ),
-                    format!("{SOURCE}, enterprise account {} events", ent.name),
-                ));
-            } else {
-                coverage = coverage.and(verified > 0, coverage_reason(err));
-                facts.push(ctx.error_obs(
-                    format!("gap-events-{}", ent.id),
-                    &format!("GET /enterprise-accounts/{}/events", ent.name),
-                    "Enterprise Account manage permission with OAuth scope read",
-                    err,
-                ));
-            }
+            coverage = coverage.and(verified > 0, coverage_reason(err));
+            facts.push(ctx.error_obs(
+                format!("gap-events-{}", ent.id),
+                &format!("GET /enterprise-accounts/{}/events", ent.name),
+                "Enterprise Account manage permission with OAuth scope read",
+                err,
+            ));
         }
         if archives_err.is_some() || events_err.is_some() {
             continue;
@@ -1676,7 +1850,7 @@ pub(crate) fn eval_enterprise_audit_trail_active(ctx: &EvalContext<'_>) -> Check
         });
         let older_than_day = ent
             .created_at
-            .is_none_or(|created| ctx.finished_at - created > Duration::days(1));
+            .is_none_or(|created| ctx.finished_at - created > TimeDelta::days(1));
 
         if recent_valid && events_ok {
             verified = verified.saturating_add(1);
@@ -1790,13 +1964,31 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
         );
     };
 
-    // Build the exact list of the last `min_months` complete calendar months before `finished_at`.
-    let mut window = Vec::with_capacity(usize::try_from(min_months).unwrap_or(0));
-    let mut cursor = (ctx.finished_at.year(), ctx.finished_at.month());
-    for _ in 0..min_months {
-        cursor = prev_year_month(cursor.0, cursor.1);
-        window.push(cursor);
+    if !valid_archive_months(ctx.finished_at, min_months) {
+        facts.push(ctx.obs(
+            "invalid-parameter-min-archive-months",
+            "Invalid minArchiveMonths parameter",
+            format!(
+                "minArchiveMonths ({min_months}) exceeds representable calendar date bounds for this run."
+            ),
+            "Open Compliance Heroku parameters",
+        ));
+        return ctx.finish(
+            ENTERPRISE_AUDIT_ARCHIVES_RETAINED,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "minArchiveMonths is out of range.",
+        );
     }
+
+    // Represent the last `min_months` complete calendar months before `finished_at` as a closed
+    // integer range `[start_idx, end_idx]` without allocating `min_months` elements.
+    let current_idx = year_month_index(ctx.finished_at.year(), ctx.finished_at.month())
+        .expect("chrono month is always 1..=12");
+    let end_idx = current_idx - 1;
+    let start_idx = end_idx - i64::from(min_months - 1);
 
     let mut failed = 0u32;
     let mut newer_account = 0u32;
@@ -1832,39 +2024,60 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
             continue;
         };
 
-        let valid_months: BTreeSet<(i32, u32)> = archives
+        let valid_months: BTreeSet<i64> = archives
             .iter()
             .filter(|archive| {
                 archive.checksum.as_deref().is_some_and(|c| !c.is_empty())
                     && archive.size.is_some_and(|size| size > 0)
             })
-            .map(|archive| (archive.year, archive.month))
+            .filter_map(|archive| year_month_index(archive.year, archive.month))
+            .filter(|&idx| (start_idx..=end_idx).contains(&idx))
             .collect();
 
-        let created_ym = ent.created_at.map(|dt| (dt.year(), dt.month()));
-        let mut missing_after_creation = Vec::new();
-        let mut pre_creation_months = 0u32;
-        for &(year, month) in &window {
-            let before_creation = created_ym.is_some_and(|(cy, cm)| (year, month) < (cy, cm));
-            if before_creation {
-                pre_creation_months = pre_creation_months.saturating_add(1);
-                continue;
-            }
-            if !valid_months.contains(&(year, month)) {
-                missing_after_creation.push(format!("{year:04}-{month:02}"));
-            }
-        }
+        let created_idx = ent
+            .created_at
+            .and_then(|dt| year_month_index(dt.year(), dt.month()));
+        let (eff_start, pre_creation_months) = match created_idx {
+            Some(ci) if ci > end_idx => (end_idx + 1, min_months),
+            Some(ci) if ci > start_idx => (ci, u32::try_from(ci - start_idx).unwrap_or(u32::MAX)),
+            _ => (start_idx, 0),
+        };
+        let required_count = if eff_start <= end_idx {
+            u64::try_from(end_idx - eff_start + 1).unwrap_or(0)
+        } else {
+            0
+        };
+        let present_count = valid_months.range(eff_start..=end_idx).count() as u64;
+        let missing_count = required_count.saturating_sub(present_count);
 
-        if !missing_after_creation.is_empty() {
+        if missing_count > 0 {
+            const SAMPLE_LIMIT: usize = 12;
+            let mut missing_sample = Vec::new();
+            let mut cursor = end_idx;
+            while cursor >= eff_start && missing_sample.len() < SAMPLE_LIMIT {
+                if !valid_months.contains(&cursor) {
+                    missing_sample.push(format_year_month_index(cursor));
+                }
+                cursor -= 1;
+            }
+            let detail = if missing_count <= SAMPLE_LIMIT as u64 {
+                format!(
+                    "Enterprise Account {} is missing valid archives (with checksum and size > 0) for: {}.",
+                    ent.name,
+                    missing_sample.join(", ")
+                )
+            } else {
+                format!(
+                    "Enterprise Account {} is missing {missing_count} monthly archive(s) (with checksum and size > 0), most recently: {}.",
+                    ent.name,
+                    missing_sample.join(", ")
+                )
+            };
             failed = failed.saturating_add(1);
             facts.push(ctx.obs(
                 format!("fail-archives-missing-{}", ent.id),
                 "Missing monthly Audit Trail archive(s)",
-                format!(
-                    "Enterprise Account {} is missing valid archives (with checksum and size > 0) for: {}.",
-                    ent.name,
-                    missing_after_creation.join(", ")
-                ),
+                detail,
                 format!("{SOURCE}, enterprise account {} archives", ent.name),
             ));
         } else if pre_creation_months > 0 {
@@ -1952,6 +2165,19 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
             "Workspace has no Heroku Enterprise Account; email domain restriction is plan-gated.",
         );
     }
+
+    if let Some(err) = inputs.teams_error
+        && err != SourceError::PlanNotIncluded
+    {
+        coverage = coverage.and(true, coverage_reason(err));
+        facts.push(ctx.error_obs(
+            "gap-teams",
+            "GET /teams",
+            "Team viewer role with OAuth scope read",
+            err,
+        ));
+    }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, true);
 
     let Some(allowed_domains) = ctx
         .params
@@ -2054,6 +2280,8 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
                     ));
                 }
             }
+        } else {
+            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
         }
     }
 
@@ -2087,6 +2315,8 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
                     ));
                 }
             }
+        } else {
+            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
         }
     }
 
@@ -2137,6 +2367,7 @@ pub(crate) fn eval_team_apps_locked(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -2270,6 +2501,7 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -2307,8 +2539,31 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
             "maxPendingInvitationDays is not configured.",
         );
     };
+    let cutoff = if valid_day_span(ctx.finished_at, max_days) {
+        TimeDelta::try_days(i64::from(max_days))
+            .and_then(|delta| ctx.finished_at.checked_sub_signed(delta))
+    } else {
+        None
+    };
+    let Some(cutoff) = cutoff else {
+        facts.push(ctx.obs(
+            "invalid-parameter-max-pending-invitation-days",
+            "Invalid maxPendingInvitationDays parameter",
+            format!(
+                "maxPendingInvitationDays ({max_days}) exceeds representable calendar date bounds for this run."
+            ),
+            "Open Compliance Heroku parameters",
+        ));
+        return ctx.finish(
+            STALE_TEAM_INVITATIONS,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "maxPendingInvitationDays is out of range.",
+        );
+    };
 
-    let limit = Duration::days(i64::from(max_days));
     let mut stale = 0u32;
     let mut total = 0u32;
     let mut teams_read = 0u32;
@@ -2331,8 +2586,8 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
         teams_read = teams_read.saturating_add(1);
         for inv in invitations {
             total = total.saturating_add(1);
-            let age = ctx.finished_at - inv.created_at;
-            if age > limit {
+            if inv.created_at < cutoff {
+                let age = ctx.finished_at - inv.created_at;
                 stale = stale.saturating_add(1);
                 facts.push(ctx.obs(
                     format!("fail-stale-inv-{}-{}", team.id, inv.id),
@@ -2418,7 +2673,30 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
     };
 
     let require_expiry = ctx.params.require_token_expiry == Some(true);
-    let limit = Duration::days(i64::from(max_age));
+    let cutoff = if valid_day_span(ctx.finished_at, max_age) {
+        TimeDelta::try_days(i64::from(max_age))
+            .and_then(|delta| ctx.finished_at.checked_sub_signed(delta))
+    } else {
+        None
+    };
+    let Some(cutoff) = cutoff else {
+        facts.push(ctx.obs(
+            "invalid-parameter-max-token-age-days",
+            "Invalid maxTokenAgeDays parameter",
+            format!(
+                "maxTokenAgeDays ({max_age}) exceeds representable calendar date bounds for this run."
+            ),
+            "Open Compliance Heroku parameters",
+        ));
+        return ctx.finish(
+            CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "maxTokenAgeDays is out of range.",
+        );
+    };
     let mut failed = 0u32;
     let mut undecided = 0u32;
     let mut total = 0u32;
@@ -2430,12 +2708,18 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
             .iter()
             .filter(|sc| {
                 let lower = sc.trim().to_ascii_lowercase();
-                matches!(lower.as_str(), "global" | "write" | "write-protected")
+                // Heroku OAuth scopes: `read-protected` grants plaintext access to runtime config
+                // vars (secrets), alongside `global`, `write`, and `write-protected`.
+                // Source: https://devcenter.heroku.com/articles/oauth
+                matches!(
+                    lower.as_str(),
+                    "global" | "write" | "write-protected" | "read-protected"
+                )
             })
             .map(String::as_str)
             .collect();
         let timestamp = auth.updated_at.or(auth.created_at);
-        let too_old = timestamp.is_some_and(|ts| ctx.finished_at - ts > limit);
+        let too_old = timestamp.is_some_and(|ts| ts < cutoff);
         let missing_expiry = require_expiry && auth.access_token_expires_in.is_none();
 
         if !broad_scopes.is_empty() || too_old || missing_expiry {
@@ -2523,6 +2807,38 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         ));
     }
 
+    let approved = ctx.params.approved_key_fingerprints.as_deref();
+    let max_age = ctx.params.max_ssh_key_age_days;
+    let age_cutoff = if let Some(days) = max_age {
+        let cutoff = if valid_day_span(ctx.finished_at, days) {
+            TimeDelta::try_days(i64::from(days))
+                .and_then(|delta| ctx.finished_at.checked_sub_signed(delta))
+        } else {
+            None
+        };
+        let Some(cutoff) = cutoff else {
+            facts.push(ctx.obs(
+                "invalid-parameter-max-ssh-key-age-days",
+                "Invalid maxSshKeyAgeDays parameter",
+                format!(
+                    "maxSshKeyAgeDays ({days}) exceeds representable calendar date bounds for this run."
+                ),
+                "Open Compliance Heroku parameters",
+            ));
+            return ctx.finish(
+                CONNECTOR_NO_STALE_SSH_KEYS,
+                scope,
+                coverage,
+                Outcome::InsufficientEvidence,
+                facts,
+                "maxSshKeyAgeDays is out of range.",
+            );
+        };
+        Some(cutoff)
+    } else {
+        None
+    };
+
     if inputs.ssh_keys.is_empty() {
         facts.insert(
             0,
@@ -2548,8 +2864,6 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         );
     }
 
-    let approved = ctx.params.approved_key_fingerprints.as_deref();
-    let max_age = ctx.params.max_ssh_key_age_days;
     let mut failed = 0u32;
     let mut undecided = 0u32;
 
@@ -2557,9 +2871,7 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         let fp = key.fingerprint.trim().to_ascii_lowercase();
         let unapproved = approved.is_some_and(|list| !list.iter().any(|entry| entry == &fp));
         let ts = key.updated_at.or(key.created_at);
-        let stale = max_age.is_some_and(|days| {
-            ts.is_some_and(|at| ctx.finished_at - at > Duration::days(i64::from(days)))
-        });
+        let stale = age_cutoff.is_some_and(|cutoff| ts.is_some_and(|at| at < cutoff));
         if unapproved || stale {
             failed = failed.saturating_add(1);
             let mut reasons = Vec::new();

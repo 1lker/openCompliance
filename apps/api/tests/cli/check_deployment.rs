@@ -31,7 +31,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
-                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
+                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+                "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled"
             })
         )
     );
@@ -54,7 +55,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
-            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked"
+            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked",
+            "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked"
         })
     );
     assert_eq!(
@@ -104,7 +106,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
-            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
+            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+            "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled"
         })
     );
     assert_eq!(
@@ -1001,4 +1004,197 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
     assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
     assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
+}
+
+#[test]
+fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let encryption_file = directory.path().join("encryption-secret");
+    fs::write(&encryption_file, format!("{}\n", "k".repeat(40))).unwrap();
+
+    let heroku_file = directory.path().join("heroku-token");
+    let render_file = directory.path().join("render-token");
+    let render_org_file = directory.path().join("render-org-audit-token");
+    let do_file = directory.path().join("do-token");
+    let atlas_file = directory.path().join("atlas-secret");
+    let subdir = directory.path().join("not-a-file");
+    fs::create_dir(&subdir).unwrap();
+
+    let heroku_secret = "cli-heroku-token-sentinel-must-not-print";
+    let render_secret = "rnd_cli-render-token-sentinel-must-not-print";
+    let render_org_secret = "rnd_cli-render-org-sentinel-must-not-print";
+    let do_secret = "dop_v1_cli-digitalocean-sentinel-must-not-print";
+    let atlas_secret = "cli-atlas-secret-sentinel-must-not-print";
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
+        assert_eq!(stderr, "");
+        for secret in [
+            heroku_secret,
+            render_secret,
+            render_org_secret,
+            do_secret,
+            atlas_secret,
+        ] {
+            assert!(!stdout.contains(secret));
+        }
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Missing token/secret files and missing encryption secret report invalid.
+    let (exit, missing_files) = run_offline(&[
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(missing_files["heroku"], "invalid");
+    assert_eq!(missing_files["render"], "invalid");
+    assert_eq!(missing_files["digitalocean"], "invalid");
+    assert_eq!(missing_files["mongodbAtlas"], "invalid");
+
+    // Missing files on disk report invalid even when OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is set.
+    let full = [
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            heroku_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            render_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", "org-northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            render_org_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            do_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
+            "507f1f77bcf86cd799439011",
+        ),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+            "sa-client-northwind",
+        ),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            atlas_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, missing_on_disk) = run_offline(&full);
+    assert_eq!(missing_on_disk["heroku"], "invalid");
+    assert_eq!(missing_on_disk["render"], "invalid");
+    assert_eq!(missing_on_disk["digitalocean"], "invalid");
+    assert_eq!(missing_on_disk["mongodbAtlas"], "invalid");
+
+    // Non-regular files (directory) are refused.
+    let (_, non_regular) = run_offline(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            subdir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            subdir.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(non_regular["heroku"], "invalid");
+    assert_eq!(non_regular["render"], "invalid");
+    assert_eq!(non_regular["digitalocean"], "invalid");
+    assert_eq!(non_regular["mongodbAtlas"], "invalid");
+
+    // Invalid/multiline credential file contents report invalid.
+    fs::write(&heroku_file, "bad\ntoken\n").unwrap();
+    fs::write(&render_file, "bad\ntoken\n").unwrap();
+    fs::write(&render_org_file, "bad\ntoken\n").unwrap();
+    fs::write(&do_file, "bad\ntoken\n").unwrap();
+    fs::write(&atlas_file, "   \n").unwrap();
+    let (_, invalid_contents) = run_offline(&full);
+    assert_eq!(invalid_contents["heroku"], "invalid");
+    assert_eq!(invalid_contents["render"], "invalid");
+    assert_eq!(invalid_contents["digitalocean"], "invalid");
+    assert_eq!(invalid_contents["mongodbAtlas"], "invalid");
+
+    // Valid regular secret files report configured offline (with zero network calls).
+    fs::write(&heroku_file, format!("{heroku_secret}\n")).unwrap();
+    fs::write(&render_file, format!("{render_secret}\n")).unwrap();
+    fs::write(&render_org_file, format!("{render_org_secret}\n")).unwrap();
+    fs::write(&do_file, format!("{do_secret}\n")).unwrap();
+    fs::write(&atlas_file, format!("{atlas_secret}\n")).unwrap();
+    let (_, configured) = run_offline(&full);
+    assert_eq!(configured["heroku"], "configured");
+    assert_eq!(configured["render"], "configured");
+    assert_eq!(configured["digitalocean"], "configured");
+    assert_eq!(configured["mongodbAtlas"], "configured");
+
+    // Unreadable file (chmod 000) reports invalid when process enforces permissions.
+    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let readable_anyway = fs::read_to_string(&heroku_file).is_ok();
+    let (_, unreadable) = run_offline(&full);
+    fs::set_permissions(&heroku_file, fs::Permissions::from_mode(0o600)).unwrap();
+    if !readable_anyway {
+        assert_eq!(unreadable["heroku"], "invalid");
+    }
+
+    // Atlas clientId containing ':' (RFC 7617 section 2) and Render unpaired orgId report invalid.
+    let (_, bad_ids) = run_offline(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            render_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", "org-without-token"),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+            "bad:client-id",
+        ),
+        (
+            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+            atlas_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(bad_ids["render"], "invalid");
+    assert_eq!(bad_ids["mongodbAtlas"], "invalid");
 }

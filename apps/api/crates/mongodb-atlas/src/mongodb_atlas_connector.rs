@@ -3,14 +3,16 @@
 //! collecting organization and project configuration across 25 compliance rules on schedule and
 //! on demand.
 
-pub mod client;
+pub(crate) mod client;
 pub mod routes;
 pub mod rules;
-pub mod store;
+pub(crate) mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
+
+pub use self::store::{Run, TestResult};
 
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
@@ -24,19 +26,24 @@ use utoipa::ToSchema;
 
 use self::{
     client::{ClientSecret, MongodbAtlas},
-    rules::{Inputs, Parameters, Receipt, SourceError},
-    store::{Claim, NewRun, Stored, TestResult},
+    rules::{Inputs, Parameters, Receipt, RuleOutcome, SourceError},
+    store::{Claim, NewRun, Stored},
 };
 use crate::{
     access,
     config::{Lookup, setting},
     connector_contract::{
-        CheckResult, CoverageReason, Provider,
+        CheckResult, CoverageReason, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as check_store,
     },
-    connector_inventory, hr_roster,
+    connector_inventory::{
+        self, SecretReference,
+        secret_reference::{self, ReferenceError},
+    },
+    hr_roster,
+    oidc_provider::REQUEST_TIMEOUT,
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -49,14 +56,14 @@ const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FI
 pub const SETTINGS: [&str; 4] = [WORKSPACE, ORG_ID, CLIENT_ID, CLIENT_SECRET_FILE];
 
 /// Activity event kinds recorded in `access_events` (matching `0157_platform_connectors_b.sql`).
-pub const CONNECTED: &str = "mongodb_atlas_connected";
-pub const DISCONNECTED: &str = "mongodb_atlas_disconnected";
-pub const COLLECTED: &str = "mongodb_atlas_collected";
-pub const SCHEDULE_CONFIGURED: &str = "mongodb_atlas_schedule_configured";
+pub(crate) const CONNECTED: &str = "mongodb_atlas_connected";
+pub(crate) const DISCONNECTED: &str = "mongodb_atlas_disconnected";
+pub(crate) const COLLECTED: &str = "mongodb_atlas_collected";
+pub(crate) const SCHEDULE_CONFIGURED: &str = "mongodb_atlas_schedule_configured";
 
 /// The derived AES-256-GCM key that seals MongoDB Atlas OAuth client secrets at rest.
 /// Its bytes never print.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -72,15 +79,25 @@ fn aad(workspace: &str, org_id: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::MongodbAtlasSecret))
     }
 
-    pub fn seal(&self, workspace: &str, org_id: &str, secret: &ClientSecret) -> Option<Vec<u8>> {
+    pub(crate) fn seal(
+        &self,
+        workspace: &str,
+        org_id: &str,
+        secret: &ClientSecret,
+    ) -> Option<Vec<u8>> {
         server_secret::seal(&self.0, &aad(workspace, org_id), secret.sealable()).ok()
     }
 
-    pub fn open(&self, workspace: &str, org_id: &str, sealed: &[u8]) -> Option<ClientSecret> {
+    pub(crate) fn open(
+        &self,
+        workspace: &str,
+        org_id: &str,
+        sealed: &[u8],
+    ) -> Option<ClientSecret> {
         server_secret::open(
             &self.0,
             &aad(workspace, org_id),
@@ -101,17 +118,26 @@ pub(crate) fn valid_atlas_id(value: &str) -> bool {
 }
 
 /// Validates a MongoDB Atlas Service Account client ID.
+///
+/// RFC 7617 Section 2 (<https://www.rfc-editor.org/rfc/rfc7617#section-2>): HTTP Basic
+/// authentication frames credentials as `user-id:password`, so `user-id` (`client_id`) must not
+/// contain `:`.
 pub(crate) fn valid_client_id(value: &str) -> bool {
     let trimmed = value.trim();
-    (1..=256).contains(&trimmed.len()) && trimmed.bytes().all(|byte| byte.is_ascii_graphic())
+    (1..=256).contains(&trimmed.len())
+        && trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
 /// Deployment-level configuration for the MongoDB Atlas connector.
+/// The OAuth 2.0 Service Account client secret is read exclusively from `secret_file` on the
+/// server and never accepted in HTTP request bodies.
 pub struct Config {
     workspace: String,
     org_id: Option<String>,
     client_id: Option<String>,
-    secret_file: Option<PathBuf>,
+    secret_file: PathBuf,
     seal: TokenSeal,
     atlas: MongodbAtlas,
 }
@@ -122,14 +148,14 @@ impl fmt::Debug for Config {
             .debug_struct("Config")
             .field("workspace", &self.workspace)
             .field("org_id", &self.org_id)
-            .field("has_secret_file", &self.secret_file.is_some())
             .finish_non_exhaustive()
     }
 }
 
 impl Config {
     /// Reads deployment settings at startup. Returns `Ok(None)` when no Atlas env var is set.
-    /// Refuses startup in public demo mode, without shared OIDC sign-in, or without
+    /// Refuses startup in public demo mode, without shared OIDC sign-in, without a readable
+    /// regular `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE`, or without
     /// `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::load_with(policy, shared_oidc, &setting, server_secret::configure)
@@ -144,32 +170,29 @@ impl Config {
         if SETTINGS.iter().all(|key| lookup(key).is_none()) {
             return Ok(None);
         }
-        let invalid = |reason: &str| {
-            io::Error::other(format!(
-                "Invalid MongoDB Atlas connector configuration: {reason}"
-            ))
-        };
         if policy.public_demo {
-            return Err(invalid(
-                "the public demo cannot hold MongoDB Atlas credentials",
+            return Err(io::Error::other(
+                "the MongoDB Atlas connector is unavailable in public demo mode",
             ));
         }
         if !shared_oidc {
-            return Err(invalid("shared OIDC sign-in is required"));
+            return Err(io::Error::other(
+                "configure shared OIDC sign-in before enabling the MongoDB Atlas connector",
+            ));
         }
         let workspace = lookup(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
             .ok_or_else(|| {
-                invalid("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE must name a private workspace")
+                io::Error::other(format!("{WORKSPACE} must name a private workspace"))
             })?;
         let org_id = match lookup(ORG_ID) {
             None => None,
             Some(value) => {
                 let trimmed = value.trim().to_owned();
                 if !valid_atlas_id(&trimmed) {
-                    return Err(invalid(
-                        "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID is not a valid Atlas organization ID",
-                    ));
+                    return Err(io::Error::other(format!(
+                        "{ORG_ID} is not a valid Atlas organization ID"
+                    )));
                 }
                 Some(trimmed)
             }
@@ -179,31 +202,49 @@ impl Config {
             Some(value) => {
                 let trimmed = value.trim().to_owned();
                 if !valid_client_id(&trimmed) {
-                    return Err(invalid(
-                        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID is not a valid client ID",
-                    ));
+                    return Err(io::Error::other(format!(
+                        "{CLIENT_ID} is not a valid client ID"
+                    )));
                 }
                 Some(trimmed)
             }
         };
-        let secret_file = match lookup(CLIENT_SECRET_FILE) {
-            None => None,
-            Some(value) => {
-                let trimmed = value.trim().to_owned();
-                if trimmed.is_empty() {
-                    return Err(invalid(
-                        "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE must name a file path",
-                    ));
+        let secret_file = lookup(CLIENT_SECRET_FILE)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                io::Error::other(format!(
+                    "{CLIENT_SECRET_FILE} is required when the MongoDB Atlas connector is enabled"
+                ))
+            })?;
+        let raw_secret = secret_reference::read_path_blocking(&secret_file).map_err(|error| {
+            match error {
+                ReferenceError::Unreadable => {
+                    io::Error::other(format!("{CLIENT_SECRET_FILE} could not be read"))
                 }
-                Some(PathBuf::from(trimmed))
+                ReferenceError::Refused => io::Error::other(format!(
+                    "{CLIENT_SECRET_FILE} must name a regular file within the size limit"
+                )),
             }
-        };
+        })?;
+        let parsed = ClientSecret::parse(&raw_secret);
+        let mut raw_bytes = raw_secret.into_bytes();
+        raw_bytes.fill(0);
+        if parsed.is_none() {
+            return Err(io::Error::other(format!(
+                "{CLIENT_SECRET_FILE} does not hold a valid credential"
+            )));
+        }
+        drop(parsed);
+
         let Some(encryption_secret) = secret()? else {
-            return Err(invalid(
+            return Err(io::Error::other(
                 "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal the MongoDB Atlas client secret",
             ));
         };
-        let atlas = MongodbAtlas::production().map_err(|_| invalid("no HTTPS client"))?;
+        let atlas = MongodbAtlas::production()
+            .map_err(|_| io::Error::other("no HTTPS client for MongoDB Atlas"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             org_id,
@@ -218,7 +259,7 @@ impl Config {
         &self.workspace
     }
 
-    pub fn org_id(&self) -> Option<&str> {
+    pub(crate) fn org_id(&self) -> Option<&str> {
         self.org_id.as_deref()
     }
 
@@ -226,21 +267,50 @@ impl Config {
         self.client_id.as_deref()
     }
 
-    pub fn has_secret_file(&self) -> bool {
-        self.secret_file.is_some()
-    }
-
-    pub fn secret_reference_label(&self) -> String {
-        match &self.secret_file {
-            Some(path) => path.display().to_string(),
-            None => "Stored encrypted OAuth 2.0 Service Account secret".to_owned(),
-        }
+    /// Reference to the server-side file holding the OAuth 2.0 Service Account client secret.
+    pub fn secret_reference(&self) -> SecretReference {
+        SecretReference::file(self.secret_file.display().to_string())
     }
 
     pub(crate) async fn read_secret_file(&self) -> Option<ClientSecret> {
-        let path = self.secret_file.as_ref()?;
-        let raw = tokio::fs::read_to_string(path).await.ok()?;
-        ClientSecret::parse(&raw)
+        let raw = secret_reference::read_path(&self.secret_file).await.ok()?;
+        let parsed = ClientSecret::parse(&raw);
+        let mut raw_bytes = raw.into_bytes();
+        raw_bytes.fill(0);
+        parsed
+    }
+
+    /// Re-reads the server-side secret file and, when `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`
+    /// is configured, verifies credentials via read-only OAuth 2.0 token exchange (and
+    /// `GET /api/atlas/v2/orgs/{orgId}` when `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID` is also set).
+    pub async fn probe_live(&self) -> LiveProbeOutcome {
+        let Some(secret) = self.read_secret_file().await else {
+            return LiveProbeOutcome::CredentialUnreadable;
+        };
+        let Some(client_id) = self.client_id.as_deref() else {
+            return LiveProbeOutcome::Configured;
+        };
+        let probe_deadline = Instant::now() + REQUEST_TIMEOUT;
+        match self
+            .atlas
+            .exchange_token(client_id, &secret, probe_deadline)
+            .await
+        {
+            Ok(token) => match self.org_id.as_deref() {
+                Some(org_id) => match self.atlas.verify_org(&token, org_id, probe_deadline).await {
+                    Ok(_) => LiveProbeOutcome::Verified,
+                    Err(SourceError::Authentication | SourceError::PermissionDenied) => {
+                        LiveProbeOutcome::CredentialRefused
+                    }
+                    Err(_) => LiveProbeOutcome::Unreachable,
+                },
+                None => LiveProbeOutcome::Verified,
+            },
+            Err(SourceError::Authentication | SourceError::PermissionDenied) => {
+                LiveProbeOutcome::CredentialRefused
+            }
+            Err(_) => LiveProbeOutcome::Unreachable,
+        }
     }
 
     pub(crate) fn seal(&self) -> &TokenSeal {
@@ -257,7 +327,7 @@ impl Config {
         origin: Url,
         org_id: Option<&str>,
         client_id: Option<&str>,
-        secret_file: Option<PathBuf>,
+        secret_file: PathBuf,
     ) -> Arc<Self> {
         Arc::new(Self {
             workspace: workspace.to_owned(),
@@ -268,6 +338,107 @@ impl Config {
             atlas: MongodbAtlas::new(origin).unwrap(),
         })
     }
+}
+
+/// Returns the stored MongoDB Atlas organization ID (`target_id`) when the workspace is connected.
+pub async fn connected_target(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    Ok(store::connection(connection, workspace, false)
+        .await?
+        .map(|stored| stored.target_id))
+}
+
+/// Ends MongoDB Atlas collection inside the caller's transaction following the Google Workspace
+/// disconnect pattern: deletes the sealed client secret, disables and fences the schedule,
+/// records the disconnect in `connector_inventory`, records `NotConfigured` health on change, and
+/// emits `mongodb_atlas_disconnected` once when state changed.
+pub async fn disconnect_from_inventory(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(), sqlx::Error> {
+    // Lock `connector_inventory` before `mongodb_atlas_connections` whenever a row exists so all
+    // writers share the same lock order. When neither a connection nor an inventory row exists,
+    // skip inserting a synthetic inventory row (only disable any schedule and record health).
+    let existing_inventory =
+        connector_inventory::store::read(&mut *connection, workspace, Provider::MongodbAtlas)
+            .await?;
+    let mut locked_row = if let Some(existing) = existing_inventory {
+        Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::MongodbAtlas,
+                &existing.resources,
+                member_id,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let stored = store::connection(&mut *connection, workspace, true).await?;
+
+    if locked_row.is_none()
+        && let Some(stored) = &stored
+    {
+        locked_row = Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::MongodbAtlas,
+                std::slice::from_ref(&stored.target_id),
+                member_id,
+            )
+            .await?,
+        );
+    }
+
+    let mut was_connected_inventory = false;
+    if let Some(row) = locked_row {
+        if let Some(stored) = &stored {
+            connector_inventory::store::set_resources(
+                &mut *connection,
+                workspace,
+                Provider::MongodbAtlas,
+                std::slice::from_ref(&stored.target_id),
+                member_id,
+            )
+            .await?;
+        }
+        was_connected_inventory = row.disconnected_at.is_none();
+        if was_connected_inventory {
+            connector_inventory::store::set_connected(
+                &mut *connection,
+                workspace,
+                Provider::MongodbAtlas,
+                false,
+                member_id,
+            )
+            .await?;
+        }
+    }
+
+    store::disconnect(&mut *connection, workspace).await?;
+
+    health::record_change(
+        &mut *connection,
+        workspace,
+        Provider::MongodbAtlas,
+        HealthChange {
+            state: HealthState::NotConfigured,
+            reason: None,
+        },
+    )
+    .await?;
+
+    if stored.is_some() || was_connected_inventory {
+        access::event(connection, workspace, member_id, DISCONNECTED, None).await?;
+    }
+    Ok(())
 }
 
 /// Who started a MongoDB Atlas run.
@@ -325,26 +496,28 @@ impl Failure {
 }
 
 /// Result of one collection run prior to persistence.
-pub struct Collected {
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub target_id: String,
-    pub target_name: String,
-    pub receipt: Receipt,
-    pub results: Vec<CheckResult>,
-    pub complete: bool,
-    pub failure: Option<Failure>,
-    pub health: HealthChange,
+pub(crate) struct Collected {
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) receipt: Receipt,
+    pub(crate) results: Vec<CheckResult>,
+    pub(crate) complete: bool,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) health: HealthChange,
 }
 
 /// Lease-bounded run deadline.
-pub fn deadline() -> Instant {
+pub(crate) fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
 /// Computes connection health for a run. An expected HTTP 403 on M10+ dedicated `backup/restoreJobs`
-/// (which requires the elevated `Project Backup Manager` role that we intentionally omit) leaves
-/// connection health verified while Rule 22 records `MissingPermission`.
+/// (which requires the elevated `Project Backup Manager` role that we intentionally omit) and
+/// `SourceError::PlanNotIncluded` tier gates on M0/Flex endpoints leave connection health verified
+/// and `complete = true`, while individual checks preserve exact `connector_check_records.coverage`
+/// gaps. Absent external HR rosters likewise keep `complete = true` and `HealthState::Verified`.
 fn run_health(inputs: &Inputs, failure: Option<Failure>) -> (HealthChange, bool) {
     if let Some(failure) = failure {
         let change = match failure {
@@ -390,8 +563,10 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> (HealthChange, bool)
     }
 }
 
-/// Finds any read error other than expected HTTP 403 on M10+ `backup/restoreJobs`.
+/// Finds any read error other than expected HTTP 403 on M10+ `backup/restoreJobs` or
+/// `SourceError::PlanNotIncluded` on M0/Flex tier-gated endpoints.
 fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
+    let non_tier = |err: Option<SourceError>| err.filter(|&e| e != SourceError::PlanNotIncluded);
     inputs
         .org_settings_error
         .or(inputs.mfa_events_error)
@@ -399,8 +574,8 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
         .or(inputs.org_api_keys_error)
         .or(inputs.org_service_accounts_error)
         .or(inputs.org_security_events_error)
-        .or(inputs.resource_policies_error)
-        .or(inputs.non_compliant_resources_error)
+        .or_else(|| non_tier(inputs.resource_policies_error))
+        .or_else(|| non_tier(inputs.non_compliant_resources_error))
         .or(inputs.groups_error)
         .or_else(|| {
             inputs
@@ -423,13 +598,12 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
                     .or(group.custom_db_roles_error)
                     .or_else(|| group.user_certs_errors.values().next().copied())
                     .or(group.ip_access_list_error)
-                    .or(group.events_error)
                     .or(group.clusters_error)
                     .or(group.flex_clusters_error)
                     .or(group.supported_mongodb_versions_error)
-                    .or(group.private_endpoints_error)
-                    .or(group.network_peers_error)
-                    .or(group.encryption_at_rest_error)
+                    .or_else(|| non_tier(group.private_endpoints_error))
+                    .or_else(|| non_tier(group.network_peers_error))
+                    .or_else(|| non_tier(group.encryption_at_rest_error))
                     .or(group.alert_configs_error)
                     .or(group.open_alerts_error)
                     .or(group.settings_error)
@@ -441,19 +615,20 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
                     })
                     .or_else(|| {
                         group.clusters.iter().find_map(|cluster| {
-                            let restore_err = cluster
-                                .restore_jobs_error
-                                .filter(|&err| err != SourceError::PermissionDenied);
-                            cluster
-                                .process_args_error
-                                .or(cluster.backup_snapshots_error)
-                                .or(cluster.backup_schedule_error)
+                            let restore_err = cluster.restore_jobs_error.filter(|&err| {
+                                err != SourceError::PermissionDenied
+                                    && err != SourceError::PlanNotIncluded
+                            });
+                            non_tier(cluster.process_args_error)
+                                .or_else(|| non_tier(cluster.backup_snapshots_error))
+                                .or_else(|| non_tier(cluster.backup_schedule_error))
                                 .or(restore_err)
                         })
                     })
                     .or_else(|| {
                         group.flex_clusters.iter().find_map(|flex| {
-                            flex.backup_snapshots_error.or(flex.restore_jobs_error)
+                            non_tier(flex.backup_snapshots_error)
+                                .or_else(|| non_tier(flex.restore_jobs_error))
                         })
                     })
             })
@@ -461,7 +636,7 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
 }
 
 /// Runs one collection against MongoDB Atlas with no database transaction held.
-pub async fn observe(
+pub(crate) async fn observe(
     config: &Config,
     stored: &Stored,
     roster: Option<hr_roster::Recorded>,
@@ -487,7 +662,7 @@ pub async fn observe(
 
 /// Runs one collection directly with a decrypted secret (also usable in unit tests without DB).
 #[allow(clippy::too_many_arguments)]
-pub async fn observe_with_secret(
+pub(crate) async fn observe_with_secret(
     config: &Config,
     org_id: &str,
     org_name: &str,
@@ -562,7 +737,7 @@ pub async fn observe_with_secret(
 }
 
 #[derive(Debug)]
-pub enum RunError {
+pub(crate) enum RunError {
     NotConnected,
     Disconnected,
     Superseded,
@@ -584,7 +759,7 @@ impl From<check_store::StoreError> for RunError {
 /// Persists a completed collection inside the caller's transaction: records every `CheckResult`
 /// through the connector contract, updates health, inserts the `mongodb_atlas_runs` row, and
 /// emits `mongodb_atlas_collected` for manual runs.
-pub async fn store_run(
+pub(crate) async fn store_run(
     connection: &mut PgConnection,
     workspace: &str,
     stored_fence: i64,
@@ -613,7 +788,7 @@ pub async fn store_run(
         summaries.push(TestResult {
             rule_id: result.collection().rule.id.to_owned(),
             check_id,
-            outcome: result.outcome(),
+            outcome: RuleOutcome::from(result.outcome()),
             description: result.description().to_owned(),
         });
     }
@@ -653,7 +828,7 @@ pub async fn store_run(
 
 /// Runs one scheduled collection under an already-taken lease claim, releasing the lease on both
 /// success and error.
-async fn run_scheduled(
+pub(crate) async fn run_scheduled(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
@@ -685,6 +860,15 @@ async fn run_scheduled(
         let collected = observe(config, &stored, roster, deadline).await;
 
         let mut tx = pool.begin().await?;
+        if connector_inventory::disconnected_held(
+            &mut tx,
+            config.workspace(),
+            Provider::MongodbAtlas,
+        )
+        .await?
+        {
+            return Err(RunError::Disconnected);
+        }
         if !store::lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }

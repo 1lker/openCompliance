@@ -2,7 +2,7 @@
 //! workspace-scoped API key (plus optional Organization Audit log API key), verify, run tests,
 //! configure schedule, and disconnect.
 
-use std::{fmt, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
     Extension, Json,
@@ -15,10 +15,9 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    Config, EVENT_CONNECTED, EVENT_DISCONNECTED, EVENT_SCHEDULE_CONFIGURED, Trigger,
-    client::ApiKey,
-    deadline, observe_stored, persist_run,
-    rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError},
+    Config, EVENT_CONNECTED, EVENT_SCHEDULE_CONFIGURED, Trigger, deadline, disconnect_inner,
+    observe_stored, persist_run,
+    rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError, coverage_reason},
     store::{self, NewConnection, Run},
     valid_org_id,
 };
@@ -27,7 +26,7 @@ use crate::{
     access::{self, Member},
     api_error,
     connector_contract::{
-        Provider,
+        CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
@@ -107,6 +106,7 @@ pub struct Connection {
     pub access: Member,
     pub configured: bool,
     pub has_token_file: bool,
+    #[schema(required = true)]
     pub secret_reference: Option<String>,
     pub health: HealthState,
     pub disconnected: bool,
@@ -122,43 +122,28 @@ pub struct Connection {
     pub latest_run: Option<Run>,
 }
 
-/// Request body for `POST /api/connectors/render/connect`. Raw secrets are redacted in Debug.
-#[derive(Deserialize, ToSchema)]
+/// Request body for `POST /api/connectors/render/connect`.
+///
+/// Credentials are never accepted in HTTP request bodies; workspace and optional organization
+/// audit API keys are read strictly from server-configured secret files
+/// (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = RenderConnectRequest)]
 pub struct ConnectRequest {
-    /// Fine-grained non-secret Render workspace-scoped API key. Optional when
-    /// `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` is configured on the server.
-    #[serde(default)]
-    pub token: Option<String>,
-    /// Optional Render owner ID to select if a legacy key sees more than one workspace.
+    /// Optional Render owner ID to select if a key sees more than one workspace.
     #[serde(default)]
     pub owner_id: Option<String>,
-    /// Optional Scale/Enterprise Render organization ID (paired with `orgAuditToken`).
+    /// Optional Scale/Enterprise Render organization ID (requires
+    /// `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
     #[serde(default)]
     pub org_id: Option<String>,
-    /// Optional read-only Organization Audit log API key (paired with `orgId`).
-    #[serde(default)]
-    pub org_audit_token: Option<String>,
     /// Optional operator-declared workspace plan (`hobby`, `pro`, `scale`, `enterprise`, `unknown`).
     #[serde(default)]
     pub plan: Option<Plan>,
     /// Optional rule evaluation parameters (all org-specific values start unset).
     #[serde(default)]
     pub parameters: Option<Parameters>,
-}
-
-impl fmt::Debug for ConnectRequest {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ConnectRequest")
-            .field("has_token", &self.token.is_some())
-            .field("owner_id", &self.owner_id)
-            .field("org_id", &self.org_id)
-            .field("has_org_audit_token", &self.org_audit_token.is_some())
-            .field("plan", &self.plan)
-            .finish_non_exhaustive()
-    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -245,7 +230,7 @@ async fn read_view(
         access: member,
         configured: true,
         has_token_file: config.has_token_file(),
-        secret_reference: Some(config.secret_reference_label()),
+        secret_reference: Some(config.secret_reference().reference().to_owned()),
         health,
         disconnected,
         connection,
@@ -313,11 +298,13 @@ pub async fn read(
     request_body = ConnectRequest,
     responses(
         (status = 200, description = "Render workspace verified, sealed, and connected", body = Connection),
-        (status = 400, description = "Invalid token, org audit key pair, or parameters", body = ApiError),
+        (status = 400, description = "Invalid parameters, org ID, or unreadable server token file", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
         (status = 409, description = "Render refused the API key or required scope", body = ApiError),
+        (status = 429, description = "Render API rate limit exceeded", body = ApiError),
+        (status = 500, description = "Could not save Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
     )
 )]
@@ -330,35 +317,72 @@ pub async fn connect(
     let (member, config) = operator_without_tx(&state, &render, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
 
-    let token = match payload.token.as_deref() {
-        Some(raw) => ApiKey::parse(raw).ok_or_else(invalid)?,
-        None => config.read_bootstrap_token().await.ok_or_else(invalid)?,
+    let parameters = payload.parameters.unwrap_or_default().normalized();
+    if let Err(code) = parameters.validate() {
+        return Err(api_error(StatusCode::BAD_REQUEST, code));
+    }
+
+    let wanted_owner = match payload
+        .owner_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        Some(id) => {
+            if !valid_org_id(id) {
+                return Err(invalid());
+            }
+            Some(id)
+        }
+        None => None,
     };
 
-    let (org_id, org_audit_token) = match (
-        payload.org_id.as_deref(),
-        payload.org_audit_token.as_deref(),
-    ) {
-        (Some(raw_org), Some(raw_token)) => {
+    let token = config
+        .read_bootstrap_token()
+        .await
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "render_token_file_unreadable"))?;
+
+    let (org_id, org_audit_token) = match payload.org_id.as_deref() {
+        Some(raw_org) => {
             let trimmed_org = raw_org.trim();
             if !valid_org_id(trimmed_org) {
                 return Err(invalid());
             }
-            let parsed = ApiKey::parse(raw_token).ok_or_else(invalid)?;
-            (Some(trimmed_org.to_owned()), Some(parsed))
+            if !config.has_org_audit_token_file() {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "render_org_audit_pair_required",
+                ));
+            }
+            let org_tok = config
+                .read_bootstrap_org_audit_token()
+                .await
+                .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required"))?
+                .map_err(|_| {
+                    api_error(
+                        StatusCode::BAD_REQUEST,
+                        "render_org_audit_token_file_unreadable",
+                    )
+                })?;
+            (Some(trimmed_org.to_owned()), Some(org_tok))
         }
-        (Some(_), None) | (None, Some(_)) => {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "render_org_audit_pair_required",
-            ));
-        }
-        (None, None) => match (
-            config.default_org_id(),
-            config.read_bootstrap_org_audit_token().await,
-        ) {
-            (Some(org_id), Some(tok)) => (Some(org_id.to_owned()), Some(tok)),
-            _ => (None, None),
+        None => match config.default_org_id() {
+            Some(default_org) => {
+                let org_tok = config
+                    .read_bootstrap_org_audit_token()
+                    .await
+                    .ok_or_else(|| {
+                        api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required")
+                    })?
+                    .map_err(|_| {
+                        api_error(
+                            StatusCode::BAD_REQUEST,
+                            "render_org_audit_token_file_unreadable",
+                        )
+                    })?;
+                (Some(default_org.to_owned()), Some(org_tok))
+            }
+            None => (None, None),
         },
     };
 
@@ -367,17 +391,17 @@ pub async fn connect(
     if let Some(error) = owners.error {
         return Err(upstream_failure(error));
     }
-    let owner = match payload
-        .owner_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
-    {
-        Some(wanted) => owners
-            .items
-            .into_iter()
-            .find(|owner| owner.id == wanted)
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?,
+    let owner = match wanted_owner {
+        Some(wanted) => match owners.items.into_iter().find(|owner| owner.id == wanted) {
+            Some(owner) => owner,
+            None => match config.render().owner(&token, wanted, call_deadline).await {
+                Ok(owner) if owner.id == wanted => owner,
+                Err(error @ (SourceError::Authentication | SourceError::RateLimited)) => {
+                    return Err(upstream_failure(error));
+                }
+                _ => return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found")),
+            },
+        },
         None => owners
             .items
             .into_iter()
@@ -385,16 +409,21 @@ pub async fn connect(
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?,
     };
 
-    if let (Some(oid), Some(org_tok)) = (org_id.as_deref(), org_audit_token.as_ref())
-        && let Err(SourceError::Authentication) = config
+    if let (Some(oid), Some(org_tok)) = (org_id.as_deref(), org_audit_token.as_ref()) {
+        match config
             .render()
             .probe_org_audit_logs(org_tok, oid, call_deadline)
             .await
-    {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "render_org_audit_token_refused",
-        ));
+        {
+            Ok(()) | Err(SourceError::PlanNotIncluded) => {}
+            Err(SourceError::Authentication) => {
+                return Err(api_error(
+                    StatusCode::CONFLICT,
+                    "render_org_audit_token_refused",
+                ));
+            }
+            Err(other) => return Err(upstream_failure(other)),
+        }
     }
 
     let sealed_token = config
@@ -414,7 +443,6 @@ pub async fn connect(
     };
 
     let plan = payload.plan.unwrap_or(Plan::Unknown);
-    let parameters = payload.parameters.unwrap_or_default().normalized();
 
     let mut tx = write_tx(&state, &headers, &member).await?;
     store::upsert_connection(
@@ -459,7 +487,7 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    health::record(
+    health::record_change(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
@@ -486,6 +514,32 @@ pub async fn connect(
     Ok(Json(view))
 }
 
+async fn record_verify_failure(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+    claim_fence: i64,
+    change: HealthChange,
+) -> Result<(), ApiFailure> {
+    let mut tx = write_tx(state, headers, member).await?;
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    if store::still_connected(&mut tx, &member.workspace_id, claim_fence)
+        .await
+        .map_err(access::unavailable)?
+    {
+        health::record_change(&mut tx, &member.workspace_id, Provider::Render, change)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(())
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/render/verify",
@@ -495,7 +549,9 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Render connection for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the stored API key or required scope", body = ApiError),
+        (status = 409, description = "Render refused the stored API key, required scope, or connector was disconnected", body = ApiError),
+        (status = 429, description = "Render API rate limit exceeded", body = ApiError),
+        (status = 500, description = "Could not verify Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
     )
 )]
@@ -514,86 +570,189 @@ pub async fn verify(
             .map_err(access::unavailable)?
     }
     .ok_or_else(not_found)?;
-    let token = config
-        .seal()
-        .open_workspace_token(
-            &member.workspace_id,
-            &stored.target_id,
-            &stored.sealed_token,
+    let Some(token) = config.seal().open_workspace_token(
+        &member.workspace_id,
+        &stored.target_id,
+        &stored.sealed_token,
+    ) else {
+        record_verify_failure(
+            &state,
+            &headers,
+            &member,
+            stored.claim_fence,
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            },
         )
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_token_refused"))?;
+        .await?;
+        return Err(api_error(StatusCode::CONFLICT, "render_token_refused"));
+    };
 
     let call_deadline = deadline();
     let owners = config.render().owners(&token, call_deadline).await;
     if let Some(error) = owners.error {
-        let mut tx = write_tx(&state, &headers, &member).await?;
-        if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
-            .await
-            .map_err(access::unavailable)?
-        {
-            let change = match error {
-                SourceError::Authentication => HealthChange {
-                    state: HealthState::Revoked,
-                    reason: None,
-                },
-                other => HealthChange {
-                    state: HealthState::Degraded,
-                    reason: Some(super::rules::coverage_reason(other)),
-                },
-            };
-            health::record_change(&mut tx, &member.workspace_id, Provider::Render, change)
-                .await
-                .map_err(access::unavailable)?;
-        }
-        tx.commit().await.map_err(access::unavailable)?;
+        let change = match error {
+            SourceError::Authentication => HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            },
+            other => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(coverage_reason(other)),
+            },
+        };
+        record_verify_failure(&state, &headers, &member, stored.claim_fence, change).await?;
         return Err(upstream_failure(error));
     }
-    let owner = owners
+    let owner = match owners
         .items
         .into_iter()
         .find(|owner| owner.id == stored.target_id)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?;
+    {
+        Some(owner) => owner,
+        None => match config
+            .render()
+            .owner(&token, &stored.target_id, call_deadline)
+            .await
+        {
+            Ok(owner) if owner.id == stored.target_id => owner,
+            Err(SourceError::Authentication) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Revoked,
+                        reason: None,
+                    },
+                )
+                .await?;
+                return Err(api_error(StatusCode::CONFLICT, "render_token_refused"));
+            }
+            Err(error @ SourceError::RateLimited) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(coverage_reason(error)),
+                    },
+                )
+                .await?;
+                return Err(upstream_failure(error));
+            }
+            _ => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(CoverageReason::MissingPermission),
+                    },
+                )
+                .await?;
+                return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found"));
+            }
+        },
+    };
 
     if let (Some(oid), Some(sealed_org)) = (
         stored.org_id.as_deref(),
         stored.sealed_org_audit_token.as_deref(),
     ) {
-        let org_tok = config
+        let Some(org_tok) = config
             .seal()
             .open_org_audit_token(&member.workspace_id, oid, sealed_org)
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_org_audit_token_refused"))?;
-        if let Err(SourceError::Authentication) = config
-            .render()
-            .probe_org_audit_logs(&org_tok, oid, call_deadline)
-            .await
-        {
+        else {
+            record_verify_failure(
+                &state,
+                &headers,
+                &member,
+                stored.claim_fence,
+                HealthChange {
+                    state: HealthState::Revoked,
+                    reason: None,
+                },
+            )
+            .await?;
             return Err(api_error(
                 StatusCode::CONFLICT,
                 "render_org_audit_token_refused",
             ));
+        };
+        match config
+            .render()
+            .probe_org_audit_logs(&org_tok, oid, call_deadline)
+            .await
+        {
+            Ok(()) | Err(SourceError::PlanNotIncluded) => {}
+            Err(SourceError::Authentication) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Revoked,
+                        reason: None,
+                    },
+                )
+                .await?;
+                return Err(api_error(
+                    StatusCode::CONFLICT,
+                    "render_org_audit_token_refused",
+                ));
+            }
+            Err(other) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(coverage_reason(other)),
+                    },
+                )
+                .await?;
+                return Err(upstream_failure(other));
+            }
         }
     }
 
     let mut tx = write_tx(&state, &headers, &member).await?;
-    if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Render)
         .await
         .map_err(access::unavailable)?
     {
-        store::refresh_target_name(&mut tx, &member.workspace_id, &owner.id, &owner.name)
-            .await
-            .map_err(access::unavailable)?;
-        health::record_change(
-            &mut tx,
-            &member.workspace_id,
-            Provider::Render,
-            HealthChange {
-                state: HealthState::Verified,
-                reason: None,
-            },
-        )
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(StatusCode::CONFLICT, "render_connection_changed"));
+    }
+    store::refresh_target_name(&mut tx, &member.workspace_id, &owner.id, &owner.name)
         .await
         .map_err(access::unavailable)?;
-    }
+    health::record_change(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Render,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .map_err(access::unavailable)?;
     let view = read_view(&mut tx, Some(&config), member)
         .await
         .map_err(access::unavailable)?;
@@ -786,54 +945,12 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&render, &member.workspace_id).ok_or_else(not_found)?;
-    let stored = store::connection(&mut tx, &member.workspace_id, true)
+    if !disconnect_inner(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
-    store::disconnect(&mut tx, &member.workspace_id)
-        .await
-        .map_err(access::unavailable)?;
-    store::disable_schedule(&mut tx, &member.workspace_id)
-        .await
-        .map_err(access::unavailable)?;
-    let _ = connector_inventory::store::lock(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Render,
-        std::slice::from_ref(&stored.target_id),
-        &member.member_id,
-    )
-    .await
-    .map_err(access::unavailable)?;
-    connector_inventory::store::set_connected(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Render,
-        false,
-        &member.member_id,
-    )
-    .await
-    .map_err(access::unavailable)?;
-    health::record(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Render,
-        HealthChange {
-            state: HealthState::NotConfigured,
-            reason: None,
-        },
-    )
-    .await
-    .map_err(access::unavailable)?;
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        EVENT_DISCONNECTED,
-        None,
-    )
-    .await
-    .map_err(access::unavailable)?;
+    {
+        return Err(not_found());
+    }
     let view = read_view(&mut tx, Some(&config), member)
         .await
         .map_err(access::unavailable)?;

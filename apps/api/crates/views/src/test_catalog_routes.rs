@@ -20,9 +20,10 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, okta_connector,
+    digitalocean_connector, github_inventory as github, google_cloud, heroku_connector,
+    mongodb_atlas_connector, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
-    rippling,
+    render_connector, rippling,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
 };
@@ -43,6 +44,10 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type HerokuConfig = Option<Extension<Arc<heroku_connector::Config>>>;
+pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
+pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
+pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +64,10 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    heroku: &HerokuConfig,
+    render: &RenderConfig,
+    digitalocean: &DigitaloceanConfig,
+    mongodb_atlas: &MongodbAtlasConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -308,14 +317,19 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // Heroku: workspace-connected with sealed token in heroku_connections.
-    let heroku_connected: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM heroku_connections WHERE workspace_id = $1)",
-    )
-    .bind(workspace)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    // Heroku: configured by the deployment for this workspace and connected with a sealed token.
+    let heroku_configured = heroku_connector::routes::configured_for(heroku, workspace).is_some();
+    let heroku_connected: bool = if heroku_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM heroku_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        false
+    };
     let heroku = if heroku_connected {
         match connector_inventory::collection_state(tx, workspace, Provider::Heroku, true)
             .await
@@ -347,14 +361,19 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // Render: workspace-connected with sealed token in render_connections.
-    let render_connected: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",
-    )
-    .bind(workspace)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    // Render: configured by the deployment for this workspace and connected with a sealed token.
+    let render_configured = render_connector::routes::configured_for(render, workspace).is_some();
+    let render_connected: bool = if render_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM render_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        false
+    };
     let render = if render_connected {
         match connector_inventory::collection_state(tx, workspace, Provider::Render, true)
             .await
@@ -386,14 +405,20 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // DigitalOcean: workspace-connected with sealed token in digitalocean_connections.
-    let digitalocean_connected: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM digitalocean_connections WHERE workspace_id = $1)",
-    )
-    .bind(workspace)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    // DigitalOcean: configured by the deployment for this workspace and connected with a sealed token.
+    let digitalocean_configured =
+        digitalocean_connector::routes::configured_for(digitalocean, workspace).is_some();
+    let digitalocean_connected: bool = if digitalocean_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM digitalocean_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        false
+    };
     let digitalocean = if digitalocean_connected {
         match connector_inventory::collection_state(tx, workspace, Provider::Digitalocean, true)
             .await
@@ -427,14 +452,20 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // MongoDB Atlas: workspace-connected with sealed client secret in mongodb_atlas_connections.
-    let mongodb_atlas_connected: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM mongodb_atlas_connections WHERE workspace_id = $1)",
-    )
-    .bind(workspace)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    // MongoDB Atlas: configured by the deployment for this workspace and connected with a sealed client secret.
+    let mongodb_atlas_configured =
+        mongodb_atlas_connector::routes::configured_for(mongodb_atlas, workspace).is_some();
+    let mongodb_atlas_connected: bool = if mongodb_atlas_configured {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM mongodb_atlas_connections WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        false
+    };
     let mongodb_atlas = if mongodb_atlas_connected {
         match connector_inventory::collection_state(tx, workspace, Provider::MongodbAtlas, true)
             .await
@@ -523,6 +554,10 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -535,6 +570,10 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &mut tx,
         &member.workspace_id,
     )
@@ -574,6 +613,10 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    heroku: HerokuConfig,
+    render: RenderConfig,
+    digitalocean: DigitaloceanConfig,
+    mongodb_atlas: MongodbAtlasConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -591,6 +634,10 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &heroku,
+        &render,
+        &digitalocean,
+        &mongodb_atlas,
         &mut tx,
         &member.workspace_id,
     )

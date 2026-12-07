@@ -10,7 +10,7 @@ use crate::connector_contract::{
 /// scopes. Never grant `api:read` (expands to `secret:read`), `secret:read`,
 /// `database:view_credentials`, `kubernetes:access_cluster`, `function:admin`, `genai:read`,
 /// or Spaces S3 Full Access (`All: Buckets & Objects`).
-pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
+pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     (
         "account:read",
         "Identifies the connected DigitalOcean team/account UUID and status via GET /v2/account (0 companion scopes).",
@@ -41,7 +41,10 @@ pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "project:read",
-        "Reads project assignments for production-scope database checks (0 companion scopes).",
+        // Verified required by DigitalOcean OpenAPI v2 for `database_cluster_read.project_id` on
+        // GET /v2/databases ("Requires `project:read` scope."):
+        // https://docs.digitalocean.com/reference/api/reference/openapi.json
+        "Reads project_id on GET /v2/databases for production-scope database checks (0 companion scopes).",
     ),
     (
         "actions:read",
@@ -93,7 +96,7 @@ pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "kubernetes:read",
-        "Reads DOKS cluster versions, upgrades, HA/surge settings, VPC isolation, control-plane firewall, and OIDC SSO; excludes kubernetes:access_cluster (requires regions:read, sizes:read, actions:read).",
+        "Reads DOKS cluster versions, HA/surge settings, VPC isolation, control-plane firewall, and OIDC SSO; excludes kubernetes:access_cluster (requires regions:read, sizes:read, actions:read).",
     ),
     (
         "app:read",
@@ -133,15 +136,15 @@ const fn identity(
     }
 }
 
-pub const PERMS_SPACES_KEYS: &[&str] = &[
+pub(crate) const PERMS_SPACES_KEYS: &[&str] = &[
     "spaces_key:read",
     "spaces:read",
     "regions:read",
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_SSH_KEYS: &[&str] = &["ssh_key:read"];
-pub const PERMS_LOG_EXPORT: &[&str] = &[
+pub(crate) const PERMS_SSH_KEYS: &[&str] = &["ssh_key:read"];
+pub(crate) const PERMS_LOG_EXPORT: &[&str] = &[
     "monitoring:read",
     "app:read",
     "droplet:read",
@@ -152,9 +155,9 @@ pub const PERMS_LOG_EXPORT: &[&str] = &[
     "snapshot:read",
     "insights:read",
 ];
-pub const PERMS_MICROVM: &[&str] = &["microvm:read"];
-pub const PERMS_FIREWALL: &[&str] = &["firewall:read"];
-pub const PERMS_DROPLET_FIREWALL: &[&str] = &[
+pub(crate) const PERMS_MICROVM: &[&str] = &["microvm:read"];
+pub(crate) const PERMS_FIREWALL: &[&str] = &["firewall:read"];
+pub(crate) const PERMS_DROPLET_FIREWALL: &[&str] = &[
     "droplet:read",
     "firewall:read",
     "tag:read",
@@ -164,7 +167,7 @@ pub const PERMS_DROPLET_FIREWALL: &[&str] = &[
     "image:read",
     "snapshot:read",
 ];
-pub const PERMS_VPC_ISOLATION: &[&str] = &[
+pub(crate) const PERMS_VPC_ISOLATION: &[&str] = &[
     "vpc:read",
     "droplet:read",
     "database:read",
@@ -177,7 +180,7 @@ pub const PERMS_VPC_ISOLATION: &[&str] = &[
     "snapshot:read",
     "tag:read",
 ];
-pub const PERMS_LOAD_BALANCER: &[&str] = &[
+pub(crate) const PERMS_LOAD_BALANCER: &[&str] = &[
     "load_balancer:read",
     "regions:read",
     "sizes:read",
@@ -188,13 +191,15 @@ pub const PERMS_LOAD_BALANCER: &[&str] = &[
     "tag:read",
     "vpc:read",
 ];
-pub const PERMS_DATABASE: &[&str] = &[
+pub(crate) const PERMS_DATABASE: &[&str] = &[
     "database:read",
     "regions:read",
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_DATABASE_HA: &[&str] = &[
+// `project:read` is documented as required for `database_cluster_read.project_id` on
+// GET /v2/databases in https://docs.digitalocean.com/reference/api/reference/openapi.json.
+pub(crate) const PERMS_DATABASE_HA: &[&str] = &[
     "database:read",
     "project:read",
     "tag:read",
@@ -202,30 +207,30 @@ pub const PERMS_DATABASE_HA: &[&str] = &[
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_DOKS: &[&str] = &[
+pub(crate) const PERMS_DOKS: &[&str] = &[
     "kubernetes:read",
     "regions:read",
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_DOKS_HA: &[&str] = &[
+pub(crate) const PERMS_DOKS_HA: &[&str] = &[
     "kubernetes:read",
     "tag:read",
     "regions:read",
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_DOKS_NET: &[&str] = &[
+pub(crate) const PERMS_DOKS_NET: &[&str] = &[
     "kubernetes:read",
     "vpc:read",
     "regions:read",
     "sizes:read",
     "actions:read",
 ];
-pub const PERMS_CERTIFICATES: &[&str] = &["certificate:read"];
-pub const PERMS_CDN_TLS: &[&str] = &["cdn:read", "certificate:read"];
-pub const PERMS_APPS: &[&str] = &["app:read", "regions:read", "sizes:read", "actions:read"];
-pub const PERMS_DROPLET_BACKUPS: &[&str] = &[
+pub(crate) const PERMS_CERTIFICATES: &[&str] = &["certificate:read"];
+pub(crate) const PERMS_CDN_TLS: &[&str] = &["cdn:read", "certificate:read"];
+pub(crate) const PERMS_APPS: &[&str] = &["app:read", "regions:read", "sizes:read", "actions:read"];
+pub(crate) const PERMS_DROPLET_BACKUPS: &[&str] = &[
     "droplet:read",
     "image:read",
     "tag:read",
@@ -234,7 +239,7 @@ pub const PERMS_DROPLET_BACKUPS: &[&str] = &[
     "actions:read",
     "snapshot:read",
 ];
-pub const PERMS_VOLUME_SNAPSHOTS: &[&str] = &[
+pub(crate) const PERMS_VOLUME_SNAPSHOTS: &[&str] = &[
     "block_storage:read",
     "snapshot:read",
     "tag:read",
@@ -244,7 +249,7 @@ pub const PERMS_VOLUME_SNAPSHOTS: &[&str] = &[
     "actions:read",
     "image:read",
 ];
-pub const PERMS_MONITORING_ALERTS: &[&str] = &[
+pub(crate) const PERMS_MONITORING_ALERTS: &[&str] = &[
     "monitoring:read",
     "droplet:read",
     "database:read",
@@ -256,10 +261,10 @@ pub const PERMS_MONITORING_ALERTS: &[&str] = &[
     "snapshot:read",
     "insights:read",
 ];
-pub const PERMS_SECURITY: &[&str] = &["security:read"];
+pub(crate) const PERMS_SECURITY: &[&str] = &["security:read"];
 
 // 1
-pub const SPACES_KEYS_LEAST_PRIVILEGE: RuleIdentity = identity(
+pub(crate) const SPACES_KEYS_LEAST_PRIVILEGE: RuleIdentity = identity(
     "digitalocean-spaces-keys-least-privilege",
     "digitalocean-spaces-keys-least-privilege@1",
     "do-spaces-keys-lp",
@@ -269,7 +274,7 @@ pub const SPACES_KEYS_LEAST_PRIVILEGE: RuleIdentity = identity(
 );
 
 // 2
-pub const SPACES_KEYS_ROTATED: RuleIdentity = identity(
+pub(crate) const SPACES_KEYS_ROTATED: RuleIdentity = identity(
     "digitalocean-spaces-keys-rotated",
     "digitalocean-spaces-keys-rotated@1",
     "do-spaces-keys-rot",
@@ -279,7 +284,7 @@ pub const SPACES_KEYS_ROTATED: RuleIdentity = identity(
 );
 
 // 3
-pub const SSH_KEYS_STRONG_ALGORITHMS: RuleIdentity = identity(
+pub(crate) const SSH_KEYS_STRONG_ALGORITHMS: RuleIdentity = identity(
     "digitalocean-ssh-keys-strong-algorithms",
     "digitalocean-ssh-keys-strong-algorithms@1",
     "do-ssh-keys-alg",
@@ -289,7 +294,7 @@ pub const SSH_KEYS_STRONG_ALGORITHMS: RuleIdentity = identity(
 );
 
 // 4
-pub const SSH_KEYS_APPROVED_INVENTORY: RuleIdentity = identity(
+pub(crate) const SSH_KEYS_APPROVED_INVENTORY: RuleIdentity = identity(
     "digitalocean-ssh-keys-approved-inventory",
     "digitalocean-ssh-keys-approved-inventory@1",
     "do-ssh-keys-inv",
@@ -299,7 +304,7 @@ pub const SSH_KEYS_APPROVED_INVENTORY: RuleIdentity = identity(
 );
 
 // 5
-pub const LOG_EXPORT_CONFIGURED: RuleIdentity = identity(
+pub(crate) const LOG_EXPORT_CONFIGURED: RuleIdentity = identity(
     "digitalocean-log-export-configured",
     "digitalocean-log-export-configured@1",
     "do-log-export",
@@ -309,7 +314,7 @@ pub const LOG_EXPORT_CONFIGURED: RuleIdentity = identity(
 );
 
 // 6
-pub const MICROVM_TOKENS_EXPIRE: RuleIdentity = identity(
+pub(crate) const MICROVM_TOKENS_EXPIRE: RuleIdentity = identity(
     "digitalocean-microvm-tokens-expire",
     "digitalocean-microvm-tokens-expire@1",
     "do-microvm-tok-exp",
@@ -319,7 +324,7 @@ pub const MICROVM_TOKENS_EXPIRE: RuleIdentity = identity(
 );
 
 // 7
-pub const FIREWALL_NO_OPEN_ADMIN_PORTS: RuleIdentity = identity(
+pub(crate) const FIREWALL_NO_OPEN_ADMIN_PORTS: RuleIdentity = identity(
     "digitalocean-firewall-no-open-admin-ports",
     "digitalocean-firewall-no-open-admin-ports@1",
     "do-fw-admin-ports",
@@ -329,7 +334,7 @@ pub const FIREWALL_NO_OPEN_ADMIN_PORTS: RuleIdentity = identity(
 );
 
 // 8
-pub const FIREWALL_NO_OPEN_SENSITIVE_PORTS: RuleIdentity = identity(
+pub(crate) const FIREWALL_NO_OPEN_SENSITIVE_PORTS: RuleIdentity = identity(
     "digitalocean-firewall-no-open-sensitive-ports",
     "digitalocean-firewall-no-open-sensitive-ports@1",
     "do-fw-sens-ports",
@@ -339,7 +344,7 @@ pub const FIREWALL_NO_OPEN_SENSITIVE_PORTS: RuleIdentity = identity(
 );
 
 // 9
-pub const DROPLETS_HAVE_FIREWALL: RuleIdentity = identity(
+pub(crate) const DROPLETS_HAVE_FIREWALL: RuleIdentity = identity(
     "digitalocean-droplets-have-firewall",
     "digitalocean-droplets-have-firewall@1",
     "do-droplets-fw",
@@ -349,7 +354,7 @@ pub const DROPLETS_HAVE_FIREWALL: RuleIdentity = identity(
 );
 
 // 10
-pub const VPC_CUSTOM_ISOLATION: RuleIdentity = identity(
+pub(crate) const VPC_CUSTOM_ISOLATION: RuleIdentity = identity(
     "digitalocean-vpc-custom-isolation",
     "digitalocean-vpc-custom-isolation@1",
     "do-vpc-isolation",
@@ -359,7 +364,7 @@ pub const VPC_CUSTOM_ISOLATION: RuleIdentity = identity(
 );
 
 // 11
-pub const LB_HTTPS_AND_REDIRECT: RuleIdentity = identity(
+pub(crate) const LB_HTTPS_AND_REDIRECT: RuleIdentity = identity(
     "digitalocean-lb-https-and-redirect",
     "digitalocean-lb-https-and-redirect@1",
     "do-lb-https",
@@ -369,7 +374,7 @@ pub const LB_HTTPS_AND_REDIRECT: RuleIdentity = identity(
 );
 
 // 12
-pub const LB_STRONG_TLS_CIPHER_POLICY: RuleIdentity = identity(
+pub(crate) const LB_STRONG_TLS_CIPHER_POLICY: RuleIdentity = identity(
     "digitalocean-lb-strong-tls-cipher-policy",
     "digitalocean-lb-strong-tls-cipher-policy@1",
     "do-lb-tls-cipher",
@@ -379,7 +384,7 @@ pub const LB_STRONG_TLS_CIPHER_POLICY: RuleIdentity = identity(
 );
 
 // 13
-pub const DATABASE_TRUSTED_SOURCES_RESTRICTED: RuleIdentity = identity(
+pub(crate) const DATABASE_TRUSTED_SOURCES_RESTRICTED: RuleIdentity = identity(
     "digitalocean-database-trusted-sources-restricted",
     "digitalocean-database-trusted-sources-restricted@1",
     "do-db-trusted-src",
@@ -389,7 +394,7 @@ pub const DATABASE_TRUSTED_SOURCES_RESTRICTED: RuleIdentity = identity(
 );
 
 // 14
-pub const DATABASE_TLS_ENFORCED: RuleIdentity = identity(
+pub(crate) const DATABASE_TLS_ENFORCED: RuleIdentity = identity(
     "digitalocean-database-tls-enforced",
     "digitalocean-database-tls-enforced@1",
     "do-db-tls",
@@ -399,7 +404,7 @@ pub const DATABASE_TLS_ENFORCED: RuleIdentity = identity(
 );
 
 // 15
-pub const DATABASE_SUPPORTED_VERSION: RuleIdentity = identity(
+pub(crate) const DATABASE_SUPPORTED_VERSION: RuleIdentity = identity(
     "digitalocean-database-supported-version",
     "digitalocean-database-supported-version@1",
     "do-db-version",
@@ -409,7 +414,7 @@ pub const DATABASE_SUPPORTED_VERSION: RuleIdentity = identity(
 );
 
 // 16
-pub const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
+pub(crate) const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
     "digitalocean-database-backups-present",
     "digitalocean-database-backups-present@1",
     "do-db-backups",
@@ -419,7 +424,7 @@ pub const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
 );
 
 // 17
-pub const DATABASE_HIGH_AVAILABILITY: RuleIdentity = identity(
+pub(crate) const DATABASE_HIGH_AVAILABILITY: RuleIdentity = identity(
     "digitalocean-database-high-availability",
     "digitalocean-database-high-availability@1",
     "do-db-ha",
@@ -429,7 +434,7 @@ pub const DATABASE_HIGH_AVAILABILITY: RuleIdentity = identity(
 );
 
 // 18
-pub const DATABASE_LOGSINK_AND_AUDIT_LOGGING: RuleIdentity = identity(
+pub(crate) const DATABASE_LOGSINK_AND_AUDIT_LOGGING: RuleIdentity = identity(
     "digitalocean-database-logsink-and-audit-logging",
     "digitalocean-database-logsink-and-audit-logging@1",
     "do-db-logsink",
@@ -439,7 +444,7 @@ pub const DATABASE_LOGSINK_AND_AUDIT_LOGGING: RuleIdentity = identity(
 );
 
 // 19
-pub const DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE: RuleIdentity = identity(
+pub(crate) const DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE: RuleIdentity = identity(
     "digitalocean-doks-supported-version-and-auto-upgrade",
     "digitalocean-doks-supported-version-and-auto-upgrade@1",
     "do-doks-version",
@@ -449,7 +454,7 @@ pub const DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE: RuleIdentity = identity(
 );
 
 // 20
-pub const DOKS_HA_AND_SURGE_UPGRADE: RuleIdentity = identity(
+pub(crate) const DOKS_HA_AND_SURGE_UPGRADE: RuleIdentity = identity(
     "digitalocean-doks-ha-and-surge-upgrade",
     "digitalocean-doks-ha-and-surge-upgrade@1",
     "do-doks-ha-surge",
@@ -459,7 +464,7 @@ pub const DOKS_HA_AND_SURGE_UPGRADE: RuleIdentity = identity(
 );
 
 // 21
-pub const DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL: RuleIdentity = identity(
+pub(crate) const DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL: RuleIdentity = identity(
     "digitalocean-doks-network-isolation-and-control-plane-firewall",
     "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
     "do-doks-net-iso",
@@ -469,7 +474,7 @@ pub const DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL: RuleIdentity = iden
 );
 
 // 22
-pub const DOKS_SSO_ENFORCED: RuleIdentity = identity(
+pub(crate) const DOKS_SSO_ENFORCED: RuleIdentity = identity(
     "digitalocean-doks-sso-enforced",
     "digitalocean-doks-sso-enforced@1",
     "do-doks-sso",
@@ -479,7 +484,7 @@ pub const DOKS_SSO_ENFORCED: RuleIdentity = identity(
 );
 
 // 23
-pub const CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = identity(
+pub(crate) const CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = identity(
     "digitalocean-certificates-valid-and-not-expiring",
     "digitalocean-certificates-valid-and-not-expiring@1",
     "do-certs-valid",
@@ -489,7 +494,7 @@ pub const CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = identity(
 );
 
 // 24
-pub const CDN_CUSTOM_DOMAIN_TLS: RuleIdentity = identity(
+pub(crate) const CDN_CUSTOM_DOMAIN_TLS: RuleIdentity = identity(
     "digitalocean-cdn-custom-domain-tls",
     "digitalocean-cdn-custom-domain-tls@1",
     "do-cdn-tls",
@@ -499,7 +504,7 @@ pub const CDN_CUSTOM_DOMAIN_TLS: RuleIdentity = identity(
 );
 
 // 25
-pub const APP_PLATFORM_TLS_AND_THREAT_CONTROL: RuleIdentity = identity(
+pub(crate) const APP_PLATFORM_TLS_AND_THREAT_CONTROL: RuleIdentity = identity(
     "digitalocean-app-platform-tls-and-threat-control",
     "digitalocean-app-platform-tls-and-threat-control@1",
     "do-app-tls-tc",
@@ -509,7 +514,7 @@ pub const APP_PLATFORM_TLS_AND_THREAT_CONTROL: RuleIdentity = identity(
 );
 
 // 26
-pub const DROPLET_BACKUPS_ENABLED: RuleIdentity = identity(
+pub(crate) const DROPLET_BACKUPS_ENABLED: RuleIdentity = identity(
     "digitalocean-droplet-backups-enabled",
     "digitalocean-droplet-backups-enabled@1",
     "do-droplet-bak",
@@ -519,7 +524,7 @@ pub const DROPLET_BACKUPS_ENABLED: RuleIdentity = identity(
 );
 
 // 27
-pub const VOLUME_SNAPSHOTS_RECENT: RuleIdentity = identity(
+pub(crate) const VOLUME_SNAPSHOTS_RECENT: RuleIdentity = identity(
     "digitalocean-volume-snapshots-recent",
     "digitalocean-volume-snapshots-recent@1",
     "do-vol-snaps",
@@ -529,7 +534,7 @@ pub const VOLUME_SNAPSHOTS_RECENT: RuleIdentity = identity(
 );
 
 // 28
-pub const MONITORING_ALERT_POLICIES_ACTIVE: RuleIdentity = identity(
+pub(crate) const MONITORING_ALERT_POLICIES_ACTIVE: RuleIdentity = identity(
     "digitalocean-monitoring-alert-policies-active",
     "digitalocean-monitoring-alert-policies-active@1",
     "do-mon-alerts",
@@ -539,7 +544,7 @@ pub const MONITORING_ALERT_POLICIES_ACTIVE: RuleIdentity = identity(
 );
 
 // 29
-pub const APP_PLATFORM_SECRETS_ENCRYPTED: RuleIdentity = identity(
+pub(crate) const APP_PLATFORM_SECRETS_ENCRYPTED: RuleIdentity = identity(
     "digitalocean-app-platform-secrets-encrypted",
     "digitalocean-app-platform-secrets-encrypted@1",
     "do-app-secrets",
@@ -549,7 +554,7 @@ pub const APP_PLATFORM_SECRETS_ENCRYPTED: RuleIdentity = identity(
 );
 
 // 30
-pub const SECRETS_MANAGER_ROTATION_HYGIENE: RuleIdentity = identity(
+pub(crate) const SECRETS_MANAGER_ROTATION_HYGIENE: RuleIdentity = identity(
     "digitalocean-secrets-manager-rotation-hygiene",
     "digitalocean-secrets-manager-rotation-hygiene@1",
     "do-sm-rotation",
@@ -559,7 +564,7 @@ pub const SECRETS_MANAGER_ROTATION_HYGIENE: RuleIdentity = identity(
 );
 
 // 31
-pub const CSPM_RECENT_SCAN_COMPLETED: RuleIdentity = identity(
+pub(crate) const CSPM_RECENT_SCAN_COMPLETED: RuleIdentity = identity(
     "digitalocean-cspm-recent-scan-completed",
     "digitalocean-cspm-recent-scan-completed@1",
     "do-cspm-scan",
@@ -569,7 +574,7 @@ pub const CSPM_RECENT_SCAN_COMPLETED: RuleIdentity = identity(
 );
 
 // 32
-pub const CSPM_NO_CRITICAL_HIGH_FINDINGS: RuleIdentity = identity(
+pub(crate) const CSPM_NO_CRITICAL_HIGH_FINDINGS: RuleIdentity = identity(
     "digitalocean-cspm-no-critical-high-findings",
     "digitalocean-cspm-no-critical-high-findings@1",
     "do-cspm-findings",

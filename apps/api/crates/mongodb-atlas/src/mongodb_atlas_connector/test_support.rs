@@ -5,6 +5,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
+    time::Duration as StdDuration,
 };
 
 use axum::{
@@ -16,7 +17,8 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use sqlx::PgPool;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
 use super::rules::{Parameters, RestoreScopeLevel};
@@ -41,6 +43,7 @@ pub struct Page {
     pub status: StatusCode,
     pub body: Value,
     pub headers: Vec<(String, String)>,
+    pub delay: Option<StdDuration>,
 }
 
 impl Page {
@@ -49,6 +52,7 @@ impl Page {
             status: StatusCode::OK,
             body,
             headers: Vec::new(),
+            delay: None,
         }
     }
 
@@ -57,6 +61,7 @@ impl Page {
             status,
             body,
             headers: Vec::new(),
+            delay: None,
         }
     }
 
@@ -76,6 +81,11 @@ impl Page {
         self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
+
+    pub fn with_delay(mut self, delay: StdDuration) -> Self {
+        self.delay = Some(delay);
+        self
+    }
 }
 
 #[derive(Default)]
@@ -84,8 +94,12 @@ struct Inner {
     path_hits: HashMap<String, usize>,
     route_hits: HashMap<String, usize>,
     accept_headers: HashMap<String, Vec<String>>,
+    queries_seen: HashMap<String, Vec<String>>,
+    gates: HashMap<String, (Arc<Notify>, Arc<Notify>)>,
     revoked: bool,
     token_status: Option<StatusCode>,
+    token_page: Option<Page>,
+    token_delay: Option<StdDuration>,
 }
 
 #[derive(Clone)]
@@ -192,12 +206,38 @@ pub fn paged(results: Vec<Value>) -> Value {
     })
 }
 
+/// Paginated Atlas response for endpoints whose OpenAPI v2 specification does NOT declare
+/// `includeCount` (e.g., `/orgs/{orgId}/serviceAccounts`, `/groups/{groupId}/serviceAccounts`,
+/// `/groups/{groupId}/mongoDBVersions`).
+pub fn paged_without_count(results: Vec<Value>) -> Value {
+    json!({
+        "results": results,
+        "links": [],
+    })
+}
+
 pub fn paged_with_next(results: Vec<Value>, total_count: usize, next_href: &str) -> Value {
     json!({
         "results": results,
         "links": [{ "rel": "next", "href": next_href }],
         "totalCount": total_count,
     })
+}
+
+/// Claims a due schedule row via `store::claim_due` for DB-backed router/schedule tests.
+pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<i64>, sqlx::Error> {
+    Ok(super::store::claim_due(pool, workspace)
+        .await?
+        .map(|claim| claim.fence))
+}
+
+/// Runs one scheduled collection cycle when due (`store::claim_due` -> `run_scheduled`).
+pub async fn run_due_once(pool: &PgPool, config: &super::Config) -> Result<bool, sqlx::Error> {
+    let Some(claim) = super::store::claim_due(pool, config.workspace()).await? else {
+        return Ok(false);
+    };
+    let _ = super::run_scheduled(pool, config, &claim, super::deadline()).await;
+    Ok(true)
 }
 
 impl FakeMongodbAtlas {
@@ -238,6 +278,28 @@ impl FakeMongodbAtlas {
         self.inner.lock().unwrap().token_status = status;
     }
 
+    pub fn set_token_page(&self, page: Option<Page>) {
+        self.inner.lock().unwrap().token_page = page;
+    }
+
+    pub fn set_token_delay(&self, delay: Option<StdDuration>) {
+        self.inner.lock().unwrap().token_delay = delay;
+    }
+
+    /// Installs a deterministic one-shot pause gate on `path`. Returns `(entered, release)`:
+    /// await `entered.notified()` to know the HTTP handler is inside the request, then call
+    /// `release.notify_one()` to let the response finish.
+    pub fn gate_path(&self, path: &str) -> (Arc<Notify>, Arc<Notify>) {
+        let entered = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        self.inner
+            .lock()
+            .unwrap()
+            .gates
+            .insert(path.to_owned(), (entered.clone(), release.clone()));
+        (entered, release)
+    }
+
     pub fn hits(&self, path: &str) -> usize {
         self.inner
             .lock()
@@ -253,6 +315,16 @@ impl FakeMongodbAtlas {
             .lock()
             .unwrap()
             .accept_headers
+            .get(path)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn queries(&self, path: &str) -> Vec<String> {
+        self.inner
+            .lock()
+            .unwrap()
+            .queries_seen
             .get(path)
             .cloned()
             .unwrap_or_default()
@@ -348,7 +420,7 @@ impl FakeMongodbAtlas {
 
         self.set_ok(
             &format!("/api/atlas/v2/orgs/{ORG_ID}/serviceAccounts"),
-            paged(vec![json!({
+            paged_without_count(vec![json!({
                 "clientId": CLIENT_ID,
                 "name": "open-compliance-ro",
                 "createdAt": created_past,
@@ -369,12 +441,6 @@ impl FakeMongodbAtlas {
                 "createdAt": created_past,
                 "lastUsedAt": recent
             })]),
-        );
-        self.set_ok(
-            &format!("/api/atlas/v2/orgs/{ORG_ID}/serviceAccounts/{CLIENT_ID}/groups"),
-            paged(vec![
-                json!({ "groupId": GROUP_ID, "groupName": GROUP_NAME }),
-            ]),
         );
 
         self.set_ok(
@@ -407,7 +473,7 @@ impl FakeMongodbAtlas {
         );
         self.set_ok(
             &format!("/api/atlas/v2/groups/{GROUP_ID}/serviceAccounts"),
-            paged(vec![]),
+            paged_without_count(vec![]),
         );
         self.set_ok(
             &format!("/api/atlas/v2/groups/{GROUP_ID}/databaseUsers"),
@@ -441,10 +507,6 @@ impl FakeMongodbAtlas {
                 "cidrBlock": "198.51.100.0/24",
                 "comment": "Corporate NAT"
             })]),
-        );
-        self.set_ok(
-            &format!("/api/atlas/v2/groups/{GROUP_ID}/events"),
-            paged(vec![]),
         );
 
         self.set_ok(
@@ -547,9 +609,16 @@ impl FakeMongodbAtlas {
             })]),
         );
 
+        // Documented Atlas OpenAPI v2 `MdbAvailableVersion` objects (with duplicate `"8.0"` across
+        // providers to exercise deduplication) and no `totalCount`.
         self.set_ok(
             &format!("/api/atlas/v2/groups/{GROUP_ID}/mongoDBVersions"),
-            paged(vec![json!("7.0"), json!("8.0"), json!("9.0")]),
+            paged_without_count(vec![
+                json!({ "version": "7.0", "default": false, "cloudProvider": "AWS" }),
+                json!({ "version": "8.0", "default": true, "cloudProvider": "AWS" }),
+                json!({ "version": "8.0", "default": false, "cloudProvider": "GCP" }),
+                json!({ "version": "9.0", "default": false, "cloudProvider": "AWS" }),
+            ]),
         );
         self.set_ok(
             &format!("/api/atlas/v2/groups/{GROUP_ID}/privateEndpoint/AWS/endpointService"),
@@ -622,35 +691,70 @@ async fn handle(
     body: String,
 ) -> Response {
     let path = uri.path().to_owned();
-    let query = uri.query().unwrap_or_default();
+    let query = uri.query().unwrap_or_default().to_owned();
     let full = uri
         .path_and_query()
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_else(|| path.clone());
 
-    let mut state = inner.lock().unwrap();
-    *state.path_hits.entry(path.clone()).or_default() += 1;
-    if let Some(accept) = headers
-        .get(header::ACCEPT)
-        .and_then(|value| value.to_str().ok())
-    {
+    let gate = {
+        let mut state = inner.lock().unwrap();
+        *state.path_hits.entry(path.clone()).or_default() += 1;
         state
-            .accept_headers
+            .queries_seen
             .entry(path.clone())
             .or_default()
-            .push(accept.to_owned());
+            .push(query.clone());
+        if let Some(accept) = headers
+            .get(header::ACCEPT)
+            .and_then(|value| value.to_str().ok())
+        {
+            state
+                .accept_headers
+                .entry(path.clone())
+                .or_default()
+                .push(accept.to_owned());
+        }
+        state.gates.remove(&path)
+    };
+
+    if let Some((entered, release)) = gate {
+        entered.notify_one();
+        release.notified().await;
     }
 
-    // OAuth 2.0 Client Credentials token endpoint.
-    if method == Method::POST && path == "/api/oauth/token" {
-        if let Some(status) = state.token_status {
+    // OAuth 2.0 Client Credentials token endpoint (POST only).
+    if path == "/api/oauth/token" {
+        if method != Method::POST {
+            return (
+                StatusCode::METHOD_NOT_ALLOWED,
+                axum::Json(json!({ "error": "method_not_allowed" })),
+            )
+                .into_response();
+        }
+        let (delay, custom_page, token_status, revoked) = {
+            let state = inner.lock().unwrap();
+            (
+                state.token_delay,
+                state.token_page.clone(),
+                state.token_status,
+                state.revoked,
+            )
+        };
+        if let Some(delay) = delay {
+            tokio::time::sleep(delay).await;
+        }
+        if let Some(page) = custom_page {
+            return build_page_response(page).await;
+        }
+        if let Some(status) = token_status {
             return (status, axum::Json(json!({ "error": "invalid_client" }))).into_response();
         }
         let expected_basic = format!(
             "Basic {}",
             STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}"))
         );
-        let auth_ok = !state.revoked
+        let auth_ok = !revoked
             && headers
                 .get(header::AUTHORIZATION)
                 .and_then(|value| value.to_str().ok())
@@ -674,8 +778,34 @@ async fn handle(
             .into_response();
     }
 
+    // Strictly read-only Atlas Admin API v2 endpoints: GET only.
+    if method != Method::GET {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            axum::Json(json!({ "error": 405, "reason": "Method Not Allowed" })),
+        )
+            .into_response();
+    }
+
+    // Reject undeclared `includeCount` on endpoints whose Atlas OpenAPI v2 spec omits it.
+    if forbids_include_count(&path)
+        && url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "includeCount")
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({
+                "error": 400,
+                "errorCode": "UNEXPECTED_QUERY_PARAMETER",
+                "reason": "Bad Request",
+                "detail": format!("includeCount is not declared by Atlas Admin API v2 for {path}"),
+            })),
+        )
+            .into_response();
+    }
+
     // Every Admin API v2 endpoint requires valid Bearer token.
-    let bearer_ok = !state.revoked
+    let revoked = inner.lock().unwrap().revoked;
+    let bearer_ok = !revoked
         && headers
             .get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
@@ -688,22 +818,33 @@ async fn handle(
             .into_response();
     }
 
-    let lookup_key = resolve_route_key(&state.pages, &full, &path, query);
-    let Some(route_key) = lookup_key else {
-        return (
-            StatusCode::NOT_FOUND,
-            axum::Json(json!({ "error": 404, "detail": format!("unmocked route {full}") })),
-        )
-            .into_response();
+    let page = {
+        let mut state = inner.lock().unwrap();
+        let lookup_key = resolve_route_key(&state.pages, &full, &path, &query);
+        let Some(route_key) = lookup_key else {
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({ "error": 404, "detail": format!("unmocked route {full}") })),
+            )
+                .into_response();
+        };
+
+        let hit = {
+            let count = state.route_hits.entry(route_key.clone()).or_default();
+            *count += 1;
+            *count
+        };
+        let pages = state.pages.get(&route_key).unwrap();
+        pages[(hit - 1).min(pages.len() - 1)].clone()
     };
 
-    let hit = {
-        let count = state.route_hits.entry(route_key.clone()).or_default();
-        *count += 1;
-        *count
-    };
-    let pages = state.pages.get(&route_key).unwrap();
-    let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+    build_page_response(page).await
+}
+
+async fn build_page_response(page: Page) -> Response {
+    if let Some(delay) = page.delay {
+        tokio::time::sleep(delay).await;
+    }
     let mut response = (page.status, axum::Json(page.body)).into_response();
     for (name, value) in &page.headers {
         response.headers_mut().append(
@@ -712,6 +853,22 @@ async fn handle(
         );
     }
     response
+}
+
+/// Returns `true` for Atlas Admin API v2 endpoints whose OpenAPI v2 specification does NOT
+/// declare an `includeCount` query parameter
+/// (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>).
+fn forbids_include_count(path: &str) -> bool {
+    path.ends_with("/serviceAccounts")
+        || path.ends_with("/mongoDBVersions")
+        || path.ends_with("/settings")
+        || path.ends_with("/resourcePolicies")
+        || path.ends_with("/nonCompliantResources")
+        || path.ends_with("/customDBRoles/roles")
+        || path.ends_with("/processArgs")
+        || path.ends_with("/backup/schedule")
+        || path.ends_with("/endpointService")
+        || path.ends_with("/encryptionAtRest")
 }
 
 fn resolve_route_key(

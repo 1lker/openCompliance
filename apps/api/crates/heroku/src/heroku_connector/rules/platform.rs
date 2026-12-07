@@ -5,7 +5,7 @@ use std::{
     net::IpAddr,
 };
 
-use chrono::Duration;
+use chrono::TimeDelta;
 
 use super::{
     APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED, APPS_SUPPORTED_STACK, CUSTOM_DOMAINS_TLS_ACTIVE,
@@ -15,7 +15,7 @@ use super::{
     PRIVATE_SPACE_DATA_ADDONS_ISOLATED, PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
     PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN, PRODUCTION_APPS_IN_PRIVATE_SPACE,
     SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING, SOURCE, TEAM_ADDON_CONTROLS_ENFORCED, coverage_reason,
-    plan_tier,
+    plan_tier, valid_day_span,
 };
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
@@ -55,15 +55,107 @@ fn addon_belongs_to_app(addon: &Addon, app: &App) -> bool {
             .is_some_and(|name| name.eq_ignore_ascii_case(&app.name))
 }
 
-fn is_ha_postgres_tier(tier: &str) -> bool {
-    tier.starts_with("premium-")
-        || tier.starts_with("private-")
-        || tier.starts_with("shield-")
-        || tier.starts_with("advanced")
+/// Documented Heroku Postgres plan classifications.
+///
+/// Sources:
+/// - https://devcenter.heroku.com/articles/heroku-postgres-plans
+/// - https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
+/// - https://blog.heroku.com/heroku-postgres-essential-tier
+///
+/// Any unrecognized or undocumented plan name (including Heroku Postgres Advanced plan levels
+/// whose API slug is not documented and whose HA/isolation toggles are not exposed via Platform
+/// API v3) classifies as `Unknown` and evaluates to `InsufficientEvidence` naming the plan, never
+/// `Failed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PostgresPlanClass {
+    Essential,
+    Standard,
+    Premium,
+    Private,
+    Shield,
+    Unknown,
 }
 
-fn is_ha_kvs_tier(tier: &str) -> bool {
-    tier.starts_with("premium-") || tier.starts_with("private-") || tier.starts_with("shield-")
+fn classify_postgres_plan(tier: &str) -> PostgresPlanClass {
+    match tier {
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans#essential-tier
+        // https://blog.heroku.com/heroku-postgres-essential-tier
+        "essential-0" | "essential-1" | "essential-2" | "mini" | "basic" | "hobby-dev"
+        | "hobby-basic" => PostgresPlanClass::Essential,
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans#standard-tier
+        "standard-0" | "standard-2" | "standard-3" | "standard-4" | "standard-5"
+        | "standard-6" | "standard-7" | "standard-8" | "standard-9" | "standard-10" => {
+            PostgresPlanClass::Standard
+        }
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans#premium-tier
+        "premium-0" | "premium-2" | "premium-3" | "premium-4" | "premium-5" | "premium-6"
+        | "premium-7" | "premium-8" | "premium-9" | "premium-10" | "premium-l-6"
+        | "premium-xl-6" | "premium-l-9" | "premium-xl-9" => PostgresPlanClass::Premium,
+        // https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans#private-tier
+        "private-0" | "private-2" | "private-3" | "private-4" | "private-5" | "private-6"
+        | "private-7" | "private-8" | "private-9" | "private-10" | "private-l-6"
+        | "private-xl-6" | "private-l-9" | "private-xl-9" => PostgresPlanClass::Private,
+        // https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans#shield-tier
+        "shield-0" | "shield-2" | "shield-3" | "shield-4" | "shield-5" | "shield-6"
+        | "shield-7" | "shield-8" | "shield-9" | "shield-10" | "shield-l-6"
+        | "shield-xl-6" | "shield-l-9" | "shield-xl-9" => PostgresPlanClass::Shield,
+        _ => PostgresPlanClass::Unknown,
+    }
+}
+
+/// Documented Heroku Key-Value Store (`heroku-redis`) plan classifications.
+///
+/// Source: https://devcenter.heroku.com/articles/heroku-redis#plan-tiers
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KvsPlanClass {
+    Entry,
+    Premium,
+    Private,
+    Shield,
+    Unknown,
+}
+
+fn classify_kvs_plan(tier: &str) -> KvsPlanClass {
+    if matches!(tier, "mini" | "hobby-dev" | "hobby") {
+        KvsPlanClass::Entry
+    } else if tier.starts_with("premium-") {
+        KvsPlanClass::Premium
+    } else if tier.starts_with("private-") {
+        KvsPlanClass::Private
+    } else if tier.starts_with("shield-") {
+        KvsPlanClass::Shield
+    } else {
+        KvsPlanClass::Unknown
+    }
+}
+
+/// Documented Heroku Kafka (`heroku-kafka`) plan classifications for Private Space isolation.
+///
+/// Source: https://devcenter.heroku.com/articles/kafka-on-heroku#plans
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KafkaPlanClass {
+    CommonRuntime,
+    Private,
+    Shield,
+    Unknown,
+}
+
+fn classify_kafka_plan(tier: &str) -> KafkaPlanClass {
+    if tier.starts_with("private-") {
+        KafkaPlanClass::Private
+    } else if tier.starts_with("shield-") {
+        KafkaPlanClass::Shield
+    } else if tier.starts_with("basic-")
+        || tier.starts_with("standard-")
+        || tier.starts_with("extended-")
+        || tier.starts_with("multi-tenant-")
+    {
+        KafkaPlanClass::CommonRuntime
+    } else {
+        KafkaPlanClass::Unknown
+    }
 }
 
 /// Rule 16: `heroku-private-space-inbound-ruleset-restricted`
@@ -105,6 +197,24 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
 
     let public_spaces = ctx.params.public_facing_spaces.as_deref().unwrap_or(&[]);
     let min_v4_prefix = ctx.params.min_ipv4_prefix_length;
+    if let Some(min_bits) = min_v4_prefix
+        && min_bits > 32
+    {
+        facts.push(ctx.obs(
+            "invalid-parameter-min-ipv4-prefix-length",
+            "Invalid minIpv4PrefixLength parameter",
+            format!("minIpv4PrefixLength ({min_bits}) exceeds the maximum IPv4 CIDR prefix length of 32."),
+            "Open Compliance Heroku parameters",
+        ));
+        return ctx.finish(
+            PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "minIpv4PrefixLength is out of range (must be <= 32).",
+        );
+    }
 
     let mut checked = 0u32;
     let mut failed = 0u32;
@@ -278,8 +388,28 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
     }
 
     let require_shield = ctx.params.require_shield_space == Some(true);
-    let has_shield_space = inputs.spaces.iter().any(|space| space.shield);
+    let has_shield_space = inputs
+        .spaces
+        .iter()
+        .any(|space| space.shield == Some(true));
+    let any_unknown_shield = inputs.spaces.iter().any(|space| space.shield.is_none());
     if require_shield && !has_shield_space {
+        if any_unknown_shield {
+            facts.push(ctx.obs(
+                "unknown-space-shield",
+                "Private Space shield status missing",
+                "requireShieldSpace is true, and Heroku omitted the shield flag on one or more Private Spaces.",
+                SOURCE,
+            ));
+            return ctx.finish(
+                PRODUCTION_APPS_IN_PRIVATE_SPACE,
+                scope,
+                coverage.and(true, CoverageReason::SourceUnavailable),
+                Outcome::InsufficientEvidence,
+                facts,
+                "Could not confirm whether Shield Private Spaces are provisioned.",
+            );
+        }
         facts.push(ctx.obs(
             "plan-no-shield-spaces",
             "Shield Private Spaces not provisioned",
@@ -329,6 +459,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
 
     let mut failed = 0u32;
     let mut fir_shield_gap = 0u32;
+    let mut shield_undecided = 0u32;
     let mut compliant = 0u32;
 
     for app in &apps {
@@ -357,19 +488,38 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
                     ),
                     format!("{SOURCE}, app {}", app.name),
                 ));
-            } else if space.shield != Some(true) {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-non-shield-{}", app.id),
-                    "Production app outside Shield Private Space",
-                    format!(
-                        "Active production app {} runs in standard Private Space {} (shield: false) while requireShieldSpace is true.",
-                        app.name, space.name
-                    ),
-                    format!("{SOURCE}, app {}", app.name),
-                ));
             } else {
-                compliant = compliant.saturating_add(1);
+                match space.shield {
+                    Some(true) => compliant = compliant.saturating_add(1),
+                    Some(false) => {
+                        failed = failed.saturating_add(1);
+                        facts.push(ctx.obs(
+                            format!("fail-non-shield-{}", app.id),
+                            "Production app outside Shield Private Space",
+                            format!(
+                                "Active production app {} runs in standard Private Space {} (shield: false) while requireShieldSpace is true.",
+                                app.name, space.name
+                            ),
+                            format!("{SOURCE}, app {}", app.name),
+                        ));
+                    }
+                    None => {
+                        shield_undecided = shield_undecided.saturating_add(1);
+                        coverage = coverage.and(
+                            compliant > 0 || failed > 0,
+                            CoverageReason::SourceUnavailable,
+                        );
+                        facts.push(ctx.obs(
+                            format!("undecided-shield-{}", app.id),
+                            "Private Space shield status missing",
+                            format!(
+                                "Active production app {} runs in Private Space {}, which did not report shield status.",
+                                app.name, space.name
+                            ),
+                            format!("{SOURCE}, app {}", app.name),
+                        ));
+                    }
+                }
             }
         } else {
             compliant = compliant.saturating_add(1);
@@ -386,7 +536,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
             "summary",
             "Production Private Space isolation summary",
             format!(
-                "Checked {} active production app(s): {compliant} isolated, {failed} failed, {fir_shield_gap} on Fir (Shield unavailable).",
+                "Checked {} active production app(s): {compliant} isolated, {failed} failed, {fir_shield_gap} on Fir (Shield unavailable), {shield_undecided} unknown shield state.",
                 apps.len()
             ),
             SOURCE,
@@ -395,7 +545,10 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || fir_shield_gap > 0 {
+    } else if coverage.state() != CoverageState::Complete
+        || fir_shield_gap > 0
+        || shield_undecided > 0
+    {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -514,35 +667,53 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
             ));
             continue;
         }
-        if app.space.is_some() && app.internal_routing == Some(true) {
-            compliant = compliant.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("ok-internal-app-{}", app.id),
-                "Internal Routing enabled",
-                format!(
-                    "App {} runs in Private Space {} with internal_routing: true.",
-                    app.name,
-                    app.space
-                        .as_ref()
-                        .map_or("unknown", |space| space.name.as_str())
-                ),
-                format!("{SOURCE}, app {}", app.name),
-            ));
-        } else {
-            failed = failed.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("fail-internal-app-{}", app.id),
-                "Designated internal app publicly routable",
-                format!(
-                    "Designated internal app {} has space={} and internal_routing={:?}.",
-                    app.name,
-                    app.space
-                        .as_ref()
-                        .map_or("null (Common Runtime)", |space| space.name.as_str()),
-                    app.internal_routing
-                ),
-                format!("{SOURCE}, app {}", app.name),
-            ));
+        match (&app.space, app.internal_routing) {
+            (Some(space), Some(true)) => {
+                compliant = compliant.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("ok-internal-app-{}", app.id),
+                    "Internal Routing enabled",
+                    format!(
+                        "App {} runs in Private Space {} with internal_routing: true.",
+                        app.name, space.name
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+            }
+            (Some(space), None) => {
+                // `internal_routing` is nullable (`['boolean', 'null']`) in
+                // https://api.heroku.com/schema; fail closed to InsufficientEvidence.
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(
+                    compliant > 0 || failed > 0,
+                    CoverageReason::SourceUnavailable,
+                );
+                facts.push(ctx.obs(
+                    format!("undecided-internal-app-{}", app.id),
+                    "Internal Routing state missing",
+                    format!(
+                        "Designated internal app {} runs in Private Space {} but Heroku omitted internal_routing.",
+                        app.name, space.name
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+            }
+            _ => {
+                failed = failed.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("fail-internal-app-{}", app.id),
+                    "Designated internal app publicly routable",
+                    format!(
+                        "Designated internal app {} has space={} and internal_routing={:?}.",
+                        app.name,
+                        app.space
+                            .as_ref()
+                            .map_or("null (Common Runtime)", |space| space.name.as_str()),
+                        app.internal_routing
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+            }
         }
     }
 
@@ -619,7 +790,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
 
     let mut compliant = 0u32;
     let mut failed = 0u32;
-    let mut advanced_undecided = 0u32;
+    let mut undecided = 0u32;
 
     for app in &space_apps {
         if let Some(err) = inputs.app_addons_errors.get(&app.id).copied() {
@@ -630,8 +801,19 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
                 "Team admin or App Deploy/Operate permission with OAuth scope read",
                 err,
             ));
+        } else if !inputs.app_addons.contains_key(&app.id) {
+            coverage = coverage.and(
+                compliant > 0 || failed > 0,
+                CoverageReason::SourceUnavailable,
+            );
+            facts.push(ctx.obs(
+                format!("missing-addons-{}", app.id),
+                "App add-ons unread",
+                format!("Add-ons were not returned for Private Space app {}.", app.name),
+                format!("{SOURCE}, app {}", app.name),
+            ));
         }
-        let in_shield = app.space.as_ref().and_then(|s| s.shield) == Some(true);
+        let shield_state = app.space.as_ref().and_then(|s| s.shield);
         for addon in all_addons
             .iter()
             .filter(|addon| addon_belongs_to_app(addon, app))
@@ -647,41 +829,105 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
                 continue;
             }
             let tier = plan_tier(&addon.plan_name);
-            if service == "heroku-postgresql" && tier.starts_with("advanced") {
-                advanced_undecided = advanced_undecided.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("advanced-pg-{}", addon.id),
-                    "Postgres Advanced network isolation unreadable via API",
-                    format!(
-                        "Add-on {} ({}) on app {} uses Heroku Postgres Advanced, whose private/shield network isolation flag is not exposed in Platform API v3.",
-                        addon.name, addon.plan_name, app.name
-                    ),
-                    format!("{SOURCE}, add-on {}", addon.name),
-                ));
-                continue;
+            enum Isolation {
+                Shield,
+                Private,
+                Public,
+                Unknown,
             }
-            let isolated = if in_shield && require_shield_plans {
-                tier.starts_with("shield-")
-            } else {
-                tier.starts_with("private-") || tier.starts_with("shield-")
+            let isolation = match service.as_str() {
+                "heroku-postgresql" => match classify_postgres_plan(&tier) {
+                    PostgresPlanClass::Shield => Isolation::Shield,
+                    PostgresPlanClass::Private => Isolation::Private,
+                    PostgresPlanClass::Essential
+                    | PostgresPlanClass::Standard
+                    | PostgresPlanClass::Premium => Isolation::Public,
+                    PostgresPlanClass::Unknown => Isolation::Unknown,
+                },
+                "heroku-redis" => match classify_kvs_plan(&tier) {
+                    KvsPlanClass::Shield => Isolation::Shield,
+                    KvsPlanClass::Private => Isolation::Private,
+                    KvsPlanClass::Entry | KvsPlanClass::Premium => Isolation::Public,
+                    KvsPlanClass::Unknown => Isolation::Unknown,
+                },
+                "heroku-kafka" => match classify_kafka_plan(&tier) {
+                    KafkaPlanClass::Shield => Isolation::Shield,
+                    KafkaPlanClass::Private => Isolation::Private,
+                    KafkaPlanClass::CommonRuntime => Isolation::Public,
+                    KafkaPlanClass::Unknown => Isolation::Unknown,
+                },
+                _ => unreachable!(),
             };
-            if isolated {
-                compliant = compliant.saturating_add(1);
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-public-addon-{}", addon.id),
-                    "Non-isolated data add-on in Private Space",
-                    format!(
-                        "Data add-on {} ({}) attached to {} space app {} runs on non-isolated plan '{}'.",
-                        addon.name,
-                        addon.addon_service_name,
-                        if in_shield { "Shield" } else { "Private" },
-                        app.name,
-                        addon.plan_name
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
+
+            match isolation {
+                Isolation::Unknown => {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("unknown-addon-plan-{}", addon.id),
+                        "Unrecognized data add-on plan tier",
+                        format!(
+                            "Add-on {} ({}) on app {} uses plan '{}', whose Private/Shield network isolation cannot be determined from documented Heroku plan tiers.",
+                            addon.name, addon.addon_service_name, app.name, addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
+                Isolation::Shield => {
+                    compliant = compliant.saturating_add(1);
+                }
+                Isolation::Private => match (require_shield_plans, shield_state) {
+                    (true, Some(true)) => {
+                        failed = failed.saturating_add(1);
+                        facts.push(ctx.obs(
+                            format!("fail-public-addon-{}", addon.id),
+                            "Non-Shield data add-on in Shield Private Space",
+                            format!(
+                                "Data add-on {} ({}) attached to Shield space app {} runs on non-Shield plan '{}' while requireShieldDataPlans is true.",
+                                addon.name, addon.addon_service_name, app.name, addon.plan_name
+                            ),
+                            format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                        ));
+                    }
+                    (true, None) => {
+                        undecided = undecided.saturating_add(1);
+                        coverage = coverage.and(
+                            compliant > 0 || failed > 0,
+                            CoverageReason::SourceUnavailable,
+                        );
+                        facts.push(ctx.obs(
+                            format!("undecided-shield-addon-{}", addon.id),
+                            "Private Space shield status missing for data add-on",
+                            format!(
+                                "Data add-on {} ({}) runs on Private plan '{}' attached to app {}, whose Private Space omitted shield status while requireShieldDataPlans is true.",
+                                addon.name, addon.addon_service_name, addon.plan_name, app.name
+                            ),
+                            format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                        ));
+                    }
+                    _ => {
+                        compliant = compliant.saturating_add(1);
+                    }
+                },
+                Isolation::Public => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-public-addon-{}", addon.id),
+                        "Non-isolated data add-on in Private Space",
+                        format!(
+                            "Data add-on {} ({}) attached to {} space app {} runs on non-isolated plan '{}'.",
+                            addon.name,
+                            addon.addon_service_name,
+                            if shield_state == Some(true) {
+                                "Shield"
+                            } else {
+                                "Private"
+                            },
+                            app.name,
+                            addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
             }
         }
     }
@@ -696,16 +942,14 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
         ));
     }
 
-    let total = compliant
-        .saturating_add(failed)
-        .saturating_add(advanced_undecided);
+    let total = compliant.saturating_add(failed).saturating_add(undecided);
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Private Space data add-on isolation summary",
             format!(
-                "Inspected {total} non-exempt data add-on(s) on {} Private Space app(s): {compliant} isolated, {failed} non-isolated, {advanced_undecided} Postgres Advanced undecided.",
+                "Inspected {total} non-exempt data add-on(s) on {} Private Space app(s): {compliant} isolated, {failed} non-isolated, {undecided} undecided.",
                 space_apps.len()
             ),
             SOURCE,
@@ -714,7 +958,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || advanced_undecided > 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
         Outcome::InsufficientEvidence
     } else if total == 0 {
         Outcome::NotApplicable
@@ -780,12 +1024,11 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
             if external_tls.iter().any(|entry| entry == &host) {
                 continue;
             }
-            let acm_issued = app.acm == Some(true)
-                && domain
-                    .acm_status
-                    .as_deref()
-                    .is_some_and(|st| st.trim().eq_ignore_ascii_case("cert issued"));
-            if acm_issued {
+            let acm_status_issued = domain
+                .acm_status
+                .as_deref()
+                .is_some_and(|st| st.trim().eq_ignore_ascii_case("cert issued"));
+            if app.acm == Some(true) && acm_status_issued {
                 compliant = compliant.saturating_add(1);
                 continue;
             }
@@ -801,30 +1044,110 @@ pub(crate) fn eval_custom_domains_tls_active(ctx: &EvalContext<'_>) -> CheckResu
                     ));
                     continue;
                 }
-                let sni_valid = inputs
-                    .app_sni_endpoints
-                    .get(&app.id)
-                    .and_then(|list| list.iter().find(|sni| &sni.id == sni_id))
-                    .and_then(|sni| sni.ssl_cert.as_ref())
-                    .is_some_and(|cert| {
-                        cert.self_signed != Some(true)
-                            && cert.ca_signed != Some(false)
-                            && cert.expires_at.is_some_and(|exp| exp > ctx.finished_at)
-                    });
-                if sni_valid {
-                    compliant = compliant.saturating_add(1);
-                } else {
+                let Some(sni_list) = inputs.app_sni_endpoints.get(&app.id) else {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(
+                        compliant > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("missing-sni-{}", app.id),
+                        "SNI endpoints unread",
+                        format!(
+                            "SNI endpoints were not returned for active app {} (custom domain {} references SNI endpoint {sni_id}).",
+                            app.name, domain.hostname
+                        ),
+                        format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
+                    ));
+                    continue;
+                };
+                let Some(sni) = sni_list.iter().find(|sni| &sni.id == sni_id) else {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-domain-sni-{}-{}", app.id, domain.id),
+                        "Custom domain SNI endpoint missing",
+                        format!(
+                            "Custom domain {} on app {} references SNI endpoint {sni_id}, which was not found.",
+                            domain.hostname, app.name
+                        ),
+                        format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
+                    ));
+                    continue;
+                };
+                let Some(cert) = &sni.ssl_cert else {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(
+                        compliant > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("undecided-domain-sni-{}-{}", app.id, domain.id),
+                        "Custom domain SNI certificate metadata absent",
+                        format!(
+                            "Custom domain {} on app {} references SNI endpoint {sni_id}, which omitted ssl_cert metadata.",
+                            domain.hostname, app.name
+                        ),
+                        format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
+                    ));
+                    continue;
+                };
+                let explicit_invalid = cert.self_signed == Some(true)
+                    || cert.ca_signed == Some(false)
+                    || cert.starts_at.is_some_and(|start| start > ctx.finished_at)
+                    || cert.expires_at.is_some_and(|exp| exp <= ctx.finished_at);
+                if explicit_invalid {
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-domain-sni-{}-{}", app.id, domain.id),
                         "Custom domain SNI certificate invalid or expired",
                         format!(
-                            "Custom domain {} on app {} references SNI endpoint {sni_id}, which is missing or has an expired/untrusted certificate.",
+                            "Custom domain {} on app {} references SNI endpoint {sni_id}, whose certificate is untrusted, expired, or not yet valid.",
                             domain.hostname, app.name
                         ),
                         format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
                     ));
+                } else if cert.self_signed == Some(false)
+                    && cert.ca_signed == Some(true)
+                    && cert.starts_at.is_some()
+                    && cert.expires_at.is_some()
+                {
+                    compliant = compliant.saturating_add(1);
+                } else {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(
+                        compliant > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("undecided-domain-sni-cert-{}-{}", app.id, domain.id),
+                        "Custom domain SNI certificate metadata incomplete",
+                        format!(
+                            "Custom domain {} on app {} references SNI endpoint {sni_id}, whose ssl_cert omitted trust or validity fields (ca_signed={:?}, self_signed={:?}, starts_at={}, expires_at={}).",
+                            domain.hostname,
+                            app.name,
+                            cert.ca_signed,
+                            cert.self_signed,
+                            cert.starts_at.is_some(),
+                            cert.expires_at.is_some()
+                        ),
+                        format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
+                    ));
                 }
+            } else if app.acm.is_none() && acm_status_issued {
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(
+                    compliant > 0 || failed > 0,
+                    CoverageReason::SourceUnavailable,
+                );
+                facts.push(ctx.obs(
+                    format!("undecided-domain-acm-{}-{}", app.id, domain.id),
+                    "App ACM state missing",
+                    format!(
+                        "Custom domain {} on app {} reports acm_status 'cert issued', but app.acm was omitted.",
+                        domain.hostname, app.name
+                    ),
+                    format!("{SOURCE}, app {} domain {}", app.name, domain.hostname),
+                ));
             } else {
                 failed = failed.saturating_add(1);
                 facts.push(ctx.obs(
@@ -884,6 +1207,36 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let min_days = ctx.params.min_cert_days_remaining;
+    let min_expiry_cutoff = if let Some(days) = min_days {
+        let cutoff = if valid_day_span(ctx.finished_at, days) {
+            TimeDelta::try_days(i64::from(days))
+                .and_then(|delta| ctx.finished_at.checked_add_signed(delta))
+        } else {
+            None
+        };
+        let Some(cutoff) = cutoff else {
+            facts.push(ctx.obs(
+                "invalid-parameter-min-cert-days-remaining",
+                "Invalid minCertDaysRemaining parameter",
+                format!(
+                    "minCertDaysRemaining ({days}) exceeds representable calendar date bounds for this run."
+                ),
+                "Open Compliance Heroku parameters",
+            ));
+            return ctx.finish(
+                SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING,
+                scope,
+                coverage,
+                Outcome::InsufficientEvidence,
+                facts,
+                "minCertDaysRemaining is out of range.",
+            );
+        };
+        Some((days, cutoff))
+    } else {
+        None
+    };
+
     let active_apps = ctx.active_apps();
     let mut valid = 0u32;
     let mut failed = 0u32;
@@ -901,6 +1254,13 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
             continue;
         }
         let Some(endpoints) = inputs.app_sni_endpoints.get(&app.id) else {
+            coverage = coverage.and(valid > 0 || failed > 0, CoverageReason::SourceUnavailable);
+            facts.push(ctx.obs(
+                format!("missing-sni-{}", app.id),
+                "SNI endpoints unread",
+                format!("SNI endpoints were not returned for active app {}.", app.name),
+                format!("{SOURCE}, app {}", app.name),
+            ));
             continue;
         };
         for sni in endpoints {
@@ -930,8 +1290,8 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
             if let Some(expires_at) = cert.expires_at {
                 if expires_at <= ctx.finished_at {
                     reasons.push(format!("expired on {}", expires_at.format("%-d %b %Y")));
-                } else if let Some(days) = min_days
-                    && expires_at <= ctx.finished_at + Duration::days(i64::from(days))
+                } else if let Some((days, cutoff)) = min_expiry_cutoff
+                    && expires_at <= cutoff
                 {
                     let remaining = (expires_at - ctx.finished_at).num_days().max(0);
                     reasons.push(format!(
@@ -955,6 +1315,7 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
                 ));
             } else if cert.ca_signed != Some(true)
                 || cert.self_signed != Some(false)
+                || cert.starts_at.is_none()
                 || cert.expires_at.is_none()
                 || min_days.is_none()
             {
@@ -1189,6 +1550,17 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
                 "Team admin or App Deploy/Operate permission with OAuth scope read",
                 err,
             ));
+        } else if !inputs.app_addons.contains_key(&app.id) {
+            coverage = coverage.and(
+                compliant > 0 || failed > 0,
+                CoverageReason::SourceUnavailable,
+            );
+            facts.push(ctx.obs(
+                format!("missing-addons-{}", app.id),
+                "App add-ons unread",
+                format!("Add-ons were not returned for production app {}.", app.name),
+                format!("{SOURCE}, app {}", app.name),
+            ));
         }
         for addon in all_addons.iter().filter(|addon| {
             addon
@@ -1198,34 +1570,37 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
                 && addon_belongs_to_app(addon, app)
         }) {
             let tier = plan_tier(&addon.plan_name);
-            if tier.starts_with("essential-")
-                || tier.starts_with("hobby-")
-                || tier == "mini"
-                || tier == "basic"
-            {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-pg-rollback-{}", addon.id),
-                    "Production Postgres lacks Rollback capability",
-                    format!(
-                        "Heroku Postgres add-on {} on production app {} runs on plan '{}' (Essential/entry plans do not include Continuous Protection Rollback).",
-                        addon.name, app.name, addon.plan_name
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
-            } else if tier.starts_with("standard-") || is_ha_postgres_tier(&tier) {
-                compliant = compliant.saturating_add(1);
-            } else {
-                undecided = undecided.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("unknown-pg-plan-{}", addon.id),
-                    "Unrecognized Postgres plan tier",
-                    format!(
-                        "Heroku Postgres add-on {} on app {} reports unrecognized plan '{}'.",
-                        addon.name, app.name, addon.plan_name
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
+            match classify_postgres_plan(&tier) {
+                PostgresPlanClass::Essential => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-pg-rollback-{}", addon.id),
+                        "Production Postgres lacks Rollback capability",
+                        format!(
+                            "Heroku Postgres add-on {} on production app {} runs on plan '{}' (Essential/entry plans do not include Continuous Protection Rollback).",
+                            addon.name, app.name, addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
+                PostgresPlanClass::Standard
+                | PostgresPlanClass::Premium
+                | PostgresPlanClass::Private
+                | PostgresPlanClass::Shield => {
+                    compliant = compliant.saturating_add(1);
+                }
+                PostgresPlanClass::Unknown => {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("unknown-pg-plan-{}", addon.id),
+                        "Unrecognized Postgres plan tier",
+                        format!(
+                            "Heroku Postgres add-on {} on app {} reports unrecognized plan '{}'; Continuous Protection Rollback support cannot be confirmed from documented Heroku Postgres plans.",
+                            addon.name, app.name, addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
             }
         }
     }
@@ -1302,20 +1677,56 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
 
     let all_addons = ctx.all_addons();
-    let workspace_has_ha_pg = all_addons.iter().any(|addon| {
-        addon
-            .addon_service_name
-            .trim()
-            .eq_ignore_ascii_case("heroku-postgresql")
-            && is_ha_postgres_tier(&plan_tier(&addon.plan_name))
+    let pg_addons: Vec<&Addon> = all_addons
+        .iter()
+        .filter(|addon| {
+            addon
+                .addon_service_name
+                .trim()
+                .eq_ignore_ascii_case("heroku-postgresql")
+        })
+        .collect();
+    let workspace_has_ha_pg = pg_addons.iter().any(|addon| {
+        matches!(
+            classify_postgres_plan(&plan_tier(&addon.plan_name)),
+            PostgresPlanClass::Premium | PostgresPlanClass::Private | PostgresPlanClass::Shield
+        )
     });
+    let unknown_pg_plans: Vec<&Addon> = pg_addons
+        .iter()
+        .copied()
+        .filter(|addon| {
+            classify_postgres_plan(&plan_tier(&addon.plan_name)) == PostgresPlanClass::Unknown
+        })
+        .collect();
     if !workspace_has_ha_pg {
+        if !unknown_pg_plans.is_empty() {
+            for addon in &unknown_pg_plans {
+                facts.push(ctx.obs(
+                    format!("unknown-pg-ha-plan-{}", addon.id),
+                    "Unrecognized Postgres plan tier",
+                    format!(
+                        "Heroku Postgres add-on {} reports unrecognized plan '{}'; multi-AZ High Availability cannot be confirmed from documented Heroku Postgres plans.",
+                        addon.name, addon.plan_name
+                    ),
+                    format!("{SOURCE}, add-on {}", addon.name),
+                ));
+            }
+            return ctx.finish(
+                POSTGRES_HIGH_AVAILABILITY_TIER,
+                scope,
+                coverage,
+                Outcome::InsufficientEvidence,
+                facts,
+                "Workspace Heroku Postgres plan(s) could not be classified for High Availability.",
+            );
+        }
         if coverage.state() == CoverageState::Complete {
             coverage = Coverage::interrupted(false, CoverageReason::OutOfLicence);
             facts.push(ctx.obs(
                 "plan-no-ha-postgres",
                 "HA-capable Postgres tier not provisioned",
-                "No Premium, Private, Shield, or Advanced Heroku Postgres database is provisioned in this workspace (paid-tier gated).",
+                "No Premium, Private, or Shield Heroku Postgres database is provisioned in this workspace (paid-tier gated).",
                 SOURCE,
             ));
         }
@@ -1387,75 +1798,101 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
 
     let mut compliant = 0u32;
     let mut failed = 0u32;
-    let mut advanced_undecided = 0u32;
+    let mut undecided = 0u32;
 
     for app in &prod_apps {
-        for addon in all_addons.iter().filter(|addon| {
-            addon
-                .addon_service_name
-                .trim()
-                .eq_ignore_ascii_case("heroku-postgresql")
-                && addon_belongs_to_app(addon, app)
-        }) {
+        if !inputs.app_addons.contains_key(&app.id)
+            && !inputs.app_addons_errors.contains_key(&app.id)
+        {
+            coverage = coverage.and(
+                compliant > 0 || failed > 0,
+                CoverageReason::SourceUnavailable,
+            );
+            facts.push(ctx.obs(
+                format!("missing-addons-{}", app.id),
+                "App add-ons unread",
+                format!("Add-ons were not returned for production app {}.", app.name),
+                format!("{SOURCE}, app {}", app.name),
+            ));
+        }
+        for addon in pg_addons
+            .iter()
+            .copied()
+            .filter(|addon| addon_belongs_to_app(addon, app))
+        {
             let tier = plan_tier(&addon.plan_name);
-            if tier.starts_with("advanced") {
-                advanced_undecided = advanced_undecided.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("advanced-pg-ha-{}", addon.id),
-                    "Postgres Advanced HA toggle unreadable via API",
-                    format!(
-                        "Add-on {} ({}) on app {} uses Heroku Postgres Advanced, where leader-pool HA can be disabled via CLI and is not readable via Platform API v3.",
-                        addon.name, addon.plan_name, app.name
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
-            } else if tier.starts_with("premium-")
-                || tier.starts_with("private-")
-                || tier.starts_with("shield-")
-            {
-                let provisioned = addon
-                    .state
-                    .as_deref()
-                    .is_none_or(|st| st.eq_ignore_ascii_case("provisioned"));
-                if provisioned {
-                    compliant = compliant.saturating_add(1);
-                } else {
-                    failed = failed.saturating_add(1);
+            match classify_postgres_plan(&tier) {
+                PostgresPlanClass::Unknown => {
+                    undecided = undecided.saturating_add(1);
                     facts.push(ctx.obs(
-                        format!("fail-pg-state-{}", addon.id),
-                        "Postgres HA add-on not provisioned",
+                        format!("unknown-pg-ha-{}", addon.id),
+                        "Unrecognized Postgres plan tier",
                         format!(
-                            "Add-on {} ({}) on app {} is in state '{:?}' rather than 'provisioned'.",
-                            addon.name, addon.plan_name, app.name, addon.state
+                            "Add-on {} on app {} uses plan '{}', whose multi-AZ High Availability status cannot be determined from documented Heroku Postgres plans.",
+                            addon.name, app.name, addon.plan_name
                         ),
                         format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
                     ));
                 }
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-pg-ha-{}", addon.id),
-                    "Production Postgres lacks multi-AZ High Availability",
-                    format!(
-                        "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers lack automatic multi-AZ HA failover).",
-                        addon.name, app.name, addon.plan_name
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
+                PostgresPlanClass::Premium
+                | PostgresPlanClass::Private
+                | PostgresPlanClass::Shield => match addon.state.as_deref() {
+                    Some(st) if st.eq_ignore_ascii_case("provisioned") => {
+                        compliant = compliant.saturating_add(1);
+                    }
+                    Some(state) => {
+                        failed = failed.saturating_add(1);
+                        facts.push(ctx.obs(
+                            format!("fail-pg-state-{}", addon.id),
+                            "Postgres HA add-on not provisioned",
+                            format!(
+                                "Add-on {} ({}) on app {} is in state '{state}' rather than 'provisioned'.",
+                                addon.name, addon.plan_name, app.name
+                            ),
+                            format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                        ));
+                    }
+                    None => {
+                        undecided = undecided.saturating_add(1);
+                        coverage = coverage.and(
+                            compliant > 0 || failed > 0,
+                            CoverageReason::SourceUnavailable,
+                        );
+                        facts.push(ctx.obs(
+                            format!("undecided-pg-state-{}", addon.id),
+                            "Postgres add-on state missing",
+                            format!(
+                                "Add-on {} ({}) on app {} omitted its provisioning state.",
+                                addon.name, addon.plan_name, app.name
+                            ),
+                            format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                        ));
+                    }
+                },
+                PostgresPlanClass::Essential | PostgresPlanClass::Standard => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-pg-ha-{}", addon.id),
+                        "Production Postgres lacks multi-AZ High Availability",
+                        format!(
+                            "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers lack automatic multi-AZ HA failover).",
+                            addon.name, app.name, addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
             }
         }
     }
 
-    let total = compliant
-        .saturating_add(failed)
-        .saturating_add(advanced_undecided);
+    let total = compliant.saturating_add(failed).saturating_add(undecided);
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Production Postgres High Availability summary",
             format!(
-                "Inspected {total} production Postgres add-on(s): {compliant} classic HA, {failed} non-HA, {advanced_undecided} Advanced undecided."
+                "Inspected {total} production Postgres add-on(s): {compliant} classic HA, {failed} non-HA, {undecided} undecided."
             ),
             SOURCE,
         ),
@@ -1463,7 +1900,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || advanced_undecided > 0 || total == 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 || total == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1519,11 +1956,40 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
                 .eq_ignore_ascii_case("heroku-redis")
         })
         .collect();
-    let workspace_has_paid_kvs = kvs_addons
+    let workspace_has_paid_kvs = kvs_addons.iter().any(|addon| {
+        matches!(
+            classify_kvs_plan(&plan_tier(&addon.plan_name)),
+            KvsPlanClass::Premium | KvsPlanClass::Private | KvsPlanClass::Shield
+        )
+    });
+    let unknown_kvs_plans: Vec<&Addon> = kvs_addons
         .iter()
-        .any(|addon| is_ha_kvs_tier(&plan_tier(&addon.plan_name)));
+        .copied()
+        .filter(|addon| classify_kvs_plan(&plan_tier(&addon.plan_name)) == KvsPlanClass::Unknown)
+        .collect();
 
     if !workspace_has_paid_kvs {
+        if !unknown_kvs_plans.is_empty() {
+            for addon in &unknown_kvs_plans {
+                facts.push(ctx.obs(
+                    format!("unknown-kvs-plan-{}", addon.id),
+                    "Unrecognized Key-Value Store plan tier",
+                    format!(
+                        "Heroku Key-Value Store add-on {} reports unrecognized plan '{}'; persistence and HA cannot be confirmed.",
+                        addon.name, addon.plan_name
+                    ),
+                    format!("{SOURCE}, add-on {}", addon.name),
+                ));
+            }
+            return ctx.finish(
+                KVS_PERSISTENCE_AND_HA_TIER,
+                scope,
+                coverage,
+                Outcome::InsufficientEvidence,
+                facts,
+                "Workspace Key-Value Store plan(s) could not be classified.",
+            );
+        }
         if coverage.state() == CoverageState::Complete {
             coverage = Coverage::interrupted(false, CoverageReason::OutOfLicence);
             facts.push(ctx.obs(
@@ -1586,9 +2052,24 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
 
     let mut compliant = 0u32;
     let mut failed = 0u32;
+    let mut undecided = 0u32;
     let mut skipped_ephemeral = 0u32;
 
     for app in &prod_apps {
+        if !inputs.app_addons.contains_key(&app.id)
+            && !inputs.app_addons_errors.contains_key(&app.id)
+        {
+            coverage = coverage.and(
+                compliant > 0 || failed > 0,
+                CoverageReason::SourceUnavailable,
+            );
+            facts.push(ctx.obs(
+                format!("missing-addons-{}", app.id),
+                "App add-ons unread",
+                format!("Add-ons were not returned for production app {}.", app.name),
+                format!("{SOURCE}, app {}", app.name),
+            ));
+        }
         for addon in kvs_addons
             .iter()
             .copied()
@@ -1599,35 +2080,78 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
                 continue;
             }
             let tier = plan_tier(&addon.plan_name);
-            let provisioned = addon
-                .state
-                .as_deref()
-                .is_none_or(|st| st.eq_ignore_ascii_case("provisioned"));
-            if is_ha_kvs_tier(&tier) && provisioned {
-                compliant = compliant.saturating_add(1);
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-kvs-{}", addon.id),
-                    "Production Key-Value Store lacks persistence or HA",
-                    format!(
-                        "Heroku Key-Value Store add-on {} on production app {} runs on plan '{}' (state {:?}) instead of a provisioned Premium, Private, or Shield plan.",
-                        addon.name, app.name, addon.plan_name, addon.state
-                    ),
-                    format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
-                ));
+            match classify_kvs_plan(&tier) {
+                KvsPlanClass::Premium | KvsPlanClass::Private | KvsPlanClass::Shield => {
+                    match addon.state.as_deref() {
+                        Some(st) if st.eq_ignore_ascii_case("provisioned") => {
+                            compliant = compliant.saturating_add(1);
+                        }
+                        Some(state) => {
+                            failed = failed.saturating_add(1);
+                            facts.push(ctx.obs(
+                                format!("fail-kvs-{}", addon.id),
+                                "Production Key-Value Store not provisioned",
+                                format!(
+                                    "Heroku Key-Value Store add-on {} on production app {} runs on plan '{}' in state '{state}' rather than 'provisioned'.",
+                                    addon.name, app.name, addon.plan_name
+                                ),
+                                format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                            ));
+                        }
+                        None => {
+                            undecided = undecided.saturating_add(1);
+                            coverage = coverage.and(
+                                compliant > 0 || failed > 0,
+                                CoverageReason::SourceUnavailable,
+                            );
+                            facts.push(ctx.obs(
+                                format!("undecided-kvs-state-{}", addon.id),
+                                "Key-Value Store add-on state missing",
+                                format!(
+                                    "Heroku Key-Value Store add-on {} ({}) on app {} omitted its provisioning state.",
+                                    addon.name, addon.plan_name, app.name
+                                ),
+                                format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                            ));
+                        }
+                    }
+                }
+                KvsPlanClass::Entry => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-kvs-{}", addon.id),
+                        "Production Key-Value Store lacks persistence or HA",
+                        format!(
+                            "Heroku Key-Value Store add-on {} on production app {} runs on plan '{}' (state {:?}) instead of a provisioned Premium, Private, or Shield plan.",
+                            addon.name, app.name, addon.plan_name, addon.state
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
+                KvsPlanClass::Unknown => {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("unknown-kvs-plan-{}", addon.id),
+                        "Unrecognized Key-Value Store plan tier",
+                        format!(
+                            "Heroku Key-Value Store add-on {} on app {} reports unrecognized plan '{}'; persistence and HA cannot be confirmed.",
+                            addon.name, app.name, addon.plan_name
+                        ),
+                        format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
+                    ));
+                }
             }
         }
     }
 
-    let total = compliant.saturating_add(failed);
+    let total = compliant.saturating_add(failed).saturating_add(undecided);
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Production Key-Value Store persistence & HA summary",
             format!(
-                "Inspected {total} stateful production KVS add-on(s) ({skipped_ephemeral} ephemeral exempted): {compliant} persistent/HA, {failed} mini/non-HA."
+                "Inspected {total} stateful production KVS add-on(s) ({skipped_ephemeral} ephemeral exempted): {compliant} persistent/HA, {failed} mini/non-HA, {undecided} undecided."
             ),
             SOURCE,
         ),
@@ -1635,7 +2159,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
         Outcome::InsufficientEvidence
     } else if total == 0 && skipped_ephemeral > 0 {
         Outcome::NotApplicable
@@ -1964,13 +2488,38 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                 ));
             }
             let mut drains = Vec::new();
+            let mut missing_surface = false;
             if let Some(list) = inputs.app_telemetry_drains.get(&app.id) {
                 drains.extend(list.iter());
+            } else if app_err.is_none() {
+                missing_surface = true;
+                coverage = coverage.and(
+                    compliant > 0 || failed > 0,
+                    CoverageReason::SourceUnavailable,
+                );
+                facts.push(ctx.obs(
+                    format!("missing-telemetry-app-{}", app.id),
+                    "App telemetry drains unread",
+                    format!("Telemetry drains were not returned for Fir app {}.", app.name),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
             }
-            if let Some(sid) = space_id
-                && let Some(list) = inputs.space_telemetry_drains.get(sid)
-            {
-                drains.extend(list.iter());
+            if let Some(sid) = space_id {
+                if let Some(list) = inputs.space_telemetry_drains.get(sid) {
+                    drains.extend(list.iter());
+                } else if space_err.is_none() {
+                    missing_surface = true;
+                    coverage = coverage.and(
+                        compliant > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("missing-telemetry-space-{}", app.id),
+                        "Space telemetry drains unread",
+                        format!("Telemetry drains were not returned for Fir space {sid}."),
+                        format!("{SOURCE}, space {sid}"),
+                    ));
+                }
             }
             let log_drains: Vec<_> = drains
                 .into_iter()
@@ -1982,7 +2531,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                 })
                 .collect();
             if log_drains.is_empty() {
-                if app_err.is_none() && space_err.is_none() {
+                if app_err.is_none() && space_err.is_none() && !missing_surface {
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-no-fir-logs-{}", app.id),
@@ -2042,33 +2591,52 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
             );
             continue;
         };
-        let in_shield = app.space.as_ref().and_then(|s| s.shield) == Some(true);
         if drains.is_empty() {
-            if in_shield {
-                undecided = undecided.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("shield-space-logging-{}", app.id),
-                    "Shield Space logging requires manual CLI verification",
-                    format!(
-                        "App {} runs in Shield Private Space {} with zero app-level drains; Shield Private Space Logging disables per-app drains and the space-level drain endpoint requires undocumented version=3.dogwood (verify via heroku drains:get --space).",
-                        app.name,
-                        app.space
-                            .as_ref()
-                            .map_or("unknown", |s| s.name.as_str())
-                    ),
-                    format!("{SOURCE}, app {} log drains", app.name),
-                ));
-            } else {
-                failed = failed.saturating_add(1);
-                facts.push(ctx.obs(
-                    format!("fail-no-drains-{}", app.id),
-                    "Production app has no log drain",
-                    format!(
-                        "Cedar production app {} has zero log drains (Logplex retains only 1,500 lines for 1 week).",
-                        app.name
-                    ),
-                    format!("{SOURCE}, app {} log drains", app.name),
-                ));
+            match app
+                .space
+                .as_ref()
+                .map(|space| (space.name.as_str(), space.shield))
+            {
+                Some((space_name, Some(true))) => {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("shield-space-logging-{}", app.id),
+                        "Shield Space logging requires manual CLI verification",
+                        format!(
+                            "App {} runs in Shield Private Space {space_name} with zero app-level drains; Shield Private Space Logging disables per-app drains and the space-level drain endpoint requires undocumented version=3.dogwood (verify via heroku drains:get --space).",
+                            app.name
+                        ),
+                        format!("{SOURCE}, app {} log drains", app.name),
+                    ));
+                }
+                Some((space_name, None)) => {
+                    undecided = undecided.saturating_add(1);
+                    coverage = coverage.and(
+                        compliant > 0 || failed > 0,
+                        CoverageReason::SourceUnavailable,
+                    );
+                    facts.push(ctx.obs(
+                        format!("unknown-space-shield-logging-{}", app.id),
+                        "Private Space shield status missing",
+                        format!(
+                            "App {} runs in Private Space {space_name} with zero app-level drains, and Heroku omitted space.shield so Shield Private Space Logging cannot be ruled out.",
+                            app.name
+                        ),
+                        format!("{SOURCE}, app {} log drains", app.name),
+                    ));
+                }
+                _ => {
+                    failed = failed.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("fail-no-drains-{}", app.id),
+                        "Production app has no log drain",
+                        format!(
+                            "Cedar production app {} has zero log drains (Logplex retains only 1,500 lines for 1 week).",
+                            app.name
+                        ),
+                        format!("{SOURCE}, app {} log drains", app.name),
+                    ));
+                }
             }
             continue;
         }
@@ -2168,6 +2736,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             err,
         ));
     }
+    ctx.fold_enterprise_teams_errors(&mut coverage, &mut facts, !inputs.teams.is_empty());
 
     if inputs.teams.is_empty() {
         if coverage.state() == CoverageState::Complete {
@@ -2212,18 +2781,36 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             );
             continue;
         };
-        if prefs.addons_controls != Some(true) {
-            failed = failed.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("fail-addon-controls-off-{}", team.id),
-                "Team Add-on Controls disabled",
-                format!(
-                    "Team {} has addons-controls set to {:?}.",
-                    team.name, prefs.addons_controls
-                ),
-                format!("{SOURCE}, team {} preferences", team.name),
-            ));
-            continue;
+        match prefs.addons_controls {
+            Some(true) => {}
+            Some(false) => {
+                failed = failed.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("fail-addon-controls-off-{}", team.id),
+                    "Team Add-on Controls disabled",
+                    format!("Team {} has addons-controls set to false.", team.name),
+                    format!("{SOURCE}, team {} preferences", team.name),
+                ));
+                continue;
+            }
+            None => {
+                // `addons-controls` is `['boolean', 'null']` in https://api.heroku.com/schema.
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(
+                    compliant > 0 || failed > 0,
+                    CoverageReason::SourceUnavailable,
+                );
+                facts.push(ctx.obs(
+                    format!("undecided-addon-controls-{}", team.id),
+                    "Team Add-on Controls state missing",
+                    format!(
+                        "Team {} omitted addons-controls in GET /teams/{}/preferences.",
+                        team.name, team.name
+                    ),
+                    format!("{SOURCE}, team {} preferences", team.name),
+                ));
+                continue;
+            }
         }
 
         if fail_exceptions == Some(false) {

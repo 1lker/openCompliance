@@ -86,7 +86,10 @@ fn components<'a>(directory: &Path, reference: &'a str) -> Result<Vec<&'a OsStr>
 
 /// A link where no link may be, or a file where a directory belongs, is refused.
 fn open_error(error: Errno) -> ReferenceError {
-    if error == Errno::LOOP || error == Errno::NOTDIR {
+    if matches!(
+        error,
+        Errno::LOOP | Errno::NOTDIR | Errno::ISDIR | Errno::INVAL
+    ) {
         ReferenceError::Refused
     } else {
         ReferenceError::Unreadable
@@ -136,6 +139,66 @@ pub async fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, Referenc
     let directory = directory.to_path_buf();
     let reference = reference.to_owned();
     tokio::task::spawn_blocking(move || read_blocking(&directory, &reference))
+        .await
+        .unwrap_or(Err(ReferenceError::Unreadable))
+}
+
+/// Reads an operator-configured secret file path without following a trailing symlink, refusing
+/// non-regular files (directories, FIFOs, devices, symlinks) and files larger than
+/// [`MAX_SECRET_BYTES`]. Trailing `\r` and `\n` bytes are dropped. Blocking; use [`read_path`]
+/// from async code.
+pub fn read_path_blocking(path: &Path) -> Result<String, ReferenceError> {
+    let raw_bytes = path.as_os_str().as_encoded_bytes();
+    if raw_bytes.is_empty() || raw_bytes.contains(&0) {
+        return Err(ReferenceError::Refused);
+    }
+    let file = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(open_error)?;
+    let stat = rustix::fs::fstat(&file).map_err(|_| ReferenceError::Unreadable)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile
+        || u64::try_from(stat.st_size).map_or(true, |size| size > MAX_SECRET_BYTES)
+    {
+        return Err(ReferenceError::Refused);
+    }
+    let mut bytes = Vec::new();
+    if fs::File::from(file)
+        .take(MAX_SECRET_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        bytes.fill(0);
+        return Err(ReferenceError::Unreadable);
+    }
+    if u64::try_from(bytes.len()).map_or(true, |size| size > MAX_SECRET_BYTES)
+        || bytes.contains(&0)
+    {
+        bytes.fill(0);
+        return Err(ReferenceError::Refused);
+    }
+    let mut value = match String::from_utf8(bytes) {
+        Ok(value) => value,
+        Err(error) => {
+            error.into_bytes().fill(0);
+            return Err(ReferenceError::Unreadable);
+        }
+    };
+    while value.ends_with(['\r', '\n']) {
+        value.pop();
+    }
+    if value.is_empty() {
+        return Err(ReferenceError::Unreadable);
+    }
+    Ok(value)
+}
+
+/// Reads an operator-configured secret file path on the blocking pool.
+pub async fn read_path(path: &Path) -> Result<String, ReferenceError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || read_path_blocking(&path))
         .await
         .unwrap_or(Err(ReferenceError::Unreadable))
 }
@@ -296,6 +359,73 @@ mod tests {
         assert_eq!(
             read_blocking(&secrets, "over"),
             Err(ReferenceError::Refused)
+        );
+    }
+
+    #[test]
+    fn standalone_secret_file_reads_only_small_regular_utf8_files() {
+        let (_root, _canonical, secrets) = directory();
+        let token = secrets.join("token");
+        fs::write(&token, "tok-value\r\n").unwrap();
+        assert_eq!(read_path_blocking(&token).unwrap(), "tok-value");
+
+        assert_eq!(read_path_blocking(Path::new("")), Err(ReferenceError::Refused));
+        assert_eq!(
+            read_path_blocking(Path::new("bad\0path")),
+            Err(ReferenceError::Refused)
+        );
+        assert_eq!(
+            read_path_blocking(&secrets.join("missing")),
+            Err(ReferenceError::Unreadable)
+        );
+        let dir = secrets.join("subdir");
+        fs::create_dir(&dir).unwrap();
+        assert_eq!(read_path_blocking(&dir), Err(ReferenceError::Refused));
+
+        let link = secrets.join("link-to-token");
+        std::os::unix::fs::symlink(&token, &link).unwrap();
+        assert_eq!(read_path_blocking(&link), Err(ReferenceError::Refused));
+
+        let fifo = secrets.join("token-fifo");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (sender, receiver) = mpsc::channel();
+        let fifo_for_thread = fifo.clone();
+        std::thread::spawn(move || sender.send(read_path_blocking(&fifo_for_thread)).unwrap());
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(ReferenceError::Refused))
+        );
+
+        let oversized = secrets.join("oversized");
+        let file = fs::File::create(&oversized).unwrap();
+        file.set_len(MAX_SECRET_BYTES + 1).unwrap();
+        assert_eq!(read_path_blocking(&oversized), Err(ReferenceError::Refused));
+
+        let invalid_utf8 = secrets.join("invalid-utf8");
+        fs::write(&invalid_utf8, [0xff, 0xfe]).unwrap();
+        assert_eq!(
+            read_path_blocking(&invalid_utf8),
+            Err(ReferenceError::Unreadable)
+        );
+
+        let nul_content = secrets.join("nul-content");
+        fs::write(&nul_content, b"tok\0en\n").unwrap();
+        assert_eq!(
+            read_path_blocking(&nul_content),
+            Err(ReferenceError::Refused)
+        );
+
+        let empty_file = secrets.join("empty");
+        fs::write(&empty_file, "\r\n").unwrap();
+        assert_eq!(
+            read_path_blocking(&empty_file),
+            Err(ReferenceError::Unreadable)
         );
     }
 }

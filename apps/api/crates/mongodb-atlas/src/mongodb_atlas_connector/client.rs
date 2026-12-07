@@ -27,25 +27,34 @@ use super::rules::{
     DatabaseUserScope, EncryptionAtRest, FlexCluster, GcpKms, GroupData, GroupSettings, GroupUser,
     Inputs, NetworkPeer, NonCompliantResource, OrgSettings, OrgUser, Parameters,
     PrivateEndpointService, ProcessArgs, ResourcePolicy, RestoreJob, RoleAssignment,
-    ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError, SupportGrant, X509Cert,
+    ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError, SupportGrant,
+    TRACKED_WEAKENING_PAIRS, X509Cert,
 };
 use crate::{hr_roster, oidc_provider::REQUEST_TIMEOUT};
 
-pub const API_ORIGIN: &str = "https://cloud.mongodb.com/";
+pub(crate) const API_ORIGIN: &str = "https://cloud.mongodb.com/";
 const TOKEN_PATH: &str = "/api/oauth/token";
 const ITEMS_PER_PAGE: usize = 500;
 const MAX_PAGES: usize = 200;
 const MAX_SECRET_LENGTH: usize = 8192;
 const MAX_RATE_LIMIT_RETRIES: usize = 4;
+const DEFAULT_BACKOFF_UNIT: Duration = Duration::from_secs(1);
 
-pub const ACCEPT_2023_01_01: &str = "application/vnd.atlas.2023-01-01+json";
-pub const ACCEPT_2024_08_05: &str = "application/vnd.atlas.2024-08-05+json";
-pub const ACCEPT_2024_11_13: &str = "application/vnd.atlas.2024-11-13+json";
-pub const ACCEPT_2025_02_19: &str = "application/vnd.atlas.2025-02-19+json";
+pub(crate) const ACCEPT_2023_01_01: &str = "application/vnd.atlas.2023-01-01+json";
+pub(crate) const ACCEPT_2024_08_05: &str = "application/vnd.atlas.2024-08-05+json";
+pub(crate) const ACCEPT_2024_11_13: &str = "application/vnd.atlas.2024-11-13+json";
+pub(crate) const ACCEPT_2025_02_19: &str = "application/vnd.atlas.2025-02-19+json";
 
-/// OAuth 2.0 Service Account client secret. Never prints, never serializes.
+/// OAuth 2.0 Service Account client secret. Never prints, never serializes, and wipes its bytes
+/// on drop.
 #[derive(Clone, PartialEq, Eq)]
-pub struct ClientSecret(String);
+pub(crate) struct ClientSecret(Vec<u8>);
+
+impl Drop for ClientSecret {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
 
 impl fmt::Debug for ClientSecret {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -54,16 +63,16 @@ impl fmt::Debug for ClientSecret {
 }
 
 impl ClientSecret {
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let trimmed = value.trim();
         (!trimmed.is_empty()
             && trimmed.len() <= MAX_SECRET_LENGTH
             && trimmed.bytes().all(|byte| byte.is_ascii_graphic()))
-        .then(|| Self(trimmed.to_owned()))
+        .then(|| Self(trimmed.as_bytes().to_vec()))
     }
 
     pub(crate) fn sealable(&self) -> &[u8] {
-        self.0.as_bytes()
+        &self.0
     }
 
     pub(crate) fn from_opened(plain: &[u8]) -> Option<Self> {
@@ -71,14 +80,20 @@ impl ClientSecret {
     }
 
     pub(crate) fn expose(&self) -> &str {
-        &self.0
+        std::str::from_utf8(&self.0).unwrap_or_default()
     }
 }
 
 /// Short-lived OAuth 2.0 Bearer access token issued by `/api/oauth/token`. Never prints or
-/// serializes.
+/// serializes, and wipes its bytes on drop.
 #[derive(Clone, PartialEq, Eq)]
-pub struct BearerToken(String);
+pub(crate) struct BearerToken(Vec<u8>);
+
+impl Drop for BearerToken {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
 
 impl fmt::Debug for BearerToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -87,17 +102,20 @@ impl fmt::Debug for BearerToken {
 }
 
 impl BearerToken {
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let trimmed = value.trim();
         (!trimmed.is_empty()
             && trimmed.len() <= MAX_SECRET_LENGTH
             && trimmed.bytes().all(|byte| byte.is_ascii_graphic()))
-        .then(|| Self(trimmed.to_owned()))
+        .then(|| Self(trimmed.as_bytes().to_vec()))
     }
 
     fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut value = header::HeaderValue::from_str(&format!("Bearer {}", self.0))
-            .map_err(|_| SourceError::Authentication)?;
+        let token = std::str::from_utf8(&self.0).map_err(|_| SourceError::Authentication)?;
+        let raw = format!("Bearer {token}");
+        let res = header::HeaderValue::from_str(&raw).map_err(|_| SourceError::Authentication);
+        raw.into_bytes().fill(0);
+        let mut value = res?;
         value.set_sensitive(true);
         Ok(value)
     }
@@ -105,23 +123,24 @@ impl BearerToken {
 
 /// Verified MongoDB Atlas organization identity returned by `GET /api/atlas/v2/orgs/{orgId}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OrgIdentity {
-    pub id: String,
-    pub name: String,
+pub(crate) struct OrgIdentity {
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
 /// One paginated listing result: collected items plus any error that stopped paging early.
 #[derive(Debug)]
-pub struct Listing<T> {
-    pub items: Vec<T>,
-    pub error: Option<SourceError>,
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) error: Option<SourceError>,
 }
 
 /// MongoDB Atlas Administration API v2 client.
 #[derive(Clone)]
-pub struct MongodbAtlas {
+pub(crate) struct MongodbAtlas {
     client: Client,
     origin: Url,
+    backoff_unit: Duration,
 }
 
 impl fmt::Debug for MongodbAtlas {
@@ -134,12 +153,12 @@ impl fmt::Debug for MongodbAtlas {
 }
 
 impl MongodbAtlas {
-    pub fn production() -> Result<Self, SourceError> {
+    pub(crate) fn production() -> Result<Self, SourceError> {
         let origin = Url::parse(API_ORIGIN).map_err(|_| SourceError::InvalidResponse)?;
         Self::new(origin)
     }
 
-    pub fn new(origin: Url) -> Result<Self, SourceError> {
+    pub(crate) fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
@@ -147,11 +166,17 @@ impl MongodbAtlas {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Unavailable)?;
-        Ok(Self { client, origin })
+        Ok(Self {
+            client,
+            origin,
+            backoff_unit: DEFAULT_BACKOFF_UNIT,
+        })
     }
 
-    pub fn origin(&self) -> &Url {
-        &self.origin
+    #[cfg(test)]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 
     fn build_url(&self, segments: &[&str], query: &[(&str, String)]) -> Result<Url, SourceError> {
@@ -181,19 +206,29 @@ impl MongodbAtlas {
 
     /// Exchanges OAuth 2.0 Service Account `client_id` + `client_secret` via HTTP Basic auth for
     /// a short-lived Bearer access token (`POST /api/oauth/token`, `grant_type=client_credentials`).
-    pub async fn exchange_token(
+    ///
+    /// RFC 7617 Section 2 (<https://www.rfc-editor.org/rfc/rfc7617#section-2>): refuses any
+    /// `client_id` containing `:` before Basic-auth encoding.
+    /// Atlas OAuth 2.0 reference: <https://www.mongodb.com/docs/atlas/configure-api-access/>.
+    pub(crate) async fn exchange_token(
         &self,
         client_id: &str,
         client_secret: &ClientSecret,
         deadline: Instant,
     ) -> Result<BearerToken, SourceError> {
         let client_id = client_id.trim();
-        if client_id.is_empty() {
+        if client_id.is_empty() || client_id.contains(':') {
             return Err(SourceError::Authentication);
         }
-        let encoded = STANDARD.encode(format!("{client_id}:{}", client_secret.expose()));
-        let mut auth = header::HeaderValue::from_str(&format!("Basic {encoded}"))
-            .map_err(|_| SourceError::Authentication)?;
+        let creds = format!("{client_id}:{}", client_secret.expose());
+        let encoded = STANDARD.encode(creds.as_bytes());
+        creds.into_bytes().fill(0);
+        let header_raw = format!("Basic {encoded}");
+        encoded.into_bytes().fill(0);
+        let header_res =
+            header::HeaderValue::from_str(&header_raw).map_err(|_| SourceError::Authentication);
+        header_raw.into_bytes().fill(0);
+        let mut auth = header_res?;
         auth.set_sensitive(true);
 
         let mut url = self.origin.clone();
@@ -203,22 +238,24 @@ impl MongodbAtlas {
         let mut attempts = 0usize;
         let mut saw_rate_limit = false;
         loop {
+            let timeout_error = if saw_rate_limit {
+                SourceError::RateLimited
+            } else {
+                SourceError::Unavailable
+            };
             if Instant::now() >= deadline {
-                return Err(if saw_rate_limit {
-                    SourceError::RateLimited
-                } else {
-                    SourceError::Unavailable
-                });
+                return Err(timeout_error);
             }
-            let response = self
+            let request = self
                 .client
                 .post(url.clone())
                 .header(header::AUTHORIZATION, auth.clone())
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .header(header::ACCEPT, "application/json")
-                .body("grant_type=client_credentials")
-                .send()
+                .body("grant_type=client_credentials");
+            let response = tokio::time::timeout_at(deadline, request.send())
                 .await
+                .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
 
             let status = response.status();
@@ -227,12 +264,7 @@ impl MongodbAtlas {
                 if attempts >= MAX_RATE_LIMIT_RETRIES {
                     return Err(SourceError::RateLimited);
                 }
-                let wait = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| parse_retry_after(value, Utc::now()))
-                    .unwrap_or_else(|| Duration::from_secs(1));
+                let wait = retry_wait(response.headers(), self.backoff_unit, attempts);
                 if !sleep_within_deadline(wait, deadline).await {
                     return Err(SourceError::RateLimited);
                 }
@@ -246,7 +278,11 @@ impl MongodbAtlas {
                 return Err(SourceError::PermissionDenied);
             }
             if status == StatusCode::BAD_REQUEST {
-                let body = response.bytes().await.unwrap_or_default();
+                let body = tokio::time::timeout_at(deadline, response.bytes())
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .unwrap_or_default();
                 let parsed: Option<OAuthErrorBody> = serde_json::from_slice(&body).ok();
                 return Err(match parsed.as_ref().and_then(|e| e.error.as_deref()) {
                     Some("invalid_scope") => SourceError::PermissionDenied,
@@ -256,13 +292,15 @@ impl MongodbAtlas {
             if !status.is_success() {
                 return Err(SourceError::Unavailable);
             }
-            let body = response
-                .bytes()
+            let body = tokio::time::timeout_at(deadline, response.bytes())
                 .await
+                .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
             let parsed: TokenResponse =
                 serde_json::from_slice(&body).map_err(|_| SourceError::InvalidResponse)?;
-            return BearerToken::parse(&parsed.access_token).ok_or(SourceError::InvalidResponse);
+            let token = BearerToken::parse(&parsed.access_token);
+            parsed.access_token.into_bytes().fill(0);
+            return token.ok_or(SourceError::InvalidResponse);
         }
     }
 
@@ -277,20 +315,22 @@ impl MongodbAtlas {
         let mut attempts = 0usize;
         let mut saw_rate_limit = false;
         loop {
+            let timeout_error = if saw_rate_limit {
+                SourceError::RateLimited
+            } else {
+                SourceError::Unavailable
+            };
             if Instant::now() >= deadline {
-                return Err(if saw_rate_limit {
-                    SourceError::RateLimited
-                } else {
-                    SourceError::Unavailable
-                });
+                return Err(timeout_error);
             }
-            let response = self
+            let request = self
                 .client
                 .get(url.clone())
                 .header(header::AUTHORIZATION, auth.clone())
-                .header(header::ACCEPT, accept)
-                .send()
+                .header(header::ACCEPT, accept);
+            let response = tokio::time::timeout_at(deadline, request.send())
                 .await
+                .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
 
             let status = response.status();
@@ -299,21 +339,16 @@ impl MongodbAtlas {
                 if attempts >= MAX_RATE_LIMIT_RETRIES {
                     return Err(SourceError::RateLimited);
                 }
-                let wait = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| parse_retry_after(value, Utc::now()))
-                    .unwrap_or_else(|| Duration::from_secs(1));
+                let wait = retry_wait(response.headers(), self.backoff_unit, attempts);
                 if !sleep_within_deadline(wait, deadline).await {
                     return Err(SourceError::RateLimited);
                 }
                 attempts = attempts.saturating_add(1);
                 continue;
             }
-            let body = response
-                .bytes()
+            let body = tokio::time::timeout_at(deadline, response.bytes())
                 .await
+                .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
             if status.is_success() {
                 return Ok(body.to_vec());
@@ -335,7 +370,8 @@ impl MongodbAtlas {
         serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
     }
 
-    /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection.
+    /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that
+    /// declares `includeCount` in <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>.
     async fn get_paged<T: DeserializeOwned>(
         &self,
         token: &BearerToken,
@@ -344,12 +380,44 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Listing<T> {
+        self.get_paged_inner(token, segments, base_query, accept, deadline, true)
+            .await
+    }
+
+    /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that does
+    /// NOT declare `includeCount` in <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>
+    /// (`/orgs/{orgId}/serviceAccounts`, `/groups/{groupId}/serviceAccounts`,
+    /// `/groups/{groupId}/mongoDBVersions`). Does not send `includeCount` and does not rely on
+    /// `totalCount`.
+    async fn get_paged_without_count<T: DeserializeOwned>(
+        &self,
+        token: &BearerToken,
+        segments: &[&str],
+        base_query: &[(&str, String)],
+        accept: &'static str,
+        deadline: Instant,
+    ) -> Listing<T> {
+        self.get_paged_inner(token, segments, base_query, accept, deadline, false)
+            .await
+    }
+
+    async fn get_paged_inner<T: DeserializeOwned>(
+        &self,
+        token: &BearerToken,
+        segments: &[&str],
+        base_query: &[(&str, String)],
+        accept: &'static str,
+        deadline: Instant,
+        include_count: bool,
+    ) -> Listing<T> {
         let mut items = Vec::new();
         for page_num in 1..=MAX_PAGES {
             let mut query = base_query.to_vec();
             query.push(("pageNum", page_num.to_string()));
             query.push(("itemsPerPage", ITEMS_PER_PAGE.to_string()));
-            query.push(("includeCount", "true".to_owned()));
+            if include_count {
+                query.push(("includeCount", "true".to_owned()));
+            }
 
             let url = match self.build_url(segments, &query) {
                 Ok(url) => url,
@@ -363,7 +431,15 @@ impl MongodbAtlas {
             let bytes = match self.get_bytes(token, url, accept, deadline).await {
                 Ok(bytes) => bytes,
                 Err(error) => {
-                    let classified = if page_num > 1 && error != SourceError::RateLimited {
+                    // Preserve authentication, permission, and rate-limit failures on page 2+
+                    // so revoked credentials or missing scopes are never hidden as pagination gaps.
+                    let classified = if page_num > 1
+                        && !matches!(
+                            error,
+                            SourceError::RateLimited
+                                | SourceError::Authentication
+                                | SourceError::PermissionDenied
+                        ) {
                         SourceError::PaginationGap
                     } else {
                         error
@@ -395,12 +471,14 @@ impl MongodbAtlas {
                 .any(|link| link.rel.eq_ignore_ascii_case("next"));
             items.extend(page.results);
 
-            let total_short = page
-                .total_count
-                .is_some_and(|total| (items.len() as u64) < total);
-            let total_satisfied = page
-                .total_count
-                .is_some_and(|total| (items.len() as u64) >= total);
+            let total_short = include_count
+                && page
+                    .total_count
+                    .is_some_and(|total| (items.len() as u64) < total);
+            let total_satisfied = include_count
+                && page
+                    .total_count
+                    .is_some_and(|total| (items.len() as u64) >= total);
 
             if (has_next || total_short) && page_count == 0 {
                 return Listing {
@@ -422,7 +500,7 @@ impl MongodbAtlas {
     }
 
     /// Verifies that the token can read the organization (`GET /api/atlas/v2/orgs/{orgId}`).
-    pub async fn verify_org(
+    pub(crate) async fn verify_org(
         &self,
         token: &BearerToken,
         org_id: &str,
@@ -452,7 +530,7 @@ impl MongodbAtlas {
 
     /// Collects all strictly read-only organization, project, cluster, Flex, network, encryption,
     /// backup, policy, event, and alert data for one run. Caches `/orgs/{orgId}/settings` once.
-    pub async fn collect(
+    pub(crate) async fn collect(
         &self,
         token: &BearerToken,
         org_id: &str,
@@ -500,7 +578,7 @@ impl MongodbAtlas {
         inputs.mfa_events = mfa_events
             .items
             .into_iter()
-            .filter_map(WireActivityEvent::into_model)
+            .map(WireActivityEvent::into_model)
             .collect();
         inputs.mfa_events_error = mfa_events.error;
 
@@ -564,9 +642,11 @@ impl MongodbAtlas {
             inputs.org_api_keys.push(key);
         }
 
-        // 5. Organization Service Accounts + access lists + group assignments (v2024-08-05).
+        // 5. Organization Service Accounts + access lists (v2024-08-05).
+        // `listOrgServiceAccounts` does not declare `includeCount` in Atlas OpenAPI v2:
+        // https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json
         let org_sas = self
-            .get_paged::<WireServiceAccount>(
+            .get_paged_without_count::<WireServiceAccount>(
                 token,
                 &["api", "atlas", "v2", "orgs", org_id, "serviceAccounts"],
                 &[],
@@ -601,28 +681,6 @@ impl MongodbAtlas {
                 .map(WireAccessListEntry::into_model)
                 .collect();
             sa.access_list_error = al.error;
-
-            let sa_groups = self
-                .get_paged::<WireGroup>(
-                    token,
-                    &[
-                        "api",
-                        "atlas",
-                        "v2",
-                        "orgs",
-                        org_id,
-                        "serviceAccounts",
-                        &sa.client_id,
-                        "groups",
-                    ],
-                    &[],
-                    ACCEPT_2024_08_05,
-                    deadline,
-                )
-                .await;
-            if sa_groups.error.is_none() {
-                sa.group_ids = sa_groups.items.into_iter().map(|group| group.id).collect();
-            }
             inputs.org_service_accounts.push(sa);
         }
 
@@ -672,7 +730,9 @@ impl MongodbAtlas {
             Err(error) => inputs.non_compliant_resources_error = Some(error),
         }
 
-        // 7. Organization security events over lookback window (when configured).
+        // 7. Organization security weakening/restoration events over lookback window (filtered
+        // by tracked `eventType` values per `listOrgEvents` in
+        // https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json).
         let event_window = inputs.parameters.lookback_days.map(|days| {
             let min_date = observed_at
                 .checked_sub_days(Days::new(u64::from(days)))
@@ -680,11 +740,16 @@ impl MongodbAtlas {
             (min_date.to_rfc3339(), observed_at.to_rfc3339())
         });
         if let Some((min_date, max_date)) = &event_window {
+            let mut query = vec![("minDate", min_date.clone()), ("maxDate", max_date.clone())];
+            for (weakening, restoration) in TRACKED_WEAKENING_PAIRS {
+                query.push(("eventType", weakening.to_owned()));
+                query.push(("eventType", restoration.to_owned()));
+            }
             let org_events = self
                 .get_paged::<WireActivityEvent>(
                     token,
                     &["api", "atlas", "v2", "orgs", org_id, "events"],
-                    &[("minDate", min_date.clone()), ("maxDate", max_date.clone())],
+                    &query,
                     ACCEPT_2023_01_01,
                     deadline,
                 )
@@ -692,7 +757,7 @@ impl MongodbAtlas {
             inputs.org_security_events = org_events
                 .items
                 .into_iter()
-                .filter_map(WireActivityEvent::into_model)
+                .map(WireActivityEvent::into_model)
                 .collect();
             inputs.org_security_events_error = org_events.error;
         }
@@ -710,9 +775,7 @@ impl MongodbAtlas {
         inputs.groups_error = groups.error;
 
         for wire_group in groups.items {
-            let group = self
-                .collect_group(token, wire_group, event_window.as_ref(), deadline)
-                .await;
+            let group = self.collect_group(token, wire_group, deadline).await;
             inputs.groups.push(group);
         }
 
@@ -724,7 +787,6 @@ impl MongodbAtlas {
         &self,
         token: &BearerToken,
         wire_group: WireGroup,
-        event_window: Option<&(String, String)>,
         deadline: Instant,
     ) -> GroupData {
         let group_id = wire_group.id.clone();
@@ -759,8 +821,10 @@ impl MongodbAtlas {
         group.users_error = g_users.error;
 
         // Project Service Accounts + their API IP access lists (v2024-08-05).
+        // `listGroupServiceAccounts` does not declare `includeCount` in Atlas OpenAPI v2:
+        // https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json
         let g_sas = self
-            .get_paged::<WireServiceAccount>(
+            .get_paged_without_count::<WireServiceAccount>(
                 token,
                 &["api", "atlas", "v2", "groups", &group_id, "serviceAccounts"],
                 &[],
@@ -897,25 +961,6 @@ impl MongodbAtlas {
             .collect();
         group.ip_access_list_error = ip_al.error;
 
-        // Project Activity Feed events (when lookbackDays is set).
-        if let Some((min_date, max_date)) = event_window {
-            let g_events = self
-                .get_paged::<WireActivityEvent>(
-                    token,
-                    &["api", "atlas", "v2", "groups", &group_id, "events"],
-                    &[("minDate", min_date.clone()), ("maxDate", max_date.clone())],
-                    ACCEPT_2023_01_01,
-                    deadline,
-                )
-                .await;
-            group.events = g_events
-                .items
-                .into_iter()
-                .filter_map(WireActivityEvent::into_model)
-                .collect();
-            group.events_error = g_events.error;
-        }
-
         // Dedicated/Free clusters (v2024-08-05) & Flex clusters (v2024-11-13).
         let clusters = self
             .get_paged::<WireCluster>(
@@ -929,6 +974,71 @@ impl MongodbAtlas {
         group.clusters_error = clusters.error;
         for wire_cluster in clusters.items {
             let mut cluster = wire_cluster.into_model();
+            // Fetch Cloud Backup snapshots whenever backups are enabled on any non-paused cluster,
+            // including M0 Free clusters with the paid backup add-on.
+            if !cluster.paused && cluster.backup_enabled == Some(true) {
+                if cluster.is_sharded() {
+                    // `listGroupClusterBackupSnapshotShardedClusters` takes no pagination query
+                    // parameters per https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json.
+                    match self
+                        .get_json::<PagedResponse<WireBackupSnapshot>>(
+                            token,
+                            &[
+                                "api",
+                                "atlas",
+                                "v2",
+                                "groups",
+                                &group_id,
+                                "clusters",
+                                &cluster.name,
+                                "backup",
+                                "snapshots",
+                                "shardedClusters",
+                            ],
+                            &[],
+                            ACCEPT_2023_01_01,
+                            deadline,
+                        )
+                        .await
+                    {
+                        Ok(page) => {
+                            cluster.backup_snapshots = page
+                                .results
+                                .into_iter()
+                                .map(WireBackupSnapshot::into_model)
+                                .collect();
+                        }
+                        Err(error) => cluster.backup_snapshots_error = Some(error),
+                    }
+                } else {
+                    let snaps = self
+                        .get_paged::<WireBackupSnapshot>(
+                            token,
+                            &[
+                                "api",
+                                "atlas",
+                                "v2",
+                                "groups",
+                                &group_id,
+                                "clusters",
+                                &cluster.name,
+                                "backup",
+                                "snapshots",
+                            ],
+                            &[],
+                            ACCEPT_2023_01_01,
+                            deadline,
+                        )
+                        .await;
+                    cluster.backup_snapshots = snaps
+                        .items
+                        .into_iter()
+                        .map(WireBackupSnapshot::into_model)
+                        .collect();
+                    cluster.backup_snapshots_error = snaps.error;
+                }
+            }
+
             if cluster.is_dedicated() && !cluster.paused {
                 match self
                     .get_json::<WireProcessArgs>(
@@ -954,65 +1064,6 @@ impl MongodbAtlas {
                 }
 
                 if cluster.backup_enabled == Some(true) {
-                    if cluster.is_sharded() {
-                        match self
-                            .get_json::<PagedResponse<WireBackupSnapshot>>(
-                                token,
-                                &[
-                                    "api",
-                                    "atlas",
-                                    "v2",
-                                    "groups",
-                                    &group_id,
-                                    "clusters",
-                                    &cluster.name,
-                                    "backup",
-                                    "snapshots",
-                                    "shardedClusters",
-                                ],
-                                &[],
-                                ACCEPT_2023_01_01,
-                                deadline,
-                            )
-                            .await
-                        {
-                            Ok(page) => {
-                                cluster.backup_snapshots = page
-                                    .results
-                                    .into_iter()
-                                    .map(WireBackupSnapshot::into_model)
-                                    .collect();
-                            }
-                            Err(error) => cluster.backup_snapshots_error = Some(error),
-                        }
-                    } else {
-                        let snaps = self
-                            .get_paged::<WireBackupSnapshot>(
-                                token,
-                                &[
-                                    "api",
-                                    "atlas",
-                                    "v2",
-                                    "groups",
-                                    &group_id,
-                                    "clusters",
-                                    &cluster.name,
-                                    "backup",
-                                    "snapshots",
-                                ],
-                                &[],
-                                ACCEPT_2023_01_01,
-                                deadline,
-                            )
-                            .await;
-                        cluster.backup_snapshots = snaps
-                            .items
-                            .into_iter()
-                            .map(WireBackupSnapshot::into_model)
-                            .collect();
-                        cluster.backup_snapshots_error = snaps.error;
-                    }
-
                     match self
                         .get_json::<WireBackupSchedule>(
                             token,
@@ -1135,9 +1186,11 @@ impl MongodbAtlas {
             group.flex_clusters.push(flex);
         }
 
-        // Supported MongoDB versions for this project.
+        // Supported MongoDB versions for this project (`PaginatedAvailableVersionView` ->
+        // `MdbAvailableVersion` objects; `getGroupMongoDbVersions` does not declare
+        // `includeCount`): https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json
         let versions = self
-            .get_paged::<String>(
+            .get_paged_without_count::<WireAvailableVersion>(
                 token,
                 &["api", "atlas", "v2", "groups", &group_id, "mongoDBVersions"],
                 &[],
@@ -1145,7 +1198,14 @@ impl MongodbAtlas {
                 deadline,
             )
             .await;
-        group.supported_mongodb_versions = versions.items;
+        let unique_versions: BTreeSet<String> = versions
+            .items
+            .into_iter()
+            .filter_map(|item| item.version)
+            .map(|version| version.trim().to_owned())
+            .filter(|version| !version.is_empty())
+            .collect();
+        group.supported_mongodb_versions = unique_versions.into_iter().collect();
         group.supported_mongodb_versions_error = versions.error;
 
         // Private Endpoints and VPC Peering (for projects with M10+ dedicated clusters; never
@@ -1269,7 +1329,7 @@ impl MongodbAtlas {
         group.open_alerts = open_alerts
             .items
             .into_iter()
-            .filter_map(WireAlert::into_model)
+            .map(WireAlert::into_model)
             .collect();
         group.open_alerts_error = open_alerts.error;
 
@@ -1308,8 +1368,7 @@ fn classify_http_error(status: StatusCode, body: &[u8]) -> SourceError {
     if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND {
         if let Ok(err) = serde_json::from_slice::<AtlasErrorBody>(body) {
             let code = err.error_code.unwrap_or_default().to_ascii_uppercase();
-            let detail = err.detail.unwrap_or_default().to_ascii_uppercase();
-            if is_tier_error(&code, &detail) {
+            if is_tier_error(&code) {
                 return SourceError::PlanNotIncluded;
             }
         }
@@ -1322,30 +1381,45 @@ fn classify_http_error(status: StatusCode, body: &[u8]) -> SourceError {
     SourceError::Unavailable
 }
 
-fn is_tier_error(code: &str, detail: &str) -> bool {
-    const MARKERS: [&str; 11] = [
-        "TENANT",
-        "SHARED_TIER",
-        "FLEX",
-        "FREE_CLUSTER",
-        "UNSUPPORTED_FOR_CLUSTER",
-        "FEATURE_UNSUPPORTED",
-        "CLUSTER_TIER",
-        "CLOUD_BACKUP_NOT_SUPPORTED",
-        "PROCESS_ARGS",
-        "M0",
-        "M10",
-    ];
-    MARKERS
-        .iter()
-        .any(|marker| code.contains(marker) || detail.contains(marker))
+/// Matches structured MongoDB Atlas error codes for tier/plan-gated features documented at
+/// <https://www.mongodb.com/docs/atlas/reference/api-errors/>. Never matches free-text `detail`
+/// substrings, which can contain user-chosen cluster names such as `prod-m10-db` or `flex-billing`.
+fn is_tier_error(code: &str) -> bool {
+    matches!(
+        code,
+        "TENANT_CLUSTER_PROCESS_ARGS_NOT_SUPPORTED"
+            | "TENANT_CLUSTER_UPDATE_UNSUPPORTED"
+            | "CANNOT_USE_ENCRYPTION_AT_REST_TENANT"
+            | "NO_FREE_TIER_API"
+            | "PROVIDER_BACKUP_NOT_SUPPORTED"
+            | "CONTINUOUS_BACKUP_NOT_SUPPORTED_ON"
+            | "CONTINUOUS_BACKUP_NOT_SUPPORTED_ON_NEW_CLUSTERS"
+            | "CONTINUOUS_BACKUP_NOT_SUPPORTED_ON_NEW_AWS_CLUSTERS"
+            | "INVALID_TENANT_BACKUP_ENABLED"
+            | "FEATURE_UNSUPPORTED"
+            | "UNSUPPORTED_FEATURE"
+            | "UNSUPPORTED_FOR_CURRENT_PLAN"
+            | "UNSUPPORTED_FOR_CURRENT_CONFIG"
+            | "VOLUME_ENCRYPTION_NOT_AVAILABLE"
+            | "BILLING_UNSUPPORTED"
+    )
+}
+
+fn retry_wait(headers: &header::HeaderMap, backoff_unit: Duration, attempts: usize) -> Duration {
+    let shift = u32::try_from(attempts.min(16)).unwrap_or(16);
+    let backoff = backoff_unit.saturating_mul(1u32 << shift);
+    let parsed = headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| parse_retry_after(value, Utc::now()));
+    match parsed {
+        Some(wait) if !wait.is_zero() => wait,
+        _ => backoff,
+    }
 }
 
 async fn sleep_within_deadline(wait: Duration, deadline: Instant) -> bool {
-    let now = Instant::now();
-    let Some(remaining) = deadline.checked_duration_since(now) else {
-        return false;
-    };
+    let remaining = deadline.saturating_duration_since(Instant::now());
     if wait >= remaining {
         return false;
     }
@@ -1399,22 +1473,31 @@ struct OAuthErrorBody {
 struct AtlasErrorBody {
     #[serde(default)]
     error_code: Option<String>,
-    #[serde(default)]
-    detail: Option<String>,
 }
 
+/// Atlas Admin API v2 paginated envelope (`results` is marked `required` on every `Paginated*`
+/// schema in <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>).
 #[derive(Deserialize)]
 #[serde(
     rename_all = "camelCase",
     bound(deserialize = "T: serde::Deserialize<'de>")
 )]
 struct PagedResponse<T> {
-    #[serde(default = "Vec::new")]
     results: Vec<T>,
     #[serde(default)]
     links: Vec<WireLink>,
     #[serde(default)]
     total_count: Option<u64>,
+}
+
+/// `MdbAvailableVersion` item returned by `GET /api/atlas/v2/groups/{groupId}/mongoDBVersions`
+/// (`PaginatedAvailableVersionView` in
+/// <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireAvailableVersion {
+    #[serde(default)]
+    version: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1693,7 +1776,6 @@ impl WireServiceAccount {
             name: self.name,
             created_at: self.created_at,
             atlas_roles: self.atlas_roles,
-            group_ids: Vec::new(),
             secrets: self
                 .secrets
                 .into_iter()
@@ -1710,13 +1792,15 @@ impl WireServiceAccount {
     }
 }
 
+/// `EventViewForOrg` item from `GET /api/atlas/v2/orgs/{orgId}/events`
+/// (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): `created` is required so
+/// entries missing `created` fail closed with `SourceError::InvalidResponse`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireActivityEvent {
     #[serde(default)]
     id: String,
-    #[serde(default)]
-    created: Option<DateTime<Utc>>,
+    created: DateTime<Utc>,
     #[serde(default)]
     event_type_name: String,
     #[serde(default)]
@@ -1732,17 +1816,17 @@ struct WireActivityEvent {
 }
 
 impl WireActivityEvent {
-    fn into_model(self) -> Option<ActivityEvent> {
-        Some(ActivityEvent {
+    fn into_model(self) -> ActivityEvent {
+        ActivityEvent {
             id: self.id,
-            created: self.created?,
+            created: self.created,
             event_type_name: self.event_type_name,
             username: self.username,
             user_id: self.user_id,
             api_key_id: self.api_key_id,
             remote_address: self.remote_address,
             group_id: self.group_id,
-        })
+        }
     }
 }
 
@@ -1773,11 +1857,16 @@ impl WireResourcePolicy {
     }
 }
 
+/// `ApiAtlasResourcePolicyMetadataView` element of `resourcePoliciesCausingNonCompliance` on
+/// `GET /api/atlas/v2/orgs/{orgId}/nonCompliantResources`
+/// (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireViolatedPolicy {
     #[serde(default)]
-    id: String,
+    resource_policy_id: String,
+    #[serde(default)]
+    resource_policy_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1795,15 +1884,26 @@ struct WireNonCompliantResource {
 
 impl WireNonCompliantResource {
     fn into_model(self) -> NonCompliantResource {
+        let mut violated_policy_ids = Vec::new();
+        let mut violated_policy_names = Vec::new();
+        for policy in self.resource_policies_causing_non_compliance {
+            let id = policy.resource_policy_id.trim();
+            if !id.is_empty() {
+                violated_policy_ids.push(id.to_owned());
+            }
+            if let Some(name) = policy.resource_policy_name {
+                let name = name.trim();
+                if !name.is_empty() {
+                    violated_policy_names.push(name.to_owned());
+                }
+            }
+        }
         NonCompliantResource {
             resource_id: self.resource_id,
             resource_name: self.resource_name,
             resource_type: self.resource_type,
-            violated_policy_ids: self
-                .resource_policies_causing_non_compliance
-                .into_iter()
-                .map(|policy| policy.id)
-                .collect(),
+            violated_policy_ids,
+            violated_policy_names,
         }
     }
 }
@@ -2077,6 +2177,8 @@ struct WireCluster {
     employee_access_grant: Option<WireSupportGrant>,
     #[serde(default)]
     replication_specs: Vec<WireReplicationSpec>,
+    #[serde(default)]
+    effective_replication_specs: Vec<WireReplicationSpec>,
 }
 
 impl WireCluster {
@@ -2084,7 +2186,12 @@ impl WireCluster {
         let mut tier = String::new();
         let mut provider_names = BTreeSet::new();
         let mut cloud_providers = BTreeSet::new();
-        for spec in &self.replication_specs {
+        let specs = if self.replication_specs.is_empty() {
+            &self.effective_replication_specs
+        } else {
+            &self.replication_specs
+        };
+        for spec in specs {
             for region in &spec.region_configs {
                 if let Some(provider) = region.provider_name.as_deref() {
                     let upper = provider.trim().to_ascii_uppercase();
@@ -2584,6 +2691,9 @@ impl WireAlertConfig {
     }
 }
 
+/// `AlertViewForNdsGroup` item from `GET /api/atlas/v2/groups/{groupId}/alerts`
+/// (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): `created` is required so
+/// alerts missing `created` fail closed with `SourceError::InvalidResponse`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireAlert {
@@ -2595,8 +2705,7 @@ struct WireAlert {
     severity: Option<String>,
     #[serde(default)]
     status: String,
-    #[serde(default)]
-    created: Option<DateTime<Utc>>,
+    created: DateTime<Utc>,
     #[serde(default)]
     updated: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -2606,17 +2715,17 @@ struct WireAlert {
 }
 
 impl WireAlert {
-    fn into_model(self) -> Option<Alert> {
-        Some(Alert {
+    fn into_model(self) -> Alert {
+        Alert {
             id: self.id,
             event_type_name: self.event_type_name,
             severity: self.severity,
             status: self.status,
-            created: self.created?,
+            created: self.created,
             updated: self.updated,
             acknowledged_until: self.acknowledged_until,
             acknowledging_username: self.acknowledging_username,
-        })
+        }
     }
 }
 

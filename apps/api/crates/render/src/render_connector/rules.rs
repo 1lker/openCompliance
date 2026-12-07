@@ -21,26 +21,26 @@ use crate::{
     hr_roster,
 };
 
-pub const COLLECTOR_VERSION: &str = "render-collector@1";
+pub(crate) const COLLECTOR_VERSION: &str = "render-collector@1";
 pub const TARGET_DEFAULT: &str = "render";
 
 /// Render scoped API key permission rows used by the baseline non-secret connector.
 /// Never use the Render Dashboard "Read only" preset (which exposes plaintext env vars,
 /// secret files, database passwords, and database dumps).
-pub const SCOPE_WORKSPACES_READ: &str =
+pub(crate) const SCOPE_WORKSPACES_READ: &str =
     "Workspaces > Members, notifications, webhooks, and log and metric streams: Read";
-pub const SCOPE_AUDIT_LOGS_READ: &str = "Audit logs > Read workspace audit logs: Read";
-pub const SCOPE_ORG_AUDIT_KEY: &str = "Organization Audit log API key";
-pub const SCOPE_SERVICES_READ: &str =
+pub(crate) const SCOPE_AUDIT_LOGS_READ: &str = "Audit logs > Read workspace audit logs: Read";
+pub(crate) const SCOPE_ORG_AUDIT_KEY: &str = "Organization Audit log API key";
+pub(crate) const SCOPE_SERVICES_READ: &str =
     "Services > Web and private services, static sites, background workers, and cron jobs: Read";
-pub const SCOPE_POSTGRES_READ: &str = "Postgres > Postgres instances: Read";
-pub const SCOPE_KEY_VALUE_READ: &str = "Key Value > Key Value instances: Read";
-pub const SCOPE_PROJECTS_READ: &str = "Projects > Projects and environments: Read";
-pub const SCOPE_ENV_GROUPS_READ: &str = "Environment groups > Environment groups: Read";
+pub(crate) const SCOPE_POSTGRES_READ: &str = "Postgres > Postgres instances: Read";
+pub(crate) const SCOPE_KEY_VALUE_READ: &str = "Key Value > Key Value instances: Read";
+pub(crate) const SCOPE_PROJECTS_READ: &str = "Projects > Projects and environments: Read";
+pub(crate) const SCOPE_ENV_GROUPS_READ: &str = "Environment groups > Environment groups: Read";
 
 /// Every baseline non-secret permission row plus the optional Organization Audit log API key,
 /// paired with the exact reason the connector needs it.
-pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
+pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     (
         SCOPE_WORKSPACES_READ,
         "Reads workspace owner metadata, team member roster and MFA status, workspace inbound IP rules, and log stream configuration (the connector never calls GET /v1/webhooks).",
@@ -77,30 +77,53 @@ pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
 
 /// Render guarantees at least 90 days of audit log retention (and caps export windows at 90 days).
 /// Source: https://render.com/docs/audit-logs
-pub const RENDER_AUDIT_LOG_MAX_RETENTION_DAYS: u32 = 90;
+pub(crate) const RENDER_AUDIT_LOG_MAX_RETENTION_DAYS: u32 = 90;
+
+/// Render Postgres PITR retains up to 3 days on Hobby and up to 7 days on Pro, Scale, and
+/// Enterprise workspaces.
+/// Source: https://render.com/docs/postgresql-backups
+pub(crate) const RENDER_PITR_MAX_RETENTION_DAYS: u32 = 7;
+
+/// Maximum IPv4 CIDR prefix length per RFC 4632 Section 3.1 (Render IP allow lists use IPv4 CIDRs).
+/// Source: https://www.rfc-editor.org/rfc/rfc4632#section-3.1 and https://render.com/docs/ip-allow-list
+pub(crate) const MAX_IPV4_PREFIX_LENGTH: u8 = 32;
+
+/// Largest day count representable as a calendar offset from Unix epoch to `DateTime::<Utc>::MAX_UTC`
+/// without overflowing `chrono::NaiveDate` / `chrono::DateTime`.
+pub(crate) fn max_chrono_days() -> u32 {
+    u32::try_from((DateTime::<Utc>::MAX_UTC - DateTime::<Utc>::UNIX_EPOCH).num_days())
+        .unwrap_or(u32::MAX)
+}
+
+/// Largest hour count representable as a calendar offset from Unix epoch to `DateTime::<Utc>::MAX_UTC`
+/// without overflowing `chrono::DateTime`.
+pub(crate) fn max_chrono_hours() -> u32 {
+    u32::try_from((DateTime::<Utc>::MAX_UTC - DateTime::<Utc>::UNIX_EPOCH).num_hours())
+        .unwrap_or(u32::MAX)
+}
 
 /// Lowest upstream-supported PostgreSQL major version as of 2026-12-06
 /// (PostgreSQL 14 reached EOL on 2026-11-12; versions 15 through 19 are supported).
 /// Source: https://www.postgresql.org/support/versioning/
-pub const DEFAULT_MIN_POSTGRES_MAJOR_VERSION: u32 = 15;
+pub(crate) const DEFAULT_MIN_POSTGRES_MAJOR_VERSION: u32 = 15;
 
 /// Render automatically creates an encrypted snapshot of each persistent disk once every 24 hours.
 /// Source: https://render.com/docs/disks#disk-snapshots
-pub const DEFAULT_MAX_SNAPSHOT_AGE_HOURS: u32 = 24;
+pub(crate) const DEFAULT_MAX_SNAPSHOT_AGE_HOURS: u32 = 24;
 
 /// Minimum supported Render Key Value major version (Valkey 8; legacy Redis 6.2.14 receives no
 /// version updates).
 /// Source: https://render.com/docs/key-value and https://render.com/docs/valkey-faq
-pub const DEFAULT_MIN_KEY_VALUE_MAJOR_VERSION: u32 = 8;
+pub(crate) const DEFAULT_MIN_KEY_VALUE_MAJOR_VERSION: u32 = 8;
 
 /// Render recommends Journal + Snapshot persistence (`journal_snapshot`) for non-caching
 /// Key Value instances.
 /// Source: https://render.com/docs/key-value#data-persistence
-pub const DEFAULT_KV_PERSISTENCE_MODES: &[&str] = &["journal_snapshot"];
+pub(crate) const DEFAULT_KV_PERSISTENCE_MODES: &[&str] = &["journal_snapshot"];
 
 /// Render recommends rotating long-lived credentials at least once a year (365 days).
 /// Source: https://render.com/security/how-render-keeps-your-secrets-safe
-pub const DEFAULT_MAX_CREDENTIAL_AGE_DAYS: u32 = 365;
+pub(crate) const DEFAULT_MAX_CREDENTIAL_AGE_DAYS: u32 = 365;
 
 const fn identity(
     id: &'static str,
@@ -122,7 +145,7 @@ const fn identity(
     }
 }
 
-pub const ADMINS_MFA: RuleIdentity = identity(
+pub(crate) const ADMINS_MFA: RuleIdentity = identity(
     "render-admins-mfa",
     "render-admins-mfa@1",
     "render-admins-mfa",
@@ -131,7 +154,7 @@ pub const ADMINS_MFA: RuleIdentity = identity(
     "Every active Render workspace administrator must have two-factor authentication enabled.",
 );
 
-pub const ALL_MEMBERS_MFA: RuleIdentity = identity(
+pub(crate) const ALL_MEMBERS_MFA: RuleIdentity = identity(
     "render-all-members-mfa",
     "render-all-members-mfa@1",
     "render-all-members-mfa",
@@ -140,7 +163,7 @@ pub const ALL_MEMBERS_MFA: RuleIdentity = identity(
     "Every active Render workspace member across all workspace roles must have two-factor authentication enabled.",
 );
 
-pub const LEAVERS_REMOVED: RuleIdentity = identity(
+pub(crate) const LEAVERS_REMOVED: RuleIdentity = identity(
     "render-leavers-removed",
     "render-leavers-removed@1",
     "render-leavers-removed",
@@ -149,7 +172,7 @@ pub const LEAVERS_REMOVED: RuleIdentity = identity(
     "Every person the workspace HR people roster records as having left must be removed from or inactive in Render once the operator's grace days after their end date pass.",
 );
 
-pub const WORKSPACE_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
+pub(crate) const WORKSPACE_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
     "render-workspace-audit-logs-active",
     "render-workspace-audit-logs-active@1",
     "render-ws-audit-logs",
@@ -158,7 +181,7 @@ pub const WORKSPACE_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
     "Render workspace audit logs on Pro, Scale, and Enterprise plans must be accessible and recording workspace activity within the operator's lookback window.",
 );
 
-pub const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
+pub(crate) const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
     "render-org-audit-logs-active",
     "render-org-audit-logs-active@1",
     "render-org-audit-logs",
@@ -167,7 +190,7 @@ pub const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
     "Render organization audit logs on Scale and Enterprise plans must be accessible and recording organization-level governance activity within the operator's lookback window.",
 );
 
-pub const ADMIN_COUNT: RuleIdentity = identity(
+pub(crate) const ADMIN_COUNT: RuleIdentity = identity(
     "render-admin-count",
     "render-admin-count@1",
     "render-admin-count",
@@ -176,7 +199,7 @@ pub const ADMIN_COUNT: RuleIdentity = identity(
     "The number of active Render workspace administrators must stay within the operator's minimum and maximum bounds.",
 );
 
-pub const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
+pub(crate) const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
     "render-members-linked-to-people",
     "render-members-linked-to-people@1",
     "render-members-people",
@@ -185,7 +208,7 @@ pub const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
     "Every active Render workspace member must match an active person on the shared HR people roster or an explicitly approved external account.",
 );
 
-pub const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
+pub(crate) const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
     "render-members-allowed-domains",
     "render-members-allowed-domains@1",
     "render-members-domains",
@@ -194,7 +217,7 @@ pub const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
     "Every active Render workspace member must use an approved organisational email domain or appear in the approved external accounts list.",
 );
 
-pub const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
+pub(crate) const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
     "render-no-inactive-members",
     "render-no-inactive-members@1",
     "render-no-inactive-members",
@@ -203,7 +226,7 @@ pub const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
     "No member in the Render workspace member roster should remain in an inactive state.",
 );
 
-pub const POSTGRES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+pub(crate) const POSTGRES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "render-postgres-ip-allowlist-restricted",
     "render-postgres-ip-allowlist-restricted@1",
     "render-pg-ip-allowlist",
@@ -212,7 +235,7 @@ pub const POSTGRES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "Every active in-scope Render Postgres primary and read replica must forbid unrestricted public internet access (0.0.0.0/0) and stay within any configured external CIDR limits.",
 );
 
-pub const KEY_VALUE_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+pub(crate) const KEY_VALUE_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "render-key-value-ip-allowlist-restricted",
     "render-key-value-ip-allowlist-restricted@1",
     "render-kv-ip-allowlist",
@@ -221,7 +244,7 @@ pub const KEY_VALUE_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "Every active in-scope Render Key Value instance must forbid unrestricted public internet access (0.0.0.0/0) and stay within any configured external CIDR limits.",
 );
 
-pub const POSTGRES_PITR_AVAILABLE: RuleIdentity = identity(
+pub(crate) const POSTGRES_PITR_AVAILABLE: RuleIdentity = identity(
     "render-postgres-pitr-available",
     "render-postgres-pitr-available@1",
     "render-pg-pitr",
@@ -230,7 +253,7 @@ pub const POSTGRES_PITR_AVAILABLE: RuleIdentity = identity(
     "Every active paid primary Render Postgres database must report point-in-time recovery status AVAILABLE.",
 );
 
-pub const POSTGRES_SUPPORTED_VERSION: RuleIdentity = identity(
+pub(crate) const POSTGRES_SUPPORTED_VERSION: RuleIdentity = identity(
     "render-postgres-supported-version",
     "render-postgres-supported-version@1",
     "render-pg-version",
@@ -239,7 +262,7 @@ pub const POSTGRES_SUPPORTED_VERSION: RuleIdentity = identity(
     "Every active Render Postgres database must run a PostgreSQL major version receiving upstream security patches.",
 );
 
-pub const PRODUCTION_ENVIRONMENTS_PROTECTED: RuleIdentity = identity(
+pub(crate) const PRODUCTION_ENVIRONMENTS_PROTECTED: RuleIdentity = identity(
     "render-production-environments-protected",
     "render-production-environments-protected@1",
     "render-prod-env-protected",
@@ -248,7 +271,7 @@ pub const PRODUCTION_ENVIRONMENTS_PROTECTED: RuleIdentity = identity(
     "Every designated production Render project environment must have protectedStatus set to protected.",
 );
 
-pub const LOG_STREAM_CONFIGURED: RuleIdentity = identity(
+pub(crate) const LOG_STREAM_CONFIGURED: RuleIdentity = identity(
     "render-log-stream-configured",
     "render-log-stream-configured@1",
     "render-log-stream",
@@ -257,7 +280,7 @@ pub const LOG_STREAM_CONFIGURED: RuleIdentity = identity(
     "The Render workspace must configure a default external log stream and must not drop logs for active in-scope non-static resources.",
 );
 
-pub const ENVIRONMENT_NETWORK_ISOLATION: RuleIdentity = identity(
+pub(crate) const ENVIRONMENT_NETWORK_ISOLATION: RuleIdentity = identity(
     "render-environment-network-isolation",
     "render-environment-network-isolation@1",
     "render-env-net-isolation",
@@ -266,7 +289,7 @@ pub const ENVIRONMENT_NETWORK_ISOLATION: RuleIdentity = identity(
     "In-scope project environments on Pro, Scale, and Enterprise workspaces must enable network isolation to block cross-environment private traffic.",
 );
 
-pub const PUBLIC_SERVICES_APPROVED: RuleIdentity = identity(
+pub(crate) const PUBLIC_SERVICES_APPROVED: RuleIdentity = identity(
     "render-public-services-approved",
     "render-public-services-approved@1",
     "render-public-services",
@@ -275,7 +298,7 @@ pub const PUBLIC_SERVICES_APPROVED: RuleIdentity = identity(
     "Every active internet-facing Render web service and static site must appear in the operator's approved public service inventory.",
 );
 
-pub const CUSTOM_DOMAINS_VERIFIED: RuleIdentity = identity(
+pub(crate) const CUSTOM_DOMAINS_VERIFIED: RuleIdentity = identity(
     "render-custom-domains-verified",
     "render-custom-domains-verified@1",
     "render-custom-domains",
@@ -284,7 +307,7 @@ pub const CUSTOM_DOMAINS_VERIFIED: RuleIdentity = identity(
     "Every custom domain attached to an active Render web service or static site must have DNS verification status verified.",
 );
 
-pub const POSTGRES_HIGH_AVAILABILITY: RuleIdentity = identity(
+pub(crate) const POSTGRES_HIGH_AVAILABILITY: RuleIdentity = identity(
     "render-postgres-high-availability",
     "render-postgres-high-availability@1",
     "render-pg-ha",
@@ -293,7 +316,7 @@ pub const POSTGRES_HIGH_AVAILABILITY: RuleIdentity = identity(
     "Every eligible active primary Render Postgres database in production scope must have High Availability enabled.",
 );
 
-pub const DISKS_SNAPSHOTS_RECENT: RuleIdentity = identity(
+pub(crate) const DISKS_SNAPSHOTS_RECENT: RuleIdentity = identity(
     "render-disks-snapshots-recent",
     "render-disks-snapshots-recent@1",
     "render-disk-snapshots",
@@ -302,7 +325,7 @@ pub const DISKS_SNAPSHOTS_RECENT: RuleIdentity = identity(
     "Every Render persistent disk attached to an active service must have a recent automated encrypted snapshot within the configured age limit.",
 );
 
-pub const ENV_GROUPS_SCOPED_TO_ENVIRONMENTS: RuleIdentity = identity(
+pub(crate) const ENV_GROUPS_SCOPED_TO_ENVIRONMENTS: RuleIdentity = identity(
     "render-env-groups-scoped-to-environments",
     "render-env-groups-scoped-to-environments@1",
     "render-env-groups-scoped",
@@ -311,7 +334,7 @@ pub const ENV_GROUPS_SCOPED_TO_ENVIRONMENTS: RuleIdentity = identity(
     "Every Render environment group outside approved exceptions must be scoped to a single project environment.",
 );
 
-pub const KEY_VALUE_SUPPORTED_ENGINE: RuleIdentity = identity(
+pub(crate) const KEY_VALUE_SUPPORTED_ENGINE: RuleIdentity = identity(
     "render-key-value-supported-engine",
     "render-key-value-supported-engine@1",
     "render-kv-engine",
@@ -320,7 +343,7 @@ pub const KEY_VALUE_SUPPORTED_ENGINE: RuleIdentity = identity(
     "Every active Render Key Value instance must run a supported engine major version (Valkey 8 or newer) rather than legacy Redis 6.",
 );
 
-pub const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
+pub(crate) const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
     "render-services-deploy-after-ci-or-manual",
     "render-services-deploy-after-ci-or-manual@1",
     "render-deploy-trigger",
@@ -329,7 +352,7 @@ pub const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
     "Every active Git-backed production Render service must deploy only after CI checks pass or via manual/CD triggers.",
 );
 
-pub const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
+pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "render-web-services-ip-allowlist-restricted",
     "render-web-services-ip-allowlist-restricted@1",
     "render-web-ip-allowlist",
@@ -342,7 +365,7 @@ pub const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
 );
 
-pub const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
+pub(crate) const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
     "render-custom-domain-onrender-subdomain-disabled",
     "render-custom-domain-onrender-subdomain-disabled@1",
     "render-subdomain-disabled",
@@ -351,7 +374,7 @@ pub const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
     "Every active in-scope web service or static site with a verified custom domain must disable its default onrender.com subdomain.",
 );
 
-pub const STATIC_SITES_HSTS_HEADER: RuleIdentity = identity(
+pub(crate) const STATIC_SITES_HSTS_HEADER: RuleIdentity = identity(
     "render-static-sites-hsts-header",
     "render-static-sites-hsts-header@1",
     "render-static-hsts",
@@ -360,7 +383,7 @@ pub const STATIC_SITES_HSTS_HEADER: RuleIdentity = identity(
     "Every active in-scope Render static site must configure a Strict-Transport-Security response header on path /* meeting the operator's minimum max-age.",
 );
 
-pub const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
+pub(crate) const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
     "render-key-value-persistence-enabled",
     "render-key-value-persistence-enabled@1",
     "render-kv-persistence",
@@ -369,7 +392,7 @@ pub const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
     "Every operator-designated stateful paid Render Key Value instance must enable an approved disk-backed persistence mode.",
 );
 
-pub const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
+pub(crate) const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
     "render-postgres-storage-autoscaling",
     "render-postgres-storage-autoscaling@1",
     "render-pg-autoscaling",
@@ -378,7 +401,7 @@ pub const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
     "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
 );
 
-pub const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
+pub(crate) const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
     "render-postgres-credential-rotation",
     "render-postgres-credential-rotation@1",
     "render-pg-cred-rotation",
@@ -438,7 +461,7 @@ pub enum Plan {
 }
 
 impl Plan {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Hobby => "hobby",
             Self::Pro => "pro",
@@ -448,7 +471,7 @@ impl Plan {
         }
     }
 
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "hobby" => Some(Self::Hobby),
             "pro" => Some(Self::Pro),
@@ -459,7 +482,7 @@ impl Plan {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Hobby => "Hobby",
             Self::Pro => "Pro",
@@ -469,11 +492,11 @@ impl Plan {
         }
     }
 
-    pub fn is_pro_or_higher(self) -> bool {
+    pub(crate) fn is_pro_or_higher(self) -> bool {
         matches!(self, Self::Pro | Self::Scale | Self::Enterprise)
     }
 
-    pub fn is_scale_or_higher(self) -> bool {
+    pub(crate) fn is_scale_or_higher(self) -> bool {
         matches!(self, Self::Scale | Self::Enterprise)
     }
 }
@@ -500,7 +523,7 @@ pub enum SourceError {
 }
 
 /// Maps a provider error to the contract coverage reason.
-pub fn coverage_reason(error: SourceError) -> CoverageReason {
+pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::PermissionDenied => {
             CoverageReason::MissingPermission
@@ -586,8 +609,82 @@ fn normalize_list(
 }
 
 impl Parameters {
+    /// Validates every numeric parameter against Render's documented bounds or `chrono`'s exact
+    /// representable calendar range. Returns an API error code naming the invalid parameter.
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+        let max_days = max_chrono_days();
+        let max_hours = max_chrono_hours();
+        if self.leaver_grace_days.is_some_and(|days| days > max_days) {
+            return Err("invalid_leaver_grace_days");
+        }
+        // Source: https://render.com/docs/audit-logs (90-day guaranteed retention / export window)
+        if self
+            .audit_log_lookback_days
+            .is_some_and(|days| days == 0 || days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS)
+        {
+            return Err("invalid_audit_log_lookback_days");
+        }
+        // Source: https://render.com/docs/audit-logs (90-day guaranteed retention / export window)
+        if self
+            .org_audit_log_lookback_days
+            .is_some_and(|days| days == 0 || days > RENDER_AUDIT_LOG_MAX_RETENTION_DAYS)
+        {
+            return Err("invalid_org_audit_log_lookback_days");
+        }
+        if let (Some(lo), Some(hi)) = (self.min_admins, self.max_admins)
+            && lo > hi
+        {
+            return Err("invalid_min_admins");
+        }
+        // Source: RFC 4632 Section 3.1 / https://render.com/docs/ip-allow-list
+        if self
+            .min_allowed_prefix_length
+            .is_some_and(|prefix| prefix > MAX_IPV4_PREFIX_LENGTH)
+        {
+            return Err("invalid_min_allowed_prefix_length");
+        }
+        if self
+            .initial_backup_grace_hours
+            .is_some_and(|hours| hours > max_hours)
+        {
+            return Err("invalid_initial_backup_grace_hours");
+        }
+        // Source: https://render.com/docs/postgresql-backups (3d Hobby, 7d Pro+)
+        if self
+            .min_recovery_window_days
+            .is_some_and(|days| days == 0 || days > RENDER_PITR_MAX_RETENTION_DAYS)
+        {
+            return Err("invalid_min_recovery_window_days");
+        }
+        if self
+            .verification_grace_hours
+            .is_some_and(|hours| hours > max_hours)
+        {
+            return Err("invalid_verification_grace_hours");
+        }
+        if self
+            .max_snapshot_age_hours
+            .is_some_and(|hours| hours > max_hours)
+        {
+            return Err("invalid_max_snapshot_age_hours");
+        }
+        if self
+            .max_credential_age_days
+            .is_some_and(|days| days > max_days)
+        {
+            return Err("invalid_max_credential_age_days");
+        }
+        if self
+            .stale_credential_grace_days
+            .is_some_and(|days| days > max_days)
+        {
+            return Err("invalid_stale_credential_grace_days");
+        }
+        Ok(())
+    }
+
     /// Trims, deduplicates, sorts, and lowercases case-insensitive operator values.
-    pub fn normalized(&self) -> Self {
+    pub(crate) fn normalized(&self) -> Self {
         Self {
             leaver_grace_days: self.leaver_grace_days,
             audit_log_lookback_days: self.audit_log_lookback_days,
@@ -759,6 +856,10 @@ pub struct AuditLogWindow {
     pub start_time: DateTime<Utc>,
     pub end_time: DateTime<Utc>,
     pub events: Vec<AuditLogEntry>,
+    /// True when the single-page audit log sample hit the page limit (at least `events.len()`
+    /// events exist inside `[start_time, end_time]`).
+    #[serde(default)]
+    pub sampled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -829,7 +930,7 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn is_active(&self) -> bool {
+    pub(crate) fn is_active(&self) -> bool {
         !self
             .suspended
             .as_deref()
@@ -901,14 +1002,18 @@ pub struct PostgresInstance {
 }
 
 impl PostgresInstance {
-    pub fn is_active(&self) -> bool {
+    pub(crate) fn is_active(&self) -> bool {
         !self
             .suspended
             .as_deref()
             .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
+            && !self
+                .status
+                .as_deref()
+                .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
     }
 
-    pub fn is_primary(&self) -> bool {
+    pub(crate) fn is_primary(&self) -> bool {
         self.instance_role
             .as_deref()
             .is_none_or(|kind| kind.eq_ignore_ascii_case("primary"))
@@ -962,7 +1067,7 @@ pub struct KeyValueInstance {
 }
 
 impl KeyValueInstance {
-    pub fn is_active(&self) -> bool {
+    pub(crate) fn is_active(&self) -> bool {
         !self
             .status
             .as_deref()
@@ -990,10 +1095,12 @@ pub struct Disk {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = RenderDiskSnapshot)]
 pub struct DiskSnapshot {
-    pub snapshot_key: String,
+    #[serde(default)]
+    pub snapshot_key: Option<String>,
     #[serde(default)]
     pub instance_id: Option<String>,
-    pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -1124,6 +1231,12 @@ pub struct Inputs {
     pub org_id: Option<String>,
     #[serde(default)]
     pub org_audit_token_configured: bool,
+    /// Stored Render owner ID expected by this connection (never substituted with another owner).
+    #[serde(default)]
+    pub expected_owner_id: Option<String>,
+    /// True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped.
+    #[serde(default)]
+    pub owner_not_found: bool,
     #[serde(default)]
     pub owner: Option<Owner>,
     #[serde(default)]
@@ -1187,7 +1300,7 @@ pub struct Inputs {
 }
 
 impl Inputs {
-    pub fn empty(observed_at: DateTime<Utc>, plan: Plan, parameters: Parameters) -> Self {
+    pub(crate) fn empty(observed_at: DateTime<Utc>, plan: Plan, parameters: Parameters) -> Self {
         Self {
             observed_at,
             plan,
@@ -1196,6 +1309,8 @@ impl Inputs {
             hr_roster_provider: None,
             org_id: None,
             org_audit_token_configured: false,
+            expected_owner_id: None,
+            owner_not_found: false,
             owner: None,
             owner_error: None,
             members: Vec::new(),
@@ -1229,9 +1344,10 @@ impl Inputs {
         }
     }
 
-    /// Whether any non-plan-gated primary endpoint failed during this run.
-    pub fn primary_error(&self) -> Option<SourceError> {
-        let candidates = [
+    /// First non-plan-gated API error across primary and per-resource sub-endpoints, prioritizing
+    /// `SourceError::Authentication` so revoked keys always surface as `Revoked`.
+    pub(crate) fn collection_error(&self) -> Option<SourceError> {
+        let primary = [
             self.owner_error,
             self.members_error,
             self.projects_error,
@@ -1249,22 +1365,40 @@ impl Inputs {
             self.workspace_audit_logs_error,
             self.org_audit_logs_error,
         ];
-        candidates
+        let mut first: Option<SourceError> = None;
+        let all = primary
             .into_iter()
-            .flatten()
-            .find(|error| *error != SourceError::PlanNotIncluded)
+            .chain(self.service_custom_domains.values().map(|r| r.error))
+            .chain(self.service_headers.values().map(|r| r.error))
+            .chain(self.postgres_recovery.values().map(|r| r.error))
+            .chain(self.postgres_credentials.values().map(|r| r.error))
+            .chain(self.disk_snapshots.values().map(|r| r.error));
+        for error in all.flatten() {
+            if error == SourceError::PlanNotIncluded {
+                continue;
+            }
+            if error == SourceError::Authentication {
+                return Some(SourceError::Authentication);
+            }
+            if first.is_none() {
+                first = Some(error);
+            }
+        }
+        first
     }
 
     /// Which baseline Render scoped API key rows were observed as granted vs denied in this run.
-    pub fn scope_status(&self) -> Vec<(&'static str, Option<bool>)> {
-        let state = |attempted: bool, errors: &[Option<SourceError>]| -> Option<bool> {
+    /// Returns `Some(true)` only when an endpoint for that scope actually succeeded, `Some(false)`
+    /// when a scope returned `PermissionDenied`, and `None` on inconclusive errors.
+    pub(crate) fn scope_status(&self) -> Vec<(&'static str, Option<bool>)> {
+        let state = |succeeded: bool, errors: &[Option<SourceError>]| -> Option<bool> {
             if errors.contains(&Some(SourceError::PermissionDenied)) {
                 return Some(false);
             }
             if errors.contains(&Some(SourceError::Authentication)) {
                 return None;
             }
-            attempted.then_some(true)
+            succeeded.then_some(true)
         };
         let workspaces_errors = [
             self.owner_error,
@@ -1275,44 +1409,44 @@ impl Inputs {
             },
             self.resource_log_streams_error,
         ];
+        let workspaces_succeeded = (self.owner.is_some() && self.owner_error.is_none())
+            || matches!(
+                self.owner_log_stream,
+                OwnerLogStream::Configured(_) | OwnerLogStream::NotConfigured
+            );
         let services_errors: Vec<Option<SourceError>> = std::iter::once(self.services_error)
             .chain(std::iter::once(self.disks_error))
             .chain(self.service_custom_domains.values().map(|r| r.error))
             .chain(self.service_headers.values().map(|r| r.error))
             .chain(self.disk_snapshots.values().map(|r| r.error))
             .collect();
+        let services_succeeded =
+            self.owner.is_some() && (self.services_error.is_none() || self.disks_error.is_none());
         let postgres_errors: Vec<Option<SourceError>> = std::iter::once(self.postgres_error)
             .chain(self.postgres_recovery.values().map(|r| r.error))
             .chain(self.postgres_credentials.values().map(|r| r.error))
             .collect();
-        let audit_attempted = self.workspace_audit_logs.is_some()
-            || self
-                .workspace_audit_logs_error
-                .is_some_and(|e| e != SourceError::PlanNotIncluded);
-        let org_audit_attempted = self.org_audit_token_configured
-            && (self.org_audit_logs.is_some()
-                || self
-                    .org_audit_logs_error
-                    .is_some_and(|e| e != SourceError::PlanNotIncluded));
+        let audit_succeeded =
+            self.workspace_audit_logs.is_some() && self.workspace_audit_logs_error.is_none();
+        let org_audit_succeeded = self.org_audit_token_configured
+            && self.org_audit_logs.is_some()
+            && self.org_audit_logs_error.is_none();
         vec![
             (
                 SCOPE_WORKSPACES_READ,
-                state(self.owner.is_some(), &workspaces_errors),
+                state(workspaces_succeeded, &workspaces_errors),
             ),
             (
                 SCOPE_AUDIT_LOGS_READ,
-                state(audit_attempted, &[self.workspace_audit_logs_error]),
+                state(audit_succeeded, &[self.workspace_audit_logs_error]),
             ),
             (
                 SCOPE_ORG_AUDIT_KEY,
-                state(org_audit_attempted, &[self.org_audit_logs_error]),
+                state(org_audit_succeeded, &[self.org_audit_logs_error]),
             ),
             (
                 SCOPE_SERVICES_READ,
-                state(
-                    self.owner.is_some() && self.services_error.is_none(),
-                    &services_errors,
-                ),
+                state(services_succeeded, &services_errors),
             ),
             (
                 SCOPE_POSTGRES_READ,
@@ -1360,21 +1494,12 @@ pub enum RuleOutcome {
 }
 
 impl RuleOutcome {
-    pub fn from_contract(outcome: ContractOutcome) -> Self {
+    pub(crate) fn from_contract(outcome: ContractOutcome) -> Self {
         match outcome {
             ContractOutcome::Passed => Self::Passed,
             ContractOutcome::Failed => Self::Failed,
             ContractOutcome::InsufficientEvidence => Self::InsufficientEvidence,
             ContractOutcome::NotApplicable => Self::NotApplicable,
-        }
-    }
-
-    pub fn contract(self) -> ContractOutcome {
-        match self {
-            Self::Passed => ContractOutcome::Passed,
-            Self::Failed => ContractOutcome::Failed,
-            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
-            Self::NotApplicable => ContractOutcome::NotApplicable,
         }
     }
 }
@@ -1404,7 +1529,7 @@ pub struct Receipt {
 
 impl Receipt {
     /// Builds a receipt by evaluating all 29 Render rules deterministically from `inputs`.
-    pub fn new(inputs: Inputs) -> Self {
+    pub(crate) fn new(inputs: Inputs) -> Self {
         let observed_at = inputs.observed_at;
         let checks = evaluate_all(&inputs, observed_at, observed_at);
         let assessments = checks
@@ -1432,7 +1557,7 @@ impl Receipt {
 }
 
 /// Evaluates all 29 Render compliance rules deterministically over `inputs`.
-pub fn evaluate_all(
+pub(crate) fn evaluate_all(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,

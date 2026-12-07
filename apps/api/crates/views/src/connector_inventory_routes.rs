@@ -126,8 +126,34 @@ async fn github_selection(
     )
 }
 
+/// The stored target ID of a workspace-connected platform connector, or `None` before `/connect`
+/// or after disconnect.
+async fn connected_target(
+    database: &mut PgConnection,
+    provider: Provider,
+    workspace: &str,
+) -> Result<Option<String>, ApiFailure> {
+    let sql = match provider {
+        Provider::Heroku => "SELECT target_id FROM heroku_connections WHERE workspace_id = $1",
+        Provider::Render => "SELECT target_id FROM render_connections WHERE workspace_id = $1",
+        Provider::Digitalocean => {
+            "SELECT target_id FROM digitalocean_connections WHERE workspace_id = $1"
+        }
+        Provider::MongodbAtlas => {
+            "SELECT target_id FROM mongodb_atlas_connections WHERE workspace_id = $1"
+        }
+        _ => return Ok(None),
+    };
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .fetch_optional(database)
+        .await
+        .map_err(access::unavailable)
+}
+
 #[allow(clippy::too_many_arguments)]
-fn bootstraps(
+async fn bootstraps(
+    database: &mut PgConnection,
     state: &AppState,
     google: &GoogleConfig,
     azure: &AzureConfig,
@@ -141,7 +167,7 @@ fn bootstraps(
     mongodb_atlas: &MongodbAtlasConfig,
     workspace: &str,
     github_selected: Vec<String>,
-) -> Vec<Bootstrap> {
+) -> Result<Vec<Bootstrap>, ApiFailure> {
     let mut items = Vec::new();
     if let Some(connection) = github_connection(state, workspace) {
         items.push(github::bootstrap(connection, github_selected));
@@ -159,6 +185,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = azure::routes::configured_for(azure.clone(), workspace) {
@@ -177,6 +204,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(Extension(config)) = aws.as_ref()
@@ -193,6 +221,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = entra::routes::configured_for(entra.clone(), workspace) {
@@ -210,6 +239,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = okta_connector::routes::configured_for(okta, workspace) {
@@ -222,6 +252,7 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     // The token reads one Rippling company, which no setting names: the resource is the target
@@ -236,14 +267,17 @@ fn bootstraps(
             collected: None,
             rotatable: false,
             secret_problem: None,
+            has_connection: true,
         });
     }
     if let Some(config) = heroku_connector::routes::configured_for(heroku, workspace) {
+        let target = connected_target(database, Provider::Heroku, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::Heroku,
-            resources: vec![heroku_connector::rules::TARGET_DEFAULT.to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::setting(&config.secret_reference_label()),
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -251,11 +285,13 @@ fn bootstraps(
         });
     }
     if let Some(config) = render_connector::routes::configured_for(render, workspace) {
+        let target = connected_target(database, Provider::Render, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::Render,
-            resources: vec![render_connector::rules::TARGET_DEFAULT.to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::setting(&config.secret_reference_label()),
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -263,11 +299,13 @@ fn bootstraps(
         });
     }
     if let Some(config) = digitalocean_connector::routes::configured_for(digitalocean, workspace) {
+        let target = connected_target(database, Provider::Digitalocean, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::Digitalocean,
-            resources: vec![digitalocean_connector::rules::TARGET_DEFAULT.to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::setting(&config.secret_reference_label()),
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -276,18 +314,20 @@ fn bootstraps(
     }
     if let Some(config) = mongodb_atlas_connector::routes::configured_for(mongodb_atlas, workspace)
     {
+        let target = connected_target(database, Provider::MongodbAtlas, workspace).await?;
         items.push(Bootstrap {
             provider: Provider::MongodbAtlas,
-            resources: vec![mongodb_atlas_connector::rules::TARGET_DEFAULT.to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::setting(&config.secret_reference_label()),
+            has_connection: target.is_some(),
+            selected_by_id: target.is_some(),
+            resources: target.into_iter().collect(),
+            secret: config.secret_reference(),
             runtime_changes: false,
             collected: None,
             rotatable: false,
             secret_problem: None,
         });
     }
-    items
+    Ok(items)
 }
 
 fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
@@ -330,6 +370,7 @@ async fn bootstrap_for(
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
+        database,
         state,
         google,
         azure,
@@ -344,6 +385,7 @@ async fn bootstrap_for(
         workspace,
         selected,
     )
+    .await?
     .into_iter()
     .find(|item| item.provider == provider)
     .ok_or_else(not_found)
@@ -421,6 +463,7 @@ pub async fn list(
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
     for bootstrap in bootstraps(
+        &mut tx,
         &state,
         &google,
         &azure,
@@ -434,7 +477,9 @@ pub async fn list(
         &mongodb_atlas,
         &member.workspace_id,
         selected,
-    ) {
+    )
+    .await?
+    {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
             .map_err(access::unavailable)?;
@@ -881,7 +926,7 @@ async fn set_connected(
     {
         return Err(not_found());
     }
-    let bootstrap = bootstrap_for(
+    let mut bootstrap = bootstrap_for(
         &mut tx,
         &state,
         &google,
@@ -898,35 +943,133 @@ async fn set_connected(
         provider,
     )
     .await?;
-    let row = store::lock(
-        &mut tx,
-        &member.workspace_id,
-        bootstrap.provider,
-        &bootstrap.resources,
-        &member.member_id,
-    )
-    .await
-    .map_err(access::unavailable)?;
-    if let Some((_, ending)) = &ending {
-        google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+    if !connected
+        && matches!(
+            provider,
+            Provider::Heroku
+                | Provider::Render
+                | Provider::Digitalocean
+                | Provider::MongodbAtlas
+        )
+    {
+        match provider {
+            Provider::Heroku => {
+                heroku_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(access::unavailable)?;
+            }
+            Provider::Render => {
+                render_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(access::unavailable)?;
+            }
+            Provider::Digitalocean => {
+                digitalocean_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(access::unavailable)?;
+            }
+            Provider::MongodbAtlas => {
+                mongodb_atlas_connector::disconnect_from_inventory(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                )
+                .await
+                .map_err(access::unavailable)?;
+            }
+            _ => unreachable!(),
+        }
+        bootstrap.has_connection = false;
+        bootstrap.selected_by_id = false;
+        bootstrap.resources.clear();
+    } else if connected
+        && matches!(
+            provider,
+            Provider::Heroku
+                | Provider::Render
+                | Provider::Digitalocean
+                | Provider::MongodbAtlas
+        )
+    {
+        if let Some(existing) = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
+            .await
+            .map_err(access::unavailable)?
+        {
+            let lock_resources = if bootstrap.resources.is_empty() {
+                existing.resources.clone()
+            } else {
+                bootstrap.resources.clone()
+            };
+            let row = store::lock(
+                &mut tx,
+                &member.workspace_id,
+                bootstrap.provider,
+                &lock_resources,
+                &member.member_id,
+            )
             .await
             .map_err(access::unavailable)?;
-    } else if row.disconnected_at.is_none() != connected {
-        store::set_connected(
+            if row.disconnected_at.is_some() {
+                store::set_connected(
+                    &mut tx,
+                    &member.workspace_id,
+                    bootstrap.provider,
+                    true,
+                    &member.member_id,
+                )
+                .await
+                .map_err(access::unavailable)?;
+                event(&mut tx, &member, RECONNECTED).await?;
+            }
+        }
+    } else {
+        let row = store::lock(
             &mut tx,
             &member.workspace_id,
             bootstrap.provider,
-            connected,
+            &bootstrap.resources,
             &member.member_id,
         )
         .await
         .map_err(access::unavailable)?;
-        event(
-            &mut tx,
-            &member,
-            if connected { RECONNECTED } else { DISCONNECTED },
-        )
-        .await?;
+        if let Some((_, ending)) = &ending {
+            google_routes::screen::forget(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                ending,
+            )
+            .await
+            .map_err(access::unavailable)?;
+        } else if row.disconnected_at.is_none() != connected {
+            store::set_connected(
+                &mut tx,
+                &member.workspace_id,
+                bootstrap.provider,
+                connected,
+                &member.member_id,
+            )
+            .await
+            .map_err(access::unavailable)?;
+            event(
+                &mut tx,
+                &member,
+                if connected { RECONNECTED } else { DISCONNECTED },
+            )
+            .await?;
+        }
     }
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
@@ -973,7 +1116,7 @@ async fn entra_next_run(
     tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, heroku, render, digitalocean or mongodb_atlas")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is also deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)

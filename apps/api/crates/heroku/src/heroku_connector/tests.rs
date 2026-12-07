@@ -1,4 +1,4 @@
-//! Comprehensive unit and fake-HTTP tests for the Heroku read-only connector (IAN-396).
+//! Comprehensive unit and fake-HTTP tests for the Heroku read-only connector.
 
 use std::{
     collections::BTreeSet,
@@ -35,15 +35,20 @@ use super::{
         STALE_TEAM_INVITATIONS, TEAM_ADDON_CONTROLS_ENFORCED, TEAM_APPS_LOCKED,
         TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, evaluate_all,
     },
+    store::Plan,
     test_support::{
         DRAIN_SECRET, FakeHeroku, OAUTH_LIST_SECRET, Page, TELEMETRY_HEADER_SECRET, TOKEN,
         northwind_hr_roster, northwind_parameters, northwind_passing_inputs,
-        personal_account_inputs, sample_pem_certificate,
+        personal_account_inputs, sample_pem_certificate, write_token_file,
     },
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, Provider, portable},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Outcome, Provider,
+        health::HealthState, portable,
+    },
+    connector_inventory::SecretReference,
     hr_roster::{Person, Roster, Status},
     server_secret::EncryptionSecret,
 };
@@ -109,7 +114,7 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
             );
         }
     }
-    // Excluded by Product Owner rule (requires read-protected plaintext secret access).
+    // Runtime config-var inspection is excluded because it requires `read-protected` secret access.
     assert!(!ids.contains("heroku-config-vars-no-insecure-runtime-flags"));
     // Strictly read-only scopes listed.
     assert!(SCOPE_PURPOSES.iter().any(|(scope, _)| *scope == "identity"));
@@ -123,7 +128,7 @@ fn catalog_and_rules_ship_exact_28_readonly_rules() {
 }
 
 #[test]
-fn config_loading_enforces_private_mode_oidc_and_encryption_secret() {
+fn config_loading_enforces_private_mode_oidc_encryption_secret_and_token_file() {
     let private_policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let secret = || Ok(Some(EncryptionSecret::from_bytes(&[9; 32])));
@@ -136,8 +141,13 @@ fn config_loading_enforces_private_mode_oidc_and_encryption_secret() {
             .is_none()
     );
 
+    let dir = tempfile::tempdir().unwrap();
+    let valid_path = write_token_file(dir.path(), &format!("{TOKEN}\n"));
+    let valid_path_str = valid_path.display().to_string();
+
     let valid_env = |key: &str| match key {
         "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(valid_path_str.clone()),
         _ => None,
     };
 
@@ -150,36 +160,82 @@ fn config_loading_enforces_private_mode_oidc_and_encryption_secret() {
     // Demo workspace refused.
     let demo_ws = |key: &str| match key {
         "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("demo".to_owned()),
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(valid_path_str.clone()),
         _ => None,
     };
     assert!(Config::load_with(&private_policy, true, &demo_ws, secret).is_err());
 
-    // Valid without token file.
+    // Missing token file env var when workspace is set -> refused naming the setting.
+    let no_token_env = |key: &str| match key {
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
+        _ => None,
+    };
+    let err = Config::load_with(&private_policy, true, &no_token_env, secret).unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("OPEN_COMPLIANCE_HEROKU_TOKEN_FILE"),
+        "unexpected error: {err}"
+    );
+
+    // Token file set without workspace -> refused naming workspace.
+    let no_ws_env = |key: &str| match key {
+        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(valid_path_str.clone()),
+        _ => None,
+    };
+    let err = Config::load_with(&private_policy, true, &no_ws_env, secret).unwrap_err();
+    assert!(
+        err.to_string()
+            .starts_with("OPEN_COMPLIANCE_HEROKU_WORKSPACE"),
+        "unexpected error: {err}"
+    );
+
+    // Missing path, directory, empty file, NUL byte, malformed token, and non-regular file refused.
+    let missing_path = dir.path().join("does-not-exist").display().to_string();
+    let dir_path = dir.path().display().to_string();
+    let empty_path = dir.path().join("empty-token");
+    std::fs::write(&empty_path, "   \r\n").unwrap();
+    let nul_path = dir.path().join("nul-token");
+    std::fs::write(&nul_path, b"HRKU-abc\0def").unwrap();
+    let bad_token_path = dir.path().join("bad-token");
+    std::fs::write(&bad_token_path, "has whitespace inside").unwrap();
+
+    let mut bad_paths = vec![
+        missing_path,
+        dir_path,
+        empty_path.display().to_string(),
+        nul_path.display().to_string(),
+        bad_token_path.display().to_string(),
+    ];
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let link_path = dir.path().join("token-symlink");
+        symlink(&valid_path, &link_path).unwrap();
+        bad_paths.push(link_path.display().to_string());
+        if std::path::Path::new("/dev/null").exists() {
+            bad_paths.push("/dev/null".to_owned());
+        }
+    }
+    for bad in bad_paths {
+        let env = |key: &str| match key {
+            "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(bad.clone()),
+            _ => None,
+        };
+        let err = Config::load_with(&private_policy, true, &env, secret).unwrap_err();
+        assert!(
+            err.to_string()
+                .starts_with("OPEN_COMPLIANCE_HEROKU_TOKEN_FILE"),
+            "unexpected error for {bad}: {err}"
+        );
+    }
+
+    // Valid configuration succeeds and exposes file SecretReference.
     let cfg = Config::load_with(&private_policy, true, &valid_env, secret)
         .unwrap()
         .unwrap();
     assert_eq!(cfg.workspace(), "northwind");
-    assert!(!cfg.has_token_file());
-    assert_eq!(
-        cfg.secret_reference_label(),
-        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"
-    );
-
-    // Valid with token file.
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("heroku-token");
-    std::fs::write(&path, format!("{TOKEN}\n")).unwrap();
-    let path_str = path.display().to_string();
-    let with_file = |key: &str| match key {
-        "OPEN_COMPLIANCE_HEROKU_WORKSPACE" => Some("northwind".to_owned()),
-        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE" => Some(path_str.clone()),
-        _ => None,
-    };
-    let cfg_file = Config::load_with(&private_policy, true, &with_file, secret)
-        .unwrap()
-        .unwrap();
-    assert!(cfg_file.has_token_file());
-    assert_eq!(cfg_file.secret_reference_label(), path_str);
+    assert_eq!(cfg.secret_reference(), SecretReference::file(valid_path_str));
 }
 
 #[test]
@@ -1255,7 +1311,7 @@ fn rule_26_27_28_stacks_log_drains_and_addon_controls() {
     // Rule 27 Insufficient: Shield Private Space Cedar app with zero app-level drains
     let mut shield_app = northwind_passing_inputs(now);
     shield_app.apps[0].space.as_mut().unwrap().shield = Some(true);
-    shield_app.spaces[0].shield = true;
+    shield_app.spaces[0].shield = Some(true);
     shield_app
         .app_log_drains
         .insert("app-prod-1".to_owned(), vec![]);
@@ -1663,6 +1719,11 @@ async fn minimal_viewer_preset_records_insufficient_evidence_never_failed_on_403
     .await;
 
     assert!(collected.failure.is_none());
+    assert!(
+        collected.complete,
+        "documented minimal Team viewer + Enterprise view preset must stay complete"
+    );
+    assert_eq!(collected.health.state, HealthState::Verified);
     for result in &collected.results {
         assert_ne!(
             result.outcome(),
@@ -1689,4 +1750,977 @@ async fn minimal_viewer_preset_records_insufficient_evidence_never_failed_on_403
         );
     }
     assert_portable_replay(&collected.results);
+}
+
+// ============================================================================
+// 5. Bounds, Vendor Schemas, 3VL, Export Trimming, Transport & Security Tests
+// ============================================================================
+
+#[tokio::test]
+async fn probe_live_reports_verified_refused_unreadable_and_unreachable() {
+    let fake = FakeHeroku::start_northwind().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = write_token_file(dir.path(), TOKEN);
+
+    let cfg = Config::fixture("northwind", fake.origin.clone(), token_path.clone());
+    assert_eq!(cfg.probe_live().await, LiveProbeOutcome::Verified);
+
+    // 500 -> Unreachable.
+    fake.set(
+        "/account",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "boom",
+        )],
+    );
+    assert_eq!(cfg.probe_live().await, LiveProbeOutcome::Unreachable);
+
+    // 401 -> CredentialRefused.
+    fake.revoke();
+    assert_eq!(cfg.probe_live().await, LiveProbeOutcome::CredentialRefused);
+
+    // Missing file -> CredentialUnreadable.
+    let missing_cfg = Config::fixture(
+        "northwind",
+        fake.origin.clone(),
+        dir.path().join("missing-token"),
+    );
+    assert_eq!(
+        missing_cfg.probe_live().await,
+        LiveProbeOutcome::CredentialUnreadable
+    );
+}
+
+#[test]
+fn parameters_validate_bounds_and_u32_max_replay_never_panics_or_ooms() {
+    let now = Utc::now();
+    assert!(northwind_parameters().validate(now).is_ok());
+
+    let cases: Vec<(Parameters, &str)> = vec![
+        (
+            Parameters {
+                min_ipv4_prefix_length: Some(33),
+                ..Parameters::default()
+            },
+            "invalid_min_ipv4_prefix_length",
+        ),
+        (
+            Parameters {
+                min_ipv4_prefix_length: Some(u8::MAX),
+                ..Parameters::default()
+            },
+            "invalid_min_ipv4_prefix_length",
+        ),
+        (
+            Parameters {
+                min_archive_months: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_min_archive_months",
+        ),
+        (
+            Parameters {
+                leaver_grace_days: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_leaver_grace_days",
+        ),
+        (
+            Parameters {
+                max_pending_invitation_days: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_max_pending_invitation_days",
+        ),
+        (
+            Parameters {
+                max_token_age_days: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_max_token_age_days",
+        ),
+        (
+            Parameters {
+                max_ssh_key_age_days: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_max_ssh_key_age_days",
+        ),
+        (
+            Parameters {
+                min_cert_days_remaining: Some(u32::MAX),
+                ..Parameters::default()
+            },
+            "invalid_min_cert_days_remaining",
+        ),
+        (
+            Parameters {
+                min_team_admins: Some(5),
+                max_team_admins: Some(2),
+                ..Parameters::default()
+            },
+            "invalid_team_admin_bounds",
+        ),
+        (
+            Parameters {
+                min_enterprise_managers: Some(4),
+                max_enterprise_managers: Some(1),
+                ..Parameters::default()
+            },
+            "invalid_enterprise_manager_bounds",
+        ),
+    ];
+    for (params, expected_err) in cases {
+        assert_eq!(params.validate(now), Err(expected_err));
+    }
+
+    // Admin/manager bounds accept u32::MAX when min <= max (no arbitrary cap).
+    let huge_counts = Parameters {
+        min_team_admins: Some(1),
+        max_team_admins: Some(u32::MAX),
+        min_enterprise_managers: Some(1),
+        max_enterprise_managers: Some(u32::MAX),
+        ..Parameters::default()
+    };
+    assert!(huge_counts.validate(now).is_ok());
+
+    // Offline evaluation & replay with u32::MAX on every numeric parameter never panics or OOMs.
+    let mut extreme = northwind_passing_inputs(now);
+    extreme.parameters.min_archive_months = Some(u32::MAX);
+    extreme.parameters.leaver_grace_days = Some(u32::MAX);
+    extreme.parameters.max_pending_invitation_days = Some(u32::MAX);
+    extreme.parameters.max_token_age_days = Some(u32::MAX);
+    extreme.parameters.max_ssh_key_age_days = Some(u32::MAX);
+    extreme.parameters.min_cert_days_remaining = Some(u32::MAX);
+    extreme.parameters.min_ipv4_prefix_length = Some(u8::MAX);
+    extreme.parameters.max_team_admins = Some(u32::MAX);
+    extreme.parameters.max_enterprise_managers = Some(u32::MAX);
+
+    let results = evaluate_all(&extreme, now, now);
+    assert_eq!(results.len(), 28);
+    for rule_id in [
+        LEAVERS_REMOVED.id,
+        ENTERPRISE_AUDIT_ARCHIVES_RETAINED.id,
+        STALE_TEAM_INVITATIONS.id,
+        CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED.id,
+        CONNECTOR_NO_STALE_SSH_KEYS.id,
+        PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.id,
+        SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING.id,
+    ] {
+        let res = find_rule(&results, rule_id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "expected {rule_id} to return InsufficientEvidence on u32::MAX"
+        );
+    }
+    let receipt = Receipt::new(extreme);
+    assert_eq!(receipt.replay(), receipt);
+}
+
+#[tokio::test]
+async fn vendor_schema_allowed_addon_services_archives_and_nullable_arrays_decode() {
+    let fake = FakeHeroku::start_northwind().await;
+    let now = Utc::now();
+
+    // Null JSON arrays across documented nullable fields decode to empty Vec cleanly.
+    fake.set(
+        "/apps/app-prod-1/sni-endpoints",
+        vec![Page::ok(json!([{
+            "id": "sni-null",
+            "name": "sni-null-domains",
+            "domains": null,
+            "ssl_cert": {
+                "id": "cert-null",
+                "ca_signed?": true,
+                "self_signed?": false,
+                "cert_domains": null,
+                "starts_at": (now - ChronoDuration::days(10)).to_rfc3339(),
+                "expires_at": (now + ChronoDuration::days(80)).to_rfc3339()
+            }
+        }]))],
+    );
+    fake.set(
+        "/apps/app-prod-1/addons",
+        vec![Page::ok(json!([{
+            "id": "add-pg-1",
+            "name": "postgresql-private-1",
+            "addon_service": {"id": "svc-pg", "name": "heroku-postgresql"},
+            "plan": {"id": "plan-pg", "name": "heroku-postgresql:private-0"},
+            "state": "provisioned",
+            "app": {"id": "app-prod-1", "name": "nw-prod-api"},
+            "config_vars": null
+        }]))],
+    );
+    fake.set(
+        "/enterprise-accounts",
+        vec![Page::ok(json!([{
+            "id": "ent-nw-1",
+            "name": "northwind-enterprise",
+            "permissions": null,
+            "required_email_domains": null
+        }]))],
+    );
+    fake.set(
+        "/oauth/authorizations",
+        vec![Page::ok(json!([{
+            "id": "oauth-null",
+            "scope": null,
+            "created_at": (now - ChronoDuration::days(5)).to_rfc3339()
+        }]))],
+    );
+
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    let allowed = heroku
+        .team_allowed_addon_services(&token, "northwind-prod", deadline)
+        .await;
+    assert_eq!(allowed.error, None);
+    assert_eq!(allowed.items.len(), 2);
+    assert_eq!(allowed.items[0].id, "svc-pg");
+    assert_eq!(allowed.items[0].name, "heroku-postgresql");
+
+    let archives = heroku
+        .enterprise_account_archives(&token, "ent-nw-1", deadline)
+        .await;
+    assert_eq!(archives.error, None);
+    assert_eq!(archives.items.len(), 4);
+    assert_eq!(
+        archives.items[0].id,
+        format!("{:04}-{:02}", archives.items[0].year, archives.items[0].month)
+    );
+
+    let snis = heroku.app_sni_endpoints(&token, "app-prod-1", deadline).await;
+    assert_eq!(snis.error, None);
+    assert!(snis.items[0].domains.is_empty());
+    assert!(snis.items[0].ssl_cert.as_ref().unwrap().cert_domains.is_empty());
+
+    let addons = heroku.app_addons(&token, "app-prod-1", deadline).await;
+    assert_eq!(addons.error, None);
+    assert!(addons.items[0].config_vars.is_empty());
+
+    let ents = heroku.enterprise_accounts(&token, deadline).await;
+    assert_eq!(ents.error, None);
+    assert!(ents.items[0].permissions.is_empty());
+    assert!(ents.items[0].required_email_domains.is_empty());
+
+    let oauth = heroku.oauth_authorizations(&token, deadline).await;
+    assert_eq!(oauth.error, None);
+    assert!(oauth.items[0].scope.is_empty());
+
+    // Required top-level list wrapper: 200 with `{}` or `null` MUST return InvalidResponse.
+    fake.set("/apps", vec![Page::raw(StatusCode::OK, "{}")]);
+    assert_eq!(
+        heroku.apps(&token, deadline).await.error,
+        Some(SourceError::InvalidResponse)
+    );
+    fake.set("/teams", vec![Page::raw(StatusCode::OK, "null")]);
+    assert_eq!(
+        heroku.teams(&token, deadline).await.error,
+        Some(SourceError::InvalidResponse)
+    );
+}
+
+#[test]
+fn large_population_observations_bound_within_portable_max_bytes_with_failures_first() {
+    let now = Utc::now();
+    let mut inputs = northwind_passing_inputs(now);
+    let members = inputs.team_members.get_mut("team-nw-1").unwrap();
+    for i in 0..600 {
+        members.push(TeamMember {
+            id: format!("tm-fail-{i:04}"),
+            user_id: Some(format!("usr-fail-{i:04}")),
+            email: format!("user-noncompliant-{i:04}@northwind.example"),
+            member_role: Some("member".to_owned()),
+            two_factor_authentication: Some(false),
+            federated: Some(false),
+            identity_provider: None,
+        });
+    }
+    let res = eval_one(&inputs, ALL_MEMBERS_MFA_OR_SSO.id);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    let max_ws = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+    assert!(portable::fits(max_ws, &res));
+    let bundle = portable::export(max_ws, &res).expect("large population export must fit");
+    let encoded = serde_json::to_vec(&bundle).unwrap();
+    assert!(
+        encoded.len() <= 65_536,
+        "exported bundle exceeded 64 KiB: {}",
+        encoded.len()
+    );
+    let sha256_prefixed = |bytes: &[u8]| {
+        let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+        let mut out = String::from("sha256:");
+        for byte in digest.as_ref() {
+            use std::fmt::Write as _;
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        out
+    };
+    let expected_digest = sha256_prefixed(&encoded);
+    let verified = portable::verify(&encoded[..], &expected_digest, RULES.iter().copied())
+        .expect("verify bundle");
+    assert_eq!(verified.outcome, Outcome::Failed);
+    let omitted = res
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "observations-not-listed")
+        .expect("expected observations-not-listed row");
+    assert!(omitted.detail.contains("not listed"));
+    assert_eq!(res.observations()[0].key, "summary");
+    assert!(
+        res.observations()[1].key.starts_with("fail-"),
+        "failing observations must appear first"
+    );
+
+    // Tampering with exported bundle JSON must be caught by portable::verify and Bundle::replay.
+    let mut tampered_bundle = bundle;
+    tampered_bundle.record["outcome"] = json!("passed");
+    assert!(tampered_bundle.replay(RULES.iter().copied()).is_err());
+    let tampered_bytes = serde_json::to_vec(&tampered_bundle).unwrap();
+    let tampered_digest = sha256_prefixed(&tampered_bytes);
+    assert!(
+        portable::verify(&tampered_bytes[..], &expected_digest, RULES.iter().copied()).is_err()
+    );
+    assert!(
+        portable::verify(&tampered_bytes[..], &tampered_digest, RULES.iter().copied()).is_err()
+    );
+
+    // Tampering with stored Receipt assessment must be caught by Receipt::replay.
+    let mut receipt = Receipt::new(inputs);
+    let target = receipt
+        .assessments
+        .iter_mut()
+        .find(|item| item.rule_id == ALL_MEMBERS_MFA_OR_SSO.id)
+        .expect("missing assessment");
+    assert_eq!(target.outcome, super::rules::RuleOutcome::Failed);
+    target.outcome = super::rules::RuleOutcome::Passed;
+    assert_ne!(receipt.replay(), receipt);
+}
+
+#[tokio::test]
+async fn absent_hr_roster_stays_complete_while_core_403_degrades_health() {
+    let fake = FakeHeroku::start_northwind().await;
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    // Absent HR roster must not fail complete or degrade connection health.
+    let no_hr = collect_with_token(
+        &heroku,
+        "acc-northwind-1",
+        "Northwind",
+        northwind_parameters(),
+        None,
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert!(no_hr.complete);
+    assert_eq!(no_hr.health.state, HealthState::Verified);
+    let leavers = find_rule(&no_hr.results, LEAVERS_REMOVED.id);
+    assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        leavers
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // Core endpoint 403 (/teams) MUST mark complete = false and Degraded(MissingPermission).
+    fake.set(
+        "/teams",
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Missing core read scope",
+        )],
+    );
+    let core_403 = collect_with_token(
+        &heroku,
+        "acc-northwind-1",
+        "Northwind",
+        northwind_parameters(),
+        Some(northwind_hr_roster(Utc::now())),
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert!(!core_403.complete);
+    assert_eq!(core_403.health.state, HealthState::Degraded);
+    assert_eq!(core_403.health.reason, Some(CoverageReason::MissingPermission));
+}
+
+#[tokio::test]
+async fn collection_union_enriched_fir_enterprise_teams_error_and_plan_inference() {
+    let fake = FakeHeroku::start_northwind().await;
+    let now = Utc::now();
+
+    // 1. Active team app absent from GET /apps whose Fir generation comes only from GET /spaces.
+    fake.set(
+        "/apps",
+        vec![Page::ok(json!([{
+            "id": "app-prod-1",
+            "name": "nw-prod-api",
+            "team": {"id": "team-nw-1", "name": "northwind-prod"},
+            "space": {"id": "spc-cedar-1", "name": "nw-cedar-space", "shield": false},
+            "generation": {"name": "cedar"},
+            "stack": {"name": "heroku-24"},
+            "build_stack": {"name": "heroku-24"},
+            "acm": true,
+            "internal_routing": false
+        }]))],
+    );
+    fake.set(
+        "/teams/northwind-prod/apps",
+        vec![Page::ok(json!([
+            {
+                "id": "app-prod-1",
+                "name": "nw-prod-api",
+                "locked": true,
+                "internal_routing": false,
+                "space": {"id": "spc-cedar-1", "name": "nw-cedar-space"},
+                "stack": {"name": "heroku-24"},
+                "build_stack": {"name": "heroku-24"}
+            },
+            {
+                "id": "app-fir-only",
+                "name": "nw-fir-prod",
+                "locked": true,
+                "internal_routing": false,
+                "space": {"id": "spc-fir-1", "name": "nw-fir-space"},
+                "stack": {"name": "heroku-24"},
+                "build_stack": {"name": "heroku-24"}
+            }
+        ]))],
+    );
+    fake.set("/teams/apps/app-fir-only/collaborators", vec![Page::ok(json!([]))]);
+    fake.set("/apps/app-fir-only/addons", vec![Page::ok(json!([]))]);
+    fake.set("/apps/app-fir-only/domains", vec![Page::ok(json!([]))]);
+    fake.set("/apps/app-fir-only/sni-endpoints", vec![Page::ok(json!([]))]);
+    fake.set("/apps/app-fir-only/telemetry-drains", vec![Page::ok(json!([]))]);
+
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    let collected = collect_with_token(
+        &heroku,
+        "acc-northwind-1",
+        "Northwind",
+        northwind_parameters(),
+        Some(northwind_hr_roster(now)),
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert!(collected.receipt.inputs.app_telemetry_drains.contains_key("app-fir-only"));
+    assert_eq!(fake.hits("/apps/app-fir-only/log-drains"), 0);
+    assert_eq!(
+        find_rule(&collected.results, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id).outcome(),
+        Outcome::Passed
+    );
+
+    // 2. GET /enterprise-accounts/{id}/teams failure propagates into team rules.
+    fake.set(
+        "/enterprise-accounts/ent-nw-1/teams",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "boom",
+        )],
+    );
+    let ent_err = collect_with_token(
+        &heroku,
+        "acc-northwind-1",
+        "Northwind",
+        northwind_parameters(),
+        Some(northwind_hr_roster(now)),
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert!(ent_err.receipt.inputs.enterprise_teams_errors.contains_key("ent-nw-1"));
+    for rule_id in [
+        ADMINS_MFA_OR_SSO.id,
+        ADMIN_COUNT_BOUNDED.id,
+        TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.id,
+        SSO_CONFIGURED.id,
+        ENTERPRISE_EMAIL_DOMAINS_RESTRICTED.id,
+        TEAM_APPS_LOCKED.id,
+        STALE_TEAM_INVITATIONS.id,
+        TEAM_ADDON_CONTROLS_ENFORCED.id,
+    ] {
+        assert_eq!(
+            find_rule(&ent_err.results, rule_id).outcome(),
+            Outcome::InsufficientEvidence,
+            "expected {rule_id} to degrade on enterprise_teams_errors"
+        );
+    }
+
+    // 3. Transient errors on /enterprise-accounts and /teams never downgrade inferred plan to Personal.
+    let transient_fake = FakeHeroku::start().await;
+    transient_fake.set(
+        "/account",
+        vec![Page::ok(json!({
+            "id": "acc-1",
+            "email": "bot@northwind.example"
+        }))],
+    );
+    transient_fake.set(
+        "/enterprise-accounts",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "down",
+        )],
+    );
+    transient_fake.set(
+        "/teams",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "down",
+        )],
+    );
+    transient_fake.set("/spaces", vec![Page::ok(json!([]))]);
+    transient_fake.set("/stacks", vec![Page::ok(json!([]))]);
+    transient_fake.set("/apps", vec![Page::ok(json!([]))]);
+    transient_fake.set("/oauth/authorizations", vec![Page::ok(json!([]))]);
+    transient_fake.set("/account/keys", vec![Page::ok(json!([]))]);
+    let transient_client = Heroku::new(transient_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let transient_res = collect_with_token(
+        &transient_client,
+        "acc-1",
+        "Northwind",
+        Parameters::default(),
+        None,
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert_eq!(transient_res.inferred_plan, None);
+
+    // Explicit PlanNotIncluded + empty /teams infers Plan::Personal.
+    transient_fake.set(
+        "/enterprise-accounts",
+        vec![Page::status(
+            StatusCode::PAYMENT_REQUIRED,
+            "payment_required",
+            "enterprise required",
+        )],
+    );
+    transient_fake.set("/teams", vec![Page::ok(json!([]))]);
+    let personal_res = collect_with_token(
+        &transient_client,
+        "acc-1",
+        "Northwind",
+        Parameters::default(),
+        None,
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert_eq!(personal_res.inferred_plan, Some(Plan::Personal));
+
+    // 4. Active app missing per-app data (and no error entry) records SourceUnavailable.
+    let mut missing = northwind_passing_inputs(now);
+    missing.app_sni_endpoints.remove("app-prod-1");
+    missing.app_collaborators.remove("app-prod-1");
+    missing.app_telemetry_drains.remove("app-fir-1");
+    missing.space_telemetry_drains.remove("spc-fir-1");
+    for rule_id in [
+        LEAVERS_REMOVED.id,
+        SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING.id,
+        APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id,
+    ] {
+        let res = eval_one(&missing, rule_id);
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert!(
+            res.collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::SourceUnavailable),
+            "{rule_id}"
+        );
+    }
+}
+
+#[test]
+fn rule_defects_teams_error_read_protected_and_events_invalid_response() {
+    let now = Utc::now();
+
+    // Rule 11 folds non-plan teams_error.
+    let mut teams_err = northwind_passing_inputs(now);
+    teams_err.teams.clear();
+    teams_err.teams_error = Some(SourceError::Unavailable);
+    let r11 = eval_one(&teams_err, ENTERPRISE_EMAIL_DOMAINS_RESTRICTED.id);
+    assert_eq!(r11.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        r11.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // Rule 14 flags read-protected scope (grants plaintext access to runtime config vars).
+    let mut read_prot = northwind_passing_inputs(now);
+    read_prot.oauth_authorizations[0].scope = vec!["read-protected".to_owned()];
+    assert_eq!(
+        eval_one(&read_prot, CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Rule 9 maps SourceError::InvalidResponse on /events to SourceUnavailable / InsufficientEvidence.
+    let mut bad_events = northwind_passing_inputs(now);
+    bad_events.enterprise_events.clear();
+    bad_events
+        .enterprise_events_errors
+        .insert("ent-nw-1".to_owned(), SourceError::InvalidResponse);
+    let r9 = eval_one(&bad_events, ENTERPRISE_AUDIT_TRAIL_ACTIVE.id);
+    assert_eq!(r9.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        r9.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+}
+
+#[test]
+fn fail_closed_3vl_and_not_before_enforcement_across_all_affected_rules() {
+    let now = Utc::now();
+
+    // Rule 7: missing IdP cert -> InsufficientEvidence; not_before > finished_at -> Failed.
+    let mut missing_idp_cert = northwind_passing_inputs(now);
+    let idp = &mut missing_idp_cert
+        .team_identity_providers
+        .get_mut("team-nw-1")
+        .unwrap()[0];
+    idp.certificate_not_before = None;
+    idp.certificate_not_after = None;
+    idp.certificate_parse_error = false;
+    assert_eq!(
+        eval_one(&missing_idp_cert, SSO_CONFIGURED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut future_idp_cert = northwind_passing_inputs(now);
+    future_idp_cert
+        .team_identity_providers
+        .get_mut("team-nw-1")
+        .unwrap()[0]
+        .certificate_not_before = Some(now + ChronoDuration::days(2));
+    assert_eq!(
+        eval_one(&future_idp_cert, SSO_CONFIGURED.id).outcome(),
+        Outcome::Failed
+    );
+
+    // Rule 8: member.federated = None -> InsufficientEvidence (never Failed).
+    let mut fed_none = northwind_passing_inputs(now);
+    fed_none.team_members.get_mut("team-nw-1").unwrap()[0].federated = None;
+    assert_eq!(
+        eval_one(&fed_none, MEMBERS_SSO_FEDERATED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Rule 17: space.shield = None with requireShieldSpace = true -> InsufficientEvidence.
+    let mut shield_none = northwind_passing_inputs(now);
+    shield_none.parameters.require_shield_space = Some(true);
+    shield_none.spaces[0].shield = None;
+    shield_none.apps[0].space.as_mut().unwrap().shield = None;
+    let r17 = eval_one(&shield_none, PRODUCTION_APPS_IN_PRIVATE_SPACE.id);
+    assert_eq!(r17.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        r17.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // Rule 18: internal_routing = None in Private Space -> InsufficientEvidence (never Failed).
+    let mut routing_none = northwind_passing_inputs(now);
+    routing_none.apps[1].internal_routing = None;
+    assert_eq!(
+        eval_one(&routing_none, INTERNAL_APPS_USE_INTERNAL_ROUTING.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Rule 19: space.shield = None with requireShieldDataPlans = true and private-* -> InsufficientEvidence.
+    let mut addon_shield_none = northwind_passing_inputs(now);
+    addon_shield_none.parameters.require_shield_data_plans = Some(true);
+    addon_shield_none.spaces[0].shield = None;
+    addon_shield_none.apps[0].space.as_mut().unwrap().shield = None;
+    assert_eq!(
+        eval_one(&addon_shield_none, PRIVATE_SPACE_DATA_ADDONS_ISOLATED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Rule 20: self_signed/ca_signed None -> InsufficientEvidence; starts_at > finished_at -> Failed;
+    // missing app_sni_endpoints entry -> InsufficientEvidence.
+    let mut sni_unknown = northwind_passing_inputs(now);
+    sni_unknown.apps[0].acm = Some(false);
+    let cert = sni_unknown.app_sni_endpoints.get_mut("app-prod-1").unwrap()[0]
+        .ssl_cert
+        .as_mut()
+        .unwrap();
+    cert.self_signed = None;
+    cert.ca_signed = None;
+    assert_eq!(
+        eval_one(&sni_unknown, CUSTOM_DOMAINS_TLS_ACTIVE.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut sni_future = northwind_passing_inputs(now);
+    sni_future.apps[0].acm = Some(false);
+    sni_future.app_sni_endpoints.get_mut("app-prod-1").unwrap()[0]
+        .ssl_cert
+        .as_mut()
+        .unwrap()
+        .starts_at = Some(now + ChronoDuration::days(1));
+    assert_eq!(
+        eval_one(&sni_future, CUSTOM_DOMAINS_TLS_ACTIVE.id).outcome(),
+        Outcome::Failed
+    );
+
+    let mut sni_missing = northwind_passing_inputs(now);
+    sni_missing.apps[0].acm = Some(false);
+    sni_missing.app_sni_endpoints.remove("app-prod-1");
+    let r20 = eval_one(&sni_missing, CUSTOM_DOMAINS_TLS_ACTIVE.id);
+    assert_eq!(r20.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        r20.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // Rules 24 & 25: addon.state = None -> InsufficientEvidence (never fail-open Passed).
+    let mut state_none = northwind_passing_inputs(now);
+    state_none.app_addons.get_mut("app-prod-1").unwrap()[0].state = None;
+    state_none.team_addons.get_mut("team-nw-1").unwrap()[0].state = None;
+    state_none.app_addons.get_mut("app-prod-1").unwrap()[1].state = None;
+    state_none.team_addons.get_mut("team-nw-1").unwrap()[1].state = None;
+    assert_eq!(
+        eval_one(&state_none, POSTGRES_HIGH_AVAILABILITY_TIER.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        eval_one(&state_none, KVS_PERSISTENCE_AND_HA_TIER.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Rule 27: space.shield = None with zero app-level drains -> InsufficientEvidence.
+    let mut drain_shield_none = northwind_passing_inputs(now);
+    drain_shield_none.spaces[0].shield = None;
+    drain_shield_none.apps[0].space.as_mut().unwrap().shield = None;
+    drain_shield_none
+        .app_log_drains
+        .insert("app-prod-1".to_owned(), vec![]);
+    assert_eq!(
+        eval_one(&drain_shield_none, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Rule 28: addons_controls = None -> InsufficientEvidence (never Failed).
+    let mut controls_none = northwind_passing_inputs(now);
+    controls_none
+        .team_preferences
+        .get_mut("team-nw-1")
+        .unwrap()
+        .addons_controls = None;
+    assert_eq!(
+        eval_one(&controls_none, TEAM_ADDON_CONTROLS_ENFORCED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn unknown_and_advanced_postgres_plans_return_insufficient_evidence_naming_plan() {
+    let now = Utc::now();
+    for plan in [
+        "heroku-postgresql:4g-performance",
+        "heroku-postgresql:advanced-1",
+        "heroku-postgresql:future-tier-99",
+    ] {
+        let mut inputs = northwind_passing_inputs(now);
+        inputs.app_addons.get_mut("app-prod-1").unwrap()[0].plan_name = plan.to_owned();
+        inputs.team_addons.get_mut("team-nw-1").unwrap()[0].plan_name = plan.to_owned();
+
+        for rule_id in [
+            PRIVATE_SPACE_DATA_ADDONS_ISOLATED.id,
+            POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE.id,
+            POSTGRES_HIGH_AVAILABILITY_TIER.id,
+        ] {
+            let res = eval_one(&inputs, rule_id);
+            assert_eq!(
+                res.outcome(),
+                Outcome::InsufficientEvidence,
+                "{rule_id} must return InsufficientEvidence for {plan}"
+            );
+            assert!(
+                res.observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains(plan)),
+                "{rule_id} observation must name plan {plan}: {:?}",
+                res.observations()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_timeouts() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    assert!(std::mem::needs_drop::<AccessToken>());
+
+    let fake = FakeHeroku::start_northwind().await;
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    // 1. HTTP 3xx redirect refused by Policy::none() without following Location.
+    fake.set(
+        "/account",
+        vec![Page::redirect(StatusCode::FOUND, "/stacks")],
+    );
+    let stacks_before = fake.hits("/stacks");
+    assert_eq!(
+        heroku.account(&token, deadline).await,
+        Err(SourceError::InvalidResponse)
+    );
+    assert_eq!(fake.hits("/stacks"), stacks_before);
+
+    // 2. Empty, ".", and ".." path segments rejected before any HTTP call.
+    for bad_seg in ["", ".", ".."] {
+        assert_eq!(
+            heroku.team_members(&token, bad_seg, deadline).await.error,
+            Some(SourceError::InvalidResponse)
+        );
+        assert_eq!(
+            heroku
+                .space_inbound_ruleset(&token, bad_seg, deadline)
+                .await,
+            Err(SourceError::InvalidResponse)
+        );
+    }
+
+    // 3. FakeHeroku enforces GET only (405) and ?day=YYYY-MM-DD on /events (400).
+    let raw_http = reqwest::Client::new();
+    let post_resp = raw_http
+        .post(fake.origin.join("account").unwrap())
+        .header("Accept", super::client::HEROKU_ACCEPT)
+        .header("Authorization", format!("Bearer {TOKEN}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(post_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+
+    let bad_events_resp = raw_http
+        .get(
+            fake.origin
+                .join("enterprise-accounts/ent-nw-1/events")
+                .unwrap(),
+        )
+        .header("Accept", super::client::HEROKU_ACCEPT)
+        .header("Authorization", format!("Bearer {TOKEN}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_events_resp.status(), StatusCode::BAD_REQUEST);
+
+    // 4. Page 2+ HTTP 401 preserves SourceError::Authentication (not PaginationGap).
+    fake.set_range(
+        "/stacks",
+        None,
+        vec![Page::partial(
+            json!([{"id": "stk-1", "name": "heroku-24", "state": "public", "default": true}]),
+            "id ]stk-1..; max=1",
+        )],
+    );
+    fake.set_range(
+        "/stacks",
+        Some("id ]stk-1..; max=1"),
+        vec![Page::status(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "revoked mid-pagination",
+        )],
+    );
+    let page2_auth = heroku.stacks(&token, deadline).await;
+    assert_eq!(page2_auth.error, Some(SourceError::Authentication));
+
+    // 5. Stalled 403 body respects deadline timeout_at.
+    let listener_403 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_403 = listener_403.local_addr().unwrap();
+    let srv_403 = tokio::spawn(async move {
+        if let Ok((mut stream, _)) = listener_403.accept().await {
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf).await;
+            let _ = stream
+                .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 100\r\n\r\n")
+                .await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+    let client_403 = Heroku::new(url::Url::parse(&format!("http://{addr_403}")).unwrap())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        client_403.account(&token, short_deadline).await,
+        Err(SourceError::Unavailable)
+    );
+    assert!(started.elapsed() < Duration::from_secs(2));
+    srv_403.abort();
+
+    // 6. Stalled 200 body after a 429 preserves SourceError::RateLimited.
+    let listener_rl = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_rl = listener_rl.local_addr().unwrap();
+    let srv_rl = tokio::spawn(async move {
+        // Request 1: 429 Retry-After: 0
+        if let Ok((mut s1, _)) = listener_rl.accept().await {
+            let mut buf = [0u8; 512];
+            let _ = s1.read(&mut buf).await;
+            let _ = s1
+                .write_all(
+                    b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                )
+                .await;
+        }
+        // Request 2: 200 headers with stalled body
+        if let Ok((mut s2, _)) = listener_rl.accept().await {
+            let mut buf = [0u8; 512];
+            let _ = s2.read(&mut buf).await;
+            let _ = s2
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
+                .await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+    let client_rl = Heroku::new(url::Url::parse(&format!("http://{addr_rl}")).unwrap())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let rl_deadline = tokio::time::Instant::now() + Duration::from_millis(250);
+    assert_eq!(
+        client_rl.account(&token, rl_deadline).await,
+        Err(SourceError::RateLimited)
+    );
+    srv_rl.abort();
 }

@@ -1,22 +1,29 @@
-//! Heroku read-only connector (IAN-396): Platform API v3 integration constrained strictly to
-//! `identity` and `read` OAuth scopes, its 28 compliance rules, database store, scheduled
-//! collector, and operator routes.
+//! Heroku read-only connector: Platform API v3 integration constrained strictly to `identity` and
+//! `read` OAuth scopes, its 28 compliance rules, database store, scheduled collector, and operator
+//! routes.
 
-pub mod client;
+pub(crate) mod client;
 pub mod routes;
 pub mod rules;
-pub mod store;
+pub(crate) mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use ring::aead::LessSafeKey;
 use sqlx::{PgConnection, PgPool};
 use tokio::time::Instant;
+#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 
 use self::{
@@ -28,19 +35,21 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Provider,
+        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as contract_store,
     },
-    connector_inventory::{self, CollectionState},
+    connector_inventory::{
+        self, CollectionState, SecretReference,
+        secret_reference::{ReferenceError, read_path, read_path_blocking},
+    },
     hr_roster,
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_HEROKU_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE";
-const ENCRYPTION_SECRET_LABEL: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 const SETTINGS: [&str; 2] = [WORKSPACE, TOKEN_FILE];
 
 /// Activity event kinds allowed by `access_events_kind_check` in `0157_platform_connectors_b.sql`.
@@ -50,7 +59,7 @@ pub(crate) const EVENT_COLLECTED: &str = "heroku_collected";
 pub(crate) const EVENT_SCHEDULE_CONFIGURED: &str = "heroku_schedule_configured";
 
 /// Derived AES-256-GCM key protecting Heroku OAuth tokens at rest. Its bytes never print.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -66,15 +75,25 @@ fn token_aad(workspace: &str, target_id: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::HerokuToken))
     }
 
-    pub fn seal(&self, workspace: &str, target_id: &str, token: &AccessToken) -> Option<Vec<u8>> {
+    pub(crate) fn seal(
+        &self,
+        workspace: &str,
+        target_id: &str,
+        token: &AccessToken,
+    ) -> Option<Vec<u8>> {
         server_secret::seal(&self.0, &token_aad(workspace, target_id), token.sealable()).ok()
     }
 
-    pub fn open(&self, workspace: &str, target_id: &str, sealed: &[u8]) -> Option<AccessToken> {
+    pub(crate) fn open(
+        &self,
+        workspace: &str,
+        target_id: &str,
+        sealed: &[u8],
+    ) -> Option<AccessToken> {
         server_secret::open(
             &self.0,
             &token_aad(workspace, target_id),
@@ -87,7 +106,7 @@ impl TokenSeal {
 /// Deployment configuration of the Heroku connector for one private workspace.
 pub struct Config {
     workspace: String,
-    token_file: Option<PathBuf>,
+    token_file: PathBuf,
     seal: TokenSeal,
     heroku: Heroku,
 }
@@ -97,18 +116,18 @@ impl fmt::Debug for Config {
         formatter
             .debug_struct("Config")
             .field("workspace", &self.workspace)
-            .field("has_token_file", &self.token_file.is_some())
             .finish_non_exhaustive()
     }
 }
 
-fn invalid_config(reason: &str) -> io::Error {
-    io::Error::other(format!("Invalid Heroku connector configuration: {reason}"))
+fn invalid_setting(key: &str, problem: &str) -> io::Error {
+    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
     /// Reads deployment settings at startup. Returns `Ok(None)` when no Heroku setting is present.
-    /// Refuses public demo mode, missing shared OIDC sign-in, or missing encryption secret.
+    /// Refuses public demo mode, missing shared OIDC sign-in, missing or non-regular token file,
+    /// or missing encryption secret.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::load_with(policy, shared_oidc, &setting, server_secret::configure)
     }
@@ -123,39 +142,48 @@ impl Config {
             return Ok(None);
         }
         if policy.public_demo {
-            return Err(invalid_config(
-                "the public demo cannot hold Heroku credentials",
+            return Err(io::Error::other(
+                "the Heroku connector is unavailable in public demo mode",
             ));
         }
         if !shared_oidc {
-            return Err(invalid_config("shared OIDC sign-in is required"));
-        }
-        let Some(workspace) = lookup(WORKSPACE) else {
-            return Err(invalid_config("set OPEN_COMPLIANCE_HEROKU_WORKSPACE"));
-        };
-        if !crate::valid_id(&workspace) || workspace == access::DEMO_WORKSPACE {
-            return Err(invalid_config(
-                "OPEN_COMPLIANCE_HEROKU_WORKSPACE is not a private workspace",
+            return Err(io::Error::other(
+                "configure shared OIDC sign-in before enabling the Heroku connector",
             ));
         }
-        let token_file = match lookup(TOKEN_FILE) {
-            None => None,
-            Some(path) => {
-                let trimmed = path.trim();
-                if trimmed.is_empty() {
-                    return Err(invalid_config(
-                        "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE must not be empty",
-                    ));
-                }
-                Some(PathBuf::from(trimmed))
-            }
-        };
+        let workspace = lookup(WORKSPACE)
+            .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
+        let token_file = lookup(TOKEN_FILE)
+            .map(|path| path.trim().to_owned())
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                invalid_setting(TOKEN_FILE, "must name the OAuth token file on the server")
+            })?;
+        let raw_token = read_path_blocking(&token_file).map_err(|err| match err {
+            ReferenceError::Unreadable => invalid_setting(TOKEN_FILE, "could not be read"),
+            ReferenceError::Refused => invalid_setting(
+                TOKEN_FILE,
+                "must name a regular file within the size limit",
+            ),
+        })?;
+        if AccessToken::parse_and_wipe(raw_token).is_none() {
+            return Err(invalid_setting(
+                TOKEN_FILE,
+                "does not hold a valid credential",
+            ));
+        }
         let Some(encryption_secret) = secret()? else {
-            return Err(invalid_config(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal Heroku tokens",
+            return Err(invalid_setting(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                "is required to seal Heroku tokens",
             ));
         };
-        let heroku = Heroku::production().map_err(|_| invalid_config("no HTTPS client"))?;
+        let heroku =
+            Heroku::production().map_err(|_| io::Error::other("no HTTPS client for Heroku"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             token_file,
@@ -168,19 +196,32 @@ impl Config {
         &self.workspace
     }
 
-    pub fn secret_reference_label(&self) -> String {
-        self.token_file.as_ref().map_or_else(
-            || ENCRYPTION_SECRET_LABEL.to_owned(),
-            |path| path.display().to_string(),
-        )
+    /// Operator-managed server file holding the Heroku OAuth Bearer token.
+    pub fn secret_reference(&self) -> SecretReference {
+        SecretReference::file(self.token_file.display().to_string())
     }
 
-    pub fn has_token_file(&self) -> bool {
-        self.token_file.is_some()
+    /// Lightweight read-only readiness probe re-reading `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and
+    /// verifying credentials against `GET /account`.
+    pub async fn probe_live(&self) -> LiveProbeOutcome {
+        let Ok(raw) = read_path(&self.token_file).await else {
+            return LiveProbeOutcome::CredentialUnreadable;
+        };
+        let Some(token) = AccessToken::parse_and_wipe(raw) else {
+            return LiveProbeOutcome::CredentialUnreadable;
+        };
+        let probe_deadline = Instant::now() + client::REQUEST_TIMEOUT;
+        match self.heroku.account(&token, probe_deadline).await {
+            Ok(_) => LiveProbeOutcome::Verified,
+            Err(SourceError::Authentication | SourceError::PermissionDenied) => {
+                LiveProbeOutcome::CredentialRefused
+            }
+            Err(_) => LiveProbeOutcome::Unreachable,
+        }
     }
 
-    pub(crate) fn token_file_path(&self) -> Option<&PathBuf> {
-        self.token_file.as_ref()
+    pub(crate) fn token_file_path(&self) -> &Path {
+        &self.token_file
     }
 
     pub(crate) fn seal(&self) -> &TokenSeal {
@@ -192,7 +233,7 @@ impl Config {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture(workspace: &str, origin: Url, token_file: Option<PathBuf>) -> Arc<Self> {
+    pub fn fixture(workspace: &str, origin: Url, token_file: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             token_file,
@@ -203,63 +244,91 @@ impl Config {
 }
 
 /// Deadline for one collection run: bounded by the schedule lease.
-pub fn deadline() -> Instant {
+pub(crate) fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
 /// Output of one read-only collection run before writing to PostgreSQL.
-pub struct Collected {
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub inferred_plan: Option<Plan>,
-    pub refreshed_target_name: Option<String>,
-    pub receipt: Receipt,
-    pub results: Vec<CheckResult>,
-    pub failure: Option<Failure>,
-    pub health: HealthChange,
-    pub complete: bool,
+pub(crate) struct Collected {
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) inferred_plan: Option<Plan>,
+    pub(crate) refreshed_target_name: Option<String>,
+    pub(crate) receipt: Receipt,
+    pub(crate) results: Vec<CheckResult>,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) health: HealthChange,
+    pub(crate) complete: bool,
 }
 
-fn non_plan_errors(inputs: &Inputs) -> Vec<SourceError> {
+/// Errors that indicate degraded collection health or an incomplete run.
+///
+/// Plan gates (`PlanNotIncluded`) are always exempt. Under the documented minimal strictly
+/// read-only preset (Team `viewer` + Enterprise `view` with OAuth scopes `identity` and `read`),
+/// HTTP 403 (`PermissionDenied`) on elevated-role endpoints is expected and recorded per-check on
+/// `connector_check_records.coverage` without degrading overall connection health or failing
+/// `heroku_runs.complete`.
+fn unexpected_run_errors(inputs: &Inputs) -> Vec<SourceError> {
     let mut errors = Vec::new();
-    let mut push = |err: Option<SourceError>| {
+    let mut push_core = |err: Option<SourceError>| {
         if let Some(err) = err
             && err != SourceError::PlanNotIncluded
         {
             errors.push(err);
         }
     };
-    push(inputs.account_error);
-    push(inputs.enterprise_accounts_error);
-    push(inputs.teams_error);
-    push(inputs.apps_error);
-    push(inputs.spaces_error);
-    push(inputs.stacks_error);
-    push(inputs.oauth_authorizations_error);
-    push(inputs.ssh_keys_error);
+    let mut push_optional = |err: Option<SourceError>| {
+        if let Some(err) = err
+            && !matches!(
+                err,
+                SourceError::PlanNotIncluded | SourceError::PermissionDenied
+            )
+        {
+            errors.push(err);
+        }
+    };
+
+    // Core endpoints expected under minimal Team `viewer` + Enterprise `view` + `identity`/`read`.
+    push_core(inputs.account_error);
+    push_core(inputs.enterprise_accounts_error);
+    push_core(inputs.teams_error);
+    push_core(inputs.apps_error);
+    push_core(inputs.spaces_error);
+    push_core(inputs.stacks_error);
     for map in [
         &inputs.enterprise_members_errors,
-        &inputs.enterprise_archives_errors,
-        &inputs.enterprise_events_errors,
         &inputs.team_members_errors,
         &inputs.team_preferences_errors,
         &inputs.team_invitations_errors,
-        &inputs.team_identity_providers_errors,
         &inputs.team_apps_errors,
+        &inputs.app_collaborators_errors,
+        &inputs.app_domains_errors,
+        &inputs.app_features_errors,
+    ] {
+        for &err in map.values() {
+            push_core(Some(err));
+        }
+    }
+
+    // Elevated-role or calling-account endpoints whose 403 is documented under the minimal preset.
+    push_optional(inputs.oauth_authorizations_error);
+    push_optional(inputs.ssh_keys_error);
+    for map in [
+        &inputs.enterprise_teams_errors,
+        &inputs.enterprise_archives_errors,
+        &inputs.enterprise_events_errors,
+        &inputs.team_identity_providers_errors,
         &inputs.team_addons_errors,
         &inputs.team_allowed_addon_services_errors,
-        &inputs.app_collaborators_errors,
         &inputs.app_addons_errors,
-        &inputs.app_domains_errors,
         &inputs.app_sni_endpoints_errors,
-        &inputs.app_features_errors,
         &inputs.app_log_drains_errors,
         &inputs.app_telemetry_drains_errors,
         &inputs.space_inbound_rulesets_errors,
         &inputs.space_telemetry_drains_errors,
     ] {
         for &err in map.values() {
-            push(Some(err));
+            push_optional(Some(err));
         }
     }
     errors
@@ -282,7 +351,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             },
         };
     }
-    let errors = non_plan_errors(inputs);
+    let errors = unexpected_run_errors(inputs);
     if errors.contains(&SourceError::Authentication) {
         return HealthChange {
             state: HealthState::Revoked,
@@ -342,7 +411,7 @@ pub(crate) async fn infer_plan(heroku: &Heroku, token: &AccessToken, deadline: I
 
 /// Collects all read-only Heroku Platform API v3 evidence for a stored connection without holding
 /// any database transaction.
-pub async fn collect_for_stored(
+pub(crate) async fn collect_for_stored(
     config: &Config,
     workspace: &str,
     stored: &StoredConnection,
@@ -366,7 +435,7 @@ pub async fn collect_for_stored(
 
 /// Pure network collection helper taking an opened `Option<&AccessToken>` (testable directly without
 /// PostgreSQL).
-pub async fn collect_with_token(
+pub(crate) async fn collect_with_token(
     heroku: &Heroku,
     target_id: &str,
     target_name: &str,
@@ -474,6 +543,9 @@ pub async fn collect_with_token(
             let ent_teams = heroku
                 .enterprise_account_teams(&ent.id, token, deadline)
                 .await;
+            if let Some(err) = ent_teams.error {
+                inputs.enterprise_teams_errors.insert(ent.id.clone(), err);
+            }
             for team in ent_teams.items {
                 team_map.insert(team.id.clone(), team);
             }
@@ -631,12 +703,9 @@ pub async fn collect_with_token(
     let apps_listing = heroku.apps(token, deadline).await;
     inputs.apps_error = apps_listing.error;
     inputs.apps = apps_listing.items;
-    let active_apps: Vec<_> = inputs
-        .apps
-        .iter()
-        .filter(|app| app.archived_at.is_none())
-        .cloned()
-        .collect();
+    // Collect per-app endpoints across the deduplicated union of active `apps` and `team_apps`
+    // using space-enriched `generation` before distinguishing Fir vs Cedar drains/features.
+    let active_apps = rules::active_apps_enriched(&inputs);
     for app in &active_apps {
         let collabs = if app.team_id.is_some() || app.team_name.is_some() {
             heroku
@@ -710,11 +779,17 @@ pub async fn collect_with_token(
     inputs.ssh_keys_error = keys.error;
     inputs.ssh_keys = keys.items;
 
+    // Infer `Plan::Personal` only when both enterprise and team listings succeeded or returned
+    // `PlanNotIncluded`, avoiding downgrading an established plan on transient errors.
+    let ent_clean = inputs.enterprise_accounts_error.is_none()
+        || inputs.enterprise_accounts_error == Some(SourceError::PlanNotIncluded);
+    let teams_clean = inputs.teams_error.is_none()
+        || inputs.teams_error == Some(SourceError::PlanNotIncluded);
     let inferred_plan = if !inputs.enterprise_accounts.is_empty() {
         Some(Plan::Enterprise)
     } else if !inputs.teams.is_empty() {
         Some(Plan::Teams)
-    } else if inputs.account.is_some() {
+    } else if inputs.account.is_some() && ent_clean && teams_clean {
         Some(Plan::Personal)
     } else {
         None
@@ -734,16 +809,28 @@ fn finalize_collection(
     let finished_at = inputs.observed_at.max(started_at);
     let results = rules::evaluate_all(&inputs, started_at, finished_at);
     let health = compute_health(&inputs, failure);
+    let unexpected = unexpected_run_errors(&inputs);
     let complete = failure.is_none()
-        && non_plan_errors(&inputs).is_empty()
+        && unexpected.is_empty()
         && results.iter().all(|res| {
-            res.collection().coverage.state() == CoverageState::Complete
-                || res.collection().coverage.reasons().iter().all(|r| {
-                    matches!(
-                        r,
-                        CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
-                    )
-                })
+            let coverage = &res.collection().coverage;
+            if coverage.state() == CoverageState::Complete {
+                return true;
+            }
+            // Absent or incomplete external HR roster is outside Heroku collection itself.
+            if res.collection().rule.id == rules::LEAVERS_REMOVED.id
+                && inputs.hr_roster.as_ref().is_none_or(|roster| !roster.complete)
+            {
+                return true;
+            }
+            coverage.reasons().iter().all(|reason| {
+                matches!(
+                    reason,
+                    CoverageReason::OutOfLicence
+                        | CoverageReason::UnconfirmedRoster
+                        | CoverageReason::MissingPermission
+                )
+            })
         });
     let receipt = Receipt::new(inputs);
     Collected {
@@ -852,8 +939,82 @@ pub(crate) async fn persist_run(
     Ok(())
 }
 
+/// Disconnects Heroku inside the caller's open transaction: deletes the sealed token, disables
+/// the schedule, marks the connector inventory disconnected, records `NotConfigured` health, and
+/// emits `heroku_disconnected` once when state changed. Shared by both connector disconnect and
+/// inventory disconnect.
+pub async fn disconnect_from_inventory(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(), sqlx::Error> {
+    let stored = store::read_connection(connection, workspace, true).await?;
+    let deleted = store::delete_connection(connection, workspace).await?;
+    store::disable_schedule(connection, workspace).await?;
+    let existing_inventory =
+        connector_inventory::store::read(connection, workspace, Provider::Heroku).await?;
+    let mut was_connected = false;
+    if stored.is_some() || existing_inventory.is_some() {
+        let bootstrap = match &stored {
+            Some(row) => vec![row.target_id.clone()],
+            None => existing_inventory
+                .as_ref()
+                .map(|row| row.resources.clone())
+                .unwrap_or_default(),
+        };
+        let inventory = connector_inventory::store::lock(
+            connection,
+            workspace,
+            Provider::Heroku,
+            &bootstrap,
+            member_id,
+        )
+        .await?;
+        if stored.is_some() {
+            connector_inventory::store::set_resources(
+                connection,
+                workspace,
+                Provider::Heroku,
+                &bootstrap,
+                member_id,
+            )
+            .await?;
+        }
+        was_connected = inventory.disconnected_at.is_none();
+        if was_connected {
+            connector_inventory::store::set_connected(
+                connection,
+                workspace,
+                Provider::Heroku,
+                false,
+                member_id,
+            )
+            .await?;
+        }
+    }
+    health::record_change(
+        connection,
+        workspace,
+        Provider::Heroku,
+        HealthChange {
+            state: HealthState::NotConfigured,
+            reason: None,
+        },
+    )
+    .await?;
+    if deleted || was_connected {
+        access::event(connection, workspace, member_id, EVENT_DISCONNECTED, None).await?;
+    }
+    Ok(())
+}
+
 /// Runs one scheduled collection cycle if a claim was taken. Always releases the lease.
-async fn run_scheduled_claim(pool: &PgPool, config: &Config, claim: &Claim, deadline: Instant) {
+pub(crate) async fn run_scheduled_claim(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    deadline: Instant,
+) {
     let workspace = config.workspace();
     let result: Result<(), StoreRunError> = async {
         let (stored, hr_roster) = {

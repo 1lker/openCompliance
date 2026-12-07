@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
 
@@ -21,24 +21,38 @@ use super::rules::{
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 /// Default Render Public API origin.
-pub const API_ORIGIN: &str = "https://api.render.com/";
-/// Standard cursor-paged list limit (Render max 100).
+/// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+pub(crate) const API_ORIGIN: &str = "https://api.render.com/";
+/// Standard cursor-paged list limit (Render `limitParam` maximum 100).
+/// Source: https://api-docs.render.com/openapi/render-public-api-1.json
 const DEFAULT_PAGE_LIMIT: usize = 100;
-/// Audit log cursor-paged list limit (Render max 1000).
-const DEFAULT_AUDIT_LOG_PAGE_LIMIT: usize = 1000;
+/// Audit log single-page sample limit (Render `auditLogLimitParam` default 20, max 1000).
+/// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+const DEFAULT_AUDIT_LOG_SAMPLE_LIMIT: usize = 20;
 /// Maximum pages walked on a single listing to guarantee bounded memory and runtime.
 const MAX_PAGES: usize = 100;
 /// Maximum retries on HTTP 429 before stopping as rate limited.
 const MAX_RATE_LIMIT_RETRIES: u32 = 4;
-/// Base backoff when `Retry-After` is zero.
+/// Base backoff when `Retry-After` / `RateLimit-Reset` is absent or zero.
 const DEFAULT_BACKOFF_UNIT: Duration = Duration::from_millis(250);
 /// Longest token accepted by the connector.
 const MAX_TOKEN_LENGTH: usize = 8192;
+/// Minimum value treated as a Unix epoch timestamp (seconds since 1970-01-01) rather than a
+/// relative reset delta when parsing `RateLimit-Reset`.
+/// Source: https://api-docs.render.com/reference/rate-limiting.md and
+/// https://api-docs.render.com/openapi/render-public-api-1.json (`429RateLimit`)
+const EPOCH_TIMESTAMP_THRESHOLD: u64 = 1_000_000_000;
 
 /// A Render workspace-scoped API key or Organization Audit log API key.
-/// Never prints, never formats as Display, and never serializes.
+/// Never prints, never formats as Display, never serializes, and wipes its bytes on Drop.
 #[derive(Clone, PartialEq, Eq)]
-pub struct ApiKey(String);
+pub(crate) struct ApiKey(Vec<u8>);
+
+impl Drop for ApiKey {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
 
 impl fmt::Debug for ApiKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -48,16 +62,16 @@ impl fmt::Debug for ApiKey {
 
 impl ApiKey {
     /// Parses a raw Render API key after trimming surrounding whitespace.
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         let trimmed = value.trim();
         (!trimmed.is_empty()
             && trimmed.len() <= MAX_TOKEN_LENGTH
             && trimmed.bytes().all(|byte| byte.is_ascii_graphic()))
-        .then(|| Self(trimmed.to_owned()))
+        .then(|| Self(trimmed.as_bytes().to_vec()))
     }
 
     pub(crate) fn sealable(&self) -> &[u8] {
-        self.0.as_bytes()
+        &self.0
     }
 
     pub(crate) fn from_opened(plain: &[u8]) -> Option<Self> {
@@ -65,8 +79,12 @@ impl ApiKey {
     }
 
     fn bearer(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut header = header::HeaderValue::from_str(&format!("Bearer {}", self.0))
-            .map_err(|_| SourceError::Authentication)?;
+        let mut raw = Vec::with_capacity(7 + self.0.len());
+        raw.extend_from_slice(b"Bearer ");
+        raw.extend_from_slice(&self.0);
+        let parsed = header::HeaderValue::from_bytes(&raw);
+        raw.fill(0);
+        let mut header = parsed.map_err(|_| SourceError::Authentication)?;
         header.set_sensitive(true);
         Ok(header)
     }
@@ -74,9 +92,9 @@ impl ApiKey {
 
 /// Items read from one Render listing together with the error that stopped it early, if any.
 #[derive(Debug)]
-pub struct Listing<T> {
-    pub items: Vec<T>,
-    pub error: Option<SourceError>,
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) error: Option<SourceError>,
 }
 
 /// Parses a `Retry-After` header (delay-seconds or RFC 9110 HTTP-date).
@@ -87,6 +105,23 @@ pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     }
     let at = http_date(value, now)?;
     Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+/// Parses Render's `RateLimit-Reset` header, accepting either seconds-until-reset (per
+/// `https://api-docs.render.com/openapi/render-public-api-1.json` `429RateLimit`) or UTC epoch
+/// seconds (per `https://api-docs.render.com/reference/rate-limiting.md`).
+pub(crate) fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let raw = value.parse::<u64>().ok()?;
+    if raw >= EPOCH_TIMESTAMP_THRESHOLD {
+        let now_secs = u64::try_from(now.timestamp()).unwrap_or(0);
+        Some(Duration::from_secs(raw.saturating_sub(now_secs)))
+    } else {
+        Some(Duration::from_secs(raw))
+    }
 }
 
 fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
@@ -146,11 +181,11 @@ fn classify_forbidden(body: &[u8]) -> SourceError {
 
 /// Read-only Render Public API v1 HTTP client bound to one origin.
 #[derive(Clone)]
-pub struct Render {
+pub(crate) struct Render {
     http: Client,
     origin: Url,
     page_limit: usize,
-    audit_log_page_limit: usize,
+    audit_log_sample_limit: usize,
     backoff_unit: Duration,
 }
 
@@ -164,7 +199,7 @@ impl fmt::Debug for Render {
 }
 
 impl Render {
-    pub fn new(origin: Url) -> Result<Self, SourceError> {
+    pub(crate) fn new(origin: Url) -> Result<Self, SourceError> {
         let http = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
@@ -176,36 +211,55 @@ impl Render {
             http,
             origin,
             page_limit: DEFAULT_PAGE_LIMIT,
-            audit_log_page_limit: DEFAULT_AUDIT_LOG_PAGE_LIMIT,
+            audit_log_sample_limit: DEFAULT_AUDIT_LOG_SAMPLE_LIMIT,
             backoff_unit: DEFAULT_BACKOFF_UNIT,
         })
     }
 
-    pub fn production() -> Result<Self, SourceError> {
+    pub(crate) fn production() -> Result<Self, SourceError> {
         Self::new(Url::parse(API_ORIGIN).expect("valid Render API origin"))
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_page_limit(mut self, limit: usize) -> Self {
+    pub(crate) fn with_page_limit(mut self, limit: usize) -> Self {
         self.page_limit = limit.max(1);
         self
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+    pub(crate) fn with_audit_log_sample_limit(mut self, limit: usize) -> Self {
+        self.audit_log_sample_limit = limit.max(1);
+        self
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
     }
 
-    fn endpoint(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
+    pub(crate) fn endpoint(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
+        url.set_path("");
+        url.set_query(None);
+        url.set_fragment(None);
         {
             let mut path = url
                 .path_segments_mut()
                 .map_err(|_| SourceError::Unavailable)?;
-            path.pop_if_empty();
             path.push("v1");
             for segment in segments {
+                if segment.is_empty()
+                    || *segment == "."
+                    || *segment == ".."
+                    || segment.contains('/')
+                {
+                    return Err(SourceError::InvalidResponse);
+                }
                 path.push(segment);
             }
         }
@@ -218,7 +272,11 @@ impl Render {
         Ok(url)
     }
 
-    /// Executes one GET request, respecting HTTP 429 `Retry-After` up to `deadline`.
+    /// Executes one GET request, respecting HTTP 429 `Retry-After`, `RateLimit-Reset`
+    /// (delta or UTC epoch seconds), and bounded exponential backoff up to `deadline`.
+    /// Sources:
+    /// - https://api-docs.render.com/openapi/render-public-api-1.json (`429RateLimit`)
+    /// - https://api-docs.render.com/reference/rate-limiting.md
     async fn fetch_raw(
         &self,
         url: Url,
@@ -246,7 +304,9 @@ impl Render {
             if status == StatusCode::OK || (accept_created && status == StatusCode::CREATED) {
                 let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
                     Ok(Ok(bytes)) => bytes.to_vec(),
-                    Ok(Err(_)) | Err(_) => return Err(SourceError::Unavailable),
+                    Ok(Err(_)) => return Err(SourceError::Unavailable),
+                    Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                    Err(_) => return Err(SourceError::Unavailable),
                 };
                 return Ok(Some(bytes));
             }
@@ -254,20 +314,22 @@ impl Render {
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::PlanNotIncluded),
                 StatusCode::FORBIDDEN => {
-                    let body = response
-                        .bytes()
-                        .await
-                        .map(|b| b.to_vec())
-                        .unwrap_or_default();
+                    let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                        Ok(Ok(bytes)) => bytes.to_vec(),
+                        Ok(Err(_)) => Vec::new(),
+                        Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                        Err(_) => return Err(SourceError::Unavailable),
+                    };
                     return Err(classify_forbidden(&body));
                 }
                 StatusCode::NOT_FOUND if allow_not_found => return Ok(None),
                 StatusCode::NOT_FOUND => {
-                    let body = response
-                        .bytes()
-                        .await
-                        .map(|b| b.to_vec())
-                        .unwrap_or_default();
+                    let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                        Ok(Ok(bytes)) => bytes.to_vec(),
+                        Ok(Err(_)) => Vec::new(),
+                        Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                        Err(_) => return Err(SourceError::Unavailable),
+                    };
                     if looks_plan_gated(&body) {
                         return Err(SourceError::PlanNotIncluded);
                     }
@@ -275,19 +337,25 @@ impl Render {
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
-                    let named = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
-                        .ok_or(SourceError::RateLimited)?;
                     if retries >= MAX_RATE_LIMIT_RETRIES {
                         return Err(SourceError::RateLimited);
                     }
-                    let wait = if named.is_zero() {
-                        self.backoff_unit.saturating_mul(1u32 << retries)
-                    } else {
-                        named
+                    let now = Utc::now();
+                    let header_wait = response
+                        .headers()
+                        .get(header::RETRY_AFTER)
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| retry_after(value, now))
+                        .or_else(|| {
+                            response
+                                .headers()
+                                .get("ratelimit-reset")
+                                .and_then(|value| value.to_str().ok())
+                                .and_then(|value| rate_limit_reset(value, now))
+                        });
+                    let wait = match header_wait {
+                        Some(wait) if !wait.is_zero() => wait,
+                        _ => self.backoff_unit.saturating_mul(1u32 << retries),
                     };
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
@@ -544,7 +612,7 @@ impl Render {
         }
     }
 
-    pub async fn owners(&self, token: &ApiKey, deadline: Instant) -> Listing<Owner> {
+    pub(crate) async fn owners(&self, token: &ApiKey, deadline: Instant) -> Listing<Owner> {
         self.list_cursor::<OwnerWithCursor, Owner>(
             &["owners"],
             &[],
@@ -556,7 +624,7 @@ impl Render {
         .await
     }
 
-    pub async fn owner(
+    pub(crate) async fn owner(
         &self,
         token: &ApiKey,
         owner_id: &str,
@@ -569,7 +637,7 @@ impl Render {
     }
 
     /// Unpaged endpoint: `GET /v1/owners/{ownerId}/members`.
-    pub async fn members(
+    pub(crate) async fn members(
         &self,
         token: &ApiKey,
         owner_id: &str,
@@ -596,7 +664,11 @@ impl Render {
         }
     }
 
-    pub async fn workspace_audit_logs(
+    /// Fetches a single newest-first page (`limit=20`, Render's `auditLogLimitParam` default) of
+    /// workspace audit logs to verify active logging inside `[start_time, end_time]` without
+    /// exhausting pagination or receipt storage budgets.
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn workspace_audit_logs(
         &self,
         token: &ApiKey,
         owner_id: &str,
@@ -606,31 +678,38 @@ impl Render {
     ) -> Result<AuditLogWindow, SourceError> {
         let start = start_time.to_rfc3339();
         let end = end_time.to_rfc3339();
-        let listing = self
-            .list_cursor::<AuditLogWithCursor, AuditLogEntry>(
+        let limit = self.audit_log_sample_limit.to_string();
+        let raw_page: Vec<AuditLogWithCursor> = self
+            .fetch_json(
                 &["owners", owner_id, "audit-logs"],
                 &[
                     ("startTime", start.as_str()),
                     ("endTime", end.as_str()),
                     ("direction", "backward"),
+                    ("limit", limit.as_str()),
                 ],
-                self.audit_log_page_limit,
                 token,
+                false,
                 deadline,
-                |wrapped| (wrapped.cursor, wrapped.audit_log.into()),
             )
-            .await;
-        if let Some(error) = listing.error {
-            return Err(error);
-        }
+            .await?;
+        let sampled = raw_page.len() >= self.audit_log_sample_limit;
+        let events: Vec<AuditLogEntry> = raw_page
+            .into_iter()
+            .map(|wrapped| wrapped.audit_log.into())
+            .collect();
         Ok(AuditLogWindow {
             start_time,
             end_time,
-            events: listing.items,
+            events,
+            sampled,
         })
     }
 
-    pub async fn org_audit_logs(
+    /// Fetches a single newest-first page (`limit=20`, Render's `auditLogLimitParam` default) of
+    /// organization audit logs to verify active logging inside `[start_time, end_time]`.
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn org_audit_logs(
         &self,
         org_audit_token: &ApiKey,
         org_id: &str,
@@ -640,31 +719,35 @@ impl Render {
     ) -> Result<AuditLogWindow, SourceError> {
         let start = start_time.to_rfc3339();
         let end = end_time.to_rfc3339();
-        let listing = self
-            .list_cursor::<AuditLogWithCursor, AuditLogEntry>(
+        let limit = self.audit_log_sample_limit.to_string();
+        let raw_page: Vec<AuditLogWithCursor> = self
+            .fetch_json(
                 &["organizations", org_id, "audit-logs"],
                 &[
                     ("startTime", start.as_str()),
                     ("endTime", end.as_str()),
                     ("direction", "backward"),
+                    ("limit", limit.as_str()),
                 ],
-                self.audit_log_page_limit,
                 org_audit_token,
+                false,
                 deadline,
-                |wrapped| (wrapped.cursor, wrapped.audit_log.into()),
             )
-            .await;
-        if let Some(error) = listing.error {
-            return Err(error);
-        }
+            .await?;
+        let sampled = raw_page.len() >= self.audit_log_sample_limit;
+        let events: Vec<AuditLogEntry> = raw_page
+            .into_iter()
+            .map(|wrapped| wrapped.audit_log.into())
+            .collect();
         Ok(AuditLogWindow {
             start_time,
             end_time,
-            events: listing.items,
+            events,
+            sampled,
         })
     }
 
-    pub async fn probe_org_audit_logs(
+    pub(crate) async fn probe_org_audit_logs(
         &self,
         org_audit_token: &ApiKey,
         org_id: &str,
@@ -679,10 +762,17 @@ impl Render {
         Ok(())
     }
 
-    pub async fn projects(&self, token: &ApiKey, deadline: Instant) -> Listing<Project> {
+    /// Lists projects scoped strictly to `owner_id` (`ownerIdParam`).
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn projects(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
+        deadline: Instant,
+    ) -> Listing<Project> {
         self.list_cursor::<ProjectWithCursor, Project>(
             &["projects"],
-            &[],
+            &[("ownerId", owner_id)],
             self.page_limit,
             token,
             deadline,
@@ -691,28 +781,83 @@ impl Render {
         .await
     }
 
-    pub async fn environments(&self, token: &ApiKey, deadline: Instant) -> Listing<Environment> {
-        self.list_cursor::<EnvironmentWithCursor, Environment>(
-            &["environments"],
-            &[],
-            self.page_limit,
-            token,
-            deadline,
-            |wrapped| (wrapped.cursor, wrapped.environment.into()),
-        )
-        .await
-    }
-
-    pub async fn services(
+    /// Lists environments scoped strictly to `owner_id` (`ownerIdParam`) and required `projectId`
+    /// (`projectIdParam`, `style: form, explode: false`, required: true). Skips cleanly when
+    /// `project_ids` is empty and batches by `page_limit` (Render's `limitParam` max 100).
+    /// Sources:
+    /// - https://api-docs.render.com/openapi/render-public-api-1.json
+    /// - https://api-docs.render.com/reference/list-environments.md
+    pub(crate) async fn environments(
         &self,
         token: &ApiKey,
+        owner_id: &str,
+        project_ids: &[String],
+        deadline: Instant,
+    ) -> Listing<Environment> {
+        let mut unique_ids: Vec<&str> = Vec::new();
+        let mut seen_projects = BTreeSet::new();
+        for id in project_ids {
+            let trimmed = id.trim();
+            if !trimmed.is_empty() && seen_projects.insert(trimmed) {
+                unique_ids.push(trimmed);
+            }
+        }
+        if unique_ids.is_empty() {
+            return Listing {
+                items: Vec::new(),
+                error: None,
+            };
+        }
+        let mut items = Vec::new();
+        let mut seen_envs = BTreeSet::new();
+        for (batch_idx, chunk) in unique_ids.chunks(self.page_limit).enumerate() {
+            let project_csv = chunk.join(",");
+            let batch = self
+                .list_cursor::<EnvironmentWithCursor, Environment>(
+                    &["environments"],
+                    &[("ownerId", owner_id), ("projectId", project_csv.as_str())],
+                    self.page_limit,
+                    token,
+                    deadline,
+                    |wrapped| (wrapped.cursor, wrapped.environment.into()),
+                )
+                .await;
+            for env in batch.items {
+                if seen_envs.insert(env.id.clone()) {
+                    items.push(env);
+                }
+            }
+            if let Some(error) = batch.error {
+                let mapped = if batch_idx == 0 {
+                    error
+                } else {
+                    match error {
+                        SourceError::Unavailable => SourceError::PaginationGap,
+                        other => other,
+                    }
+                };
+                return Listing {
+                    items,
+                    error: Some(mapped),
+                };
+            }
+        }
+        Listing { items, error: None }
+    }
+
+    /// Lists services scoped strictly to `owner_id` (`ownerIdParam`).
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn services(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
         include_previews: bool,
         deadline: Instant,
     ) -> Listing<Service> {
         let previews = if include_previews { "true" } else { "false" };
         self.list_cursor::<ServiceWithCursor, Service>(
             &["services"],
-            &[("includePreviews", previews)],
+            &[("ownerId", owner_id), ("includePreviews", previews)],
             self.page_limit,
             token,
             deadline,
@@ -721,7 +866,7 @@ impl Render {
         .await
     }
 
-    pub async fn custom_domains(
+    pub(crate) async fn custom_domains(
         &self,
         token: &ApiKey,
         service_id: &str,
@@ -738,7 +883,7 @@ impl Render {
         .await
     }
 
-    pub async fn service_headers(
+    pub(crate) async fn service_headers(
         &self,
         token: &ApiKey,
         service_id: &str,
@@ -755,10 +900,17 @@ impl Render {
         .await
     }
 
-    pub async fn postgres(&self, token: &ApiKey, deadline: Instant) -> Listing<PostgresInstance> {
+    /// Lists Postgres instances scoped strictly to `owner_id` (`ownerIdParam`).
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn postgres(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
+        deadline: Instant,
+    ) -> Listing<PostgresInstance> {
         self.list_cursor::<PostgresWithCursor, PostgresInstance>(
             &["postgres"],
-            &[("includeReplicas", "true")],
+            &[("ownerId", owner_id), ("includeReplicas", "true")],
             self.page_limit,
             token,
             deadline,
@@ -767,7 +919,7 @@ impl Render {
         .await
     }
 
-    pub async fn postgres_recovery(
+    pub(crate) async fn postgres_recovery(
         &self,
         token: &ApiKey,
         postgres_id: &str,
@@ -787,7 +939,7 @@ impl Render {
 
     /// Calls `GET /v1/postgres/{id}/credentials` (returns metadata only: `username`, `default`,
     /// `createdAt`, `openConnections` — NEVER passwords).
-    pub async fn postgres_credentials(
+    pub(crate) async fn postgres_credentials(
         &self,
         token: &ApiKey,
         postgres_id: &str,
@@ -814,10 +966,17 @@ impl Render {
         }
     }
 
-    pub async fn key_value(&self, token: &ApiKey, deadline: Instant) -> Listing<KeyValueInstance> {
+    /// Lists Key Value instances scoped strictly to `owner_id` (`ownerIdParam`).
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn key_value(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
+        deadline: Instant,
+    ) -> Listing<KeyValueInstance> {
         self.list_cursor::<KeyValueWithCursor, KeyValueInstance>(
             &["key-value"],
-            &[],
+            &[("ownerId", owner_id)],
             self.page_limit,
             token,
             deadline,
@@ -826,10 +985,17 @@ impl Render {
         .await
     }
 
-    pub async fn disks(&self, token: &ApiKey, deadline: Instant) -> Listing<Disk> {
+    /// Lists persistent disks scoped strictly to `owner_id` (`ownerIdParam`).
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn disks(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
+        deadline: Instant,
+    ) -> Listing<Disk> {
         self.list_cursor::<DiskWithCursor, Disk>(
             &["disks"],
-            &[],
+            &[("ownerId", owner_id)],
             self.page_limit,
             token,
             deadline,
@@ -839,7 +1005,8 @@ impl Render {
     }
 
     /// Accepts HTTP 200 OR HTTP 201 per Render OpenAPI quirk on `GET /v1/disks/{diskId}/snapshots`.
-    pub async fn disk_snapshots(
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn disk_snapshots(
         &self,
         token: &ApiKey,
         disk_id: &str,
@@ -866,11 +1033,24 @@ impl Render {
         }
     }
 
-    /// Reads strictly non-secret environment group metadata from `GET /v1/env-groups`
-    /// (handles both unwrapped OpenAPI 200 array and `*WithCursor` wrapped responses).
-    pub async fn env_groups(&self, token: &ApiKey, deadline: Instant) -> Listing<EnvGroup> {
+    /// Reads strictly non-secret environment group metadata from `GET /v1/env-groups` scoped
+    /// strictly to `owner_id` (`ownerIdParam`), handling both unwrapped OpenAPI 200 arrays and
+    /// `*WithCursor` wrapped responses.
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn env_groups(
+        &self,
+        token: &ApiKey,
+        owner_id: &str,
+        deadline: Instant,
+    ) -> Listing<EnvGroup> {
         let raw = self
-            .list_maybe_wrapped::<RawEnvGroup>(&["env-groups"], &[], "envGroup", token, deadline)
+            .list_maybe_wrapped::<RawEnvGroup>(
+                &["env-groups"],
+                &[("ownerId", owner_id)],
+                "envGroup",
+                token,
+                deadline,
+            )
             .await;
         Listing {
             items: raw.items.into_iter().map(Into::into).collect(),
@@ -879,7 +1059,7 @@ impl Render {
     }
 
     /// Reads `GET /v1/logs/streams/owner/{ownerId}`. HTTP 404 maps to [`OwnerLogStream::NotConfigured`].
-    pub async fn owner_log_stream(
+    pub(crate) async fn owner_log_stream(
         &self,
         token: &ApiKey,
         owner_id: &str,
@@ -908,7 +1088,8 @@ impl Render {
 
     /// Reads `GET /v1/logs/streams/resource?ownerId={ownerId}` (handles both bare array and
     /// cursor-wrapped responses).
-    pub async fn resource_log_streams(
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
+    pub(crate) async fn resource_log_streams(
         &self,
         token: &ApiKey,
         owner_id: &str,
@@ -933,6 +1114,17 @@ impl Render {
 // =============================================================================
 // Wire deserialization types (strictly discarding any secret fields)
 // =============================================================================
+
+/// Deserializes JSON `null` or an absent field as `T::default()` for Go nil-slice array fields
+/// emitted by the Render API (`environmentIds`, `serviceIds`, `databasesIds`, `redisIds`,
+/// `envGroupIds`, `serviceLinks`).
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1061,7 +1253,7 @@ struct ProjectWithCursor {
 struct RawProject {
     id: String,
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     environment_ids: Vec<String>,
 }
 
@@ -1096,13 +1288,13 @@ struct RawEnvironment {
     network_isolation_enabled: Option<bool>,
     #[serde(default)]
     ip_allow_list: Option<Vec<RawCidrEntry>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     service_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     databases_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     redis_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     env_group_ids: Vec<String>,
 }
 
@@ -1348,9 +1540,12 @@ impl From<RawPostgresRecovery> for PostgresRecovery {
     }
 }
 
+/// Per Render OpenAPI (`https://api-docs.render.com/openapi/render-public-api-1.json`),
+/// `GET /v1/postgres/{postgresId}/credentials` marks all properties optional.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawPostgresCredential {
+    #[serde(default)]
     username: String,
     #[serde(default, rename = "default")]
     is_default: bool,
@@ -1468,13 +1663,17 @@ impl From<RawDisk> for Disk {
     }
 }
 
+/// Per Render OpenAPI (`https://api-docs.render.com/openapi/render-public-api-1.json`),
+/// `GET /v1/disks/{diskId}/snapshots` marks `snapshotKey`, `instanceId`, and `createdAt` optional.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawDiskSnapshot {
-    snapshot_key: String,
+    #[serde(default)]
+    snapshot_key: Option<String>,
     #[serde(default)]
     instance_id: Option<String>,
-    created_at: DateTime<Utc>,
+    #[serde(default)]
+    created_at: Option<DateTime<Utc>>,
 }
 
 impl From<RawDiskSnapshot> for DiskSnapshot {
@@ -1504,7 +1703,7 @@ struct RawEnvGroup {
     name: String,
     #[serde(default)]
     environment_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     service_links: Vec<RawEnvGroupLink>,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -1551,7 +1750,7 @@ struct RawResourceLogStream {
     endpoint: Option<String>,
 }
 
-fn redact_log_endpoint(raw: &str) -> String {
+pub(crate) fn redact_log_endpoint(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return String::new();

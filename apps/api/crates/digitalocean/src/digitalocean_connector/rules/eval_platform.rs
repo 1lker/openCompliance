@@ -2,15 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 
 use super::{
     DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY, DATABASE_LOGSINK_AND_AUDIT_LOGGING,
     DATABASE_SUPPORTED_VERSION, DATABASE_TLS_ENFORCED, DATABASE_TRUSTED_SOURCES_RESTRICTED,
     DOKS_HA_AND_SURGE_UPGRADE, DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL,
     DOKS_SSO_ENFORCED, DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, Evaluation, Inputs, PERMS_DATABASE,
-    PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET, Parameters, is_unrestricted_cidr,
-    obs,
+    PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA, PERMS_DOKS_NET, Parameters,
+    checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
 };
 use crate::connector_contract::{Coverage, CoverageReason, Outcome};
 
@@ -263,20 +263,57 @@ pub(super) fn database_supported_version(
     // Zero lead time means strictly comparing against DigitalOcean's published version_end_of_life
     // date (no invented warning window).
     let warning_days = params.eol_warning_days.unwrap_or(0);
-    let cutoff = observed_at + Duration::days(i64::from(warning_days));
+    let Some(cutoff) = checked_future_cutoff(observed_at, warning_days) else {
+        observations.push(obs(
+            "param-eol-warning-days",
+            "Out-of-range parameter: eolWarningDays",
+            format!("eolWarningDays={warning_days} exceeds representable calendar date range."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: DATABASE_SUPPORTED_VERSION,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.databases.len(),
+            failing_count: 0,
+            observations,
+            description: format!("eolWarningDays={warning_days} is out of representable range."),
+        };
+    };
     let mut failing = 0_usize;
+    let mut undetermined = false;
 
+    // `GET /v2/databases/options` publishes both `options.<engine>.versions` and
+    // `version_availability.<engine>[]`. Verify every cluster against `options.<engine>.versions`
+    // as well as EOL timestamps so unsupported versions without EOL entries never pass silently.
+    // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
     for db in &inputs.databases {
+        let engine_lower = db.engine.trim().to_ascii_lowercase();
+        let base_engine = engine_lower.strip_prefix("advanced_").unwrap_or(&engine_lower);
+        let supported_versions = inputs
+            .database_supported_versions
+            .get(&engine_lower)
+            .or_else(|| inputs.database_supported_versions.get(base_engine))
+            .filter(|versions| !versions.is_empty());
+
         let option_eol = inputs
             .database_options
             .iter()
             .find(|opt| {
-                opt.engine.eq_ignore_ascii_case(&db.engine)
+                (opt.engine.eq_ignore_ascii_case(&engine_lower)
+                    || opt.engine.eq_ignore_ascii_case(base_engine))
                     && opt.version.eq_ignore_ascii_case(&db.version)
             })
             .and_then(|opt| opt.end_of_life);
         let eol = db.version_end_of_life.or(option_eol);
         let past_or_near_eol = eol.is_some_and(|date| date <= cutoff);
+        let unsupported_by_options = supported_versions.is_some_and(|versions| {
+            !versions
+                .iter()
+                .any(|v| v.trim().eq_ignore_ascii_case(db.version.trim()))
+        });
+        let version_unconfirmed = eol.is_none() && supported_versions.is_none();
         let has_maint = db
             .maintenance_window_day
             .as_deref()
@@ -285,23 +322,32 @@ pub(super) fn database_supported_version(
                 .maintenance_window_hour
                 .as_deref()
                 .is_some_and(|h| !h.trim().is_empty());
-        let non_compliant = past_or_near_eol || !has_maint;
+        let non_compliant = past_or_near_eol || unsupported_by_options || !has_maint;
         if non_compliant {
             failing = failing.saturating_add(1);
+        } else if version_unconfirmed {
+            undetermined = true;
         }
         observations.push(obs(
             format!("db-ver-{}", db.id),
             format!("Database {} ({} {})", db.name, db.engine, db.version),
             format!(
-                "id={}, eol={}, warning_days={}, maintenance_window={} — {}.",
+                "id={}, eol={}, in_supported_options={}, warning_days={}, maintenance_window={} — {}.",
                 db.id,
                 eol.map_or_else(|| "none".to_owned(), |d| d.to_rfc3339()),
+                supported_versions.map_or("unknown", |_| {
+                    if unsupported_by_options { "false" } else { "true" }
+                }),
                 warning_days,
                 has_maint,
                 if past_or_near_eol {
                     "FAIL: engine version past or within EOL window"
+                } else if unsupported_by_options {
+                    "FAIL: engine version not listed in supported /v2/databases/options versions"
                 } else if !has_maint {
                     "FAIL: weekly maintenance window not configured"
+                } else if version_unconfirmed {
+                    "insufficientEvidence: neither EOL timestamp nor engine supported versions catalog available"
                 } else {
                     "PASS"
                 }
@@ -313,6 +359,8 @@ pub(super) fn database_supported_version(
 
     let evaluated = if failing > 0 {
         Outcome::Failed
+    } else if undetermined {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
@@ -370,8 +418,25 @@ pub(super) fn database_backups_present(
         };
     };
 
-    let limit = Duration::hours(i64::from(max_hours));
-    let newborn_window = Duration::hours(24);
+    let Some(limit) = checked_hours(max_hours) else {
+        observations.push(obs(
+            "param-max-backup-age-hours",
+            "Out-of-range parameter: maxBackupAgeHours",
+            format!("maxBackupAgeHours={max_hours} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: DATABASE_BACKUPS_PRESENT,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.databases.len(),
+            failing_count: 0,
+            observations,
+            description: format!("maxBackupAgeHours={max_hours} is out of representable range."),
+        };
+    };
+    let newborn_window = TimeDelta::hours(24);
     let mut failing = 0_usize;
     let mut undetermined = false;
 
@@ -763,11 +828,20 @@ pub(super) fn database_logsink_and_audit_logging(
                 });
             } else {
                 for sink in sinks {
-                    if sink.sink_type.trim().eq_ignore_ascii_case("rsyslog")
-                        && sink.rsyslog_tls == Some(false)
-                    {
-                        rsyslog_insecure = true;
-                        cluster_failed = true;
+                    if sink.sink_type.trim().eq_ignore_ascii_case("rsyslog") {
+                        match sink.rsyslog_tls {
+                            Some(false) => {
+                                rsyslog_insecure = true;
+                                cluster_failed = true;
+                            }
+                            None => {
+                                undetermined = true;
+                                cluster_insuff_reason.get_or_insert_with(|| {
+                                    "rsyslog logsink tls flag omitted by API".to_owned()
+                                });
+                            }
+                            Some(true) => {}
+                        }
                     }
                 }
             }

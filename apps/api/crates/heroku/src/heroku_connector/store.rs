@@ -26,7 +26,7 @@ pub enum Plan {
 }
 
 impl Plan {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Personal => "personal",
             Self::Teams => "teams",
@@ -35,7 +35,7 @@ impl Plan {
         }
     }
 
-    pub fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         match value.trim() {
             "personal" => Self::Personal,
             "teams" => Self::Teams,
@@ -55,14 +55,14 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Scheduled => "scheduled",
             Self::Manual => "manual",
         }
     }
 
-    pub fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         if value == "manual" {
             Self::Manual
         } else {
@@ -83,7 +83,7 @@ pub enum Failure {
 }
 
 impl Failure {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::TokenUnreadable => "token_unreadable",
             Self::TokenRefused => "token_refused",
@@ -92,7 +92,7 @@ impl Failure {
         }
     }
 
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "token_unreadable" => Some(Self::TokenUnreadable),
             "token_refused" => Some(Self::TokenRefused),
@@ -105,15 +105,15 @@ impl Failure {
 
 /// Stored row from `heroku_connections`. The sealed token never prints or leaves the server.
 #[derive(FromRow)]
-pub struct StoredConnection {
-    pub target_id: String,
-    pub target_name: String,
-    pub plan: String,
-    pub sealed_token: Vec<u8>,
-    pub config_json: Json<Parameters>,
-    pub claim_fence: i64,
-    pub connected_at: DateTime<Utc>,
-    pub connected_by: Json<PersonRef>,
+pub(crate) struct StoredConnection {
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) plan: String,
+    pub(crate) sealed_token: Vec<u8>,
+    pub(crate) config_json: Json<Parameters>,
+    pub(crate) claim_fence: i64,
+    pub(crate) connected_at: DateTime<Utc>,
+    pub(crate) connected_by: Json<PersonRef>,
 }
 
 impl fmt::Debug for StoredConnection {
@@ -128,14 +128,14 @@ impl fmt::Debug for StoredConnection {
 }
 
 /// Input for saving or replacing a Heroku connection row.
-pub struct NewConnection<'a> {
-    pub workspace_id: &'a str,
-    pub target_id: &'a str,
-    pub target_name: &'a str,
-    pub plan: Plan,
-    pub sealed_token: &'a [u8],
-    pub parameters: &'a Parameters,
-    pub connected_by_member_id: &'a str,
+pub(crate) struct NewConnection<'a> {
+    pub(crate) workspace_id: &'a str,
+    pub(crate) target_id: &'a str,
+    pub(crate) target_name: &'a str,
+    pub(crate) plan: Plan,
+    pub(crate) sealed_token: &'a [u8],
+    pub(crate) parameters: &'a Parameters,
+    pub(crate) connected_by_member_id: &'a str,
 }
 
 /// Schedule row summary returned on read.
@@ -148,17 +148,17 @@ pub struct Schedule {
 }
 
 /// Schedule row read from `heroku_check_schedules`.
-pub struct ScheduleState {
-    pub schedule: Option<Schedule>,
-    pub next_due_at: Option<DateTime<Utc>>,
-    pub running: bool,
+pub(crate) struct ScheduleState {
+    pub(crate) schedule: Option<Schedule>,
+    pub(crate) next_due_at: Option<DateTime<Utc>>,
+    pub(crate) running: bool,
 }
 
 /// Lease token over `heroku_check_schedules` guaranteeing only the newest claim records.
 #[derive(Clone, Debug)]
-pub struct Claim {
-    pub workspace: String,
-    pub fence: i64,
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// One test's summary stored in `heroku_runs.checks`.
@@ -187,21 +187,21 @@ pub struct Run {
 }
 
 /// Input for recording one completed or failed Heroku run.
-pub struct NewRun<'a> {
-    pub workspace_id: &'a str,
-    pub target_id: &'a str,
-    pub trigger: Trigger,
-    pub requested_by: Option<&'a str>,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub complete: bool,
-    pub failure: Option<Failure>,
-    pub checks: &'a [TestResult],
-    pub receipt: &'a Receipt,
+pub(crate) struct NewRun<'a> {
+    pub(crate) workspace_id: &'a str,
+    pub(crate) target_id: &'a str,
+    pub(crate) trigger: Trigger,
+    pub(crate) requested_by: Option<&'a str>,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) complete: bool,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) checks: &'a [TestResult],
+    pub(crate) receipt: &'a Receipt,
 }
 
 /// Safely clamps `target_name` to `1..=256` characters matching `heroku_connections` CHECK.
-pub fn sanitize_target_name(raw: &str) -> String {
+pub(crate) fn sanitize_target_name(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return "Heroku".to_owned();
@@ -209,7 +209,7 @@ pub fn sanitize_target_name(raw: &str) -> String {
     trimmed.chars().take(256).collect()
 }
 
-pub async fn read_connection(
+pub(crate) async fn read_connection(
     connection: &mut PgConnection,
     workspace: &str,
     lock: bool,
@@ -229,7 +229,7 @@ pub async fn read_connection(
         .await
 }
 
-pub async fn save_connection(
+pub(crate) async fn save_connection(
     connection: &mut PgConnection,
     new: NewConnection<'_>,
 ) -> Result<(), sqlx::Error> {
@@ -262,7 +262,7 @@ pub async fn save_connection(
     Ok(())
 }
 
-pub async fn refresh_identity(
+pub(crate) async fn refresh_identity(
     connection: &mut PgConnection,
     workspace: &str,
     target_name: &str,
@@ -281,7 +281,7 @@ pub async fn refresh_identity(
     Ok(())
 }
 
-pub async fn update_parameters(
+pub(crate) async fn update_parameters(
     connection: &mut PgConnection,
     workspace: &str,
     parameters: &Parameters,
@@ -298,7 +298,7 @@ pub async fn update_parameters(
     Ok(())
 }
 
-pub async fn still_connected(
+pub(crate) async fn still_connected(
     connection: &mut PgConnection,
     workspace: &str,
     claim_fence: i64,
@@ -312,7 +312,7 @@ pub async fn still_connected(
         == Some(claim_fence))
 }
 
-pub async fn delete_connection(
+pub(crate) async fn delete_connection(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<bool, sqlx::Error> {
@@ -323,7 +323,7 @@ pub async fn delete_connection(
     Ok(deleted.rows_affected() == 1)
 }
 
-pub async fn read_schedule(
+pub(crate) async fn read_schedule(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<ScheduleState, sqlx::Error> {
@@ -351,7 +351,7 @@ pub async fn read_schedule(
     })
 }
 
-pub async fn save_schedule(
+pub(crate) async fn save_schedule(
     connection: &mut PgConnection,
     workspace: &str,
     interval_hours: i32,
@@ -383,7 +383,7 @@ pub async fn save_schedule(
     Ok(())
 }
 
-pub async fn disable_schedule(
+pub(crate) async fn disable_schedule(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
@@ -401,14 +401,27 @@ pub async fn disable_schedule(
 const TAKE_LEASE: &str = "claim_fence = heroku_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims a due scheduled run when enabled and no lease is active.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+/// Claims a due scheduled run when enabled, connected, not disconnected in inventory, and no
+/// lease is active. Never advances `next_due_at` while disconnected.
+pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE heroku_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
+         WHERE workspace_id = $2
+           AND enabled
+           AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+           AND EXISTS (
+               SELECT 1 FROM heroku_connections c
+               WHERE c.workspace_id = heroku_check_schedules.workspace_id
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory i
+               WHERE i.workspace_id = heroku_check_schedules.workspace_id
+                 AND i.provider = 'heroku'
+                 AND i.disconnected_at IS NOT NULL
+           )
          RETURNING claim_fence"
     ))
     .bind(f64::from(LEASE_SECONDS))
@@ -422,7 +435,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
 }
 
 /// Takes a lease for a manual on-demand run without disturbing any scheduled `next_due_at`.
-pub async fn claim_now(
+pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
@@ -444,7 +457,7 @@ pub async fn claim_now(
     }))
 }
 
-pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+pub(crate) async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM heroku_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2
@@ -457,7 +470,7 @@ pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<
     .is_some())
 }
 
-pub async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE heroku_check_schedules SET lease_until = NULL
          WHERE workspace_id = $1 AND claim_fence = $2",
@@ -469,7 +482,7 @@ pub async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(),
     Ok(())
 }
 
-pub async fn record_run(
+pub(crate) async fn record_run(
     connection: &mut PgConnection,
     run: NewRun<'_>,
 ) -> Result<i64, sqlx::Error> {
@@ -505,7 +518,7 @@ struct RunRow {
     checks: Json<Vec<TestResult>>,
 }
 
-pub async fn latest_run(
+pub(crate) async fn latest_run(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Run>, sqlx::Error> {

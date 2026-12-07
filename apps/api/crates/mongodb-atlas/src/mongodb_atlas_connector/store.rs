@@ -11,25 +11,25 @@ use utoipa::ToSchema;
 
 use super::{
     Failure, Trigger,
-    rules::{Parameters, Receipt},
+    rules::{Parameters, Receipt, RuleOutcome},
 };
 use crate::{
     access::Member,
-    connector_contract::{Outcome, schedule::LEASE_SECONDS},
+    connector_contract::schedule::LEASE_SECONDS,
     people::{PersonRef, person_sql},
 };
 
 /// A stored MongoDB Atlas connection. The sealed client secret never prints or leaves the server.
 #[derive(FromRow)]
-pub struct Stored {
-    pub target_id: String,
-    pub target_name: String,
-    pub client_id: String,
-    pub sealed_client_secret: Vec<u8>,
-    pub config_json: Json<Parameters>,
-    pub claim_fence: i64,
-    pub connected_at: DateTime<Utc>,
-    pub connected_by: Json<PersonRef>,
+pub(crate) struct Stored {
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) client_id: String,
+    pub(crate) sealed_client_secret: Vec<u8>,
+    pub(crate) config_json: Json<Parameters>,
+    pub(crate) claim_fence: i64,
+    pub(crate) connected_at: DateTime<Utc>,
+    pub(crate) connected_by: Json<PersonRef>,
 }
 
 impl fmt::Debug for Stored {
@@ -58,7 +58,7 @@ pub(crate) fn normalize_target_name(name: &str, fallback_id: &str) -> String {
     }
 }
 
-pub async fn connection(
+pub(crate) async fn connection(
     connection: &mut PgConnection,
     workspace: &str,
     lock: bool,
@@ -78,15 +78,15 @@ pub async fn connection(
         .await
 }
 
-pub struct NewConnection<'a> {
-    pub target_id: &'a str,
-    pub target_name: &'a str,
-    pub client_id: &'a str,
-    pub sealed_client_secret: &'a [u8],
-    pub parameters: &'a Parameters,
+pub(crate) struct NewConnection<'a> {
+    pub(crate) target_id: &'a str,
+    pub(crate) target_name: &'a str,
+    pub(crate) client_id: &'a str,
+    pub(crate) sealed_client_secret: &'a [u8],
+    pub(crate) parameters: &'a Parameters,
 }
 
-pub async fn connect(
+pub(crate) async fn connect(
     connection: &mut PgConnection,
     member: &Member,
     new: NewConnection<'_>,
@@ -120,7 +120,7 @@ pub async fn connect(
 }
 
 /// Locks the connection row and checks whether its claim fence still matches.
-pub async fn still_connected(
+pub(crate) async fn still_connected(
     connection: &mut PgConnection,
     workspace: &str,
     claim_fence: i64,
@@ -134,7 +134,7 @@ pub async fn still_connected(
         == Some(claim_fence))
 }
 
-pub async fn refresh_target_name(
+pub(crate) async fn refresh_target_name(
     connection: &mut PgConnection,
     workspace: &str,
     target_id: &str,
@@ -149,7 +149,10 @@ pub async fn refresh_target_name(
     Ok(())
 }
 
-pub async fn disconnect(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
+pub(crate) async fn disconnect(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM mongodb_atlas_connections WHERE workspace_id = $1")
         .bind(workspace)
         .execute(&mut *connection)
@@ -168,14 +171,14 @@ pub async fn disconnect(connection: &mut PgConnection, workspace: &str) -> Resul
 
 /// Schedule state read from `mongodb_atlas_check_schedules`.
 #[derive(Debug, FromRow)]
-pub struct ScheduleRow {
-    pub interval_hours: Option<i32>,
-    pub enabled: bool,
-    pub next_due_at: Option<DateTime<Utc>>,
-    pub running: bool,
+pub(crate) struct ScheduleRow {
+    pub(crate) interval_hours: Option<i32>,
+    pub(crate) enabled: bool,
+    pub(crate) next_due_at: Option<DateTime<Utc>>,
+    pub(crate) running: bool,
 }
 
-pub async fn read_schedule(
+pub(crate) async fn read_schedule(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<ScheduleRow>, sqlx::Error> {
@@ -190,7 +193,7 @@ pub async fn read_schedule(
     .await
 }
 
-pub async fn save_schedule(
+pub(crate) async fn save_schedule(
     connection: &mut PgConnection,
     workspace: &str,
     member_id: &str,
@@ -226,22 +229,33 @@ pub async fn save_schedule(
 
 /// A run's exclusive lease claim on the workspace's schedule row.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Claim {
-    pub workspace: String,
-    pub fence: i64,
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 const TAKE_LEASE: &str = "claim_fence = mongodb_atlas_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims a due scheduled run when enabled and unleased, advancing `next_due_at`.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+/// Claims a due scheduled run when enabled, connected, not disconnected in `connector_inventory`,
+/// and unleased, advancing `next_due_at` only when a claim is taken.
+pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE mongodb_atlas_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+           AND EXISTS (
+               SELECT 1 FROM mongodb_atlas_connections c
+               WHERE c.workspace_id = mongodb_atlas_check_schedules.workspace_id
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory i
+               WHERE i.workspace_id = mongodb_atlas_check_schedules.workspace_id
+                 AND i.provider = 'mongodb_atlas'
+                 AND i.disconnected_at IS NOT NULL
+           )
          RETURNING claim_fence"
     ))
     .bind(f64::from(LEASE_SECONDS))
@@ -255,7 +269,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
 }
 
 /// Takes the lease for an on-demand operator run. Returns `None` while another run holds it.
-pub async fn claim_now(
+pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
@@ -277,7 +291,10 @@ pub async fn claim_now(
     }))
 }
 
-pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+pub(crate) async fn lock_claim(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM mongodb_atlas_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2
@@ -290,7 +307,10 @@ pub async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<
     .is_some())
 }
 
-pub async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn release(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE mongodb_atlas_check_schedules SET lease_until = NULL
          WHERE workspace_id = $1 AND claim_fence = $2",
@@ -309,8 +329,7 @@ pub async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(),
 pub struct TestResult {
     pub rule_id: String,
     pub check_id: String,
-    #[schema(value_type = String)]
-    pub outcome: Outcome,
+    pub outcome: RuleOutcome,
     pub description: String,
 }
 
@@ -340,19 +359,19 @@ struct RunRow {
     receipt: Json<Receipt>,
 }
 
-pub struct NewRun<'a> {
-    pub target_id: &'a str,
-    pub trigger: Trigger,
-    pub requested_by: Option<&'a str>,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub complete: bool,
-    pub failure: Option<Failure>,
-    pub checks: &'a [TestResult],
-    pub receipt: &'a Receipt,
+pub(crate) struct NewRun<'a> {
+    pub(crate) target_id: &'a str,
+    pub(crate) trigger: Trigger,
+    pub(crate) requested_by: Option<&'a str>,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) complete: bool,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) checks: &'a [TestResult],
+    pub(crate) receipt: &'a Receipt,
 }
 
-pub async fn record_run(
+pub(crate) async fn record_run(
     connection: &mut PgConnection,
     workspace: &str,
     run: NewRun<'_>,
@@ -379,7 +398,7 @@ pub async fn record_run(
     .await
 }
 
-pub async fn latest_run(
+pub(crate) async fn latest_run(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Run>, sqlx::Error> {

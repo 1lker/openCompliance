@@ -21,22 +21,22 @@ use crate::{
 
 /// A run's fenced lease on `digitalocean_check_schedules`: only the newest claim may record.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Claim {
-    pub workspace: String,
-    pub fence: i64,
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Stored DigitalOcean connection row. `sealed_token` never prints in `Debug`.
 #[derive(FromRow)]
-pub struct StoredConnection {
-    pub target_id: String,
-    pub target_name: String,
-    pub plan: String,
-    pub sealed_token: Vec<u8>,
-    pub config_json: Json<Parameters>,
-    pub claim_fence: i64,
-    pub connected_at: DateTime<Utc>,
-    pub connected_by: Json<PersonRef>,
+pub(crate) struct StoredConnection {
+    pub(crate) target_id: String,
+    pub(crate) target_name: String,
+    pub(crate) plan: String,
+    pub(crate) sealed_token: Vec<u8>,
+    pub(crate) config_json: Json<Parameters>,
+    pub(crate) claim_fence: i64,
+    pub(crate) connected_at: DateTime<Utc>,
+    pub(crate) connected_by: Json<PersonRef>,
 }
 
 impl fmt::Debug for StoredConnection {
@@ -49,12 +49,12 @@ impl fmt::Debug for StoredConnection {
     }
 }
 
-pub struct NewConnection<'a> {
-    pub target_id: &'a str,
-    pub target_name: &'a str,
-    pub plan: Plan,
-    pub sealed_token: &'a [u8],
-    pub parameters: &'a Parameters,
+pub(crate) struct NewConnection<'a> {
+    pub(crate) target_id: &'a str,
+    pub(crate) target_name: &'a str,
+    pub(crate) plan: Plan,
+    pub(crate) sealed_token: &'a [u8],
+    pub(crate) parameters: &'a Parameters,
 }
 
 /// Normalizes a DigitalOcean target display name to fit the `1..=256` column constraint.
@@ -73,7 +73,7 @@ fn clamp_target_name(target_id: &str, target_name: &str) -> String {
     }
 }
 
-pub async fn connection(
+pub(crate) async fn connection(
     conn: &mut PgConnection,
     workspace: &str,
     lock: bool,
@@ -92,7 +92,7 @@ pub async fn connection(
         .await
 }
 
-pub async fn connect(
+pub(crate) async fn connect(
     conn: &mut PgConnection,
     member: &crate::access::Member,
     new: NewConnection<'_>,
@@ -126,7 +126,7 @@ pub async fn connect(
 }
 
 /// Locks the connection row and checks whether its fence still matches `claim_fence`.
-pub async fn connection_fence_matches(
+pub(crate) async fn connection_fence_matches(
     conn: &mut PgConnection,
     workspace: &str,
     claim_fence: i64,
@@ -140,22 +140,24 @@ pub async fn connection_fence_matches(
         == Some(claim_fence))
 }
 
-pub async fn refresh_target(
+/// Updates ONLY the display name (and optional plan) for a verified connection whose `target_id`
+/// still matches `expected_target_id`. Never rewrites `target_id` under a sealed token.
+pub(crate) async fn refresh_target_name(
     conn: &mut PgConnection,
     workspace: &str,
-    target_id: &str,
+    expected_target_id: &str,
     target_name: &str,
     plan: Option<Plan>,
 ) -> Result<(), sqlx::Error> {
-    let clamped = clamp_target_name(target_id, target_name);
+    let clamped = clamp_target_name(expected_target_id, target_name);
     if let Some(plan) = plan {
         sqlx::query(
             "UPDATE digitalocean_connections
-             SET target_id = $2, target_name = $3, plan = $4
-             WHERE workspace_id = $1",
+             SET target_name = $3, plan = $4
+             WHERE workspace_id = $1 AND target_id = $2",
         )
         .bind(workspace)
-        .bind(target_id)
+        .bind(expected_target_id)
         .bind(clamped)
         .bind(plan.as_str())
         .execute(conn)
@@ -163,11 +165,11 @@ pub async fn refresh_target(
     } else {
         sqlx::query(
             "UPDATE digitalocean_connections
-             SET target_id = $2, target_name = $3
-             WHERE workspace_id = $1",
+             SET target_name = $3
+             WHERE workspace_id = $1 AND target_id = $2",
         )
         .bind(workspace)
-        .bind(target_id)
+        .bind(expected_target_id)
         .bind(clamped)
         .execute(conn)
         .await?;
@@ -175,7 +177,7 @@ pub async fn refresh_target(
     Ok(())
 }
 
-pub async fn disconnect(conn: &mut PgConnection, workspace: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn disconnect(conn: &mut PgConnection, workspace: &str) -> Result<bool, sqlx::Error> {
     let deleted = sqlx::query("DELETE FROM digitalocean_connections WHERE workspace_id = $1")
         .bind(workspace)
         .execute(&mut *conn)
@@ -193,14 +195,14 @@ pub async fn disconnect(conn: &mut PgConnection, workspace: &str) -> Result<bool
 }
 
 #[derive(Clone, Debug)]
-pub struct ScheduleState {
-    pub interval_hours: Option<i32>,
-    pub enabled: bool,
-    pub next_due_at: Option<DateTime<Utc>>,
-    pub running: bool,
+pub(crate) struct ScheduleState {
+    pub(crate) interval_hours: Option<i32>,
+    pub(crate) enabled: bool,
+    pub(crate) next_due_at: Option<DateTime<Utc>>,
+    pub(crate) running: bool,
 }
 
-pub async fn read_schedule(
+pub(crate) async fn read_schedule(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<ScheduleState>, sqlx::Error> {
@@ -223,7 +225,7 @@ pub async fn read_schedule(
     ))
 }
 
-pub async fn save_schedule(
+pub(crate) async fn save_schedule(
     conn: &mut PgConnection,
     workspace: &str,
     member_id: &str,
@@ -260,8 +262,9 @@ pub async fn save_schedule(
 const TAKE_LEASE: &str = "claim_fence = digitalocean_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims a due scheduled run when enabled and unleased, advancing `next_due_at` by one interval.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+/// Claims a due scheduled run when enabled, unleased, connected, and not disconnected in
+/// `connector_inventory`, advancing `next_due_at` by one interval.
+pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE digitalocean_check_schedules
          SET {TAKE_LEASE},
@@ -270,6 +273,16 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
            AND enabled
            AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+           AND EXISTS (
+               SELECT 1 FROM digitalocean_connections
+               WHERE workspace_id = digitalocean_check_schedules.workspace_id
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory
+               WHERE workspace_id = digitalocean_check_schedules.workspace_id
+                 AND provider = 'digitalocean'
+                 AND disconnected_at IS NOT NULL
+           )
          RETURNING claim_fence"
     ))
     .bind(f64::from(LEASE_SECONDS))
@@ -283,7 +296,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
 }
 
 /// Takes a fenced lease for an operator-triggered run now, returning `None` if a run holds it.
-pub async fn claim_now(
+pub(crate) async fn claim_now(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
@@ -306,7 +319,7 @@ pub async fn claim_now(
 }
 
 /// Locks the schedule row and confirms `claim` is still the newest fence.
-pub async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+pub(crate) async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM digitalocean_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2
@@ -320,7 +333,7 @@ pub async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<bool, 
 }
 
 /// Releases only this claim's lease.
-pub async fn release(conn: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn release(conn: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE digitalocean_check_schedules
          SET lease_until = NULL
@@ -360,19 +373,19 @@ pub struct Run {
     pub receipt: Receipt,
 }
 
-pub struct NewRun<'a> {
-    pub target_id: &'a str,
-    pub trigger: Trigger,
-    pub requested_by: Option<&'a str>,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub complete: bool,
-    pub failure: Option<Failure>,
-    pub checks: &'a [RunCheck],
-    pub receipt: &'a Receipt,
+pub(crate) struct NewRun<'a> {
+    pub(crate) target_id: &'a str,
+    pub(crate) trigger: Trigger,
+    pub(crate) requested_by: Option<&'a str>,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) complete: bool,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) checks: &'a [RunCheck],
+    pub(crate) receipt: &'a Receipt,
 }
 
-pub async fn record_run(
+pub(crate) async fn record_run(
     conn: &mut PgConnection,
     workspace: &str,
     run: NewRun<'_>,
@@ -411,7 +424,7 @@ struct RunRow {
     receipt: Json<Receipt>,
 }
 
-pub async fn latest_run(
+pub(crate) async fn latest_run(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Run>, sqlx::Error> {

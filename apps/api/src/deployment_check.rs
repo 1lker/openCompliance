@@ -147,6 +147,10 @@ pub(crate) struct Report {
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
+    heroku: OptionalConfiguration,
+    render: OptionalConfiguration,
+    digitalocean: OptionalConfiguration,
+    mongodb_atlas: OptionalConfiguration,
 }
 
 impl Report {
@@ -167,6 +171,10 @@ impl Report {
             && self.entra.valid()
             && self.okta.valid()
             && self.rippling.valid()
+            && self.heroku.valid()
+            && self.render.valid()
+            && self.digitalocean.valid()
+            && self.mongodb_atlas.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -322,6 +330,47 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::NotChecked,
         ),
     };
+    let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::render_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(
+                        crate::digitalocean_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                    OptionalConfiguration::from_result(
+                        crate::mongodb_atlas_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -348,6 +397,10 @@ pub(crate) async fn inspect() -> Report {
         entra,
         okta,
         rippling,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
     }
 }
 

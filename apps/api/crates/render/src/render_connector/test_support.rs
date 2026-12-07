@@ -5,18 +5,19 @@
 
 use std::{
     collections::HashMap,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use axum::{
     extract::State,
     handler::Handler,
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
 use super::rules::Parameters;
@@ -107,6 +108,14 @@ struct Inner {
     called_paths: Vec<String>,
     workspace_revoked: bool,
     org_audit_revoked: bool,
+    pause: Option<(String, Arc<Notify>, Arc<Notify>)>,
+}
+
+/// Writes `secret` to a regular file inside `dir` for tests using server-side secret files.
+pub fn write_secret_file(dir: &Path, name: &str, secret: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, format!("{secret}\n")).expect("write Render test secret file");
+    path
 }
 
 #[derive(Clone)]
@@ -203,6 +212,23 @@ impl FakeRender {
         self.inner.lock().unwrap().called_paths.clone()
     }
 
+    pub fn clear_called_paths(&self) {
+        self.inner.lock().unwrap().called_paths.clear();
+    }
+
+    /// Pauses the next request whose path matches `path_or_prefix` until the caller notifies the
+    /// returned release handle, after notifying the returned entered handle.
+    pub fn pause_once_on(&self, path_or_prefix: &str) -> (Arc<Notify>, Arc<Notify>) {
+        let entered = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        self.inner.lock().unwrap().pause = Some((
+            path_or_prefix.to_owned(),
+            entered.clone(),
+            release.clone(),
+        ));
+        (entered, release)
+    }
+
     fn seed_compliant(&self) {
         let now = Utc::now();
         let ten_days_ago = (now - Duration::days(10)).to_rfc3339();
@@ -210,6 +236,7 @@ impl FakeRender {
         let two_hours_ago = (now - Duration::hours(2)).to_rfc3339();
         let recent_event = (now - Duration::hours(1)).to_rfc3339();
 
+        // Fixtures align with https://api-docs.render.com/openapi/render-public-api-1.json.
         self.set(
             "/v1/owners",
             vec![Page::ok(json!([{
@@ -262,7 +289,13 @@ impl FakeRender {
                     "id": "aud-ws-1",
                     "timestamp": recent_event,
                     "event": "ChangeTeam2FAEnforcementEvent",
-                    "status": "completed"
+                    "status": "success",
+                    "actor": {
+                        "id": "usr-ana",
+                        "email": "ana@northwind.example",
+                        "type": "user"
+                    },
+                    "metadata": {}
                 }
             }]))],
         );
@@ -274,7 +307,13 @@ impl FakeRender {
                     "id": "aud-org-1",
                     "timestamp": recent_event,
                     "event": "CreateSSOConnectionEvent",
-                    "status": "completed"
+                    "status": "success",
+                    "actor": {
+                        "id": "usr-ana",
+                        "email": "ana@northwind.example",
+                        "type": "user"
+                    },
+                    "metadata": {}
                 }
             }]))],
         );
@@ -285,6 +324,9 @@ impl FakeRender {
                 "project": {
                     "id": PROJECT_ID,
                     "name": "Core Platform",
+                    "ownerId": OWNER_ID,
+                    "createdAt": thirty_days_ago,
+                    "updatedAt": ten_days_ago,
                     "environmentIds": [ENV_PROD_ID, ENV_STAGING_ID]
                 }
             }]))],
@@ -333,12 +375,19 @@ impl FakeRender {
                         "id": SVC_WEB_ID,
                         "name": "northwind-api",
                         "slug": "northwind-api",
+                        "ownerId": OWNER_ID,
                         "type": "web_service",
                         "environmentId": ENV_PROD_ID,
                         "suspended": "not_suspended",
                         "repo": "https://github.com/northwind/api",
                         "branch": "main",
+                        "autoDeploy": "yes",
                         "autoDeployTrigger": "checksPass",
+                        "notifyOnFail": "default",
+                        "rootDir": "",
+                        "dashboardUrl": format!("https://dashboard.render.com/web/{SVC_WEB_ID}"),
+                        "createdAt": thirty_days_ago,
+                        "updatedAt": ten_days_ago,
                         "serviceDetails": {
                             "plan": "standard",
                             "url": "https://northwind-api.onrender.com",
@@ -353,12 +402,19 @@ impl FakeRender {
                         "id": SVC_STATIC_ID,
                         "name": "northwind-docs",
                         "slug": "northwind-docs",
+                        "ownerId": OWNER_ID,
                         "type": "static_site",
                         "environmentId": ENV_PROD_ID,
                         "suspended": "not_suspended",
                         "repo": "https://github.com/northwind/docs",
                         "branch": "main",
+                        "autoDeploy": "no",
                         "autoDeployTrigger": "off",
+                        "notifyOnFail": "default",
+                        "rootDir": "",
+                        "dashboardUrl": format!("https://dashboard.render.com/static/{SVC_STATIC_ID}"),
+                        "createdAt": thirty_days_ago,
+                        "updatedAt": ten_days_ago,
                         "serviceDetails": {
                             "url": "https://northwind-docs.onrender.com",
                             "renderSubdomainPolicy": "disabled"
@@ -371,12 +427,19 @@ impl FakeRender {
                         "id": SVC_WORKER_ID,
                         "name": "northwind-worker",
                         "slug": "northwind-worker",
+                        "ownerId": OWNER_ID,
                         "type": "background_worker",
                         "environmentId": ENV_PROD_ID,
                         "suspended": "not_suspended",
                         "repo": "https://github.com/northwind/worker",
                         "branch": "main",
+                        "autoDeploy": "yes",
                         "autoDeployTrigger": "checksPass",
+                        "notifyOnFail": "default",
+                        "rootDir": "",
+                        "dashboardUrl": format!("https://dashboard.render.com/worker/{SVC_WORKER_ID}"),
+                        "createdAt": thirty_days_ago,
+                        "updatedAt": ten_days_ago,
                         "serviceDetails": {
                             "plan": "standard"
                         }
@@ -392,8 +455,11 @@ impl FakeRender {
                     "id": "cdm-api",
                     "name": "api.northwind.example",
                     "domainType": "subdomain",
+                    "publicSuffix": "example",
+                    "redirectForName": "",
                     "verificationStatus": "verified",
-                    "createdAt": thirty_days_ago
+                    "createdAt": thirty_days_ago,
+                    "server": {"id": SVC_WEB_ID, "name": "northwind-api"}
                 }
             }]))],
         );
@@ -405,8 +471,11 @@ impl FakeRender {
                     "id": "cdm-docs",
                     "name": "docs.northwind.example",
                     "domainType": "subdomain",
+                    "publicSuffix": "example",
+                    "redirectForName": "",
                     "verificationStatus": "verified",
-                    "createdAt": thirty_days_ago
+                    "createdAt": thirty_days_ago,
+                    "server": {"id": SVC_STATIC_ID, "name": "northwind-docs"}
                 }
             }]))],
         );
@@ -429,6 +498,10 @@ impl FakeRender {
                 "postgres": {
                     "id": PG_PRIMARY_ID,
                     "name": "northwind-db",
+                    "ownerId": OWNER_ID,
+                    "databaseName": "northwind",
+                    "databaseUser": "northwind_app_2026",
+                    "dashboardUrl": format!("https://dashboard.render.com/d/{PG_PRIMARY_ID}"),
                     "environmentId": ENV_PROD_ID,
                     "region": "oregon",
                     "role": "primary",
@@ -437,9 +510,11 @@ impl FakeRender {
                     "plan": "2c-8g",
                     "version": "16",
                     "createdAt": thirty_days_ago,
+                    "updatedAt": ten_days_ago,
                     "highAvailabilityEnabled": true,
                     "diskSizeGB": 100,
                     "diskAutoscalingEnabled": true,
+                    "readReplicas": [],
                     "ipAllowList": [{"cidrBlock": "203.0.113.10/32", "description": "VPN"}]
                 }
             }]))],
@@ -469,11 +544,14 @@ impl FakeRender {
                 "keyValue": {
                     "id": KV_QUEUE_ID,
                     "name": "northwind-queue",
+                    "ownerId": OWNER_ID,
                     "environmentId": ENV_PROD_ID,
                     "region": "oregon",
                     "status": "available",
                     "plan": "standard",
                     "version": "8.1.3",
+                    "createdAt": thirty_days_ago,
+                    "updatedAt": ten_days_ago,
                     "ipAllowList": [],
                     "options": {
                         "persistenceMode": "journal_snapshot",
@@ -492,7 +570,8 @@ impl FakeRender {
                     "serviceId": SVC_WORKER_ID,
                     "mountPath": "/var/data",
                     "sizeGB": 20,
-                    "createdAt": thirty_days_ago
+                    "createdAt": thirty_days_ago,
+                    "updatedAt": ten_days_ago
                 }
             }]))],
         );
@@ -514,8 +593,9 @@ impl FakeRender {
                 {
                     "id": EVG_PROD_ID,
                     "name": "prod-app-config",
+                    "ownerId": OWNER_ID,
                     "environmentId": ENV_PROD_ID,
-                    "serviceLinks": [{"id": SVC_WEB_ID, "name": "northwind-api", "type": "web_service"}],
+                    "serviceLinks": [{"id": SVC_WEB_ID, "name": "northwind-api", "type": "web"}],
                     "createdAt": thirty_days_ago,
                     "updatedAt": ten_days_ago
                 }
@@ -535,13 +615,54 @@ impl FakeRender {
     }
 }
 
-async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: HeaderMap) -> Response {
-    let mut inner = inner.lock().unwrap();
+fn has_query_param(uri: &Uri, name: &str) -> bool {
+    uri.query().is_some_and(|query| {
+        query.split('&').any(|pair| {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            k == name && !v.trim().is_empty()
+        })
+    })
+}
+
+async fn handle(
+    State(inner): State<Arc<Mutex<Inner>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    if method != Method::GET {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            axum::Json(json!({"message": "method not allowed"})),
+        )
+            .into_response();
+    }
+
     let path = uri.path().to_owned();
     let full = uri
         .path_and_query()
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_else(|| path.clone());
+
+    let pause = {
+        let mut guard = inner.lock().unwrap();
+        if let Some((prefix, entered, release)) = guard.pause.take() {
+            if path == prefix || full.starts_with(&prefix) {
+                Some((entered, release))
+            } else {
+                guard.pause = Some((prefix, entered, release));
+                None
+            }
+        } else {
+            None
+        }
+    };
+    if let Some((entered, release)) = pause {
+        entered.notify_one();
+        release.notified().await;
+    }
+
+    let mut inner = inner.lock().unwrap();
     inner.called_paths.push(full.clone());
 
     let auth = headers
@@ -564,6 +685,22 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         return (
             StatusCode::UNAUTHORIZED,
             axum::Json(json!({"message": "unauthorized"})),
+        )
+            .into_response();
+    }
+
+    // Source: https://api-docs.render.com/reference/list-environments.md
+    // GET /v1/environments requires `projectId`.
+    if path == "/v1/environments"
+        && !inner.pages.contains_key(&full)
+        && !has_query_param(&uri, "projectId")
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({
+                "id": "err-missing-project-id",
+                "message": "projectId is required"
+            })),
         )
             .into_response();
     }

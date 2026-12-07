@@ -3,20 +3,21 @@
 //! Uses `axum::handler::Handler::with_state` + `axum::serve` directly (never `Router::`).
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration as StdDuration,
 };
 
 use axum::{
     extract::State,
     handler::Handler,
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
 use super::rules::{
@@ -37,6 +38,9 @@ pub const CANARY_APP_ENV_VALUE: &str = "super-secret-do-app-env-value-991188";
 /// Canary database password sent by [`FakeDigitalocean`] in `GET /v2/databases` responses;
 /// must NEVER appear in `Inputs`, observations, receipts, or logs.
 pub const CANARY_DB_PASSWORD: &str = "super-secret-do-db-password-774422";
+/// Canary OpenSearch sink credential sent by [`FakeDigitalocean`] in `GET /v2/monitoring/sinks`;
+/// must NEVER appear in `Inputs`, observations, receipts, or logs.
+pub const CANARY_MONITORING_PASSWORD: &str = "super-secret-do-opensearch-pass-665533";
 
 #[derive(Clone)]
 pub struct Page {
@@ -68,10 +72,18 @@ impl Page {
     }
 }
 
+struct Gate {
+    path: String,
+    arrived: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
 #[derive(Default)]
 struct Inner {
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
+    delays: HashMap<String, StdDuration>,
+    gate: Option<Gate>,
     revoked: bool,
 }
 
@@ -87,6 +99,21 @@ pub fn token_file() -> (tempfile::TempDir, PathBuf) {
     let path = dir.path().join("digitalocean-pat");
     std::fs::write(&path, format!("{TOKEN}\n")).expect("write token file");
     (dir, path)
+}
+
+/// Test helper: exposes scheduled claim check for DB-backed router tests while `store` stays `pub(crate)`.
+pub async fn claim_due(pool: &sqlx::PgPool, workspace: &str) -> Result<bool, sqlx::Error> {
+    Ok(super::store::claim_due(pool, workspace).await?.is_some())
+}
+
+/// Test helper: runs one scheduled collection cycle for DB-backed router tests.
+pub async fn run_scheduled_once(
+    pool: &sqlx::PgPool,
+    config: &super::Config,
+) -> Result<bool, String> {
+    super::run_scheduled_once(pool, config)
+        .await
+        .map_err(|err| format!("{err:?}"))
 }
 
 /// Encodes raw bytes using RFC 4648 standard Base64.
@@ -252,7 +279,7 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
         name: "SIEM OTLP".to_owned(),
         endpoint_host: "siem.northwind.example/v1/logs".to_owned(),
         enabled: true,
-        status: "ACTIVE".to_owned(),
+        status: "DELIVERY_STATUS_ACTIVE".to_owned(),
     }];
     inputs.insights_log_policies = vec![InsightsLogPolicy {
         uuid: "pol-nyc3-1".to_owned(),
@@ -416,6 +443,8 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
         end_of_availability: Some(now + Duration::days(400)),
         end_of_life: Some(now + Duration::days(600)),
     }];
+    inputs.database_supported_versions =
+        BTreeMap::from([("pg".to_owned(), vec!["15".to_owned(), "16".to_owned()])]);
 
     inputs.doks_supported_versions = vec!["1.32.1-do.0".to_owned()];
     inputs.doks_clusters = vec![DoksCluster {
@@ -537,13 +566,14 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
         status: "ALERT_RULE_STATUS_ACTIVE".to_owned(),
         alert_type: "v1/insights/droplet/cpu".to_owned(),
         resource_urns: vec!["do:droplet:201".to_owned()],
+        tags: vec![],
         has_notification_channel: true,
     }];
 
     inputs.secrets_metadata = vec![SecretMetadata {
         name: "stripe-api-key".to_owned(),
         region: "nyc3".to_owned(),
-        version: "v3".to_owned(),
+        version: "3".to_owned(),
         created_at: Some(now - Duration::days(120)),
         updated_at: Some(now - Duration::days(15)),
         delete_requested_at: None,
@@ -557,6 +587,7 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
     inputs.cspm_settings = Some(CspmSettings {
         has_basic_tier_coverage: true,
         basic_covered_workloads: 3,
+        basic_covered_tags: 1,
         suppressions_count: 0,
     });
     inputs.cspm_critical_high_findings = vec![];
@@ -597,6 +628,79 @@ impl FakeDigitalocean {
 
     pub fn revoke(&self) {
         self.inner.lock().unwrap().revoked = true;
+    }
+
+    pub fn set_delay(&self, path_and_query: &str, duration: StdDuration) {
+        self.inner
+            .lock()
+            .unwrap()
+            .delays
+            .insert(path_and_query.to_owned(), duration);
+    }
+
+    /// Installs a one-shot synchronization barrier on `path_and_query` for deterministic concurrency tests.
+    pub fn pause_on(&self, path_and_query: &str) -> (Arc<Notify>, Arc<Notify>) {
+        let arrived = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        self.inner.lock().unwrap().gate = Some(Gate {
+            path: path_and_query.to_owned(),
+            arrived: arrived.clone(),
+            release: release.clone(),
+        });
+        (arrived, release)
+    }
+
+    /// Rewrites `GET /v2/account` to return a different team identity.
+    pub fn set_target(&self, team_uuid: &str, team_name: &str) {
+        self.set(
+            "/v2/account",
+            vec![Page::ok(json!({
+                "account": {
+                    "uuid": "user-uuid-other",
+                    "email": "ops@other.example",
+                    "name": team_name,
+                    "status": "active",
+                    "team": {
+                        "uuid": team_uuid,
+                        "name": team_name
+                    }
+                }
+            }))],
+        );
+    }
+
+    /// Configures the fake server to simulate DigitalOcean's documented minimal starting scope
+    /// (`account:read` + `firewall:read` only, returning 403 Forbidden on all other endpoints).
+    pub fn set_minimal_starting_scope(&self, firewalls: Value) {
+        let forbidden = Page::status(
+            StatusCode::FORBIDDEN,
+            json!({ "id": "forbidden", "message": "Token does not have required read scope." }),
+        );
+        let keys: Vec<String> = self
+            .inner
+            .lock()
+            .unwrap()
+            .pages
+            .keys()
+            .cloned()
+            .collect();
+        for key in keys {
+            if key == "/v2/account" {
+                continue;
+            }
+            if key == "/v2/firewalls?per_page=200&page=1" {
+                let total = firewalls.as_array().map_or(0, Vec::len);
+                self.set(
+                    &key,
+                    vec![Page::ok(json!({
+                        "firewalls": firewalls,
+                        "meta": { "total": total }
+                    }))],
+                );
+            } else {
+                self.set(&key, vec![forbidden.clone()]);
+            }
+        }
     }
 
     pub fn hits(&self, path_and_query: &str) -> usize {
@@ -735,7 +839,11 @@ impl FakeDigitalocean {
         self.set(
             "/v2/vpcs/vpc-prod-nyc3/members?per_page=200&page=1",
             vec![Page::ok(json!({
-                "members": [{ "urn": "do:droplet:201", "name": "web-prod-1", "tags": ["prod"] }],
+                "members": [{
+                    "urn": "do:droplet:201",
+                    "name": "web-prod-1",
+                    "created_at": created_old
+                }],
                 "meta": { "total": 1 }
             }))],
         );
@@ -819,6 +927,9 @@ impl FakeDigitalocean {
         self.set(
             "/v2/databases/options",
             vec![Page::ok(json!({
+                "options": {
+                    "pg": { "versions": ["15", "16"] }
+                },
                 "version_availability": {
                     "advanced_pg": [{ "version": "16", "end_of_life": (now + Duration::days(600)).to_rfc3339() }]
                 }
@@ -853,10 +964,6 @@ impl FakeDigitalocean {
                 }],
                 "meta": { "total": 1 }
             }))],
-        );
-        self.set(
-            "/v2/kubernetes/clusters/doks-prod-1/upgrades",
-            vec![Page::ok(json!({ "available_upgrade_versions": [] }))],
         );
         self.set(
             "/v2/kubernetes/options",
@@ -991,11 +1098,15 @@ impl FakeDigitalocean {
             "/v2/monitoring/sinks",
             vec![Page::ok(json!({
                 "sinks": [{
-                    "id": "sink-os-1",
-                    "name": "opensearch-prod",
-                    "destination_id": "dest-os-1",
-                    "destination_type": "opensearch_dbaas",
-                    "retention_days": 90,
+                    "destination": {
+                        "id": "dest-os-1",
+                        "name": "opensearch-prod",
+                        "type": "opensearch_dbaas",
+                        "config": {
+                            "retention_days": 90,
+                            "credentials": { "password": CANARY_MONITORING_PASSWORD }
+                        }
+                    },
                     "resources": [{ "urn": "do:droplet:201" }]
                 }]
             }))],
@@ -1007,7 +1118,7 @@ impl FakeDigitalocean {
                     "id": "dest-os-1",
                     "name": "opensearch-prod",
                     "type": "opensearch_dbaas",
-                    "retention_days": 90
+                    "config": { "retention_days": 90 }
                 }]
             }))],
         );
@@ -1016,12 +1127,17 @@ impl FakeDigitalocean {
             "/v2/insights/alert-rules?per_page=200&page=1",
             vec![Page::ok(json!({
                 "alert_rules": [{
-                    "uuid": "ins-alert-1",
-                    "name": "Insights CPU",
+                    "id": "ins-alert-1",
                     "status": "ALERT_RULE_STATUS_ACTIVE",
-                    "type": "v1/insights/droplet/cpu",
-                    "resource_urns": ["do:droplet:201"],
-                    "spec": { "notification_channels": [{ "type": "email" }] }
+                    "spec": {
+                        "name": "Insights CPU",
+                        "query": {
+                            "metric": "do.droplets.cpu_utilization",
+                            "resource_urns": ["do:droplet:201"],
+                            "tags": []
+                        },
+                        "notification_channels": [{ "type": "email" }]
+                    }
                 }],
                 "meta": { "total": 1 }
             }))],
@@ -1034,7 +1150,10 @@ impl FakeDigitalocean {
                     "name": "SIEM OTLP",
                     "endpoint": "https://user:secret-pass@siem.northwind.example/v1/logs?token=xyz",
                     "enabled": true,
-                    "status": "ACTIVE"
+                    "status": {
+                        "delivery_status": "DELIVERY_STATUS_ACTIVE",
+                        "regions": []
+                    }
                 }],
                 "pagination": { "page": 1, "pages": 1 }
             }))],
@@ -1080,7 +1199,7 @@ impl FakeDigitalocean {
                 "secrets": [{
                     "secret": "stripe-api-key",
                     "region": "nyc3",
-                    "version": "v3",
+                    "version": 3,
                     "created_at": created_old,
                     "updated_at": recent,
                     "delete_requested_at": null
@@ -1111,25 +1230,37 @@ impl FakeDigitalocean {
         self.set(
             "/v2/security/settings",
             vec![Page::ok(json!({
-                "tier_coverage": { "basic": { "droplets": 1, "databases": 1, "doks": 1 } },
-                "suppressions": []
+                "settings": {
+                    "suppressions": {
+                        "resources": [],
+                        "meta": { "page": 1, "pages": 1, "total": 0 }
+                    }
+                },
+                "tier_coverage": {
+                    "BASIC": {
+                        "resources": [
+                            "do:droplet:201",
+                            "do:dbaas:db-prod-1",
+                            "do:kubernetes:doks-prod-1"
+                        ],
+                        "tags": ["prod"]
+                    }
+                }
             }))],
         );
     }
 }
 
-async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: HeaderMap) -> Response {
-    let mut inner = inner.lock().unwrap();
-    let expected_auth = format!("Bearer {TOKEN}");
-    let authorized = !inner.revoked
-        && headers
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            == Some(expected_auth.as_str());
-    if !authorized {
+async fn handle(
+    State(inner): State<Arc<Mutex<Inner>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    if method != Method::GET {
         return (
-            StatusCode::UNAUTHORIZED,
-            axum::Json(json!({ "id": "unauthorized", "message": "Unable to authenticate you." })),
+            StatusCode::METHOD_NOT_ALLOWED,
+            axum::Json(json!({ "id": "method_not_allowed", "message": "Only GET is allowed." })),
         )
             .into_response();
     }
@@ -1137,19 +1268,56 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         .path_and_query()
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
-    let hit = {
-        let hits = inner.hits.entry(key.clone()).or_default();
-        *hits = hits.saturating_add(1);
-        *hits
+
+    let (page, delay, gate) = {
+        let mut inner = inner.lock().unwrap();
+        let expected_auth = format!("Bearer {TOKEN}");
+        let authorized = !inner.revoked
+            && headers
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                == Some(expected_auth.as_str());
+        if !authorized {
+            return (
+                StatusCode::UNAUTHORIZED,
+                axum::Json(
+                    json!({ "id": "unauthorized", "message": "Unable to authenticate you." }),
+                ),
+            )
+                .into_response();
+        }
+        let hit = {
+            let hits = inner.hits.entry(key.clone()).or_default();
+            *hits = hits.saturating_add(1);
+            *hits
+        };
+        let gate = if inner.gate.as_ref().is_some_and(|g| g.path == key) {
+            inner.gate.take()
+        } else {
+            None
+        };
+        let delay = inner.delays.get(&key).copied();
+        let Some(pages) = inner.pages.get(&key) else {
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(
+                    json!({ "id": "not_found", "message": "The resource could not be found." }),
+                ),
+            )
+                .into_response();
+        };
+        let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+        (page, delay, gate)
     };
-    let Some(pages) = inner.pages.get(&key) else {
-        return (
-            StatusCode::NOT_FOUND,
-            axum::Json(json!({ "id": "not_found", "message": "The resource could not be found." })),
-        )
-            .into_response();
-    };
-    let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+
+    if let Some(gate) = gate {
+        gate.arrived.notify_one();
+        gate.release.notified().await;
+    }
+    if let Some(delay) = delay {
+        tokio::time::sleep(delay).await;
+    }
+
     let mut response = (page.status, axum::Json(page.body)).into_response();
     for (name, value) in &page.headers {
         response.headers_mut().append(

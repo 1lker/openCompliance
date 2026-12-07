@@ -16,29 +16,32 @@ use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     Config, Failure, TokenSeal,
-    client::{ApiKey, Render, retry_after},
+    client::{ApiKey, Render, rate_limit_reset, redact_log_endpoint, retry_after},
     deadline, observe_with_tokens,
     routes::ConnectRequest,
     rules::{
         AuditLogEntry, AuditLogWindow, CATALOG, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
         DiskSnapshot, DiskSnapshotsRead, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS, EnvGroup, Environment,
         HeaderRule, HeadersRead, Inputs, KeyValueInstance, Owner, OwnerLogStream,
-        OwnerLogStreamConfig, Plan, PostgresCredential, PostgresCredentialsRead, PostgresInstance,
-        PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt, ResourceLogStream,
-        RuleOutcome, SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ, SCOPE_ORG_AUDIT_KEY,
-        SCOPE_POSTGRES_READ, SCOPE_WORKSPACES_READ, Service, SourceError, TeamMember, evaluate_all,
+        OwnerLogStreamConfig, Parameters, Plan, PostgresCredential, PostgresCredentialsRead,
+        PostgresInstance, PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt,
+        ResourceLogStream, RuleOutcome, SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ,
+        SCOPE_ORG_AUDIT_KEY, SCOPE_POSTGRES_READ, SCOPE_SERVICES_READ, SCOPE_WORKSPACES_READ,
+        Service, SourceError, TeamMember, evaluate_all,
     },
     test_support::{
         DISK_PROD_ID, ENV_PROD_ID, ENV_STAGING_ID, EVG_PROD_ID, FakeRender, KV_QUEUE_ID,
         ORG_AUDIT_TOKEN, ORG_ID, OWNER_ID, OWNER_NAME, PG_PRIMARY_ID, PROJECT_ID, Page,
         SVC_STATIC_ID, SVC_WEB_ID, SVC_WORKER_ID, WORKSPACE_TOKEN, compliant_parameters,
+        write_secret_file,
     },
+    valid_org_id,
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, Provider, health::HealthState,
-        portable,
+        CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Outcome, Provider,
+        health::HealthState, portable,
     },
     hr_roster::{Person, Recorded, Roster, Status as HrStatus},
     server_secret::EncryptionSecret,
@@ -136,8 +139,9 @@ fn compliant_inputs() -> Inputs {
             id: "aud-ws-1".to_owned(),
             timestamp: now - Duration::hours(1),
             event: "ChangeTeam2FAEnforcementEvent".to_owned(),
-            status: Some("completed".to_owned()),
+            status: Some("success".to_owned()),
         }],
+        sampled: false,
     });
     inputs.org_audit_logs = Some(AuditLogWindow {
         start_time: now - Duration::days(30),
@@ -146,8 +150,9 @@ fn compliant_inputs() -> Inputs {
             id: "aud-org-1".to_owned(),
             timestamp: now - Duration::hours(1),
             event: "CreateSSOConnectionEvent".to_owned(),
-            status: Some("completed".to_owned()),
+            status: Some("success".to_owned()),
         }],
+        sampled: false,
     });
     inputs.projects = vec![Project {
         id: PROJECT_ID.to_owned(),
@@ -349,9 +354,9 @@ fn compliant_inputs() -> Inputs {
         DISK_PROD_ID.to_owned(),
         DiskSnapshotsRead {
             snapshots: vec![DiskSnapshot {
-                snapshot_key: "snap-2026-12-07".to_owned(),
+                snapshot_key: Some("snap-2026-12-07".to_owned()),
                 instance_id: Some("inst-1".to_owned()),
-                created_at: now - Duration::hours(2),
+                created_at: Some(now - Duration::hours(2)),
             }],
             error: None,
         },
@@ -512,23 +517,24 @@ async fn secrets_never_appear_in_debug_receipts_observations_bundles_or_tracing_
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
 
+    let dir = tempfile::tempdir().unwrap();
+    let ws_file = write_secret_file(dir.path(), "ws-key", WORKSPACE_TOKEN);
+    let org_file = write_secret_file(dir.path(), "org-key", ORG_AUDIT_TOKEN);
     let fake = FakeRender::start().await;
     let render = Render::new(fake.origin.clone()).unwrap();
     let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
     let org_token = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
-    let config = Config::fixture_with_org(
+    let config = Config::fixture(
         WORKSPACE,
         fake.origin.clone(),
-        None,
+        ws_file,
         Some(ORG_ID.to_owned()),
-        None,
+        Some(org_file),
     );
     let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[9; 32]));
     let req = ConnectRequest {
-        token: Some(WORKSPACE_TOKEN.to_owned()),
         owner_id: None,
         org_id: Some(ORG_ID.to_owned()),
-        org_audit_token: Some(ORG_AUDIT_TOKEN.to_owned()),
         plan: Some(Plan::Scale),
         parameters: None,
     };
@@ -552,7 +558,7 @@ async fn secrets_never_appear_in_debug_receipts_observations_bundles_or_tracing_
     inspected.push(format!("{config:?}"));
     inspected.push(format!("{seal:?}"));
     inspected.push(format!("{req:?}"));
-    inspected.push(config.secret_reference_label());
+    inspected.push(config.secret_reference().reference().to_owned());
     inspected.push(serde_json::to_string(&collected.receipt).unwrap());
     for result in evaluate_all(
         &collected.receipt.inputs,
@@ -584,45 +590,46 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
 
     // Two-page services listing (limit=2 -> page 1 has 2 items + cursor, page 2 has 1 item).
     fake.set(
-        "/v1/services?includePreviews=false&limit=2",
+        &format!("/v1/services?ownerId={OWNER_ID}&includePreviews=false&limit=2"),
         vec![Page::ok(json!([
             {"cursor": "c1", "service": {"id": "srv-1", "name": "a", "type": "web_service", "suspended": "not_suspended"}},
             {"cursor": "c2", "service": {"id": "srv-2", "name": "b", "type": "web_service", "suspended": "not_suspended"}}
         ]))],
     );
     fake.set(
-        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        &format!("/v1/services?ownerId={OWNER_ID}&includePreviews=false&limit=2&cursor=c2"),
         vec![Page::ok(json!([
             {"cursor": "c3", "service": {"id": "srv-3", "name": "c", "type": "private_service", "suspended": "not_suspended"}}
         ]))],
     );
-    let listing = render.services(&ws_token, false, deadline()).await;
+    let listing = render.services(&ws_token, OWNER_ID, false, deadline()).await;
     assert_eq!(listing.error, None);
     assert_eq!(listing.items.len(), 3);
 
     // Page 2 fails with 500 -> PaginationGap keeping page 1 items.
     fake.set(
-        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        &format!("/v1/services?ownerId={OWNER_ID}&includePreviews=false&limit=2&cursor=c2"),
         vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR, json!({}))],
     );
-    let partial = render.services(&ws_token, false, deadline()).await;
+    let partial = render.services(&ws_token, OWNER_ID, false, deadline()).await;
     assert_eq!(partial.items.len(), 2);
     assert_eq!(partial.error, Some(SourceError::PaginationGap));
 
     // Repeated cursor loop -> InvalidResponse.
     fake.set(
-        "/v1/services?includePreviews=false&limit=2&cursor=c2",
+        &format!("/v1/services?ownerId={OWNER_ID}&includePreviews=false&limit=2&cursor=c2"),
         vec![Page::ok(json!([
             {"cursor": "c1", "service": {"id": "srv-x", "name": "x", "type": "web_service"}},
             {"cursor": "c2", "service": {"id": "srv-y", "name": "y", "type": "web_service"}}
         ]))],
     );
-    let looped = render.services(&ws_token, false, deadline()).await;
+    let looped = render.services(&ws_token, OWNER_ID, false, deadline()).await;
     assert_eq!(looped.error, Some(SourceError::InvalidResponse));
 
     // HTTP 429 with Retry-After: 0 retries and succeeds.
+    let projects_key = format!("/v1/projects?ownerId={OWNER_ID}&limit=2");
     fake.set(
-        "/v1/projects?limit=2",
+        &projects_key,
         vec![
             Page::status(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -632,21 +639,23 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
             Page::ok(json!([{"cursor": "p1", "project": {"id": "prj-1", "name": "P"}}])),
         ],
     );
-    let retried = render.projects(&ws_token, deadline()).await;
+    let retried = render.projects(&ws_token, OWNER_ID, deadline()).await;
     assert_eq!(retried.error, None);
     assert_eq!(retried.items.len(), 1);
-    assert_eq!(fake.hits("/v1/projects?limit=2"), 2);
+    assert_eq!(fake.hits(&projects_key), 2);
 
-    // HTTP 429 without Retry-After stops with RateLimited.
+    // Continuous HTTP 429 without Retry-After exhausts exponential backoff retries -> RateLimited.
+    let kv_key = format!("/v1/key-value?ownerId={OWNER_ID}&limit=2");
     fake.set(
-        "/v1/key-value?limit=2",
+        &kv_key,
         vec![Page::status(
             StatusCode::TOO_MANY_REQUESTS,
             json!({"message": "rate limit"}),
         )],
     );
-    let limited = render.key_value(&ws_token, deadline()).await;
+    let limited = render.key_value(&ws_token, OWNER_ID, deadline()).await;
     assert_eq!(limited.error, Some(SourceError::RateLimited));
+    assert_eq!(fake.hits(&kv_key), 5);
 
     // HTTP 403 insufficient_token_scope -> PermissionDenied.
     fake.set(
@@ -678,12 +687,12 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
 
     // Cursor-wrapped /env-groups also works alongside bare arrays.
     fake.set(
-        "/v1/env-groups?limit=2",
+        &format!("/v1/env-groups?ownerId={OWNER_ID}&limit=2"),
         vec![Page::ok(json!([
             {"cursor": "e1", "envGroup": {"id": "evg-1", "name": "g1", "environmentId": ENV_PROD_ID}}
         ]))],
     );
-    let wrapped_evg = render.env_groups(&ws_token, deadline()).await;
+    let wrapped_evg = render.env_groups(&ws_token, OWNER_ID, deadline()).await;
     assert_eq!(wrapped_evg.error, None);
     assert_eq!(wrapped_evg.items.len(), 1);
 
@@ -737,36 +746,126 @@ fn config_load_and_token_seal_enforce_security_invariants() {
         move |key: &str| owned.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
     };
 
+    let dir = tempfile::tempdir().unwrap();
+    let tok_path = write_secret_file(dir.path(), "ws-token", WORKSPACE_TOKEN);
+    let org_path = write_secret_file(dir.path(), "org-token", ORG_AUDIT_TOKEN);
+    let missing_path = dir.path().join("does-not-exist");
+    let empty_path = dir.path().join("empty-token");
+    std::fs::write(&empty_path, "\n").unwrap();
+    let huge_path = dir.path().join("huge-token");
+    std::fs::write(&huge_path, "a".repeat(8192)).unwrap();
+    let symlink_path = dir.path().join("symlink-token");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&tok_path, &symlink_path).unwrap();
+
     assert!(
         Config::load_with(&private_policy, true, &map(&[]), secret)
             .unwrap()
             .is_none()
     );
-    let base = [("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE)];
+    // Missing OPEN_COMPLIANCE_RENDER_TOKEN_FILE is refused.
+    let no_token_file = [("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE)];
+    let missing_err = Config::load_with(&private_policy, true, &map(&no_token_file), secret)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_err.contains("OPEN_COMPLIANCE_RENDER_TOKEN_FILE"), "{missing_err}");
+
+    let base = [
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            tok_path.to_str().unwrap(),
+        ),
+    ];
     assert!(Config::load_with(&demo_policy, true, &map(&base), secret).is_err());
     assert!(Config::load_with(&private_policy, false, &map(&base), secret).is_err());
     assert!(Config::load_with(&private_policy, true, &map(&base), no_secret).is_err());
 
+    // Missing, empty, directory, oversized, and symlinked secret files are refused at startup.
+    for bad_path in [
+        missing_path.as_path(),
+        empty_path.as_path(),
+        dir.path(),
+        huge_path.as_path(),
+    ] {
+        let bad = [
+            ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+            (
+                "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+                bad_path.to_str().unwrap(),
+            ),
+        ];
+        assert!(
+            Config::load_with(&private_policy, true, &map(&bad), secret).is_err(),
+            "expected startup refusal for {:?}",
+            bad_path
+        );
+    }
+    #[cfg(unix)]
+    {
+        let sym = [
+            ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+            (
+                "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+                symlink_path.to_str().unwrap(),
+            ),
+        ];
+        assert!(Config::load_with(&private_policy, true, &map(&sym), secret).is_err());
+    }
+
     // Unpaired org_id without org_audit_token_file is refused.
     let unpaired = [
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            tok_path.to_str().unwrap(),
+        ),
         ("OPEN_COMPLIANCE_RENDER_ORG_ID", ORG_ID),
     ];
     assert!(Config::load_with(&private_policy, true, &map(&unpaired), secret).is_err());
 
-    // Workspace-only (runtime connect sealing) works cleanly.
+    // Dot-segment org_id is refused.
+    let dot_org = [
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            tok_path.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", ".."),
+        (
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            org_path.to_str().unwrap(),
+        ),
+    ];
+    assert!(Config::load_with(&private_policy, true, &map(&dot_org), secret).is_err());
+
+    // Unreadable org audit token file is refused at startup.
+    let bad_org_file = [
+        ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
+        (
+            "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
+            tok_path.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_RENDER_ORG_ID", ORG_ID),
+        (
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            missing_path.to_str().unwrap(),
+        ),
+    ];
+    assert!(Config::load_with(&private_policy, true, &map(&bad_org_file), secret).is_err());
+
+    // Workspace + regular token file loads cleanly and reports accurate file secret reference.
     let cfg = Config::load_with(&private_policy, true, &map(&base), secret)
         .unwrap()
         .unwrap();
     assert_eq!(cfg.workspace(), WORKSPACE);
-    assert!(!cfg.has_token_file());
+    assert!(cfg.has_token_file());
+    assert_eq!(
+        cfg.secret_reference().reference(),
+        tok_path.to_str().unwrap()
+    );
 
     // Paired org audit config + token file.
-    let dir = tempfile::tempdir().unwrap();
-    let tok_path = dir.path().join("ws-token");
-    let org_path = dir.path().join("org-token");
-    std::fs::write(&tok_path, format!("{WORKSPACE_TOKEN}\n")).unwrap();
-    std::fs::write(&org_path, format!("{ORG_AUDIT_TOKEN}\n")).unwrap();
     let full = [
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
         (
@@ -783,7 +882,8 @@ fn config_load_and_token_seal_enforce_security_invariants() {
         .unwrap()
         .unwrap();
     assert!(cfg_full.has_token_file());
-    assert!(!cfg_full.secret_reference_label().contains(WORKSPACE_TOKEN));
+    assert!(cfg_full.has_org_audit_token_file());
+    assert!(!cfg_full.secret_reference().reference().contains(WORKSPACE_TOKEN));
 
     // TokenSeal round-trip and AAD domain separation.
     let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[77; 32]));
@@ -1324,7 +1424,7 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     );
     let mut fail = base.clone();
     fail.disk_snapshots.get_mut(DISK_PROD_ID).unwrap().snapshots[0].created_at =
-        base.observed_at - Duration::hours(48);
+        Some(base.observed_at - Duration::hours(48));
     assert_eq!(
         check_of(&fail, "render-disks-snapshots-recent").outcome(),
         Outcome::Failed
@@ -1562,4 +1662,1048 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     // Verify offline replay works for mixed failing + insufficient states too.
     assert_replays_all(&fail_old);
     assert_replays_all(&denied_creds);
+}
+
+#[test]
+fn connect_request_refuses_raw_token_fields_and_unknown_fields() {
+    assert!(serde_json::from_value::<ConnectRequest>(json!({"token": WORKSPACE_TOKEN})).is_err());
+    assert!(
+        serde_json::from_value::<ConnectRequest>(json!({"orgAuditToken": ORG_AUDIT_TOKEN}))
+            .is_err()
+    );
+    assert!(serde_json::from_value::<ConnectRequest>(json!({"unexpected": true})).is_err());
+    let valid: ConnectRequest = serde_json::from_value(json!({
+        "ownerId": OWNER_ID,
+        "orgId": ORG_ID,
+        "plan": "enterprise",
+        "parameters": compliant_parameters()
+    }))
+    .unwrap();
+    assert_eq!(valid.owner_id.as_deref(), Some(OWNER_ID));
+    assert_eq!(valid.org_id.as_deref(), Some(ORG_ID));
+}
+
+#[tokio::test]
+async fn probe_live_classifies_verified_refused_unreachable_and_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let tok_file = write_secret_file(dir.path(), "ws-key", WORKSPACE_TOKEN);
+    let org_file = write_secret_file(dir.path(), "org-key", ORG_AUDIT_TOKEN);
+    let fake = FakeRender::start().await;
+    let config = Config::fixture(
+        WORKSPACE,
+        fake.origin.clone(),
+        tok_file.clone(),
+        Some(ORG_ID.to_owned()),
+        Some(org_file),
+    );
+    assert_eq!(config.probe_live().await, LiveProbeOutcome::Verified);
+
+    // Non-401/non-PlanNotIncluded org audit probe error reports Unreachable.
+    fake.set(
+        &format!("/v1/organizations/{ORG_ID}/audit-logs"),
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR, json!({}))],
+    );
+    assert_eq!(config.probe_live().await, LiveProbeOutcome::Unreachable);
+
+    // Revoked org audit key reports CredentialRefused.
+    fake.revoke_org_audit();
+    assert_eq!(
+        config.probe_live().await,
+        LiveProbeOutcome::CredentialRefused
+    );
+
+    // Revoked workspace key reports CredentialRefused.
+    fake.revoke_workspace();
+    assert_eq!(
+        config.probe_live().await,
+        LiveProbeOutcome::CredentialRefused
+    );
+
+    // Removed secret file reports CredentialUnreadable.
+    std::fs::remove_file(&tok_file).unwrap();
+    assert_eq!(
+        config.probe_live().await,
+        LiveProbeOutcome::CredentialUnreadable
+    );
+}
+
+#[test]
+fn numeric_parameters_validate_upper_bounds_and_u32_max_never_panics_on_replay() {
+    assert!(compliant_parameters().validate().is_ok());
+
+    let cases: Vec<(&str, Parameters)> = vec![
+        (
+            "leaver_grace_days",
+            Parameters {
+                leaver_grace_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "audit_log_lookback_days",
+            Parameters {
+                audit_log_lookback_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "audit_log_lookback_days",
+            Parameters {
+                audit_log_lookback_days: Some(0),
+                ..Default::default()
+            },
+        ),
+        (
+            "org_audit_log_lookback_days",
+            Parameters {
+                org_audit_log_lookback_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "min_admins",
+            Parameters {
+                min_admins: Some(5),
+                max_admins: Some(2),
+                ..Default::default()
+            },
+        ),
+        (
+            "min_allowed_prefix_length",
+            Parameters {
+                min_allowed_prefix_length: Some(u8::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "initial_backup_grace_hours",
+            Parameters {
+                initial_backup_grace_hours: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "min_recovery_window_days",
+            Parameters {
+                min_recovery_window_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "min_recovery_window_days",
+            Parameters {
+                min_recovery_window_days: Some(0),
+                ..Default::default()
+            },
+        ),
+        (
+            "verification_grace_hours",
+            Parameters {
+                verification_grace_hours: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "max_snapshot_age_hours",
+            Parameters {
+                max_snapshot_age_hours: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "max_credential_age_days",
+            Parameters {
+                max_credential_age_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+        (
+            "stale_credential_grace_days",
+            Parameters {
+                stale_credential_grace_days: Some(u32::MAX),
+                ..Default::default()
+            },
+        ),
+    ];
+    for (param_name, params) in cases {
+        let code = params
+            .validate()
+            .expect_err(&format!("expected validation failure for {param_name}"));
+        assert!(
+            code.contains(param_name),
+            "error code `{code}` should name `{param_name}`"
+        );
+    }
+
+    // Replaying a stored receipt whose every numeric parameter is at u32::MAX / u8::MAX / u64::MAX
+    // must never panic or OOM in any of the 29 evaluators.
+    let mut extreme = compliant_inputs();
+    extreme.parameters = Parameters {
+        leaver_grace_days: Some(u32::MAX),
+        audit_log_lookback_days: Some(u32::MAX),
+        org_audit_log_lookback_days: Some(u32::MAX),
+        min_admins: Some(u32::MAX),
+        max_admins: Some(u32::MAX),
+        min_allowed_prefix_length: Some(u8::MAX),
+        initial_backup_grace_hours: Some(u32::MAX),
+        min_recovery_window_days: Some(u32::MAX),
+        minimum_supported_postgres_major_version: Some(u32::MAX),
+        verification_grace_hours: Some(u32::MAX),
+        max_snapshot_age_hours: Some(u32::MAX),
+        minimum_key_value_major_version: Some(u32::MAX),
+        min_hsts_max_age_seconds: Some(u64::MAX),
+        max_credential_age_days: Some(u32::MAX),
+        stale_credential_grace_days: Some(u32::MAX),
+        ..extreme.parameters
+    };
+    // Also exercise unverified domain, BACKUP_NOT_READY, and 0-connection retired credential paths
+    // under u32::MAX grace parameters.
+    extreme
+        .service_custom_domains
+        .get_mut(SVC_WEB_ID)
+        .unwrap()
+        .domains[0]
+        .verification_status = Some("unverified".to_owned());
+    extreme
+        .postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .recovery_status = "BACKUP_NOT_READY".to_owned();
+    extreme
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .credentials
+        .push(PostgresCredential {
+            username: "retired_user".to_owned(),
+            is_default: false,
+            created_at: Some(extreme.observed_at - Duration::days(30)),
+            open_connections: Some(0),
+        });
+    let results = evaluate_all(&extreme, extreme.observed_at, extreme.observed_at);
+    assert_eq!(results.len(), 29);
+    assert_replays_all(&extreme);
+}
+
+#[tokio::test]
+async fn missing_expected_owner_stops_without_fallback_and_multi_owner_filters_all_list_endpoints() {
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // 1) Key sees two owners, neither is `tea-missing`: must NOT fall back to `tea-other` or
+    //    `tea-northwind`, and must NOT query any workspace resources.
+    fake.set(
+        "/v1/owners",
+        vec![Page::ok(json!([
+            {
+                "cursor": "cur-1",
+                "owner": { "id": "tea-other", "name": "Other Workspace", "type": "team" }
+            },
+            {
+                "cursor": "cur-2",
+                "owner": { "id": OWNER_ID, "name": OWNER_NAME, "type": "team" }
+            }
+        ]))],
+    );
+    fake.clear_called_paths();
+    let missing = observe_with_tokens(
+        &render,
+        Some("tea-missing"),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(missing.receipt.inputs.owner_not_found);
+    assert!(missing.receipt.inputs.owner.is_none());
+    assert!(missing.failure.is_some());
+    assert_eq!(missing.target_id, "tea-missing");
+    let called = fake.called_paths();
+    for forbidden in [
+        "/members",
+        "/projects",
+        "/environments",
+        "/services",
+        "/postgres",
+        "/key-value",
+        "/disks",
+        "/env-groups",
+        "/logs/streams",
+    ] {
+        assert!(
+            !called.iter().any(|p| p.contains(forbidden)),
+            "must not call {forbidden} when expected owner is missing; called: {called:?}"
+        );
+    }
+    let results = evaluate_all(
+        &missing.receipt.inputs,
+        missing.started_at,
+        missing.finished_at,
+    );
+    assert_eq!(results.len(), 29);
+    for result in &results {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            result.description().contains("tea-missing"),
+            "rule {} should name missing owner: {}",
+            result.collection().rule.id,
+            result.description()
+        );
+    }
+
+    // 2) Key sees two owners, `expected_owner_id = Some(OWNER_ID)`: every workspace-filterable
+    //    list endpoint must carry `ownerId=tea-northwind`.
+    fake.clear_called_paths();
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(!collected.receipt.inputs.owner_not_found);
+    assert_eq!(collected.target_id, OWNER_ID);
+    let paths = fake.called_paths();
+    let owner_param = format!("ownerId={OWNER_ID}");
+    for endpoint in [
+        "/v1/projects?",
+        "/v1/environments?",
+        "/v1/services?",
+        "/v1/postgres?",
+        "/v1/key-value?",
+        "/v1/disks?",
+        "/v1/env-groups?",
+        "/v1/logs/streams/resource?",
+    ] {
+        let matching: Vec<&String> = paths.iter().filter(|p| p.starts_with(endpoint)).collect();
+        assert!(
+            !matching.is_empty(),
+            "expected call to {endpoint}; paths: {paths:?}"
+        );
+        for call in matching {
+            assert!(
+                call.contains(&owner_param),
+                "missing `{owner_param}` on `{call}`"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn environments_batches_project_ids_skips_empty_projects_and_fake_enforces_method_and_params()
+{
+    let fake = FakeRender::start().await;
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // FakeRender rejects non-GET methods with 405 and GET /v1/environments without projectId with 400.
+    let raw_http = reqwest::Client::new();
+    let post_resp = raw_http
+        .post(fake.origin.join("/v1/owners").unwrap())
+        .bearer_auth(WORKSPACE_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(post_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+
+    let missing_proj = raw_http
+        .get(fake.origin.join("/v1/environments?limit=10").unwrap())
+        .bearer_auth(WORKSPACE_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing_proj.status(), StatusCode::BAD_REQUEST);
+
+    // Empty projects listing with no error skips GET /v1/environments cleanly.
+    let render = Render::new(fake.origin.clone()).unwrap().with_page_limit(2);
+    fake.set("/v1/projects", vec![Page::ok(json!([]))]);
+    fake.clear_called_paths();
+    let empty_proj = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(empty_proj.receipt.inputs.projects.is_empty());
+    assert_eq!(empty_proj.receipt.inputs.environments_error, None);
+    assert!(
+        !fake
+            .called_paths()
+            .iter()
+            .any(|p| p.starts_with("/v1/environments")),
+        "should skip /v1/environments when projects list is empty"
+    );
+
+    // 3 project IDs with page_limit=2 batch into 2 comma-separated `projectId` requests.
+    fake.set(
+        &format!("/v1/environments?ownerId={OWNER_ID}&projectId=prj-1%2Cprj-2&limit=2"),
+        vec![Page::ok(json!([
+            {"cursor": "e1", "environment": {"id": "env-1", "name": "prod-1", "projectId": "prj-1"}},
+            {"cursor": "e2", "environment": {"id": "env-2", "name": "prod-2", "projectId": "prj-2"}}
+        ]))],
+    );
+    fake.set(
+        &format!("/v1/environments?ownerId={OWNER_ID}&projectId=prj-1%2Cprj-2&limit=2&cursor=e2"),
+        vec![Page::ok(json!([]))],
+    );
+    fake.set(
+        &format!("/v1/environments?ownerId={OWNER_ID}&projectId=prj-3&limit=2"),
+        vec![Page::ok(json!([
+            {"cursor": "e3", "environment": {"id": "env-3", "name": "prod-3", "projectId": "prj-3"}}
+        ]))],
+    );
+    let batched = render
+        .environments(&ws_token, OWNER_ID, &["prj-1", "prj-2", "prj-3"], deadline())
+        .await;
+    assert_eq!(batched.error, None);
+    assert_eq!(batched.items.len(), 3);
+}
+
+#[tokio::test]
+async fn nullable_arrays_and_partial_disk_snapshots_deserialize_and_required_wrappers_still_fail() {
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // JSON `null` arrays across project, environment, and env group deserialize as empty Vecs.
+    fake.set(
+        "/v1/projects",
+        vec![Page::ok(json!([{
+            "cursor": "p1",
+            "project": { "id": PROJECT_ID, "name": "Core", "environmentIds": null }
+        }]))],
+    );
+    fake.set(
+        "/v1/environments",
+        vec![Page::ok(json!([{
+            "cursor": "e1",
+            "environment": {
+                "id": ENV_PROD_ID,
+                "name": "production",
+                "projectId": PROJECT_ID,
+                "protectedStatus": "protected",
+                "networkIsolationEnabled": true,
+                "serviceIds": null,
+                "databasesIds": null,
+                "redisIds": null,
+                "envGroupIds": null
+            }
+        }]))],
+    );
+    fake.set(
+        "/v1/env-groups",
+        vec![Page::ok(json!([{
+            "id": EVG_PROD_ID,
+            "name": "grp",
+            "environmentId": ENV_PROD_ID,
+            "serviceLinks": null
+        }]))],
+    );
+    // Partial disk snapshot omitting snapshotKey and createdAt deserializes cleanly.
+    fake.set(
+        &format!("/v1/disks/{DISK_PROD_ID}/snapshots"),
+        vec![Page::created(json!([{}]))],
+    );
+
+    let collected = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert_eq!(collected.receipt.inputs.projects_error, None);
+    assert_eq!(collected.receipt.inputs.environments_error, None);
+    assert_eq!(collected.receipt.inputs.env_groups_error, None);
+    assert_eq!(
+        collected.receipt.inputs.disk_snapshots[DISK_PROD_ID].error,
+        None
+    );
+    assert_eq!(
+        collected.receipt.inputs.disk_snapshots[DISK_PROD_ID]
+            .snapshots
+            .len(),
+        1
+    );
+    assert!(
+        collected.receipt.inputs.disk_snapshots[DISK_PROD_ID].snapshots[0]
+            .created_at
+            .is_none()
+    );
+    // Absent createdAt on snapshot must yield InsufficientEvidence (SourceUnavailable), never Passed/Failed.
+    let disk_check = check_of(&collected.receipt.inputs, "render-disks-snapshots-recent");
+    assert_eq!(disk_check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        disk_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+
+    // Non-array JSON for a required list wrapper still fails with InvalidResponse.
+    fake.set("/v1/services", vec![Page::ok(json!({"unexpected": true}))]);
+    let bad_list = render.services(&ws_token, OWNER_ID, false, deadline()).await;
+    assert_eq!(bad_list.error, Some(SourceError::InvalidResponse));
+}
+
+#[test]
+fn large_population_trims_to_portable_fits_keeping_failures_first_and_detects_tampering() {
+    let mut inputs = compliant_inputs();
+    inputs.members.clear();
+    for i in 0..1495 {
+        inputs.members.push(TeamMember {
+            user_id: format!("usr-pass-{i:04}"),
+            name: format!("Passing Member {i:04} with a long display name for payload sizing"),
+            email: format!("pass-{i:04}@northwind.example"),
+            workspace_role: "DEVELOPER".to_owned(),
+            status: Some("active".to_owned()),
+            mfa_enabled: Some(true),
+        });
+    }
+    for i in 0..5 {
+        inputs.members.push(TeamMember {
+            user_id: format!("usr-fail-{i:02}"),
+            name: format!("Failing Member {i:02}"),
+            email: format!("fail-{i:02}@northwind.example"),
+            workspace_role: "ADMIN".to_owned(),
+            status: Some("active".to_owned()),
+            mfa_enabled: Some(false),
+        });
+    }
+    let results = evaluate_all(&inputs, inputs.observed_at, inputs.observed_at);
+    for result in &results {
+        assert!(
+            portable::fits(WORKSPACE, result),
+            "rule {} exceeded portable::MAX_BYTES",
+            result.collection().rule.id
+        );
+        let bundle = portable::export(WORKSPACE, result).unwrap();
+        assert!(bundle.replay(RULES.iter().copied()).is_ok());
+    }
+
+    let mfa = results
+        .iter()
+        .find(|r| r.collection().rule.id == "render-all-members-mfa")
+        .unwrap();
+    assert_eq!(mfa.outcome(), Outcome::Failed);
+    let keys: Vec<&str> = mfa.observations().iter().map(|o| o.key.as_str()).collect();
+    for i in 0..5 {
+        let expected = format!("member-usr-fail-{i:02}");
+        assert!(
+            keys.contains(&expected.as_str()),
+            "failing row {expected} must be retained before passing rows"
+        );
+    }
+    assert!(keys.contains(&"summary"));
+    assert!(
+        keys.iter().any(|k| k.starts_with("observations-not-listed")),
+        "expected omitted-count observation when trimming large population"
+    );
+
+    // Offline tamper detection: mutating exported bundle outcome or observation fails replay.
+    let mut tampered = portable::export(WORKSPACE, mfa).unwrap();
+    assert!(tampered.replay(RULES.iter().copied()).is_ok());
+    tampered.record["outcome"] = json!("passed");
+    assert!(tampered.replay(RULES.iter().copied()).is_err());
+
+    let mut tampered_obs = portable::export(WORKSPACE, mfa).unwrap();
+    tampered_obs.record["observations"][0]["detail"] = json!("tampered");
+    assert!(tampered_obs.replay(RULES.iter().copied()).is_err());
+}
+
+#[tokio::test]
+async fn audit_logs_fetch_single_sample_page_without_exhausting_pagination() {
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    let org_token = ApiKey::parse(ORG_AUDIT_TOKEN).unwrap();
+    let now = Utc::now();
+
+    let full_page: Vec<serde_json::Value> = (0..20)
+        .map(|i| {
+            json!({
+                "cursor": format!("cur-{i}"),
+                "auditLog": {
+                    "id": format!("aud-{i}"),
+                    "timestamp": (now - Duration::minutes(i)).to_rfc3339(),
+                    "event": "CreateServiceEvent",
+                    "status": "success"
+                }
+            })
+        })
+        .collect();
+    let ws_path = format!("/v1/owners/{OWNER_ID}/audit-logs");
+    let org_path = format!("/v1/organizations/{ORG_ID}/audit-logs");
+    fake.set(&ws_path, vec![Page::ok(json!(full_page))]);
+    fake.set(&org_path, vec![Page::ok(json!(full_page))]);
+    fake.clear_called_paths();
+
+    let ws_window = render
+        .workspace_audit_logs(&ws_token, OWNER_ID, now - Duration::days(30), now, deadline())
+        .await
+        .unwrap();
+    assert_eq!(ws_window.events.len(), 20);
+    assert!(ws_window.sampled);
+    assert_eq!(fake.hits(&ws_path), 1);
+
+    let org_window = render
+        .org_audit_logs(&org_token, ORG_ID, now - Duration::days(30), now, deadline())
+        .await
+        .unwrap();
+    assert_eq!(org_window.events.len(), 20);
+    assert!(org_window.sampled);
+    assert_eq!(fake.hits(&org_path), 1);
+
+    let called = fake.called_paths();
+    assert!(called.iter().any(|p| p.contains("limit=20")));
+    assert!(!called.iter().any(|p| p.contains("cursor=")));
+}
+
+#[tokio::test]
+async fn rate_limit_reset_backoff_and_3xx_redirect_refusal() {
+    let now = Utc::now();
+    assert_eq!(rate_limit_reset("0", now), Some(StdDuration::ZERO));
+    assert_eq!(rate_limit_reset("15", now), Some(StdDuration::from_secs(15)));
+    let future_epoch = (now.timestamp() + 12).to_string();
+    let parsed = rate_limit_reset(&future_epoch, now).unwrap();
+    assert!(parsed.as_secs() <= 13);
+    let past_epoch = (now.timestamp() - 10).to_string();
+    assert_eq!(rate_limit_reset(&past_epoch, now), Some(StdDuration::ZERO));
+    // u64::MAX must never panic or overflow.
+    assert!(rate_limit_reset(&u64::MAX.to_string(), now).is_some());
+    assert_eq!(rate_limit_reset("not-a-number", now), None);
+
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(StdDuration::from_millis(5));
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // 429 honoring RateLimit-Reset (no Retry-After) retries and succeeds.
+    fake.set(
+        "/v1/disks",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "slow"}))
+                .header("ratelimit-reset", "0"),
+            Page::ok(json!([])),
+        ],
+    );
+    let disks = render.disks(&ws_token, OWNER_ID, deadline()).await;
+    assert_eq!(disks.error, None);
+    assert_eq!(fake.hits("/v1/disks"), 2);
+
+    // 429 with neither header falls back to bounded exponential backoff and succeeds on attempt 2.
+    fake.set(
+        "/v1/postgres",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "slow"})),
+            Page::ok(json!([])),
+        ],
+    );
+    let pg = render.postgres(&ws_token, OWNER_ID, deadline()).await;
+    assert_eq!(pg.error, None);
+    assert_eq!(fake.hits("/v1/postgres"), 2);
+
+    // HTTP 302 redirect must be refused by Policy::none(); target path is never contacted.
+    fake.set(
+        "/v1/projects",
+        vec![
+            Page::status(StatusCode::FOUND, json!({}))
+                .header("location", &format!("{}/v1/redirect-target", fake.origin)),
+        ],
+    );
+    fake.set("/v1/redirect-target", vec![Page::ok(json!([]))]);
+    let redirected = render.projects(&ws_token, OWNER_ID, deadline()).await;
+    assert_eq!(redirected.error, Some(SourceError::Unavailable));
+    assert_eq!(fake.hits("/v1/redirect-target"), 0);
+}
+
+#[test]
+fn mixed_failures_and_coverage_gaps_preserve_partial_coverage_across_all_affected_rules() {
+    // Rules 1, 2, 6, 7, 8, 9: one failing member + one unknown-status/mfa member -> Failed + Partial.
+    let mut m = compliant_inputs();
+    m.members.push(TeamMember {
+        user_id: "usr-bad-admin".to_owned(),
+        name: "Bad Admin".to_owned(),
+        email: "bad@outside.example".to_owned(),
+        workspace_role: "ADMIN".to_owned(),
+        status: Some("active".to_owned()),
+        mfa_enabled: Some(false),
+    });
+    m.members.push(TeamMember {
+        user_id: "usr-inactive".to_owned(),
+        name: "Inactive".to_owned(),
+        email: "inactive@northwind.example".to_owned(),
+        workspace_role: "DEVELOPER".to_owned(),
+        status: Some("inactive".to_owned()),
+        mfa_enabled: Some(true),
+    });
+    m.members.push(TeamMember {
+        user_id: "usr-unknown".to_owned(),
+        name: "Unknown".to_owned(),
+        email: "unknown@northwind.example".to_owned(),
+        workspace_role: "ADMIN".to_owned(),
+        status: None,
+        mfa_enabled: None,
+    });
+    m.parameters.max_admins = Some(1);
+    for rule_id in [
+        "render-admins-mfa",
+        "render-all-members-mfa",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+        "render-no-inactive-members",
+    ] {
+        let res = check_of(&m, rule_id);
+        assert_eq!(res.outcome(), Outcome::Failed, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.state(),
+            CoverageState::Partial,
+            "{rule_id} discarded coverage gap when failed > 0"
+        );
+        assert!(!res.collection().coverage.reasons().is_empty(), "{rule_id}");
+    }
+
+    // Rules 10 & 13: Postgres with one failing + one missing ipAllowList/version -> Failed + Partial.
+    let mut pg_mix = compliant_inputs();
+    pg_mix.postgres[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    pg_mix.postgres[0].version = Some("14".to_owned());
+    let mut pg2 = pg_mix.postgres[0].clone();
+    pg2.id = "dpg-missing".to_owned();
+    pg2.ip_allow_list = None;
+    pg2.version = None;
+    pg_mix.postgres.push(pg2);
+    for rule_id in [
+        "render-postgres-ip-allowlist-restricted",
+        "render-postgres-supported-version",
+    ] {
+        let res = check_of(&pg_mix, rule_id);
+        assert_eq!(res.outcome(), Outcome::Failed, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.state(),
+            CoverageState::Partial,
+            "{rule_id}"
+        );
+    }
+
+    // Rules 11 & 22: Key Value with one failing + one missing ipAllowList/version -> Failed + Partial.
+    let mut kv_mix = compliant_inputs();
+    kv_mix.key_value[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    kv_mix.key_value[0].version = Some("6.2".to_owned());
+    let mut kv2 = kv_mix.key_value[0].clone();
+    kv2.id = "red-missing".to_owned();
+    kv2.ip_allow_list = None;
+    kv2.version = None;
+    kv_mix.key_value.push(kv2);
+    for rule_id in [
+        "render-key-value-ip-allowlist-restricted",
+        "render-key-value-supported-engine",
+    ] {
+        let res = check_of(&kv_mix, rule_id);
+        assert_eq!(res.outcome(), Outcome::Failed, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.state(),
+            CoverageState::Partial,
+            "{rule_id}"
+        );
+    }
+
+    // Rules 14 & 16: Environments with one failing + one missing field/ID -> Failed + Partial.
+    let mut env_mix = compliant_inputs();
+    env_mix.environments[0].protected_status = Some("unprotected".to_owned());
+    env_mix.environments[0].network_isolation_enabled = Some(false);
+    env_mix.environments[1].protected_status = None;
+    env_mix.environments[1].network_isolation_enabled = None;
+    env_mix.parameters.protected_environment_ids =
+        Some(vec![ENV_PROD_ID.to_owned(), ENV_STAGING_ID.to_owned()]);
+    for rule_id in [
+        "render-production-environments-protected",
+        "render-environment-network-isolation",
+    ] {
+        let res = check_of(&env_mix, rule_id);
+        assert_eq!(res.outcome(), Outcome::Failed, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.state(),
+            CoverageState::Partial,
+            "{rule_id}"
+        );
+    }
+
+    // Rule 23: Services with one failing + one unknown deploy trigger -> Failed + Partial.
+    let mut svc_mix = compliant_inputs();
+    svc_mix.services[0].auto_deploy_trigger = Some("commit".to_owned());
+    svc_mix.services[1].auto_deploy_trigger = None;
+    svc_mix.services[1].auto_deploy = None;
+    let res = check_of(&svc_mix, "render-services-deploy-after-ci-or-manual");
+    assert_eq!(res.outcome(), Outcome::Failed);
+    assert_eq!(res.collection().coverage.state(), CoverageState::Partial);
+}
+
+#[test]
+fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
+    // 1) Unknown/absent member status never silently passes in Rules 1, 2, 6, 7, 8.
+    let mut unknown_status = compliant_inputs();
+    unknown_status.members.push(TeamMember {
+        user_id: "usr-pending".to_owned(),
+        name: "Pending Admin".to_owned(),
+        email: "pending@northwind.example".to_owned(),
+        workspace_role: "ADMIN".to_owned(),
+        status: None,
+        mfa_enabled: Some(true),
+    });
+    for rule_id in [
+        "render-admins-mfa",
+        "render-all-members-mfa",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+    ] {
+        let res = check_of(&unknown_status, rule_id);
+        assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            res.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "{rule_id}"
+        );
+    }
+
+    // 2) Rule 12 PITR: short window with absent created_at or immature DB -> InsufficientEvidence;
+    //    unknown recoveryStatus -> InsufficientEvidence; BACKUP_NOT_READY w/ absent created_at -> InsufficientEvidence.
+    let mut pitr_no_created = compliant_inputs();
+    pitr_no_created.postgres[0].created_at = None;
+    pitr_no_created
+        .postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .starts_at = Some(pitr_no_created.observed_at - Duration::days(2));
+    assert_eq!(
+        check_of(&pitr_no_created, "render-postgres-pitr-available").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut pitr_immature = compliant_inputs();
+    pitr_immature.postgres[0].created_at = Some(pitr_immature.observed_at - Duration::days(2));
+    pitr_immature
+        .postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .starts_at = Some(pitr_immature.observed_at - Duration::days(2));
+    assert_eq!(
+        check_of(&pitr_immature, "render-postgres-pitr-available").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut pitr_unknown = compliant_inputs();
+    pitr_unknown
+        .postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .recovery_status = "MAINTENANCE".to_owned();
+    assert_eq!(
+        check_of(&pitr_unknown, "render-postgres-pitr-available").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    let mut pitr_bnr_no_created = compliant_inputs();
+    pitr_bnr_no_created.postgres[0].created_at = None;
+    pitr_bnr_no_created
+        .postgres_recovery
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .recovery
+        .as_mut()
+        .unwrap()
+        .recovery_status = "BACKUP_NOT_READY".to_owned();
+    assert_eq!(
+        check_of(&pitr_bnr_no_created, "render-postgres-pitr-available").outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 3) Rules 14 & 16: combine IDs + patterns, and surface unmatched configured IDs.
+    let mut env_union = compliant_inputs();
+    env_union.parameters.protected_environment_ids = Some(vec![ENV_PROD_ID.to_owned()]);
+    env_union.parameters.protected_environment_name_patterns = Some(vec!["staging".to_owned()]);
+    assert_eq!(
+        check_of(&env_union, "render-production-environments-protected").outcome(),
+        Outcome::Failed
+    );
+
+    let mut env_unmatched = compliant_inputs();
+    env_unmatched.parameters.protected_environment_ids =
+        Some(vec![ENV_PROD_ID.to_owned(), "env-nonexistent".to_owned()]);
+    let r14 = check_of(&env_unmatched, "render-production-environments-protected");
+    assert_eq!(r14.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r14.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+
+    let mut iso_unmatched = compliant_inputs();
+    iso_unmatched.parameters.isolated_environment_ids =
+        Some(vec![ENV_PROD_ID.to_owned(), "env-nonexistent".to_owned()]);
+    let r16 = check_of(&iso_unmatched, "render-environment-network-isolation");
+    assert_eq!(r16.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r16.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+
+    // 4) Rule 29: non-default credential omitting openConnections -> InsufficientEvidence.
+    let mut cred_absent = compliant_inputs();
+    cred_absent
+        .postgres_credentials
+        .get_mut(PG_PRIMARY_ID)
+        .unwrap()
+        .credentials
+        .push(PostgresCredential {
+            username: "legacy_user".to_owned(),
+            is_default: false,
+            created_at: Some(cred_absent.observed_at - Duration::days(60)),
+            open_connections: None,
+        });
+    let r29 = check_of(&cred_absent, "render-postgres-credential-rotation");
+    assert_eq!(r29.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r29.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+}
+
+#[tokio::test]
+async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards() {
+    // Dot segments and slashes are refused in valid_org_id and client URL builder.
+    for bad in ["", " ", ".", "..", "org/1", "a/b"] {
+        assert!(!valid_org_id(bad), "expected valid_org_id({bad:?}) == false");
+    }
+    assert!(valid_org_id(ORG_ID));
+
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone()).unwrap();
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+    fake.clear_called_paths();
+    for seg in ["", ".", "..", "a/b"] {
+        assert_eq!(
+            render.owner(&ws_token, seg, deadline()).await,
+            Err(SourceError::InvalidResponse)
+        );
+        assert_eq!(
+            render.members(&ws_token, seg, deadline()).await.error,
+            Some(SourceError::InvalidResponse)
+        );
+    }
+    assert!(
+        fake.called_paths().is_empty(),
+        "invalid dynamic segments must never send HTTP requests"
+    );
+
+    // redact_log_endpoint strips credentials, query strings, and fragments.
+    assert_eq!(
+        redact_log_endpoint("https://user:supersecret@logs.example.com:6514/ingest?token=abc#frag"),
+        "https://logs.example.com:6514/ingest"
+    );
+    assert_eq!(
+        redact_log_endpoint("syslog+tls://user:pw@logs.example.com:6514"),
+        "syslog+tls://logs.example.com:6514"
+    );
+    assert_eq!(
+        redact_log_endpoint("logs.northwind.example:6514?apiKey=secret#frag"),
+        "logs.northwind.example:6514"
+    );
+
+    // scope_status returns None on inconclusive errors (not Some(true)).
+    let mut inconclusive = compliant_inputs();
+    inconclusive.services_error = Some(SourceError::Unavailable);
+    inconclusive.disks_error = Some(SourceError::RateLimited);
+    let statuses = inconclusive.scope_status();
+    let svc_status = statuses
+        .iter()
+        .find(|(name, _)| *name == SCOPE_SERVICES_READ)
+        .unwrap()
+        .1;
+    assert_eq!(svc_status, None);
+
+    // eval_log_stream_configured ignores suspended Postgres and Key Value drop overrides.
+    let mut suspended_drops = compliant_inputs();
+    let mut susp_pg = suspended_drops.postgres[0].clone();
+    susp_pg.id = "dpg-suspended".to_owned();
+    susp_pg.suspended = Some("suspended".to_owned());
+    suspended_drops.postgres.push(susp_pg);
+    let mut susp_kv = suspended_drops.key_value[0].clone();
+    susp_kv.id = "red-suspended".to_owned();
+    susp_kv.status = Some("suspended".to_owned());
+    suspended_drops.key_value.push(susp_kv);
+    suspended_drops.resource_log_streams.push(ResourceLogStream {
+        resource_id: "dpg-suspended".to_owned(),
+        setting: "drop".to_owned(),
+        endpoint: None,
+    });
+    suspended_drops.resource_log_streams.push(ResourceLogStream {
+        resource_id: "red-suspended".to_owned(),
+        setting: "drop".to_owned(),
+        endpoint: None,
+    });
+    assert_eq!(
+        check_of(&suspended_drops, "render-log-stream-configured").outcome(),
+        Outcome::Passed
+    );
+
+    // eval_all_members_mfa checks is_team_workspace, not just !is_personal_workspace.
+    let mut non_team = compliant_inputs();
+    non_team.owner.as_mut().unwrap().owner_type = "legacy_single".to_owned();
+    let r2 = check_of(&non_team, "render-all-members-mfa");
+    assert_eq!(r2.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r2.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+
+    // Plan::Unknown without org audit emits OutOfLicence (not UnconfirmedRoster).
+    let mut unknown_org = compliant_inputs();
+    unknown_org.plan = Plan::Unknown;
+    unknown_org.org_id = None;
+    unknown_org.org_audit_token_configured = false;
+    unknown_org.org_audit_logs = None;
+    let r5 = check_of(&unknown_org, "render-org-audit-logs-active");
+    assert_eq!(r5.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        r5.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
 }

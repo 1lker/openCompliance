@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 use super::{
     APP_PLATFORM_SECRETS_ENCRYPTED, APP_PLATFORM_TLS_AND_THREAT_CONTROL, CDN_CUSTOM_DOMAIN_TLS,
@@ -12,7 +12,8 @@ use super::{
     CSPM_RECENT_SCAN_COMPLETED, DOKS_WORKER_TAG, DROPLET_BACKUPS_ENABLED, Evaluation, Inputs,
     MONITORING_ALERT_POLICIES_ACTIVE, PERMS_APPS, PERMS_CDN_TLS, PERMS_CERTIFICATES,
     PERMS_DROPLET_BACKUPS, PERMS_MONITORING_ALERTS, PERMS_SECURITY, PERMS_VOLUME_SNAPSHOTS,
-    Parameters, SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, obs,
+    Parameters, SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days,
+    checked_future_cutoff, obs,
 };
 use crate::connector_contract::{Coverage, CoverageReason, Outcome};
 
@@ -61,7 +62,28 @@ pub(super) fn certificates_valid_and_not_expiring(
         .flatten()
         .map(String::as_str)
         .collect();
-    let cutoff = observed_at + Duration::days(i64::from(min_days));
+    let Some(cutoff) = checked_future_cutoff(observed_at, min_days) else {
+        observations.push(obs(
+            "param-min-cert-validity-days",
+            "Out-of-range parameter: minCertificateValidityDays",
+            format!(
+                "minCertificateValidityDays={min_days} exceeds representable calendar date range."
+            ),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: CERTIFICATES_VALID_AND_NOT_EXPIRING,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.certificates.len(),
+            failing_count: 0,
+            observations,
+            description: format!(
+                "minCertificateValidityDays={min_days} is out of representable range."
+            ),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
     let mut pending = false;
@@ -194,7 +216,28 @@ pub(super) fn cdn_custom_domain_tls(
         .iter()
         .map(|c| (c.id.as_str(), c))
         .collect();
-    let cutoff = observed_at + Duration::days(i64::from(min_days));
+    let Some(cutoff) = checked_future_cutoff(observed_at, min_days) else {
+        observations.push(obs(
+            "param-min-cert-validity-days",
+            "Out-of-range parameter: minCertificateValidityDays",
+            format!(
+                "minCertificateValidityDays={min_days} exceeds representable calendar date range."
+            ),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: CDN_CUSTOM_DOMAIN_TLS,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!(
+                "minCertificateValidityDays={min_days} is out of representable range."
+            ),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
     let mut pending = false;
@@ -350,13 +393,43 @@ pub(super) fn app_platform_tls_and_threat_control(
     };
 
     let require_tc = params.require_enhanced_threat_control.unwrap_or(false);
-    let cutoff = observed_at + Duration::days(i64::from(min_days));
+    let Some(cutoff) = checked_future_cutoff(observed_at, min_days) else {
+        observations.push(obs(
+            "param-min-cert-validity-days",
+            "Out-of-range parameter: minCertificateValidityDays",
+            format!(
+                "minCertificateValidityDays={min_days} exceeds representable calendar date range."
+            ),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: APP_PLATFORM_TLS_AND_THREAT_CONTROL,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.apps.len(),
+            failing_count: 0,
+            observations,
+            description: format!(
+                "minCertificateValidityDays={min_days} is out of representable range."
+            ),
+        };
+    };
     let mut failing = 0_usize;
     let mut pending = false;
 
+    // Enhanced Threat Control on DigitalOcean App Platform applies only to apps with custom
+    // domains (not worker-only apps or default `.ondigitalocean.app` hostnames).
+    // Source: https://docs.digitalocean.com/products/app-platform/how-to/manage-domains/
     for app in &inputs.apps {
         let mut app_issues = Vec::new();
-        if require_tc && !app.enhanced_threat_control_enabled {
+        let has_custom_domain = app.domains.iter().any(|d| {
+            let host = d.domain.trim().to_ascii_lowercase();
+            !host.is_empty()
+                && !host.ends_with(".ondigitalocean.app")
+                && !d.domain_type.trim().eq_ignore_ascii_case("DEFAULT")
+        });
+        if require_tc && has_custom_domain && !app.enhanced_threat_control_enabled {
             app_issues.push("enhanced_threat_control_enabled=false".to_owned());
         }
         for domain in &app.domains {
@@ -505,7 +578,24 @@ pub(super) fn droplet_backups_enabled(
         .iter()
         .map(|p| (p.droplet_id, p))
         .collect();
-    let limit = Duration::days(i64::from(max_days));
+    let Some(limit) = checked_days(max_days) else {
+        observations.push(obs(
+            "param-max-droplet-backup-age-days",
+            "Out-of-range parameter: maxDropletBackupAgeDays",
+            format!("maxDropletBackupAgeDays={max_days} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: DROPLET_BACKUPS_ENABLED,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!("maxDropletBackupAgeDays={max_days} is out of representable range."),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
 
@@ -663,7 +753,28 @@ pub(super) fn volume_snapshots_recent(
             .or_insert(snap.created_at);
     }
 
-    let limit = Duration::days(i64::from(max_days));
+    let Some(limit) = checked_days(max_days) else {
+        observations.push(obs(
+            "param-max-vol-snap-age-days",
+            "Out-of-range parameter: maxVolumeSnapshotAgeDays",
+            format!(
+                "maxVolumeSnapshotAgeDays={max_days} exceeds representable calendar duration."
+            ),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: VOLUME_SNAPSHOTS_RECENT,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: inputs.volumes.len(),
+            failing_count: 0,
+            observations,
+            description: format!(
+                "maxVolumeSnapshotAgeDays={max_days} is out of representable range."
+            ),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
 
@@ -858,8 +969,11 @@ pub(super) fn monitoring_alert_policies_active(
                         && !p.alert_type.to_ascii_lowercase().contains("dbaas"))
             });
         let insights_covers = active_insights.iter().any(|r| {
-            r.resource_urns.is_empty()
+            (r.resource_urns.is_empty() && r.tags.is_empty())
                 || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                || r.tags
+                    .iter()
+                    .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
         });
 
         let covered = classic_covers || insights_covers;
@@ -909,8 +1023,11 @@ pub(super) fn monitoring_alert_policies_active(
                     && p.alert_type.to_ascii_lowercase().contains("dbaas"))
         });
         let insights_covers = active_insights.iter().any(|r| {
-            r.resource_urns.is_empty()
+            (r.resource_urns.is_empty() && r.tags.is_empty())
                 || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                || r.tags
+                    .iter()
+                    .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
         });
 
         let covered = classic_covers || insights_covers;
@@ -1172,7 +1289,24 @@ pub(super) fn secrets_manager_rotation_hygiene(
         };
     }
 
-    let limit = Duration::days(i64::from(max_days));
+    let Some(limit) = checked_days(max_days) else {
+        observations.push(obs(
+            "param-max-secret-age-days",
+            "Out-of-range parameter: maxSecretAgeDays",
+            format!("maxSecretAgeDays={max_days} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: SECRETS_MANAGER_ROTATION_HYGIENE,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!("maxSecretAgeDays={max_days} is out of representable range."),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
     let mut missing_ts = false;
@@ -1262,15 +1396,38 @@ pub(super) fn cspm_recent_scan_completed(
             observed_at,
         ));
     }
-    if let Some(err) = inputs.cspm_settings_error {
+    if let Some(err) = inputs.cspm_scans_error {
         coverage = coverage.and(observed_any, err.coverage_reason());
         observations.push(obs(
-            "cspm-settings-error",
-            "CSPM settings read error",
+            "cspm-scans-error",
+            "CSPM scans listing read error",
             err.describe(PERMS_SECURITY),
-            "GET /v2/security/settings",
+            "GET /v2/security/scans",
             observed_at,
         ));
+    }
+    if let Some(err) = inputs.cspm_settings_error {
+        if params.require_basic_workload_coverage == Some(true) {
+            coverage = coverage.and(observed_any, err.coverage_reason());
+            observations.push(obs(
+                "cspm-settings-error",
+                "CSPM settings read error",
+                err.describe(PERMS_SECURITY),
+                "GET /v2/security/settings",
+                observed_at,
+            ));
+        } else {
+            observations.push(obs(
+                "cspm-settings-note",
+                "CSPM settings informational note",
+                format!(
+                    "Optional /v2/security/settings read did not complete ({}); requireBasicWorkloadCoverage is disabled.",
+                    err.describe(PERMS_SECURITY)
+                ),
+                "GET /v2/security/settings",
+                observed_at,
+            ));
+        }
     }
 
     let Some(max_scan_age_days) = params.max_scan_age_days else {
@@ -1304,7 +1461,24 @@ pub(super) fn cspm_recent_scan_completed(
         };
     };
 
-    let limit = Duration::days(i64::from(max_scan_age_days));
+    let Some(limit) = checked_days(max_scan_age_days) else {
+        observations.push(obs(
+            "param-max-scan-age-days",
+            "Out-of-range parameter: maxScanAgeDays",
+            format!("maxScanAgeDays={max_scan_age_days} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: CSPM_RECENT_SCAN_COMPLETED,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!("maxScanAgeDays={max_scan_age_days} is out of representable range."),
+        };
+    };
     let status = latest.status.trim().to_ascii_uppercase();
     let mut scan_failed = false;
     let mut scan_undetermined = false;
@@ -1425,9 +1599,10 @@ pub(super) fn cspm_recent_scan_completed(
             "cspm-tier-coverage",
             "CSPM tier coverage",
             format!(
-                "basic_tier_coverage={}, basic_workloads={}, suppressions={}.",
+                "basic_tier_coverage={}, basic_workloads={}, basic_tags={}, suppressions={}.",
                 settings.has_basic_tier_coverage,
                 settings.basic_covered_workloads,
+                settings.basic_covered_tags,
                 settings.suppressions_count
             ),
             "GET /v2/security/settings",
@@ -1448,7 +1623,9 @@ pub(super) fn cspm_recent_scan_completed(
         }
     } else if params.require_basic_workload_coverage == Some(true) {
         basic_plan_missing = true;
-        coverage = coverage.and(true, CoverageReason::OutOfLicence);
+        if inputs.cspm_settings_error.is_none() {
+            coverage = coverage.and(true, CoverageReason::OutOfLicence);
+        }
     }
 
     let evaluated = if scan_failed {
@@ -1492,11 +1669,6 @@ pub(super) fn cspm_no_critical_high_findings(
             "GET /v2/security/scans/latest?severity=CRITICAL|HIGH",
             inputs.cspm_findings_error,
         ),
-        (
-            "cspm-settings-error",
-            "GET /v2/security/settings",
-            inputs.cspm_settings_error,
-        ),
     ] {
         if let Some(err) = err {
             coverage = coverage.and(observed_any, err.coverage_reason());
@@ -1508,6 +1680,18 @@ pub(super) fn cspm_no_critical_high_findings(
                 observed_at,
             ));
         }
+    }
+    if let Some(err) = inputs.cspm_settings_error {
+        observations.push(obs(
+            "cspm-settings-note",
+            "CSPM settings informational note",
+            format!(
+                "Optional /v2/security/settings read did not complete ({}); findings evaluation uses /v2/security/scans/latest directly.",
+                err.describe(PERMS_SECURITY)
+            ),
+            "GET /v2/security/settings",
+            observed_at,
+        ));
     }
 
     let (Some(max_scan_age_days), Some(max_finding_age_days)) =
@@ -1536,8 +1720,10 @@ pub(super) fn cspm_no_critical_high_findings(
     if let Some(settings) = inputs.cspm_settings.as_ref() {
         let scope_note = if settings.has_basic_tier_coverage {
             format!(
-                "Basic plan active ({} workloads) + Free Standard rules; suppressions={}.",
-                settings.basic_covered_workloads, settings.suppressions_count
+                "Basic plan active ({} workloads, {} tags) + Free Standard rules; suppressions={}.",
+                settings.basic_covered_workloads,
+                settings.basic_covered_tags,
+                settings.suppressions_count
             )
         } else {
             "Free plan Standard rules only (IAM, access tokens, Spaces public-write, Volumes, Load Balancers, Firewalls, VPCs, DOCR); paid Basic workload rules (Droplets/DBs/DOKS) not active."
@@ -1564,7 +1750,24 @@ pub(super) fn cspm_no_critical_high_findings(
         };
     };
 
-    let scan_limit = Duration::days(i64::from(max_scan_age_days));
+    let Some(scan_limit) = checked_days(max_scan_age_days) else {
+        observations.push(obs(
+            "param-max-scan-age-days",
+            "Out-of-range parameter: maxScanAgeDays",
+            format!("maxScanAgeDays={max_scan_age_days} exceeds representable calendar duration."),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!("maxScanAgeDays={max_scan_age_days} is out of representable range."),
+        };
+    };
     let scan_fresh = latest.status.eq_ignore_ascii_case("COMPLETED")
         && latest
             .created_at
@@ -1594,7 +1797,28 @@ pub(super) fn cspm_no_critical_high_findings(
         };
     }
 
-    let finding_limit = Duration::days(i64::from(max_finding_age_days));
+    let Some(finding_limit) = checked_days(max_finding_age_days) else {
+        observations.push(obs(
+            "param-max-finding-age-days",
+            "Out-of-range parameter: maxFindingAgeDays",
+            format!(
+                "maxFindingAgeDays={max_finding_age_days} exceeds representable calendar duration."
+            ),
+            "Open Compliance DigitalOcean parameters",
+            observed_at,
+        ));
+        return Evaluation {
+            rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: format!(
+                "maxFindingAgeDays={max_finding_age_days} is out of representable range."
+            ),
+        };
+    };
     let mut evaluated_count = 0_usize;
     let mut failing = 0_usize;
     let mut undetermined = false;

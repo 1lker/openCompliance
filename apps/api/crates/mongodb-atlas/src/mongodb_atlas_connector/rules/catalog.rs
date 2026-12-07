@@ -6,23 +6,23 @@ use crate::connector_contract::{
     catalog::{CatalogRule, RuleVersion},
 };
 
-pub const COLLECTOR_VERSION: &str = "mongodb-atlas-collector@1";
+pub(crate) const COLLECTOR_VERSION: &str = "mongodb-atlas-collector@1";
 pub const TARGET_DEFAULT: &str = "mongodb-atlas";
-pub const SOURCE: &str = "MongoDB Atlas Administration API v2";
+pub(crate) const SOURCE: &str = "MongoDB Atlas Administration API v2";
 
 /// Organization-wide strictly read-only Atlas role (recommended default).
-pub const ORG_READ_ONLY: &str = "ORG_READ_ONLY";
+pub(crate) const ORG_READ_ONLY: &str = "ORG_READ_ONLY";
 /// Narrower organization role (cannot list `/orgs/{orgId}/serviceAccounts` or inherit projects).
-pub const ORG_MEMBER: &str = "ORG_MEMBER";
+pub(crate) const ORG_MEMBER: &str = "ORG_MEMBER";
 /// Per-project strictly read-only Atlas role (inherited automatically by `ORG_READ_ONLY`).
-pub const GROUP_READ_ONLY: &str = "GROUP_READ_ONLY";
+pub(crate) const GROUP_READ_ONLY: &str = "GROUP_READ_ONLY";
 /// Elevated per-project backup role required only by M10+ dedicated `backup/restoreJobs`.
 /// The connector NEVER requests this write-capable role; HTTP 403 surfaces it in observations.
-pub const GROUP_BACKUP_MANAGER: &str = "GROUP_BACKUP_MANAGER";
-pub const GROUP_BACKUP_MANAGER_LABEL: &str = "Project Backup Manager";
+pub(crate) const GROUP_BACKUP_MANAGER: &str = "GROUP_BACKUP_MANAGER";
+pub(crate) const GROUP_BACKUP_MANAGER_LABEL: &str = "Project Backup Manager";
 
 /// What each strictly read-only Atlas role covers, for the connection screen and setup docs.
-pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
+pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     (
         "ORG_READ_ONLY",
         "Recommended single strictly read-only role across the organization and every project: reads organization settings, users, API keys, service accounts, events, resource policies, projects, clusters, Flex clusters, processArgs, database users, IP access lists, KMS bindings, backups, Flex restore jobs, and alerts with zero write privileges and zero cluster data access.",
@@ -35,22 +35,17 @@ pub const SCOPE_PURPOSES: &[(&str, &str)] = &[
 
 /// Documented Atlas default absolute session timeout in seconds (12 hours) when null:
 /// <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2/operation/operation-getorgsettings.md>
-pub const DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS: u32 = 43_200;
+pub(crate) const DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS: u32 = 43_200;
 
 /// Documented minimum allowed IPv4 CIDR prefix length prohibiting `/0` wildcards:
 /// <https://www.mongodb.com/docs/atlas/atlas-resource-policies/>
-pub const DEFAULT_MIN_ALLOWED_CIDR_PREFIX_LENGTH: u8 = 1;
+pub(crate) const DEFAULT_MIN_ALLOWED_CIDR_PREFIX_LENGTH: u8 = 1;
 
 /// Documented minimum TLS version floor enforced by Atlas across all tiers:
 /// <https://www.mongodb.com/docs/atlas/cluster-additional-settings/>
-pub const DEFAULT_MINIMUM_TLS_PROTOCOL: &str = "TLS1_2";
+pub(crate) const DEFAULT_MINIMUM_TLS_PROTOCOL: &str = "TLS1_2";
 
-/// Documented supported MongoDB LTS major versions as of December 2026 (reference only;
-/// live evaluation reads `GET /api/atlas/v2/groups/{groupId}/mongoDBVersions`):
-/// <https://www.mongodb.com/legal/support-policy/lifecycles>
-pub const DOCUMENTED_SUPPORTED_MAJOR_VERSIONS: &[&str] = &["7.0", "8.0", "9.0"];
-
-pub const ORG_MFA_REQUIRED: RuleIdentity = RuleIdentity {
+pub(crate) const ORG_MFA_REQUIRED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-mfa-required",
     version: "mongodb-atlas-org-mfa-required@1",
     provider: Provider::MongodbAtlas,
@@ -61,7 +56,7 @@ pub const ORG_MFA_REQUIRED: RuleIdentity = RuleIdentity {
     statement: "OrganizationSettings.multiFactorAuthRequired must be enabled and corroborated by no unresolved ORG_USERS_WITHOUT_MFA Activity Feed event.",
 };
 
-pub const ORG_OWNERS_BOUNDED: RuleIdentity = RuleIdentity {
+pub(crate) const ORG_OWNERS_BOUNDED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-owners-bounded",
     version: "mongodb-atlas-org-owners-bounded@1",
     provider: Provider::MongodbAtlas,
@@ -72,7 +67,7 @@ pub const ORG_OWNERS_BOUNDED: RuleIdentity = RuleIdentity {
     statement: "Active human ORG_OWNER accounts must stay within operator-configured bounds and approved lists, and no unapproved API key or Service Account may hold ORG_OWNER.",
 };
 
-pub const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
+pub(crate) const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-leavers-removed",
     version: "mongodb-atlas-leavers-removed@1",
     provider: Provider::MongodbAtlas,
@@ -83,7 +78,7 @@ pub const LEAVERS_REMOVED: RuleIdentity = RuleIdentity {
     statement: "Every terminated person in the workspace HR roster whose end date plus grace period has passed must no longer appear as an ACTIVE or PENDING MongoDB Atlas user.",
 };
 
-pub const ORG_API_ACCESS_LIST_REQUIRED: RuleIdentity = RuleIdentity {
+pub(crate) const ORG_API_ACCESS_LIST_REQUIRED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-api-access-list-required",
     version: "mongodb-atlas-org-api-access-list-required@1",
     provider: Provider::MongodbAtlas,
@@ -94,7 +89,7 @@ pub const ORG_API_ACCESS_LIST_REQUIRED: RuleIdentity = RuleIdentity {
     statement: "OrganizationSettings.apiAccessListRequired must be true and no Service Account or legacy API key access list entry may allow a /0 wildcard CIDR.",
 };
 
-pub const DATABASE_USERS_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
+pub(crate) const DATABASE_USERS_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-database-users-least-privilege",
     version: "mongodb-atlas-database-users-least-privilege@1",
     provider: Provider::MongodbAtlas,
@@ -105,7 +100,7 @@ pub const DATABASE_USERS_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     statement: "Unapproved database users must not hold atlasAdmin, readWriteAnyDatabase, or dbAdminAnyDatabase directly or through custom role inheritance, and must define explicit cluster scopes when required.",
 };
 
-pub const ORG_USERS_ALLOWED_DOMAINS: RuleIdentity = RuleIdentity {
+pub(crate) const ORG_USERS_ALLOWED_DOMAINS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-users-allowed-domains",
     version: "mongodb-atlas-org-users-allowed-domains@1",
     provider: Provider::MongodbAtlas,
@@ -116,7 +111,7 @@ pub const ORG_USERS_ALLOWED_DOMAINS: RuleIdentity = RuleIdentity {
     statement: "Every ACTIVE and PENDING MongoDB Atlas organization user must use an approved corporate email domain or appear in the approved external username list.",
 };
 
-pub const INACTIVE_USERS_AND_STALE_INVITES: RuleIdentity = RuleIdentity {
+pub(crate) const INACTIVE_USERS_AND_STALE_INVITES: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-inactive-users-and-stale-invites",
     version: "mongodb-atlas-inactive-users-and-stale-invites@1",
     provider: Provider::MongodbAtlas,
@@ -127,7 +122,7 @@ pub const INACTIVE_USERS_AND_STALE_INVITES: RuleIdentity = RuleIdentity {
     statement: "Non-exempt ACTIVE users must have authenticated within the configured inactivity limit and PENDING invitations must not exceed the configured maximum age.",
 };
 
-pub const SERVICE_ACCOUNT_SECRET_HYGIENE: RuleIdentity = RuleIdentity {
+pub(crate) const SERVICE_ACCOUNT_SECRET_HYGIENE: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-service-account-secret-hygiene",
     version: "mongodb-atlas-service-account-secret-hygiene@1",
     provider: Provider::MongodbAtlas,
@@ -138,7 +133,7 @@ pub const SERVICE_ACCOUNT_SECRET_HYGIENE: RuleIdentity = RuleIdentity {
     statement: "Organization maxServiceAccountSecretValidityInHours must be bounded, Service Account secrets must be unexpired and rotated within policy, and legacy HTTP Digest API keys must be removed or explicitly approved.",
 };
 
-pub const DATABASE_USERS_AUTH_METHOD: RuleIdentity = RuleIdentity {
+pub(crate) const DATABASE_USERS_AUTH_METHOD: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-database-users-auth-method",
     version: "mongodb-atlas-database-users-auth-method@1",
     provider: Provider::MongodbAtlas,
@@ -149,7 +144,7 @@ pub const DATABASE_USERS_AUTH_METHOD: RuleIdentity = RuleIdentity {
     statement: "On eligible M10+ clusters (MongoDB 7.0.11+), unapproved database users must authenticate via $external rather than static SCRAM passwords, and Atlas-managed X.509 certificates must have sufficient validity remaining.",
 };
 
-pub const ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS: RuleIdentity = RuleIdentity {
+pub(crate) const ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-session-timeouts-and-support-access",
     version: "mongodb-atlas-org-session-timeouts-and-support-access@1",
     provider: Provider::MongodbAtlas,
@@ -160,7 +155,7 @@ pub const ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS: RuleIdentity = RuleIdentity {
     statement: "Organization idle and absolute session timeouts must be configured within policy, securityContact must be populated, and restrictEmployeeAccess must be enabled when required.",
 };
 
-pub const CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING: RuleIdentity = RuleIdentity {
+pub(crate) const CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-control-plane-events-no-unremediated-weakening",
     version: "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
     provider: Provider::MongodbAtlas,
@@ -171,7 +166,7 @@ pub const CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING: RuleIdentity = RuleIde
     statement: "No tracked security-weakening event in the lookback window may remain unsuperseded by its corresponding restoration event.",
 };
 
-pub const IP_ACCESS_LIST_NO_WILDCARD: RuleIdentity = RuleIdentity {
+pub(crate) const IP_ACCESS_LIST_NO_WILDCARD: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-ip-access-list-no-wildcard",
     version: "mongodb-atlas-ip-access-list-no-wildcard@1",
     provider: Provider::MongodbAtlas,
@@ -182,7 +177,7 @@ pub const IP_ACCESS_LIST_NO_WILDCARD: RuleIdentity = RuleIdentity {
     statement: "No unapproved project IP access list entry may permit a /0 wildcard CIDR or a CIDR block broader than the configured prefix length floor.",
 };
 
-pub const TLS_MIN_VERSION_AND_CIPHERS: RuleIdentity = RuleIdentity {
+pub(crate) const TLS_MIN_VERSION_AND_CIPHERS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-tls-min-version-and-ciphers",
     version: "mongodb-atlas-tls-min-version-and-ciphers@1",
     provider: Provider::MongodbAtlas,
@@ -193,7 +188,7 @@ pub const TLS_MIN_VERSION_AND_CIPHERS: RuleIdentity = RuleIdentity {
     statement: "Every non-paused M10+ dedicated cluster must enforce at least the required TLS protocol version and use DEFAULT or approved custom cipher suites.",
 };
 
-pub const CLOUD_BACKUPS_ENABLED: RuleIdentity = RuleIdentity {
+pub(crate) const CLOUD_BACKUPS_ENABLED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cloud-backups-enabled",
     version: "mongodb-atlas-cloud-backups-enabled@1",
     provider: Provider::MongodbAtlas,
@@ -204,7 +199,7 @@ pub const CLOUD_BACKUPS_ENABLED: RuleIdentity = RuleIdentity {
     statement: "Every non-paused M10+ dedicated cluster and Flex cluster older than 24 hours must have Cloud Backups enabled with a recent completed snapshot.",
 };
 
-pub const SUPPORTED_MONGODB_VERSION: RuleIdentity = RuleIdentity {
+pub(crate) const SUPPORTED_MONGODB_VERSION: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-supported-mongodb-version",
     version: "mongodb-atlas-supported-mongodb-version@1",
     provider: Provider::MongodbAtlas,
@@ -215,7 +210,7 @@ pub const SUPPORTED_MONGODB_VERSION: RuleIdentity = RuleIdentity {
     statement: "Every non-paused cluster must run a MongoDB major version listed as supported by the project's mongoDBVersions endpoint or use continuous auto-upgrades.",
 };
 
-pub const PRIVATE_CONNECTIVITY: RuleIdentity = RuleIdentity {
+pub(crate) const PRIVATE_CONNECTIVITY: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-private-connectivity",
     version: "mongodb-atlas-private-connectivity@1",
     provider: Provider::MongodbAtlas,
@@ -226,7 +221,7 @@ pub const PRIVATE_CONNECTIVITY: RuleIdentity = RuleIdentity {
     statement: "Every project hosting M10+ dedicated clusters must have an AVAILABLE Private Endpoint Service or Network Peering connection, and an empty IP access list when private-only access is required.",
 };
 
-pub const CMK_ENCRYPTION_AT_REST: RuleIdentity = RuleIdentity {
+pub(crate) const CMK_ENCRYPTION_AT_REST: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cmk-encryption-at-rest",
     version: "mongodb-atlas-cmk-encryption-at-rest@1",
     provider: Provider::MongodbAtlas,
@@ -237,7 +232,7 @@ pub const CMK_ENCRYPTION_AT_REST: RuleIdentity = RuleIdentity {
     statement: "Every non-paused M10+ dedicated cluster must enable AWS KMS, Azure Key Vault, or Google Cloud KMS with a valid enabled project KMS binding.",
 };
 
-pub const BACKUP_PITR_AND_RETENTION: RuleIdentity = RuleIdentity {
+pub(crate) const BACKUP_PITR_AND_RETENTION: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-backup-pitr-and-retention",
     version: "mongodb-atlas-backup-pitr-and-retention@1",
     provider: Provider::MongodbAtlas,
@@ -248,7 +243,7 @@ pub const BACKUP_PITR_AND_RETENTION: RuleIdentity = RuleIdentity {
     statement: "Every non-paused M10+ dedicated cluster must enable Continuous Cloud Backups (PITR) and meet configured restore window, snapshot retention, and cross-region copy targets.",
 };
 
-pub const RESOURCE_POLICY_COMPLIANCE: RuleIdentity = RuleIdentity {
+pub(crate) const RESOURCE_POLICY_COMPLIANCE: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-resource-policy-compliance",
     version: "mongodb-atlas-resource-policy-compliance@1",
     provider: Provider::MongodbAtlas,
@@ -259,7 +254,7 @@ pub const RESOURCE_POLICY_COMPLIANCE: RuleIdentity = RuleIdentity {
     statement: "The organization must configure at least one active Cedar Atlas Resource Policy and report zero non-compliant resources.",
 };
 
-pub const SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED: RuleIdentity = RuleIdentity {
+pub(crate) const SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-security-alerts-configured-and-addressed",
     version: "mongodb-atlas-security-alerts-configured-and-addressed@1",
     provider: Provider::MongodbAtlas,
@@ -270,7 +265,7 @@ pub const SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED: RuleIdentity = RuleIdentity 
     statement: "Each project must enable required alert configurations with active notification channels and have no unacknowledged OPEN security or critical alerts older than the limit.",
 };
 
-pub const CLUSTER_TERMINATION_PROTECTION: RuleIdentity = RuleIdentity {
+pub(crate) const CLUSTER_TERMINATION_PROTECTION: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cluster-termination-protection",
     version: "mongodb-atlas-cluster-termination-protection@1",
     provider: Provider::MongodbAtlas,
@@ -281,7 +276,7 @@ pub const CLUSTER_TERMINATION_PROTECTION: RuleIdentity = RuleIdentity {
     statement: "Every non-paused cluster matching the operator's production projects or tags must have terminationProtectionEnabled set to true.",
 };
 
-pub const BACKUP_RESTORE_TESTED: RuleIdentity = RuleIdentity {
+pub(crate) const BACKUP_RESTORE_TESTED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-backup-restore-tested",
     version: "mongodb-atlas-backup-restore-tested@1",
     provider: Provider::MongodbAtlas,
@@ -292,7 +287,7 @@ pub const BACKUP_RESTORE_TESTED: RuleIdentity = RuleIdentity {
     statement: "Readable restore job history for in-scope clusters must show a completed, non-failed, non-cancelled restore job within the configured review period.",
 };
 
-pub const CLUSTER_HARDENING_PROCESS_ARGS: RuleIdentity = RuleIdentity {
+pub(crate) const CLUSTER_HARDENING_PROCESS_ARGS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cluster-hardening-process-args",
     version: "mongodb-atlas-cluster-hardening-process-args@1",
     provider: Provider::MongodbAtlas,
@@ -303,7 +298,7 @@ pub const CLUSTER_HARDENING_PROCESS_ARGS: RuleIdentity = RuleIdentity {
     statement: "Every non-paused M10+ dedicated cluster must disable server-side JavaScript, have no unapproved active MongoDB employee access grant, and satisfy optional log redaction and noTableScan requirements.",
 };
 
-pub const CMK_PRIVATE_NETWORKING: RuleIdentity = RuleIdentity {
+pub(crate) const CMK_PRIVATE_NETWORKING: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cmk-private-networking",
     version: "mongodb-atlas-cmk-private-networking@1",
     provider: Provider::MongodbAtlas,
@@ -314,7 +309,7 @@ pub const CMK_PRIVATE_NETWORKING: RuleIdentity = RuleIdentity {
     statement: "Every project with AWS KMS or Azure Key Vault Encryption at Rest enabled must enforce requirePrivateNetworking.",
 };
 
-pub const PROJECT_AI_AND_DATA_EXPLORER_SETTINGS: RuleIdentity = RuleIdentity {
+pub(crate) const PROJECT_AI_AND_DATA_EXPLORER_SETTINGS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-project-ai-and-data-explorer-settings",
     version: "mongodb-atlas-project-ai-and-data-explorer-settings@1",
     provider: Provider::MongodbAtlas,
