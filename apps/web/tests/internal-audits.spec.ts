@@ -1255,20 +1255,15 @@ test("pages through three register pages, searches past page one, and loads ever
 
   await nextPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
-  await expect(pager).toContainText(/\b2\b/);
-  if (await currentPage.count() > 0) {
-    await expect(currentPage).toContainText(/\b2\b/);
-  }
+  await expect(currentPage).toHaveText("2");
 
   await nextPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 5", exact: true })).toBeVisible();
-  await expect(pager).toContainText(/\b3\b/);
-  if (await currentPage.count() > 0) {
-    await expect(currentPage).toContainText(/\b3\b/);
-  }
+  await expect(currentPage).toHaveText("3");
 
   await previousPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
+  await expect(currentPage).toHaveText("2");
   await expect(table.getByRole("link", { name: "Synthetic audit 65", exact: true })).toHaveCount(0);
 
   await page.getByLabel("Search internal audits").fill("Synthetic audit 2");
