@@ -637,10 +637,7 @@ fn classify_plan_label(raw: &str) -> PlanTier {
         "legacy free" | "free legacy" => PlanTier::LegacyFree,
         "starter" | "legacy starter" | "starter legacy" => PlanTier::LegacyStarter,
         "legacy pro" | "pro legacy" => PlanTier::LegacyPro,
-        "legacy enterprise"
-        | "enterprise legacy"
-        | "business"
-        | "legacy business"
+        "legacy enterprise" | "enterprise legacy" | "business" | "legacy business"
         | "business legacy" => PlanTier::LegacyEnterprise,
         _ => PlanTier::Unknown,
     }
@@ -674,10 +671,7 @@ impl PlanTier {
         if let Some(&legacy) = candidates.iter().find(|tier| {
             matches!(
                 tier,
-                Self::LegacyFree
-                    | Self::LegacyStarter
-                    | Self::LegacyPro
-                    | Self::LegacyEnterprise
+                Self::LegacyFree | Self::LegacyStarter | Self::LegacyPro | Self::LegacyEnterprise
             )
         }) {
             return legacy;
@@ -1279,10 +1273,9 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 7] {
             .site_env
             .values()
             .any(|read| read.error == Some(SourceError::PermissionDenied));
-    let env_ok = (inputs.team_env_error.is_none()
-        && shared_supported
-        && inputs.is_confirmed_team_owner())
-        || (!shared_supported && inputs.site_env.values().any(|read| read.error.is_none()));
+    let env_ok =
+        (inputs.team_env_error.is_none() && shared_supported && inputs.is_confirmed_team_owner())
+            || (!shared_supported && inputs.site_env.values().any(|read| read.error.is_none()));
     let env_state = if env_denied {
         Some(false)
     } else if env_ok {
@@ -4021,8 +4014,7 @@ fn evaluate_secrets_scanning(
                 overrides.scan_redacted_contexts.join(", "),
             ));
         }
-        if !overrides.smart_detection_redacted_contexts.is_empty()
-            && smart_supported != Some(false)
+        if !overrides.smart_detection_redacted_contexts.is_empty() && smart_supported != Some(false)
         {
             redacted_notes.push(format!(
                 "{scope_label}: SECRETS_SCAN_SMART_DETECTION_ENABLED redacted in context(s) {}",

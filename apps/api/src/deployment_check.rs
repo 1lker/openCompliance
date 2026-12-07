@@ -690,23 +690,17 @@ mod tests {
                 ("valid_crlf", &valid_crlf, OptionalConfiguration::Configured),
             ] {
                 let target = Arc::new(path.to_str().unwrap().to_owned());
-                let state = OptionalConfiguration::token_connector(
-                    Ok(Some(target)),
-                    String::clone,
-                    parse,
-                )
-                .await;
+                let state =
+                    OptionalConfiguration::token_connector(Ok(Some(target)), String::clone, parse)
+                        .await;
                 assert_eq!(state, expected, "{provider}: {case}");
             }
 
             if !readable_anyway {
                 let target = Arc::new(unreadable.to_str().unwrap().to_owned());
-                let state = OptionalConfiguration::token_connector(
-                    Ok(Some(target)),
-                    String::clone,
-                    parse,
-                )
-                .await;
+                let state =
+                    OptionalConfiguration::token_connector(Ok(Some(target)), String::clone, parse)
+                        .await;
                 assert_eq!(
                     state,
                     OptionalConfiguration::Invalid,

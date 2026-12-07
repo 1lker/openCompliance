@@ -948,7 +948,11 @@ async fn non_owner_http_200_omitted_shared_env_degrades_all_three_env_rules_and_
     );
     let unconfirmed = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
     assert_eq!(unconfirmed.health.state, HealthState::Degraded);
-    let results = rules::results(WORKSPACE, &unconfirmed.receipt.inputs, unconfirmed.started_at);
+    let results = rules::results(
+        WORKSPACE,
+        &unconfirmed.receipt.inputs,
+        unconfirmed.started_at,
+    );
     verify_all_portable(&results);
     let map = by_rule(&results);
     for rule_id in [
@@ -1047,7 +1051,11 @@ async fn tls_certs_accept_issued_ready_fail_expired_any_state_and_insufficient_c
     // Soon-expiring cert (+5d vs min_cert_days_remaining=14) in non-"provisioned" state fails.
     fake.set(
         &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
-        vec![Page::ok(cert_json("pending", &["app.northwind.example"], 5))],
+        vec![Page::ok(cert_json(
+            "pending",
+            &["app.northwind.example"],
+            5,
+        ))],
     );
     let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
     let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
@@ -1205,8 +1213,18 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
         &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
         vec![Page::ok(json!([
             member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
-            member_json("mem-cleo-1", "Cleo Wu", "cleo@northwind.example", "Developer"),
-            member_json("mem-cleo-2", "Cleo Wu SSO", "CLEO@northwind.example", "Reviewer")
+            member_json(
+                "mem-cleo-1",
+                "Cleo Wu",
+                "cleo@northwind.example",
+                "Developer"
+            ),
+            member_json(
+                "mem-cleo-2",
+                "Cleo Wu SSO",
+                "CLEO@northwind.example",
+                "Reviewer"
+            )
         ]))],
     );
     let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
@@ -1239,7 +1257,9 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
     );
 
     // 316-36(a): Mid-pagination failure on `/members` after page 1 returns members -> Partial coverage.
-    let page2 = fake.link(&format!("/api/v1/{ACCOUNT_SLUG}/members?page=2&per_page=100"));
+    let page2 = fake.link(&format!(
+        "/api/v1/{ACCOUNT_SLUG}/members?page=2&per_page=100"
+    ));
     fake.set(
         &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
         vec![
@@ -1261,7 +1281,10 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
     verify_all_portable(&results);
     let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
     assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(leavers.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        leavers.collection().coverage.state(),
+        CoverageState::Partial
+    );
     assert!(
         leavers
             .collection()
@@ -1563,7 +1586,10 @@ async fn rate_limit_429_exhaustion_deadline_overflow_missing_headers_and_x_ratel
     let short_deadline = Instant::now() + Duration::from_secs(5);
     let listing = overflow_client.accounts(&token, short_deadline).await;
     assert_eq!(listing.error, Some(SourceError::RateLimited));
-    assert_eq!(overflow_fake.hits("/api/v1/accounts?page=1&per_page=100"), 1);
+    assert_eq!(
+        overflow_fake.hits("/api/v1/accounts?page=1&per_page=100"),
+        1
+    );
 
     // (3) Missing wait headers (neither Retry-After nor X-RateLimit-Reset) -> immediate RateLimited.
     let no_hdr_fake = FakeNetlify::start().await;
@@ -1614,7 +1640,10 @@ async fn rate_limit_429_exhaustion_deadline_overflow_missing_headers_and_x_ratel
         .accounts(&token, Instant::now() + Duration::from_secs(5))
         .await;
     assert_eq!(listing.error, Some(SourceError::RateLimited));
-    assert_eq!(reset_far_fake.hits("/api/v1/accounts?page=1&per_page=100"), 1);
+    assert_eq!(
+        reset_far_fake.hits("/api/v1/accounts?page=1&per_page=100"),
+        1
+    );
 }
 
 #[tokio::test]

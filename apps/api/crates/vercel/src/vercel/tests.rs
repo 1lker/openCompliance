@@ -1236,7 +1236,10 @@ async fn missing_required_collection_wrappers_and_single_env_object_yield_invali
 
     // Missing `data` wrapper on GET /v1/env -> InvalidResponse -> InsufficientEvidence.
     fake.enterprise_healthy();
-    fake.set(&format!("/v1/env?teamId={TEAM_ID}"), vec![Page::ok(json!({}))]);
+    fake.set(
+        &format!("/v1/env?teamId={TEAM_ID}"),
+        vec![Page::ok(json!({}))],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     assert_eq!(
         collected.receipt.inputs.shared_envs_error,
@@ -1372,7 +1375,7 @@ async fn missing_required_collection_wrappers_and_single_env_object_yield_invali
 
 #[tokio::test]
 async fn leavers_removed_degrades_on_email_less_members_or_invites_while_preserving_confirmed_failures()
-{
+ {
     let fake = FakeVercel::start().await;
     let (_dir, file) = token_file();
     let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
@@ -1870,7 +1873,10 @@ async fn run_health_degrades_on_limited_team_and_enterprise_missing_saml() {
     // team.limited == true degrades health to Degraded (MissingPermission) even on Pro.
     let mut limited_team = team_json("pro", None);
     limited_team["limited"] = json!(true);
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(limited_team)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(limited_team)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
@@ -1889,7 +1895,10 @@ async fn saml_sso_enforced_classifies_null_or_unknown_billing_plan_as_source_una
     // billing: null with saml: null -> SourceUnavailable (never OutOfLicence).
     let mut null_billing = team_json("pro", None);
     null_billing["billing"] = json!(null);
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(null_billing)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(null_billing)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     let results = rules::evaluate_all(
         WORKSPACE,
@@ -2017,7 +2026,7 @@ async fn team_owner_count_returns_insufficient_evidence_on_empty_members() {
 
 #[tokio::test]
 async fn production_secrets_separated_evaluates_disjunctive_production_secret_policy_on_off_and_absent()
-{
+ {
     let fake = FakeVercel::start().await;
     let (_dir, file) = token_file();
     let config = Config::fixture(WORKSPACE, TEAM_ID, fake.origin.clone(), file);
@@ -2056,7 +2065,10 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
     // Policy "default" on Pro -> Failed (not explicitly enabled).
     let mut policy_default = team_json("pro", None);
     policy_default["disjunctiveProductionSecretPolicy"] = json!("default");
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(policy_default)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(policy_default)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     let results = rules::evaluate_all(
         WORKSPACE,
@@ -2073,7 +2085,10 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
     // Policy absent (`null`) on Enterprise -> InsufficientEvidence (SourceUnavailable).
     let mut policy_absent = team_json("enterprise", Some(active_saml_json(true)));
     policy_absent["disjunctiveProductionSecretPolicy"] = json!(null);
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(policy_absent)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(policy_absent)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     let results = rules::evaluate_all(
         WORKSPACE,
@@ -2093,7 +2108,10 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
     let mut policy_limited = team_json("enterprise", Some(active_saml_json(true)));
     policy_limited["limited"] = json!(true);
     policy_limited["disjunctiveProductionSecretPolicy"] = json!(null);
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(policy_limited)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(policy_limited)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     let results = rules::evaluate_all(
@@ -2117,7 +2135,10 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
         .as_object_mut()
         .unwrap()
         .remove("disjunctiveProductionSecretPolicy");
-    fake.set(&format!("/v2/teams/{TEAM_ID}"), vec![Page::ok(hobby_absent)]);
+    fake.set(
+        &format!("/v2/teams/{TEAM_ID}"),
+        vec![Page::ok(hobby_absent)],
+    );
     let collected = observe(&config, &settings, None, super::deadline()).await;
     assert_eq!(collected.health.state, HealthState::Verified);
     let results = rules::evaluate_all(

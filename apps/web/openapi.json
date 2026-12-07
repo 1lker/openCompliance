@@ -66116,22 +66116,11 @@
           }
         }
       },
-      "NetlifyCheckOutcome": {
-        "type": "string",
-        "description": "Outcome of one evaluated Netlify rule, matching the connector contract outcomes.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
       "NetlifyCheckSummary": {
         "type": "object",
         "description": "Summary of one check recorded by a Netlify run, stored in `netlify_runs.checks`.",
         "required": [
           "ruleId",
-          "ruleVersion",
           "title",
           "checkId",
           "outcome",
@@ -66152,12 +66141,9 @@
             }
           },
           "outcome": {
-            "$ref": "#/components/schemas/NetlifyCheckOutcome"
+            "$ref": "#/components/schemas/NetlifyOutcome"
           },
           "ruleId": {
-            "type": "string"
-          },
-          "ruleVersion": {
             "type": "string"
           },
           "title": {
@@ -66263,6 +66249,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "NetlifyOutcome": {
+        "type": "string",
+        "description": "Outcome of one evaluated Netlify rule, matching the connector contract outcomes.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
       },
       "NetlifyPermission": {
         "type": "object",

@@ -1082,7 +1082,10 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
     ]);
     assert_eq!(exit, 1);
     for key in providers {
-        assert_eq!(missing_token_env[key], "invalid", "{key}: missing token env");
+        assert_eq!(
+            missing_token_env[key], "invalid",
+            "{key}: missing token env"
+        );
     }
 
     let full = [
@@ -1148,7 +1151,12 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
 
     // Empty and whitespace-only token files report invalid.
     for (case, content) in [("empty", ""), ("whitespace", "  \t\r\n")] {
-        for path in [&supabase_file, &vercel_file, &cloudflare_file, &netlify_file] {
+        for path in [
+            &supabase_file,
+            &vercel_file,
+            &cloudflare_file,
+            &netlify_file,
+        ] {
             fs::write(path, content).unwrap();
         }
         let (exit, report) = run_offline(&full);
@@ -1174,7 +1182,12 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
         assert_eq!(control_chars[key], "invalid", "{key}: control char");
     }
 
-    for path in [&supabase_file, &vercel_file, &cloudflare_file, &netlify_file] {
+    for path in [
+        &supabase_file,
+        &vercel_file,
+        &cloudflare_file,
+        &netlify_file,
+    ] {
         fs::write(path, [0xffu8, 0xfe, 0x00]).unwrap();
     }
     let (exit, non_utf8) = run_offline(&full);

@@ -12874,19 +12874,13 @@ export interface components {
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
-        /**
-         * @description Outcome of one evaluated Netlify rule, matching the connector contract outcomes.
-         * @enum {string}
-         */
-        NetlifyCheckOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         /** @description Summary of one check recorded by a Netlify run, stored in `netlify_runs.checks`. */
         NetlifyCheckSummary: {
             checkId: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            outcome: components["schemas"]["NetlifyCheckOutcome"];
+            outcome: components["schemas"]["NetlifyOutcome"];
             ruleId: string;
-            ruleVersion: string;
             title: string;
         };
         NetlifyConnection: {
@@ -12915,6 +12909,11 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description Outcome of one evaluated Netlify rule, matching the connector contract outcomes.
+         * @enum {string}
+         */
+        NetlifyOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         NetlifyPermission: {
             /**
              * @description Whether the latest run's reads succeeded under this permission; null before the first run,

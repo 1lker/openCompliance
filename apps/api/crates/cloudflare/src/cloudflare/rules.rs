@@ -2662,7 +2662,10 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                     .map(|member| member.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ");
-                format!("{source} person {}; {SOURCE}, member {ids}", leaver.person.id)
+                format!(
+                    "{source} person {}; {SOURCE}, member {ids}",
+                    leaver.person.id
+                )
             };
             observations.push(Observation {
                 key: format!("who-left-{}-{}", leaver.standing.order(), leaver.person.id),

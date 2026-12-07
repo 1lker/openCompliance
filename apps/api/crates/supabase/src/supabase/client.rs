@@ -867,12 +867,9 @@ impl Supabase {
             return Err(SourceError::InvalidResponse);
         }
         let url = self.endpoint(&format!("/v1/projects/{project_ref}/network-restrictions"));
-        let bytes = self
-            .fetch_raw(url, token, deadline)
-            .await
-            .map_err(|err| {
-                err.into_source_with_bad_request_gate("not allowed to set up network restrictions")
-            })?;
+        let bytes = self.fetch_raw(url, token, deadline).await.map_err(|err| {
+            err.into_source_with_bad_request_gate("not allowed to set up network restrictions")
+        })?;
         let raw: RawNetworkRestrictions =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         let (has_config, db_allowed_cidrs, db_allowed_cidrs_v6) = match raw.config {
@@ -902,12 +899,9 @@ impl Supabase {
             return Err(SourceError::InvalidResponse);
         }
         let url = self.endpoint(&format!("/v1/projects/{project_ref}/ssl-enforcement"));
-        let bytes = self
-            .fetch_raw(url, token, deadline)
-            .await
-            .map_err(|err| {
-                err.into_source_with_bad_request_gate("not allowed to configure ssl enforcements")
-            })?;
+        let bytes = self.fetch_raw(url, token, deadline).await.map_err(|err| {
+            err.into_source_with_bad_request_gate("not allowed to configure ssl enforcements")
+        })?;
         let raw: RawSslEnforcement =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
         Ok(SslEnforcement {

@@ -1053,8 +1053,14 @@ async fn v2_members_project_scoped_role_objects_decode_and_evaluate_admin_mfa() 
         super::deadline(),
     )
     .await;
-    assert_eq!(by_rule(&passed.results)[ORG_ADMINS_MFA.id].outcome(), Outcome::Passed);
-    assert_eq!(by_rule(&passed.results)[ORG_MEMBERS_MFA.id].outcome(), Outcome::Passed);
+    assert_eq!(
+        by_rule(&passed.results)[ORG_ADMINS_MFA.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        by_rule(&passed.results)[ORG_MEMBERS_MFA.id].outcome(),
+        Outcome::Passed
+    );
     verify_all_portable(&passed.results);
 
     // 3) Legacy string-shaped `projects: ["proj-prod-01"]` is rejected as InvalidResponse.
@@ -1502,7 +1508,9 @@ async fn security_advisor_plan_gated_lints_degrade_when_eligibility_unverified()
     );
     fake_ssl.set(
         &format!("/v1/projects/{PROD_PROJECT}/advisors/security"),
-        vec![Page::ok(json!({ "lints": [lint("rls_disabled_in_public")] }))],
+        vec![Page::ok(
+            json!({ "lints": [lint("rls_disabled_in_public")] }),
+        )],
     );
     let non_gated_fail = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
     assert_eq!(
@@ -1911,7 +1919,13 @@ async fn paused_projects_advisor_markers_network_rate_limit_reset_and_wrappers()
         file_rl,
         Duration::from_millis(1),
     );
-    let retried = observe(&config_rl, None, &RunSettings::defaults(), super::deadline()).await;
+    let retried = observe(
+        &config_rl,
+        None,
+        &RunSettings::defaults(),
+        super::deadline(),
+    )
+    .await;
     assert_eq!(
         by_rule(&retried.results)[AUTH_MFA_ENABLED.id].outcome(),
         Outcome::Passed
