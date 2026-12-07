@@ -57,7 +57,7 @@ async fn list_route_returns_every_shipped_vendor_without_workspace_answers() {
             );
             let source_url = cert["sourceUrl"].as_str().expect("certification sourceUrl");
             assert!(
-                source_url.starts_with("https://") || source_url.starts_with("http://"),
+                source_url.starts_with("https://"),
                 "certification on {id} has invalid sourceUrl: {source_url}"
             );
             assert!(
