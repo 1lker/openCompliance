@@ -1,6 +1,6 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
-use super::{alerts, visibility};
+use super::{alerts, code_security, linked_people, owners, security_issues, visibility};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -22,15 +22,18 @@ pub const SECURITY_EVENTS: &str = "security_events";
 pub const VULNERABILITY_ALERTS: &str = "vulnerability_alerts";
 /// Repository "Secret scanning alerts": the repository's secret scanning alerts.
 pub const SECRET_SCANNING_ALERTS: &str = "secret_scanning_alerts";
+/// Repository "Issues": the repository's issues.
+pub const ISSUES: &str = "issues";
 
 /// Repository permissions a repository token asks for, when the installation has accepted them.
-pub const REPOSITORY_PERMISSIONS: [&str; 6] = [
+pub const REPOSITORY_PERMISSIONS: [&str; 7] = [
     METADATA,
     ADMINISTRATION,
     CONTENTS,
     SECURITY_EVENTS,
     VULNERABILITY_ALERTS,
     SECRET_SCANNING_ALERTS,
+    ISSUES,
 ];
 
 const fn rule(
@@ -224,6 +227,38 @@ pub const REPOSITORY_VISIBILITY: RuleIdentity = rule(
     "Every selected repository that is public is on the operator's list of repositories approved to be public.",
 );
 
+pub const ORGANIZATION_OWNERS: RuleIdentity = rule(
+    "github.org-owners-approved",
+    "github.org-owners-approved@1",
+    &["members:read"],
+    "Organization owners approved",
+    "Only people on the operator's approved owner list hold the organization owner role.",
+);
+
+pub const ACCOUNTS_LINKED_TO_PEOPLE: RuleIdentity = rule(
+    "github.accounts-linked-to-current-people",
+    "github.accounts-linked-to-current-people@1",
+    &["members:read"],
+    "Organization accounts linked to current people",
+    "Every organization member, outside collaborator and pending invitation belongs to a current person on the people roster or an approved service account.",
+);
+
+pub const DEFAULT_CODE_SECURITY_CONFIGURATION: RuleIdentity = rule(
+    "github.default-code-security-configuration",
+    "github.default-code-security-configuration@1",
+    &["organization_administration:read"],
+    "Default code security configuration applied",
+    "The organization applies default code security configurations that enable the operator's required scanning features for new repositories, and every selected repository's applied configuration enables those features.",
+);
+
+pub const SECURITY_ISSUES_RESOLVED: RuleIdentity = rule(
+    "github.security-issues-resolved-within-time",
+    "github.security-issues-resolved-within-time@1",
+    &["metadata:read", "issues:read"],
+    "Security issues resolved in time",
+    "Security issues in every selected repository are resolved within the set time.",
+);
+
 /// Rules that judge each selected repository's open alerts against the days the operator set,
 /// in the order the screen lists them, after [`REPOSITORY_RULES`].
 pub const ALERT_RULES: [RuleIdentity; 5] = [
@@ -236,13 +271,14 @@ pub const ALERT_RULES: [RuleIdentity; 5] = [
 
 /// Rules that run once per selected repository and judge with the operator's settings, in the
 /// order the screen lists them, after [`REPOSITORY_RULES`].
-pub const JUDGED_RULES: [RuleIdentity; 6] = [
+pub const JUDGED_RULES: [RuleIdentity; 7] = [
     DEPENDABOT_CRITICAL,
     DEPENDABOT_HIGH,
     DEPENDABOT_MEDIUM_LOW,
     CODE_SCANNING_CRITICAL_HIGH,
     SECRET_ALERTS_RESOLVED,
     REPOSITORY_VISIBILITY,
+    SECURITY_ISSUES_RESOLVED,
 ];
 
 /// Rules that run once per selected repository, in the order the screen lists them.
@@ -259,17 +295,20 @@ pub const REPOSITORY_RULES: [RuleIdentity; 9] = [
 ];
 
 /// Rules that run once per installation organization, in the order the screen lists them.
-pub const ORGANIZATION_RULES: [RuleIdentity; 3] = [
+pub const ORGANIZATION_RULES: [RuleIdentity; 6] = [
     ORGANIZATION_TWO_FACTOR,
     MEMBERS_TWO_FACTOR,
     COLLABORATORS_TWO_FACTOR,
+    ORGANIZATION_OWNERS,
+    ACCOUNTS_LINKED_TO_PEOPLE,
+    DEFAULT_CODE_SECURITY_CONFIGURATION,
 ];
 
 const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in full, for example because the GitHub App has not been granted Members (read), GitHub refused a filter it shows only to organization owners, limited requests, or a page did not arrive; or the listings disagree: a filtered listing returned every account the unfiltered listing did, because a filter GitHub ignored cannot be told from a real answer, or a filtered listing named an account the unfiltered listing did not, because the organization changed while it was read.";
 
 const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
 
-pub const CATALOG: [CatalogRule; 18] = [
+pub const CATALOG: [CatalogRule; 22] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -486,24 +525,36 @@ pub const CATALOG: [CatalogRule; 18] = [
             insufficient_when: "GitHub did not show the repository or its visibility, or the repository is public and the approved list is not set.",
         }],
     },
+    owners::CATALOG,
+    linked_people::CATALOG,
+    code_security::CATALOG,
+    security_issues::CATALOG,
 ];
 
 /// The settings the GitHub rules judge with, by rule.
-pub const PARAMETERS: [RuleParameters; 6] = [
+pub const PARAMETERS: [RuleParameters; 10] = [
     alerts::PARAMETERS[0],
     alerts::PARAMETERS[1],
     alerts::PARAMETERS[2],
     alerts::PARAMETERS[3],
     alerts::PARAMETERS[4],
     visibility::PARAMETERS,
+    owners::PARAMETERS,
+    linked_people::PARAMETERS,
+    code_security::PARAMETERS,
+    security_issues::PARAMETERS,
 ];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 6] = [
+pub const JUDGES: [Judge; 10] = [
     alerts::JUDGES[0],
     alerts::JUDGES[1],
     alerts::JUDGES[2],
     alerts::JUDGES[3],
     alerts::JUDGES[4],
     visibility::JUDGE,
+    owners::JUDGE,
+    linked_people::JUDGE,
+    code_security::JUDGE,
+    security_issues::JUDGE,
 ];

@@ -400,11 +400,15 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     // The settings tests run once per job for every selected repository; a source that
     // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
     // write holds the current policy lock and the job's claim, as every other write of the run.
-    let settings = {
+    let (settings, roster) = {
         let mut database = state.pool.acquire().await?;
-        github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?
+        let settings =
+            github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?;
+        let roster = crate::hr_roster::latest(&mut database, &job.workspace).await?;
+        (settings, roster)
     };
-    let results = github_tests::run::collect(connection, &repositories, &settings).await;
+    let results =
+        github_tests::run::collect(connection, &repositories, &settings, roster.as_ref()).await;
     let mut tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut tx, generation).await?
         || !schedules::lock_claim(&mut tx, &job).await?
