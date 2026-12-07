@@ -1006,15 +1006,9 @@ pub(crate) fn classify_mr_emergency(
         Some(MrBucket::InsufficientEmergencySettingUnset) => {
             MrEmergencyPersistence::UnsetEmergencySettings
         }
-        Some(
-            MrBucket::FailedSelfApproval
-            | MrBucket::FailedStaleApproval
-            | MrBucket::FailedPostMergeApproval
-            | MrBucket::FailedResetApproval
-            | MrBucket::FailedUnapproved
-            | MrBucket::FailedEmergencyPastDeadline
-            | MrBucket::FailedRulesOverwritten,
-        ) => MrEmergencyPersistence::ResolvedFailed,
+        Some(bucket) if bucket.outcome() == Outcome::Failed => {
+            MrEmergencyPersistence::ResolvedFailed
+        }
         _ => MrEmergencyPersistence::ResolvedOther,
     }
 }
