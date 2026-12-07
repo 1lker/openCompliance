@@ -89,10 +89,16 @@ pub fn read_blocking(path: &Path) -> Result<SecretBuffer, SecretFileError> {
     }
     let fd = rustix::fs::open(
         path,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(|_| SecretFileError::Unreadable)?;
+    .map_err(|error| {
+        if error == rustix::io::Errno::LOOP {
+            SecretFileError::NotRegularOrTooLarge
+        } else {
+            SecretFileError::Unreadable
+        }
+    })?;
     let stat = rustix::fs::fstat(&fd).map_err(|_| SecretFileError::Unreadable)?;
     if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
         return Err(SecretFileError::NotRegularOrTooLarge);
@@ -207,6 +213,15 @@ mod tests {
         .unwrap();
         assert_eq!(
             read_blocking(&oversized),
+            Err(SecretFileError::NotRegularOrTooLarge)
+        );
+
+        let target = dir.path().join("target");
+        fs::write(&target, "real-secret\n").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert_eq!(
+            read_blocking(&link),
             Err(SecretFileError::NotRegularOrTooLarge)
         );
 

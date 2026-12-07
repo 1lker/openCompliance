@@ -141,13 +141,13 @@ fn encode_uuid(uuid: &str) -> String {
 async fn configure_merged_pr_settings(pool: &PgPool, workspace: &str, member_id: &str) {
     for (rule_id, key, value) in [
         (
-            "bitbucket-merged-pr-approved",
-            "emergency_title_marker",
+            super::rules::MERGED_PR_APPROVED.id,
+            super::rules::EMERGENCY_TITLE_MARKER.key,
             json!({"kind": "label", "label": "[EMERGENCY]"}),
         ),
         (
-            "bitbucket-merged-pr-approved",
-            "retrospective_window_days",
+            super::rules::MERGED_PR_APPROVED.id,
+            super::rules::RETROSPECTIVE_WINDOW_DAYS.key,
             json!({"kind": "days", "days": 7}),
         ),
     ] {
