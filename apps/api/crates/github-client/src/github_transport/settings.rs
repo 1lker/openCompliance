@@ -214,6 +214,7 @@ impl GitHubTransport {
                 .map_err(|refused| match refused {
                     (Some(StatusCode::FORBIDDEN), SourceError::ScopeDenied) => Unlisted::Forbidden,
                     (Some(StatusCode::NOT_FOUND), SourceError::ScopeDenied) => Unlisted::NotFound,
+                    (Some(StatusCode::GONE), _) => Unlisted::Gone,
                     (_, error) => Unlisted::Failed(error),
                 })?;
             let linked = next_link(response.headers(), &endpoint, paging);
@@ -275,6 +276,8 @@ pub enum Unlisted {
     Forbidden,
     /// GitHub answered 404.
     NotFound,
+    /// GitHub answered 410 (for example, Issues is disabled for the repository).
+    Gone,
     /// Any other failure.
     Failed(SourceError),
 }
@@ -621,6 +624,7 @@ mod tests {
         for (status, unlisted) in [
             (StatusCode::FORBIDDEN, Unlisted::Forbidden),
             (StatusCode::NOT_FOUND, Unlisted::NotFound),
+            (StatusCode::GONE, Unlisted::Gone),
             (
                 StatusCode::TOO_MANY_REQUESTS,
                 Unlisted::Failed(SourceError::RateLimited),
