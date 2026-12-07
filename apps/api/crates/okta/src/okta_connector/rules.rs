@@ -13,8 +13,15 @@ use utoipa::ToSchema;
 
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
-    Outcome as ContractOutcome, Provider, RuleIdentity, Target,
+    Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
+    identity_evidence::{
+        AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
+    },
+};
+
+pub use crate::connector_contract::identity_evidence::{
+    Difference, DifferenceKind, Enforcement, Enrollment, Outcome, Part,
 };
 
 /// Lists users and their factors, authenticator enrollments and groups.
@@ -332,47 +339,23 @@ pub struct Inputs {
 }
 
 /// How many of the evaluated roster accounts satisfy one part of the rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = OktaMfaPart)]
-pub struct Part {
-    pub satisfied: usize,
-    pub total: usize,
+struct OktaMfaPartSchema {
+    satisfied: usize,
+    total: usize,
 }
 
-impl Part {
-    pub fn passed(self) -> bool {
-        self.total > 0 && self.satisfied == self.total
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OktaOutcome)]
-pub enum Outcome {
+pub(crate) enum OktaOutcomeSchema {
     Passed,
     Failed,
     InsufficientEvidence,
-}
-
-impl Outcome {
-    fn contract(self) -> ContractOutcome {
-        match self {
-            Self::Passed => ContractOutcome::Passed,
-            Self::Failed => ContractOutcome::Failed,
-            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
-        }
-    }
-
-    fn from_contract(outcome: ContractOutcome) -> Self {
-        match outcome {
-            ContractOutcome::Passed => Self::Passed,
-            ContractOutcome::Failed => Self::Failed,
-            ContractOutcome::InsufficientEvidence | ContractOutcome::NotApplicable => {
-                Self::InsufficientEvidence
-            }
-        }
-    }
 }
 
 /// Where an account stands in the evaluation.
@@ -394,25 +377,23 @@ pub enum Standing {
     Unread,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OktaEnrollment)]
-pub enum Enrollment {
+enum OktaEnrollmentSchema {
     Enrolled,
     NotEnrolled,
-    /// No factor counts, but an active authenticator enrollment of a type this release does not
-    /// decide exists.
     Undetermined,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OktaEnforcement)]
-pub enum Enforcement {
+enum OktaEnforcementSchema {
     Enforced,
     NotEnforced,
-    /// The policy was not read, no rule admits the account, or a rule's verification cannot be
-    /// decided.
     Undetermined,
 }
 
@@ -429,11 +410,11 @@ pub struct AccountResult {
     pub standing: Standing,
     pub roles: Vec<RoleGrant>,
     pub factor_types: Vec<String>,
-    #[schema(required = true)]
+    #[schema(required = true, value_type = Option<OktaEnrollmentSchema>)]
     pub enrollment: Option<Enrollment>,
     /// Enrolled, and every factor that counts reaches the person by SMS or voice call.
     pub sms_or_voice_only: bool,
-    #[schema(required = true)]
+    #[schema(required = true, value_type = Option<OktaEnforcementSchema>)]
     pub enforcement: Option<Enforcement>,
     /// The Admin Console rule that decided enforcement: the first rule by priority that allows
     /// one factor, else the first that cannot be decided, else the first that admits the account.
@@ -442,29 +423,29 @@ pub struct AccountResult {
     #[schema(required = true)]
     pub applied_rule_name: Option<String>,
     /// Null for an account that is not evaluated.
-    #[schema(required = true)]
+    #[schema(required = true, value_type = Option<OktaOutcomeSchema>)]
     pub outcome: Option<Outcome>,
     /// The exclusion in force, for an excluded account.
     #[schema(required = true)]
     pub exclusion: Option<Exclusion>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OktaRosterDifferenceKind)]
-pub enum DifferenceKind {
-    /// Holds an admin role, is not in the roster and has no exclusion in force.
+enum OktaRosterDifferenceKindSchema {
     Unexpected,
-    /// In the roster but no longer holds an admin role.
     Removed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = OktaRosterDifference)]
-pub struct Difference {
-    pub user_id: String,
-    pub kind: DifferenceKind,
+struct OktaRosterDifferenceSchema {
+    user_id: String,
+    kind: OktaRosterDifferenceKindSchema,
 }
 
 /// What [`assess`] establishes from one run's inputs.
@@ -472,12 +453,16 @@ pub struct Difference {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = OktaAssessment)]
 pub struct Assessment {
+    #[schema(value_type = OktaOutcomeSchema)]
     pub outcome: Outcome,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,
+    #[schema(value_type = OktaMfaPartSchema)]
     pub enrollment: Part,
+    #[schema(value_type = OktaMfaPartSchema)]
     pub enforcement: Part,
     pub accounts: Vec<AccountResult>,
+    #[schema(value_type = Vec<OktaRosterDifferenceSchema>)]
     pub differences: Vec<Difference>,
 }
 
@@ -931,6 +916,71 @@ impl Receipt {
     /// `None` for a version this release does not know.
     pub fn replay(&self) -> Option<Outcome> {
         (self.rule_version == RULE_VERSION).then(|| assess(&self.inputs).outcome)
+    }
+}
+
+impl IdentityEvidence for Receipt {
+    fn identity_receipt(&self) -> IdentityReceipt {
+        let mut accounts: Vec<AccountObservation> = self
+            .assessment
+            .accounts
+            .iter()
+            .map(|account| {
+                let roles: BTreeSet<String> = account
+                    .roles
+                    .iter()
+                    .map(|role| role.role_type.clone())
+                    .collect();
+                let mut mfa_methods: BTreeSet<String> =
+                    account.factor_types.iter().cloned().collect();
+                if account.enrollment == Some(Enrollment::Enrolled)
+                    && !account
+                        .factor_types
+                        .iter()
+                        .any(|factor_type| counted_type(factor_type))
+                {
+                    mfa_methods.insert(PHONE_AUTHENTICATOR_TYPE.to_owned());
+                }
+                AccountObservation {
+                    account_id: account.user_id.clone(),
+                    login: account.login.clone(),
+                    display_name: None,
+                    active: account
+                        .status
+                        .as_deref()
+                        .map(|status| !matches!(status, DEACTIVATED | SUSPENDED)),
+                    standing: match account.standing {
+                        Standing::Evaluated => AccountStanding::Evaluated,
+                        Standing::Deactivated | Standing::Suspended => AccountStanding::Inactive,
+                        Standing::Excluded => AccountStanding::Excluded,
+                        Standing::OutsideRoster => AccountStanding::OutsideRoster,
+                        Standing::Unread => AccountStanding::Unread,
+                    },
+                    roles: roles.into_iter().collect(),
+                    mfa_methods: mfa_methods.into_iter().collect(),
+                    enrollment: account.enrollment,
+                    enforcement: account.enforcement,
+                    outcome: AccountOutcome::from_evaluated(account.outcome),
+                    observed_at: self.inputs.observed_at,
+                }
+            })
+            .collect();
+        accounts.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+        let mut differences = self.assessment.differences.clone();
+        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+        IdentityReceipt {
+            provider: Provider::Okta,
+            target_id: self.inputs.org.clone(),
+            rule_version: self.rule_version.clone(),
+            observed_at: self.inputs.observed_at,
+            outcome: self.assessment.outcome,
+            coverage: self.assessment.coverage,
+            coverage_reasons: self.assessment.coverage_reasons.clone(),
+            enrollment: self.assessment.enrollment,
+            enforcement: self.assessment.enforcement,
+            accounts,
+            differences,
+        }
     }
 }
 
