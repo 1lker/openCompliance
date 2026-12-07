@@ -84,10 +84,7 @@ fn config(smtp_port: Option<u16>, webhook: Option<String>) -> Config {
     }
 }
 
-fn app_state(
-    pool: &PgPool,
-    github: Option<Arc<dyn std::any::Any + Send + Sync>>,
-) -> AppState {
+fn app_state(pool: &PgPool, github: Option<Arc<dyn std::any::Any + Send + Sync>>) -> AppState {
     AppState {
         pool: pool.clone(),
         evidence_store: None,

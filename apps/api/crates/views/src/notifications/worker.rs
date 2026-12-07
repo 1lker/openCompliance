@@ -148,13 +148,8 @@ async fn prepare_page(
         );
         let github_installation =
             github_inventory::current_installation(state, &member.workspace_id);
-        let work = my_work::due_work(
-            &mut tx,
-            &member,
-            config.due_soon_days,
-            github_installation,
-        )
-        .await?;
+        let work =
+            my_work::due_work(&mut tx, &member, config.due_soon_days, github_installation).await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");
             queue_for(

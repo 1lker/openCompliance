@@ -32,12 +32,7 @@ fn test_rsa_key() -> Vec<u8> {
     key.stdout
 }
 
-fn github_state(
-    pool: &PgPool,
-    workspace: &str,
-    key: &[u8],
-    installation: Option<u64>,
-) -> AppState {
+fn github_state(pool: &PgPool, workspace: &str, key: &[u8], installation: Option<u64>) -> AppState {
     let github = installation.map(|id| {
         Arc::new(Connection::for_test(
             workspace.to_owned(),
@@ -392,14 +387,12 @@ async fn daily_digest_follows_replaced_github_installation_and_omits_org_work_wi
         yesterday,
     )
     .await;
-    sqlx::query(
-        "DELETE FROM github_organization_reads WHERE workspace_id = $1 AND check_id = $2",
-    )
-    .bind(&workspace)
-    .bind("org-pre-link")
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("DELETE FROM github_organization_reads WHERE workspace_id = $1 AND check_id = $2")
+        .bind(&workspace)
+        .bind("org-pre-link")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // A repository-level GitHub remediation task must survive installation replacement and removal.
     record_github_check(
@@ -906,7 +899,14 @@ async fn daily_digest_and_my_work_list_the_same_github_tasks_for_one_workspace()
         org_only_none.clone(),
         Some(super::config(None, Some(webhook_url))),
     );
-    let dana = sign_in(&pool, &org_only_app_a, &org_only_workspace, "dana", Role::Operator).await;
+    let dana = sign_in(
+        &pool,
+        &org_only_app_a,
+        &org_only_workspace,
+        "dana",
+        Role::Operator,
+    )
+    .await;
     record_github_check(
         &pool,
         &org_only_workspace,
