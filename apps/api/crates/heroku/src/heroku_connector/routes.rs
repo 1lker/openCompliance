@@ -236,7 +236,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Heroku connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "Heroku refused the token, token file is unreadable, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Heroku refused the token or required scope, or the token file is unreadable", body = ApiError),
         (status = 500, description = "Heroku connection could not be sealed or saved", body = ApiError),
         (status = 502, description = "Heroku API unavailable", body = ApiError)
     )
@@ -289,20 +289,7 @@ pub async fn connect(
         .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "heroku_seal_unavailable"))?;
 
     let mut tx = write_tx(&state, &headers, &member).await?;
-    store::save_connection(
-        &mut tx,
-        NewConnection {
-            workspace_id: &member.workspace_id,
-            target_id: &account.id,
-            target_name,
-            plan,
-            sealed_token: &sealed,
-            parameters: &parameters,
-            connected_by_member_id: &member.member_id,
-        },
-    )
-    .await
-    .map_err(access::unavailable)?;
+    // Enforce canonical lock order: `connector_inventory` before `heroku_connections`.
     let inventory = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
@@ -332,6 +319,20 @@ pub async fn connect(
         .await
         .map_err(access::unavailable)?;
     }
+    store::save_connection(
+        &mut tx,
+        NewConnection {
+            workspace_id: &member.workspace_id,
+            target_id: &account.id,
+            target_name,
+            plan,
+            sealed_token: &sealed,
+            parameters: &parameters,
+            connected_by_member_id: &member.member_id,
+        },
+    )
+    .await
+    .map_err(access::unavailable)?;
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -368,7 +369,7 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Heroku connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, Heroku refused the token or required scope, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Connector disconnected, or Heroku refused the token or required scope", body = ApiError),
         (status = 500, description = "Heroku verification could not be recorded", body = ApiError),
         (status = 502, description = "Heroku API unavailable", body = ApiError)
     )
@@ -525,7 +526,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Heroku connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, another run is already in progress, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Connector disconnected, another run is already in progress, or the connection changed during the run", body = ApiError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]
@@ -587,6 +588,9 @@ pub async fn run_now(
                 api_error(StatusCode::CONFLICT, "connector_disconnected")
             }
             StoreRunError::Superseded => api_error(StatusCode::CONFLICT, "heroku_run_superseded"),
+            StoreRunError::ConnectionChanged => {
+                api_error(StatusCode::CONFLICT, "heroku_connection_changed")
+            }
             StoreRunError::NotConnected => not_found(),
             StoreRunError::Database => {
                 api_error(StatusCode::INTERNAL_SERVER_ERROR, "heroku_run_unavailable")
@@ -651,16 +655,16 @@ pub async fn configure_schedule(
         }
         None => None,
     };
+    if payload.enabled {
+        connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Heroku)
+            .await?;
+    }
     if store::read_connection(&mut tx, &member.workspace_id, false)
         .await
         .map_err(access::unavailable)?
         .is_none()
     {
         return Err(not_found());
-    }
-    if payload.enabled {
-        connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Heroku)
-            .await?;
     }
     if let Some(params) = &validated_params {
         store::update_parameters(&mut tx, &member.workspace_id, params)
@@ -713,6 +717,23 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&heroku, &member.workspace_id).ok_or_else(not_found)?;
+    // Lock `connector_inventory` before `heroku_connections` whenever an inventory row exists so
+    // all Heroku write transactions follow one canonical lock order.
+    if let Some(existing) =
+        connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Heroku)
+            .await
+            .map_err(access::unavailable)?
+    {
+        connector_inventory::store::lock(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Heroku,
+            &existing.resources,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     store::read_connection(&mut tx, &member.workspace_id, true)
         .await
         .map_err(access::unavailable)?

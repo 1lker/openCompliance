@@ -392,18 +392,26 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Probes plan tier from live Heroku endpoints (best effort; non-fatal errors fall back cleanly).
+///
+/// Requires `GET /enterprise-accounts` to succeed or return `PlanNotIncluded` (`ent_clean`) before
+/// inferring `Plan::Teams` or `Plan::Personal`, so transient errors never downgrade an established
+/// `Enterprise` plan.
 pub(crate) async fn infer_plan(heroku: &Heroku, token: &AccessToken, deadline: Instant) -> Plan {
     let enterprises = heroku.enterprise_accounts(token, deadline).await;
     if !enterprises.items.is_empty() {
         return Plan::Enterprise;
     }
+    let ent_clean =
+        enterprises.error.is_none() || enterprises.error == Some(SourceError::PlanNotIncluded);
+    if !ent_clean {
+        return Plan::Unknown;
+    }
     let teams = heroku.teams(token, deadline).await;
     if !teams.items.is_empty() {
         return Plan::Teams;
     }
-    if (enterprises.error.is_none() || enterprises.error == Some(SourceError::PlanNotIncluded))
-        && (teams.error.is_none() || teams.error == Some(SourceError::PlanNotIncluded))
-    {
+    let teams_clean = teams.error.is_none() || teams.error == Some(SourceError::PlanNotIncluded);
+    if teams_clean {
         return Plan::Personal;
     }
     Plan::Unknown
@@ -779,15 +787,16 @@ pub(crate) async fn collect_with_token(
     inputs.ssh_keys_error = keys.error;
     inputs.ssh_keys = keys.items;
 
-    // Infer `Plan::Personal` only when both enterprise and team listings succeeded or returned
-    // `PlanNotIncluded`, avoiding downgrading an established plan on transient errors.
+    // Require `ent_clean` before inferring `Plan::Teams` or `Plan::Personal`, and `teams_clean`
+    // before inferring `Plan::Personal`, avoiding downgrading an established plan on transient
+    // errors.
     let ent_clean = inputs.enterprise_accounts_error.is_none()
         || inputs.enterprise_accounts_error == Some(SourceError::PlanNotIncluded);
     let teams_clean =
         inputs.teams_error.is_none() || inputs.teams_error == Some(SourceError::PlanNotIncluded);
     let inferred_plan = if !inputs.enterprise_accounts.is_empty() {
         Some(Plan::Enterprise)
-    } else if !inputs.teams.is_empty() {
+    } else if ent_clean && !inputs.teams.is_empty() {
         Some(Plan::Teams)
     } else if inputs.account.is_some() && ent_clean && teams_clean {
         Some(Plan::Personal)
@@ -854,6 +863,7 @@ fn finalize_collection(
 pub(crate) enum StoreRunError {
     Disconnected,
     Superseded,
+    ConnectionChanged,
     NotConnected,
     Database,
 }
@@ -881,14 +891,20 @@ pub(crate) async fn persist_run(
     requested_by: Option<&str>,
     collected: &Collected,
 ) -> Result<(), StoreRunError> {
+    // Enforce canonical lock order across all Heroku write transactions:
+    // `connector_inventory` -> `heroku_connections` -> `heroku_check_schedules`.
     if connector_inventory::disconnected_held(connection, workspace, Provider::Heroku).await? {
         return Err(StoreRunError::Disconnected);
     }
+    match store::lock_connection_fence(connection, workspace).await? {
+        None => return Err(StoreRunError::NotConnected),
+        Some(fence) if fence != stored.claim_fence => {
+            return Err(StoreRunError::ConnectionChanged);
+        }
+        Some(_) => {}
+    }
     if !store::lock_claim(connection, claim).await? {
         return Err(StoreRunError::Superseded);
-    }
-    if !store::still_connected(connection, workspace, stored.claim_fence).await? {
-        return Err(StoreRunError::NotConnected);
     }
     if let Some(name) = &collected.refreshed_target_name {
         let plan = collected
@@ -951,34 +967,51 @@ pub async fn disconnect_from_inventory(
     workspace: &str,
     member_id: &str,
 ) -> Result<(), sqlx::Error> {
-    let stored = store::read_connection(connection, workspace, true).await?;
-    let deleted = store::delete_connection(connection, workspace).await?;
-    store::disable_schedule(connection, workspace).await?;
+    // Lock `connector_inventory` before `heroku_connections` and `heroku_check_schedules`
+    // whenever an inventory row exists so all writers share one canonical lock order. When
+    // neither a connection nor an inventory row exists, skip inserting a synthetic inventory row.
     let existing_inventory =
-        connector_inventory::store::read(connection, workspace, Provider::Heroku).await?;
-    let mut was_connected = false;
-    if stored.is_some() || existing_inventory.is_some() {
-        let bootstrap = match &stored {
-            Some(row) => vec![row.target_id.clone()],
-            None => existing_inventory
-                .as_ref()
-                .map(|row| row.resources.clone())
-                .unwrap_or_default(),
-        };
-        let inventory = connector_inventory::store::lock(
-            connection,
-            workspace,
-            Provider::Heroku,
-            &bootstrap,
-            member_id,
-        )
-        .await?;
-        if stored.is_some() {
-            connector_inventory::store::set_resources(
-                connection,
+        connector_inventory::store::read(&mut *connection, workspace, Provider::Heroku).await?;
+    let mut locked_inventory = if let Some(existing) = existing_inventory {
+        Some(
+            connector_inventory::store::lock(
+                &mut *connection,
                 workspace,
                 Provider::Heroku,
-                &bootstrap,
+                &existing.resources,
+                member_id,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let stored = store::read_connection(&mut *connection, workspace, true).await?;
+
+    if locked_inventory.is_none()
+        && let Some(row) = &stored
+    {
+        locked_inventory = Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::Heroku,
+                std::slice::from_ref(&row.target_id),
+                member_id,
+            )
+            .await?,
+        );
+    }
+
+    let mut was_connected = false;
+    if let Some(inventory) = locked_inventory {
+        if let Some(row) = &stored {
+            connector_inventory::store::set_resources(
+                &mut *connection,
+                workspace,
+                Provider::Heroku,
+                std::slice::from_ref(&row.target_id),
                 member_id,
             )
             .await?;
@@ -986,7 +1019,7 @@ pub async fn disconnect_from_inventory(
         was_connected = inventory.disconnected_at.is_none();
         if was_connected {
             connector_inventory::store::set_connected(
-                connection,
+                &mut *connection,
                 workspace,
                 Provider::Heroku,
                 false,
@@ -995,8 +1028,12 @@ pub async fn disconnect_from_inventory(
             .await?;
         }
     }
+
+    let deleted = store::delete_connection(&mut *connection, workspace).await?;
+    store::disable_schedule(&mut *connection, workspace).await?;
+
     health::record_change(
-        connection,
+        &mut *connection,
         workspace,
         Provider::Heroku,
         HealthChange {
@@ -1064,7 +1101,9 @@ pub(crate) async fn run_scheduled_claim(
             let _ = store::release(&mut conn, claim).await;
         }
         match err {
-            StoreRunError::Disconnected | StoreRunError::NotConnected => {}
+            StoreRunError::Disconnected
+            | StoreRunError::NotConnected
+            | StoreRunError::ConnectionChanged => {}
             StoreRunError::Superseded => {
                 tracing::warn!("Scheduled Heroku run outlived its lease and recorded nothing");
             }

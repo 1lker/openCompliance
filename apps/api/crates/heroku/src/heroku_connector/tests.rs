@@ -8,18 +8,18 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use chrono::{Duration as ChronoDuration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDate, Utc};
 use serde_json::json;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     Config, TokenSeal,
     client::{
-        AccessToken, Addon, Heroku, InboundRule, InboundRuleset, SourceError, SshKey,
-        TeamInvitation, TeamMember, TeamPreferences, parse_pem_certificate_validity,
-        redact_drain_url, redact_endpoint_url,
+        AccessToken, Addon, App, AuditArchive, Collaborator, Heroku, InboundRule, InboundRuleset,
+        SourceError, SshKey, TeamInvitation, TeamMember, TeamPreferences,
+        parse_pem_certificate_validity, redact_drain_url, redact_endpoint_url,
     },
-    collect_with_token,
+    collect_with_token, infer_plan,
     rules::{
         ADMIN_COUNT_BOUNDED, ADMINS_MFA_OR_SSO, ALL_MEMBERS_MFA_OR_SSO,
         APP_COLLABORATORS_AUTHORIZED, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
@@ -2656,7 +2656,14 @@ fn unknown_and_advanced_postgres_plans_return_insufficient_evidence_naming_plan(
 async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_timeouts() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    assert!(std::mem::needs_drop::<AccessToken>());
+    let parsed = AccessToken::parse_and_wipe(format!("  {TOKEN}\n")).unwrap();
+    assert_eq!(parsed.sealable(), TOKEN.as_bytes());
+    assert!(!format!("{parsed:?}").contains(TOKEN));
+    assert_eq!(AccessToken::from_opened(TOKEN.as_bytes()), Some(parsed));
+    assert!(AccessToken::parse("   ").is_none());
+    assert!(AccessToken::parse("bad\0token").is_none());
+    assert!(AccessToken::parse("bad token").is_none());
+    assert!(AccessToken::parse(&"a".repeat(8193)).is_none());
 
     let fake = FakeHeroku::start_northwind().await;
     let heroku = Heroku::new(fake.origin.clone())
@@ -2794,4 +2801,353 @@ async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_t
         Err(SourceError::RateLimited)
     );
     srv_rl.abort();
+}
+
+#[test]
+fn rule_10_current_month_enterprise_account_and_extreme_dates_never_panic() {
+    let now = Utc::now();
+    let month_start = NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc();
+
+    // Enterprise Account created in the current calendar month (1st of month, today, or future
+    // clock skew) with minArchiveMonths >= 1 must return InsufficientEvidence (`newer-account-*`)
+    // without panicking in BTreeSet::range.
+    for (created_at, min_months, with_current_archive) in [
+        (month_start, 3, false),
+        (month_start, 1, true),
+        (now, 3, false),
+        (now + ChronoDuration::days(30), 6, true),
+    ] {
+        let mut inputs = northwind_passing_inputs(now);
+        inputs.parameters.min_archive_months = Some(min_months);
+        inputs.enterprise_accounts[0].created_at = Some(created_at);
+        let archives = if with_current_archive {
+            vec![AuditArchive {
+                id: format!("{:04}-{:02}", now.year(), now.month()),
+                year: now.year(),
+                month: now.month(),
+                created_at: Some(now),
+                checksum: Some("sha256-current-month".to_owned()),
+                size: Some(1024),
+                has_url: true,
+            }]
+        } else {
+            Vec::new()
+        };
+        inputs
+            .enterprise_archives
+            .insert("ent-nw-1".to_owned(), archives);
+
+        let res = eval_one(&inputs, ENTERPRISE_AUDIT_ARCHIVES_RETAINED.id);
+        assert_eq!(
+            res.outcome(),
+            Outcome::InsufficientEvidence,
+            "expected InsufficientEvidence for created_at={created_at}, min_months={min_months}"
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|obs| obs.key == "newer-account-ent-nw-1"),
+            "expected newer-account-* observation, got: {:?}",
+            res.observations()
+        );
+    }
+
+    // Extreme provider dates and malformed archive months/years must never panic in any rule.
+    let mut extreme = northwind_passing_inputs(now);
+    extreme.enterprise_accounts[0].created_at = Some(DateTime::<Utc>::MAX_UTC);
+    extreme.enterprise_archives.insert(
+        "ent-nw-1".to_owned(),
+        vec![
+            AuditArchive {
+                id: "min-year".to_owned(),
+                year: i32::MIN,
+                month: 1,
+                created_at: Some(DateTime::<Utc>::MIN_UTC),
+                checksum: Some("sha256-min".to_owned()),
+                size: Some(64),
+                has_url: true,
+            },
+            AuditArchive {
+                id: "max-year".to_owned(),
+                year: i32::MAX,
+                month: 12,
+                created_at: Some(DateTime::<Utc>::MAX_UTC),
+                checksum: Some("sha256-max".to_owned()),
+                size: Some(64),
+                has_url: true,
+            },
+            AuditArchive {
+                id: "bad-month-0".to_owned(),
+                year: now.year(),
+                month: 0,
+                created_at: None,
+                checksum: Some("sha256-m0".to_owned()),
+                size: Some(64),
+                has_url: true,
+            },
+            AuditArchive {
+                id: "bad-month-13".to_owned(),
+                year: now.year(),
+                month: 13,
+                created_at: None,
+                checksum: Some("sha256-m13".to_owned()),
+                size: Some(64),
+                has_url: true,
+            },
+        ],
+    );
+    let inv = &mut extreme.team_invitations.get_mut("team-nw-1").unwrap()[0];
+    inv.created_at = DateTime::<Utc>::MIN_UTC;
+    let results = evaluate_all(&extreme, now, now);
+    assert_eq!(results.len(), 28);
+    assert_eq!(
+        find_rule(&results, ENTERPRISE_AUDIT_ARCHIVES_RETAINED.id).outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn rule_06_team_roster_error_missing_roster_and_personal_missing_account_do_not_false_fail() {
+    let now = Utc::now();
+
+    // 1. GET /teams/{team}/members failed while app collaborators succeeded with an internal admin:
+    // must return InsufficientEvidence (NOT Failed).
+    let mut roster_err = northwind_passing_inputs(now);
+    roster_err.parameters.approved_collaborator_emails = Some(vec![]);
+    roster_err.parameters.allowed_collaborator_domains = None;
+    roster_err.team_members.remove("team-nw-1");
+    roster_err
+        .team_members_errors
+        .insert("team-nw-1".to_owned(), SourceError::Unavailable);
+    roster_err.app_collaborators.insert(
+        "app-prod-1".to_owned(),
+        vec![Collaborator {
+            id: "col-admin".to_owned(),
+            user_id: Some("usr-ana".to_owned()),
+            user_email: "ana@northwind.example".to_owned(),
+            user_federated: Some(true),
+            collaborator_role: Some("admin".to_owned()),
+            permissions: vec!["view".to_owned(), "manage".to_owned()],
+            created_at: Some(now - ChronoDuration::days(10)),
+            updated_at: Some(now - ChronoDuration::days(10)),
+        }],
+    );
+    let res_err = eval_one(&roster_err, APP_COLLABORATORS_AUTHORIZED.id);
+    assert_eq!(res_err.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        res_err
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(
+        !res_err
+            .observations()
+            .iter()
+            .any(|obs| obs.key.starts_with("fail-collab-"))
+    );
+    assert!(
+        res_err
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "undecided-collab-app-prod-1-col-admin")
+    );
+
+    // 2. When team roster failed AND an explicit external collaborator (`role: "collaborator"`) is
+    // present and unapproved, fail ONLY the explicit external collaborator while keeping the
+    // internal admin undecided and preserving SourceUnavailable coverage.
+    let mut mixed = roster_err.clone();
+    mixed
+        .app_collaborators
+        .get_mut("app-prod-1")
+        .unwrap()
+        .push(Collaborator {
+            id: "col-ext".to_owned(),
+            user_id: Some("usr-ext".to_owned()),
+            user_email: "outsider@external.example".to_owned(),
+            user_federated: Some(false),
+            collaborator_role: Some("collaborator".to_owned()),
+            permissions: vec!["view".to_owned()],
+            created_at: Some(now - ChronoDuration::days(5)),
+            updated_at: Some(now - ChronoDuration::days(5)),
+        });
+    let res_mixed = eval_one(&mixed, APP_COLLABORATORS_AUTHORIZED.id);
+    assert_eq!(res_mixed.outcome(), Outcome::Failed);
+    assert!(
+        res_mixed
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(
+        res_mixed
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "fail-collab-app-prod-1-col-ext")
+    );
+    assert!(
+        !res_mixed
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "fail-collab-app-prod-1-col-admin")
+    );
+    assert!(
+        res_mixed
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "undecided-collab-app-prod-1-col-admin")
+    );
+
+    // 3. Team roster absent without a `team_members_errors` entry must record SourceUnavailable
+    // and treat non-"collaborator" entries as undecided (never Failed and never Passed).
+    let mut absent_roster = roster_err.clone();
+    absent_roster.team_members_errors.clear();
+    let res_absent = eval_one(&absent_roster, APP_COLLABORATORS_AUTHORIZED.id);
+    assert_eq!(res_absent.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        res_absent
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // 4. Team app whose owning team is missing from `inputs.teams` altogether (no teams_error)
+    // records SourceUnavailable and does not falsely fail internal members.
+    let mut unlisted_team = absent_roster.clone();
+    unlisted_team.teams.clear();
+    let res_unlisted = eval_one(&unlisted_team, APP_COLLABORATORS_AUTHORIZED.id);
+    assert_eq!(res_unlisted.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        res_unlisted
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // 5. Personal app with `inputs.account = None` must treat collaborators as undecided
+    // (`InsufficientEvidence` with `SourceUnavailable`), never `Failed`.
+    let mut personal = personal_account_inputs(now);
+    personal.account = None;
+    personal.parameters.approved_collaborator_emails = Some(vec![]);
+    personal.apps = vec![App {
+        id: "app-solo-1".to_owned(),
+        name: "solo-api".to_owned(),
+        team_id: None,
+        team_name: None,
+        space: None,
+        generation: Some("cedar".to_owned()),
+        stack: Some("heroku-24".to_owned()),
+        build_stack: Some("heroku-24".to_owned()),
+        acm: Some(true),
+        internal_routing: None,
+        archived_at: None,
+        released_at: None,
+        region: Some("us".to_owned()),
+    }];
+    personal.app_collaborators.insert(
+        "app-solo-1".to_owned(),
+        vec![Collaborator {
+            id: "col-owner".to_owned(),
+            user_id: Some("acc-personal-1".to_owned()),
+            user_email: "solo@northwind.example".to_owned(),
+            user_federated: Some(false),
+            collaborator_role: None,
+            permissions: vec![],
+            created_at: Some(now - ChronoDuration::days(10)),
+            updated_at: Some(now - ChronoDuration::days(10)),
+        }],
+    );
+    let res_personal_no_acct = eval_one(&personal, APP_COLLABORATORS_AUTHORIZED.id);
+    assert_eq!(res_personal_no_acct.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        res_personal_no_acct
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(
+        res_personal_no_acct
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "undecided-collab-app-solo-1-col-owner")
+    );
+
+    // Restoring `inputs.account` with matching email lets the personal app pass cleanly.
+    personal.account = personal_account_inputs(now).account;
+    assert_eq!(
+        eval_one(&personal, APP_COLLABORATORS_AUTHORIZED.id).outcome(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn plan_inference_requires_clean_enterprise_accounts_before_teams_downgrade() {
+    let fake = FakeHeroku::start_northwind().await;
+    fake.set(
+        "/enterprise-accounts",
+        vec![Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "enterprise endpoint outage",
+        )],
+    );
+    // `/teams` still succeeds with HTTP 200 and returns the Northwind team.
+    let heroku = Heroku::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    // `infer_plan` must return `Plan::Unknown` (never `Plan::Teams`) when `/enterprise-accounts`
+    // returned HTTP 500, preserving an established `Enterprise` plan on verify.
+    assert_eq!(infer_plan(&heroku, &token, deadline).await, Plan::Unknown);
+
+    // `collect_with_token` must return `inferred_plan == None` (never `Some(Plan::Teams)`) under
+    // the same partial outage, preserving an established `Enterprise` plan on run persistence.
+    let collected = collect_with_token(
+        &heroku,
+        "acc-northwind-1",
+        "Northwind",
+        northwind_parameters(),
+        Some(northwind_hr_roster(Utc::now())),
+        Some(&token),
+        deadline,
+    )
+    .await;
+    assert_eq!(collected.inferred_plan, None);
+    assert!(!collected.receipt.inputs.teams.is_empty());
+
+    // When `/enterprise-accounts` cleanly returns HTTP 200 `[]` (or 402 `PlanNotIncluded`) while
+    // `/teams` returns 200 with teams, both `infer_plan` and `collect_with_token` infer `Teams`.
+    for ent_page in [
+        Page::ok(json!([])),
+        Page::status(
+            StatusCode::PAYMENT_REQUIRED,
+            "payment_required",
+            "enterprise plan required",
+        ),
+    ] {
+        fake.set("/enterprise-accounts", vec![ent_page]);
+        assert_eq!(infer_plan(&heroku, &token, deadline).await, Plan::Teams);
+        let teams_res = collect_with_token(
+            &heroku,
+            "acc-northwind-1",
+            "Northwind",
+            northwind_parameters(),
+            Some(northwind_hr_roster(Utc::now())),
+            Some(&token),
+            deadline,
+        )
+        .await;
+        assert_eq!(teams_res.inferred_plan, Some(Plan::Teams));
+    }
 }

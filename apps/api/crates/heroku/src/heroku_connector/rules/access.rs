@@ -1068,8 +1068,12 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
         );
     }
 
-    // Index team member emails per team ID/name.
+    // Index team member emails per team ID/name only when the team's member roster was collected
+    // cleanly; absent or errored rosters leave the team out of `team_member_emails` so apps owned
+    // by that team never falsely flag internal members as external collaborators.
     let mut team_member_emails: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut team_members_gap_ids: BTreeSet<String> = BTreeSet::new();
+    let mut team_members_gap_names: BTreeSet<String> = BTreeSet::new();
     for team in &inputs.teams {
         if let Some(err) = inputs.team_members_errors.get(&team.id).copied() {
             coverage = coverage.and(!team_member_emails.is_empty(), coverage_reason(err));
@@ -1079,13 +1083,27 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
                 "Team viewer role with OAuth scope read",
                 err,
             ));
+            team_members_gap_ids.insert(team.id.clone());
+            team_members_gap_names.insert(team.name.to_ascii_lowercase());
             continue;
         }
-        let emails: BTreeSet<String> = inputs
-            .team_members
-            .get(&team.id)
-            .into_iter()
-            .flatten()
+        let Some(members) = inputs.team_members.get(&team.id) else {
+            coverage = coverage.and(
+                !team_member_emails.is_empty(),
+                CoverageReason::SourceUnavailable,
+            );
+            facts.push(ctx.obs(
+                format!("missing-team-members-{}", team.id),
+                "Team member roster unread",
+                format!("Members were not returned for team {}.", team.name),
+                format!("{SOURCE}, team {}", team.name),
+            ));
+            team_members_gap_ids.insert(team.id.clone());
+            team_members_gap_names.insert(team.name.to_ascii_lowercase());
+            continue;
+        };
+        let emails: BTreeSet<String> = members
+            .iter()
             .map(|member| member.email.trim().to_ascii_lowercase())
             .filter(|email| !email.is_empty())
             .collect();
@@ -1116,14 +1134,18 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
     let self_email = inputs
         .account
         .as_ref()
-        .map(|account| account.email.trim().to_ascii_lowercase());
+        .map(|account| account.email.trim().to_ascii_lowercase())
+        .filter(|email| !email.is_empty());
     let mut external_total = 0u32;
     let mut unapproved = 0u32;
+    let mut undecided = 0u32;
     let mut evaluated_apps = 0u32;
+    let mut observed_any = !team_member_emails.is_empty();
+    let mut account_gap_recorded = false;
 
     for app in &active_apps {
         if let Some(err) = inputs.app_collaborators_errors.get(&app.id).copied() {
-            coverage = coverage.and(evaluated_apps > 0, coverage_reason(err));
+            coverage = coverage.and(observed_any, coverage_reason(err));
             facts.push(ctx.error_obs(
                 format!("gap-collab-{}", app.id),
                 &format!("GET /apps/{}/collaborators", app.name),
@@ -1133,30 +1155,132 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
             continue;
         }
         let Some(collabs) = inputs.app_collaborators.get(&app.id) else {
-            coverage = coverage.and(evaluated_apps > 0, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            facts.push(ctx.obs(
+                format!("missing-collab-{}", app.id),
+                "App collaborators unread",
+                format!(
+                    "Collaborators were not returned for active app {}.",
+                    app.name
+                ),
+                format!("{SOURCE}, app {}", app.name),
+            ));
             continue;
         };
         evaluated_apps = evaluated_apps.saturating_add(1);
-        let roster = app
-            .team_id
-            .as_ref()
-            .and_then(|tid| team_member_emails.get(tid))
-            .or_else(|| {
-                app.team_name
-                    .as_ref()
-                    .and_then(|name| team_member_emails.get(&name.to_ascii_lowercase()))
+        let is_team_app = app.team_id.is_some() || app.team_name.is_some();
+        let roster = if is_team_app {
+            app.team_id
+                .as_ref()
+                .and_then(|tid| team_member_emails.get(tid))
+                .or_else(|| {
+                    app.team_name
+                        .as_ref()
+                        .and_then(|name| team_member_emails.get(&name.to_ascii_lowercase()))
+                })
+        } else {
+            None
+        };
+
+        if is_team_app && roster.is_none() {
+            let has_team_id_gap = app.team_id.as_ref().is_some_and(|tid| {
+                inputs.team_members_errors.contains_key(tid) || team_members_gap_ids.contains(tid)
             });
+            let has_team_name_gap = app
+                .team_name
+                .as_ref()
+                .is_some_and(|name| team_members_gap_names.contains(&name.to_ascii_lowercase()));
+            if !has_team_id_gap && !has_team_name_gap && inputs.teams_error.is_none() {
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                facts.push(ctx.obs(
+                    format!("missing-team-roster-{}", app.id),
+                    "Owning team roster unavailable",
+                    format!(
+                        "Team app {} belongs to a team whose member roster was not collected, so non-collaborator-role entries cannot be classified as internal or external.",
+                        app.name
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+            }
+        }
+
+        if !is_team_app && self_email.is_none() && !collabs.is_empty() && !account_gap_recorded {
+            account_gap_recorded = true;
+            if let Some(err) = inputs.account_error {
+                coverage = coverage.and(observed_any, coverage_reason(err));
+                facts.push(ctx.error_obs(
+                    "gap-account",
+                    "GET /account",
+                    "OAuth scope identity",
+                    err,
+                ));
+            } else {
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                facts.push(ctx.obs(
+                    format!("missing-account-{}", app.id),
+                    "Calling account identity unavailable",
+                    format!(
+                        "Personal app {} has {} collaborator(s), but GET /account identity is unavailable so the account owner cannot be distinguished from external collaborators.",
+                        app.name,
+                        collabs.len()
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+            }
+        }
+
+        if collabs.is_empty()
+            && ((is_team_app && roster.is_some()) || (!is_team_app && self_email.is_some()))
+        {
+            observed_any = true;
+        }
 
         for collab in collabs {
             let email = collab.user_email.trim().to_ascii_lowercase();
-            let is_external = if let Some(members) = roster {
-                collab
-                    .collaborator_role
-                    .as_deref()
-                    .is_some_and(|val| val.eq_ignore_ascii_case("collaborator"))
-                    || !members.contains(&email)
+            // Per Heroku Platform API v3 (`definitions.team-app-collaborator`,
+            // `definitions.team.definitions.role`), non-team external collaborators carry
+            // `role: "collaborator"`, whereas team members carry `"admin"`, `"member"`, `"owner"`,
+            // or `null`.
+            let explicit_external = collab
+                .collaborator_role
+                .as_deref()
+                .is_some_and(|val| val.trim().eq_ignore_ascii_case("collaborator"));
+            let is_external = if is_team_app {
+                if let Some(members) = roster {
+                    observed_any = true;
+                    explicit_external || !members.contains(&email)
+                } else if explicit_external {
+                    observed_any = true;
+                    true
+                } else {
+                    undecided = undecided.saturating_add(1);
+                    facts.push(ctx.obs(
+                        format!("undecided-collab-{}-{}", app.id, collab.id),
+                        "Collaborator membership unverified",
+                        format!(
+                            "{email} (role {}) on team app {} could not be verified against the owning team's member roster.",
+                            collab.collaborator_role.as_deref().unwrap_or("null"),
+                            app.name
+                        ),
+                        format!("{SOURCE}, app {} collaborator {}", app.name, collab.id),
+                    ));
+                    continue;
+                }
+            } else if let Some(owner) = self_email.as_deref() {
+                observed_any = true;
+                email != owner
             } else {
-                self_email.as_deref() != Some(email.as_str())
+                undecided = undecided.saturating_add(1);
+                facts.push(ctx.obs(
+                    format!("undecided-collab-{}-{}", app.id, collab.id),
+                    "Personal app collaborator unverified",
+                    format!(
+                        "{email} on personal app {} could not be compared against the account owner because GET /account identity is unavailable.",
+                        app.name
+                    ),
+                    format!("{SOURCE}, app {} collaborator {}", app.name, collab.id),
+                ));
+                continue;
             };
             if !is_external {
                 continue;
@@ -1201,7 +1325,7 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
             "summary",
             "External collaborators summary",
             format!(
-                "Inspected {evaluated_apps} active app(s): {external_total} external collaborator(s) found, {unapproved} unapproved."
+                "Inspected {evaluated_apps} active app(s): {external_total} external collaborator(s) found, {unapproved} unapproved, {undecided} undecided."
             ),
             SOURCE,
         ),
@@ -1209,7 +1333,7 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
 
     let outcome = if unapproved > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || evaluated_apps == 0 {
+    } else if coverage.state() != CoverageState::Complete || undecided > 0 || evaluated_apps == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1985,8 +2109,17 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
 
     // Represent the last `min_months` complete calendar months before `finished_at` as a closed
     // integer range `[start_idx, end_idx]` without allocating `min_months` elements.
-    let current_idx = year_month_index(ctx.finished_at.year(), ctx.finished_at.month())
-        .expect("chrono month is always 1..=12");
+    let Some(current_idx) = year_month_index(ctx.finished_at.year(), ctx.finished_at.month())
+    else {
+        return ctx.finish(
+            ENTERPRISE_AUDIT_ARCHIVES_RETAINED,
+            scope,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            "Current calendar month could not be represented.",
+        );
+    };
     let end_idx = current_idx - 1;
     let start_idx = end_idx - i64::from(min_months - 1);
 
@@ -2042,12 +2175,14 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
             Some(ci) if ci > start_idx => (ci, u32::try_from(ci - start_idx).unwrap_or(u32::MAX)),
             _ => (start_idx, 0),
         };
-        let required_count = if eff_start <= end_idx {
-            u64::try_from(end_idx - eff_start + 1).unwrap_or(0)
+        let (required_count, present_count) = if eff_start <= end_idx {
+            (
+                u64::try_from(end_idx - eff_start + 1).unwrap_or(0),
+                valid_months.range(eff_start..=end_idx).count() as u64,
+            )
         } else {
-            0
+            (0, 0)
         };
-        let present_count = valid_months.range(eff_start..=end_idx).count() as u64;
         let missing_count = required_count.saturating_sub(present_count);
 
         if missing_count > 0 {

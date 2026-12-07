@@ -298,18 +298,24 @@ pub(crate) async fn update_parameters(
     Ok(())
 }
 
+pub(crate) async fn lock_connection_fence(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT claim_fence FROM heroku_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await
+}
+
 pub(crate) async fn still_connected(
     connection: &mut PgConnection,
     workspace: &str,
     claim_fence: i64,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(
-        "SELECT claim_fence FROM heroku_connections WHERE workspace_id = $1 FOR UPDATE",
-    )
-    .bind(workspace)
-    .fetch_optional(connection)
-    .await?
-        == Some(claim_fence))
+    Ok(lock_connection_fence(connection, workspace).await? == Some(claim_fence))
 }
 
 pub(crate) async fn delete_connection(

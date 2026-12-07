@@ -283,25 +283,25 @@ pub const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
         resource_scope: "Heroku Postgres (heroku-postgresql) add-ons attached to production apps.",
-        how_to_fix: "Upgrade production Essential-tier Postgres add-ons to Standard (4-day Rollback) or Premium/Private/Shield/Advanced (7-day Rollback).",
+        how_to_fix: "Upgrade production Essential-tier Postgres add-ons to a documented Standard (4-day Rollback) or Premium/Private/Shield (7-day Rollback) plan; verify Postgres Advanced or unrecognized plan slugs manually.",
         versions: &[RuleVersion {
             version: POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE.version,
             checks: "Inspects plan.name of heroku-postgresql add-ons attached to apps in productionApps to confirm Continuous Protection Rollback eligibility.",
-            passes_when: "Every production Heroku Postgres add-on runs on Standard, Premium, Private, Shield, or Advanced tier.",
+            passes_when: "Every production Heroku Postgres add-on runs on a documented Standard, Premium, Private, or Shield tier.",
             fails_when: "Any production Heroku Postgres add-on runs on an Essential (or legacy hobby/mini) plan lacking Rollback.",
-            insufficient_when: "productionApps is unset, no Postgres add-ons exist on production apps, or add-on listings return 403 (requires Team admin or App Deploy/Operate).",
+            insufficient_when: "productionApps is unset, no Postgres add-ons exist on production apps, a database uses an unrecognized or Postgres Advanced plan slug, or add-on listings return 403 (requires Team admin or App Deploy/Operate).",
         }],
     },
     CatalogRule {
         rule: POSTGRES_HIGH_AVAILABILITY_TIER,
         resource_scope: "Heroku Postgres add-ons on production apps in workspaces using HA-capable Postgres tiers.",
-        how_to_fix: "Upgrade production databases requiring automatic multi-AZ failover to Premium, Private, Shield, or Advanced plans.",
+        how_to_fix: "Upgrade production databases requiring automatic multi-AZ failover to a documented Premium, Private, or Shield plan (Postgres Advanced HA toggles are not exposed via Platform API v3 and evaluate as insufficient evidence).",
         versions: &[RuleVersion {
             version: POSTGRES_HIGH_AVAILABILITY_TIER.version,
             checks: "Inspects plan.name of production heroku-postgresql add-ons for multi-AZ High Availability eligibility.",
             passes_when: "Every classic production Postgres add-on runs on a provisioned Premium, Private, or Shield plan.",
             fails_when: "In a workspace with HA-capable Postgres tiers and requireProductionHa true, any production database runs on Essential or Standard.",
-            insufficient_when: "Workspace has no HA-capable Postgres tiers provisioned (plan gated), a database uses Postgres Advanced (live HA toggle unreadable via API), parameters are unset, or add-on listings return 403.",
+            insufficient_when: "Workspace has no HA-capable Postgres tiers provisioned (plan gated), a database uses an unrecognized or Postgres Advanced plan slug (live HA toggle unreadable via API), parameters are unset, or add-on listings return 403.",
         }],
     },
     CatalogRule {
