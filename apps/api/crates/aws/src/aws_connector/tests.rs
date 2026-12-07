@@ -5248,9 +5248,7 @@ mod settings {
 mod migration {
     use std::borrow::Cow;
 
-    use sqlx::PgPool;
-
-    use crate::access;
+    use open_compliance_core::scratch_database::ScratchDatabase;
 
     const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
     /// The migration that adds AWS; the one before it is the newest a database can already hold.
@@ -5290,90 +5288,74 @@ mod migration {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn the_aws_migration_keeps_events_of_every_earlier_kind_that_needs_no_linked_record() {
-        let base = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        let name: String = format!("oc_aws_migration_{}", access::random_token().unwrap())
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-            .take(48)
-            .collect();
-        sqlx::query(&format!("CREATE DATABASE {name}"))
-            .execute(&base)
-            .await
-            .unwrap();
-        let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-            .await
-            .unwrap();
-        let full = &open_compliance_migrations::MIGRATOR;
-        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-        earlier.migrations = Cow::Owned(
-            full.migrations
-                .iter()
-                .filter(|migration| migration.version < AWS_MIGRATION)
-                .cloned()
-                .collect(),
-        );
-        earlier.run(&pool).await.unwrap();
-        let constraint: String = sqlx::query_scalar(
-            "SELECT pg_get_constraintdef(oid) FROM pg_constraint
-             WHERE conname = 'access_events_kind_check'",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let kinds: Vec<&str> = constraint
-            .split('\'')
-            .skip(1)
-            .step_by(2)
-            .filter(|kind| !LINKED.contains(kind))
-            .collect();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind')")
-            .execute(&pool)
-            .await
-            .unwrap();
-        for kind in &kinds {
-            let (actor, previous_role, role, repository, check) = match *kind {
-                "member_added" => (Some("lena"), None, Some("operator"), None, None),
-                "member_role_changed" => {
-                    (Some("lena"), Some("reviewer"), Some("operator"), None, None)
-                }
-                "github_repository_selected" | "github_repository_out_of_scope" => {
-                    (None, None, None, Some(987_i64), None)
-                }
-                kind if kind.starts_with("check_exception_") => {
-                    (None, None, None, None, Some("check-1"))
-                }
-                _ => (None, None, None, None, None),
-            };
-            sqlx::query(
-                "INSERT INTO access_events (workspace_id, member_id, kind, actor_member_id,
-                     previous_role, role, github_repository_id, check_id)
-                 VALUES ('northwind', 'priya', $1, $2, $3::text::workspace_role,
-                         $4::text::workspace_role, $5::bigint::numeric, $6)",
+        let url = std::env::var(DATABASE).unwrap();
+        ScratchDatabase::run(&url, "oc_aws_migration", |pool| async move {
+            let full = &open_compliance_migrations::MIGRATOR;
+            let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+            earlier.migrations = Cow::Owned(
+                full.migrations
+                    .iter()
+                    .filter(|migration| migration.version < AWS_MIGRATION)
+                    .cloned()
+                    .collect(),
+            );
+            earlier.run(&pool).await.unwrap();
+            let constraint: String = sqlx::query_scalar(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                 WHERE conname = 'access_events_kind_check'",
             )
-            .bind(kind)
-            .bind(actor)
-            .bind(previous_role)
-            .bind(role)
-            .bind(repository)
-            .bind(check)
-            .execute(&pool)
-            .await
-            .unwrap_or_else(|error| panic!("{kind}: {error}"));
-        }
-        let applied = full.run(&pool).await;
-        let kept: i64 = sqlx::query_scalar("SELECT count(DISTINCT kind) FROM access_events")
             .fetch_one(&pool)
             .await
             .unwrap();
-        pool.close().await;
-        sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-            .execute(&base)
-            .await
-            .unwrap();
-        applied.unwrap();
-        assert_eq!(kept, i64::try_from(kinds.len()).unwrap());
+            let kinds: Vec<&str> = constraint
+                .split('\'')
+                .skip(1)
+                .step_by(2)
+                .filter(|kind| !LINKED.contains(kind))
+                .collect();
+            sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind')")
+                .execute(&pool)
+                .await
+                .unwrap();
+            for kind in &kinds {
+                let (actor, previous_role, role, repository, check) = match *kind {
+                    "member_added" => (Some("lena"), None, Some("operator"), None, None),
+                    "member_role_changed" => {
+                        (Some("lena"), Some("reviewer"), Some("operator"), None, None)
+                    }
+                    "github_repository_selected" | "github_repository_out_of_scope" => {
+                        (None, None, None, Some(987_i64), None)
+                    }
+                    kind if kind.starts_with("check_exception_") => {
+                        (None, None, None, None, Some("check-1"))
+                    }
+                    _ => (None, None, None, None, None),
+                };
+                sqlx::query(
+                    "INSERT INTO access_events (workspace_id, member_id, kind, actor_member_id,
+                         previous_role, role, github_repository_id, check_id)
+                     VALUES ('northwind', 'priya', $1, $2, $3::text::workspace_role,
+                             $4::text::workspace_role, $5::bigint::numeric, $6)",
+                )
+                .bind(kind)
+                .bind(actor)
+                .bind(previous_role)
+                .bind(role)
+                .bind(repository)
+                .bind(check)
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|error| panic!("{kind}: {error}"));
+            }
+            let applied = full.run(&pool).await;
+            let kept: i64 = sqlx::query_scalar("SELECT count(DISTINCT kind) FROM access_events")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            applied.unwrap();
+            assert_eq!(kept, i64::try_from(kinds.len()).unwrap());
+        })
+        .await;
     }
 }
 
