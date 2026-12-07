@@ -2482,12 +2482,38 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     assert_eq!(past_zero_receipt.assessment.stale, 1);
 }
 
+fn falcon_filler_host(index: usize, recent_rfc3339: &str) -> serde_json::Value {
+    json!({
+        "device_id": format!("aid-filler-{index:05}"),
+        "serial_number": format!("SN-FILLER-{index:05}"),
+        "hostname": format!("filler-{index:05}.northwind.example"),
+        "platform_name": "Mac",
+        "os_version": "macOS 15.1",
+        "agent_version": "7.18.18804.0",
+        "last_seen": recent_rfc3339,
+        "status": "normal",
+        "reduced_functionality_mode": "no"
+    })
+}
+
+fn falcon_full_page(
+    first_host: serde_json::Value,
+    start_index: usize,
+    recent: &str,
+) -> Vec<serde_json::Value> {
+    let mut page = Vec::with_capacity(PAGE_LIMIT);
+    page.push(first_host);
+    for offset in 1..PAGE_LIMIT {
+        page.push(falcon_filler_host(start_index + offset, recent));
+    }
+    assert_eq!(page.len(), PAGE_LIMIT);
+    page
+}
+
 #[tokio::test]
-async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_closed() {
+async fn missing_or_null_meta_and_pagination_fail_closed_as_pagination_gap() {
     let now = Utc::now();
-    let recent_at = now - ChronoDuration::hours(1);
-    let recent = Some(recent_at);
-    let recent_rfc3339 = recent_at.to_rfc3339();
+    let recent = Some(now - ChronoDuration::hours(1));
     let settings = settings_with(Some(7), None, Some(vec![]));
     let one_roster = complete_roster(
         Provider::Rippling,
@@ -2504,23 +2530,10 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
     );
     let h1 = || host("aid-1", Some("SN-1"), None, recent);
     let h2 = || host("aid-2", Some("SN-2"), None, recent);
-    let filler_host = |index: usize| {
-        json!({
-            "device_id": format!("aid-filler-{index:05}"),
-            "serial_number": format!("SN-FILLER-{index:05}"),
-            "hostname": format!("filler-{index:05}.northwind.example"),
-            "platform_name": "Mac",
-            "os_version": "macOS 15.1",
-            "agent_version": "7.18.18804.0",
-            "last_seen": recent_rfc3339,
-            "status": "normal",
-            "reduced_functionality_mode": "no"
-        })
-    };
 
-    // 1. Page 1 with `meta` absent, `meta: null`, `meta.pagination` absent, or
-    //    `meta.pagination: null` fails closed as PaginationGap (never falsely Failed on empty
-    //    resources or falsely Passed on matching resources).
+    // Page 1 with `meta` absent, `meta: null`, `meta.pagination` absent, or `meta.pagination: null`
+    // fails closed as PaginationGap (never falsely Failed on empty resources or falsely Passed on
+    // matching resources).
     for (label, body) in [
         ("meta_absent_empty", json!({ "resources": [], "errors": [] })),
         (
@@ -2572,8 +2585,8 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
         );
     }
 
-    // 2. Page 2 with `meta` absent/null or `meta.pagination` absent/null fails closed as
-    //    PaginationGap with Partial coverage preserving page 1's hosts.
+    // Page 2 with `meta` absent/null or `meta.pagination` absent/null fails closed as
+    // PaginationGap with Partial coverage preserving page 1's hosts.
     for (label, page2_body) in [
         (
             "p2_meta_absent",
@@ -2625,28 +2638,39 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
             "{label}"
         );
     }
+}
 
-    // 3. Full page (PAGE_LIMIT = 10,000 hosts) with no cursor and no `total` fails closed as
-    //    PaginationGap on page 1 and on page 2.
-    let mut full_page = Vec::with_capacity(PAGE_LIMIT);
-    full_page.push(h1());
-    for index in 1..PAGE_LIMIT {
-        full_page.push(filler_host(index));
-    }
-    assert_eq!(full_page.len(), PAGE_LIMIT);
+#[tokio::test]
+async fn full_page_without_cursor_or_total_fails_closed_as_pagination_gap() {
+    let now = Utc::now();
+    let recent_at = now - ChronoDuration::hours(1);
+    let recent = Some(recent_at);
+    let recent_rfc3339 = recent_at.to_rfc3339();
+    let settings = settings_with(Some(7), None, Some(vec![]));
+    let one_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
+    );
+    let two_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            roster_device("d1", Some("SN-1"), None, Platform::Macos),
+            roster_device("d2", Some("SN-2"), None, Platform::Windows),
+        ],
+    );
+    let h1 = host("aid-1", Some("SN-1"), None, recent);
+    let h2 = host("aid-2", Some("SN-2"), None, recent);
+    let full_page = falcon_full_page(h1.clone(), 0, &recent_rfc3339);
 
+    // Page 1 full page (PAGE_LIMIT = 10,000 hosts) with no cursor and no `total` -> PaginationGap.
     let full_no_total_p1 = FakeFalcon::start().await;
     full_no_total_p1.set(
         HOSTS_FIRST_PAGE,
-        vec![Page::ok(hosts_page(
-            full_page.clone(),
-            None,
-            None,
-            None,
-            Vec::new(),
-        ))],
+        vec![Page::ok(hosts_page(full_page, None, None, None, Vec::new()))],
     );
-    let collected = run_fixture(&full_no_total_p1, Some(one_roster.clone()), &settings).await;
+    let collected = run_fixture(&full_no_total_p1, Some(one_roster), &settings).await;
     assert_eq!(
         collected.receipt.inputs.hosts_error,
         Some(SourceError::PaginationGap)
@@ -2667,22 +2691,19 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(collected.health.reason, Some(CoverageReason::PaginationGap));
 
+    // Page 2 full page with no cursor and no `total` -> PaginationGap.
     let full_no_total_p2 = FakeFalcon::start().await;
     full_no_total_p2.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
-            vec![h1()],
+            vec![h1],
             Some(json!("p2-full")),
             None,
             None,
             Vec::new(),
         ))],
     );
-    let mut full_page_2 = Vec::with_capacity(PAGE_LIMIT);
-    full_page_2.push(h2());
-    for index in 1..PAGE_LIMIT {
-        full_page_2.push(filler_host(PAGE_LIMIT + index));
-    }
+    let full_page_2 = falcon_full_page(h2, PAGE_LIMIT, &recent_rfc3339);
     full_no_total_p2.set(
         "/devices/combined/devices/v1?limit=10000&offset=p2-full",
         vec![Page::ok(hosts_page(
@@ -2693,7 +2714,7 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
             Vec::new(),
         ))],
     );
-    let collected = run_fixture(&full_no_total_p2, Some(two_roster.clone()), &settings).await;
+    let collected = run_fixture(&full_no_total_p2, Some(two_roster), &settings).await;
     assert_eq!(
         collected.receipt.inputs.hosts_error,
         Some(SourceError::PaginationGap)
@@ -2706,9 +2727,33 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
+}
 
-    // 4. Normal last pages complete cleanly:
-    //    (a) Full page 1 with cursor followed by short last page 2 (no cursor, no `total`) -> Complete + Passed.
+#[tokio::test]
+async fn normal_last_page_completes_cleanly() {
+    let now = Utc::now();
+    let recent_at = now - ChronoDuration::hours(1);
+    let recent = Some(recent_at);
+    let recent_rfc3339 = recent_at.to_rfc3339();
+    let settings = settings_with(Some(7), None, Some(vec![]));
+    let one_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
+    );
+    let two_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            roster_device("d1", Some("SN-1"), None, Platform::Macos),
+            roster_device("d2", Some("SN-2"), None, Platform::Windows),
+        ],
+    );
+    let h1 = host("aid-1", Some("SN-1"), None, recent);
+    let h2 = host("aid-2", Some("SN-2"), None, recent);
+    let full_page = falcon_full_page(h1, 0, &recent_rfc3339);
+
+    // (a) Full page 1 with cursor followed by short last page 2 (no cursor, no `total`) -> Complete + Passed.
     let normal_last = FakeFalcon::start().await;
     normal_last.set(
         HOSTS_FIRST_PAGE,
@@ -2724,7 +2769,7 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
         "/devices/combined/devices/v1?limit=10000&offset=last-page",
         vec![Page::ok(json!({
             "meta": { "pagination": { "limit": PAGE_LIMIT } },
-            "resources": [h2()],
+            "resources": [h2],
             "errors": []
         }))],
     );
@@ -2747,7 +2792,7 @@ async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_
     assert_eq!(collected.health.state, HealthState::Verified);
     verify_portable(&config, &collected);
 
-    //    (b) Exact full single page whose `total` confirms all hosts were read -> Complete + Passed.
+    // (b) Exact full single page whose `total` confirms all hosts were read -> Complete + Passed.
     let exact_total = FakeFalcon::start().await;
     exact_total.set(
         HOSTS_FIRST_PAGE,

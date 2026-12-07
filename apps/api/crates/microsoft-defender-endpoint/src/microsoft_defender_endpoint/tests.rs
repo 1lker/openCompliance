@@ -2593,58 +2593,72 @@ fn receipt_replay_detects_settings_regression_from_decided_to_undecided() {
     );
 }
 
+fn defender_filler_machine(index: usize, recent: &str) -> Value {
+    json!({
+        "id": format!("mde-filler-{index:05}"),
+        "computerDnsName": format!("filler-{index:05}.corp.example"),
+        "aadDeviceId": null,
+        "osPlatform": "Windows11",
+        "version": "23H2",
+        "onboardingStatus": "Onboarded",
+        "healthStatus": "Active",
+        "lastSeen": recent,
+    })
+}
+
+fn defender_onboarded_aad() -> Value {
+    machine(
+        MDE_ONBOARDED_AAD,
+        Some("win-aad-01.corp.example"),
+        Some(AAD_ONBOARDED),
+        "Windows11",
+        "Onboarded",
+        "Active",
+        Some(1),
+    )
+}
+
+fn defender_onboarded_host() -> Value {
+    machine(
+        MDE_ONBOARDED_HOST,
+        Some("mac-host-02.corp.example"),
+        None,
+        "macOS",
+        "Onboarded",
+        "Active",
+        Some(2),
+    )
+}
+
+fn exact_full_page_defender_fleet() -> Vec<Value> {
+    let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+    let mut fleet = Vec::with_capacity(PAGE_SIZE);
+    fleet.push(defender_onboarded_aad());
+    for index in 1..(PAGE_SIZE - 1) {
+        fleet.push(defender_filler_machine(index, &recent));
+    }
+    fleet.push(defender_onboarded_host());
+    assert_eq!(fleet.len(), PAGE_SIZE);
+    fleet
+}
+
 #[tokio::test]
-async fn top_and_skip_pagination_reads_multipage_exact_full_page_and_fails_closed_on_later_errors() {
+async fn top_and_skip_pagination_reads_fleet_larger_than_one_page() {
     let (_dir, secret) = secret_file();
     let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
-    let filler_machine = |index: usize| {
-        json!({
-            "id": format!("mde-filler-{index:05}"),
-            "computerDnsName": format!("filler-{index:05}.corp.example"),
-            "aadDeviceId": null,
-            "osPlatform": "Windows11",
-            "version": "23H2",
-            "onboardingStatus": "Onboarded",
-            "healthStatus": "Active",
-            "lastSeen": recent,
-        })
-    };
-    let onboarded_aad = || {
-        machine(
-            MDE_ONBOARDED_AAD,
-            Some("win-aad-01.corp.example"),
-            Some(AAD_ONBOARDED),
-            "Windows11",
-            "Onboarded",
-            "Active",
-            Some(1),
-        )
-    };
-    let onboarded_host = || {
-        machine(
-            MDE_ONBOARDED_HOST,
-            Some("mac-host-02.corp.example"),
-            None,
-            "macOS",
-            "Onboarded",
-            "Active",
-            Some(2),
-        )
-    };
-
-    // 1. Fleet larger than one page (2 * PAGE_SIZE + 1 = 20,001 machines across 3 $top/$skip pages,
-    //    no @odata.nextLink): managed computers on pages 1 and 3 are both found -> Complete + Passed.
+    // 2 * PAGE_SIZE + 1 = 20,001 machines across 3 $top/$skip pages with no @odata.nextLink:
+    // managed computers on pages 1 and 3 are both found -> Complete + Passed.
     let mut multipage_fleet = Vec::with_capacity(PAGE_SIZE * 2 + 1);
-    multipage_fleet.push(onboarded_aad());
+    multipage_fleet.push(defender_onboarded_aad());
     for index in 1..(PAGE_SIZE * 2) {
-        multipage_fleet.push(filler_machine(index));
+        multipage_fleet.push(defender_filler_machine(index, &recent));
     }
-    multipage_fleet.push(onboarded_host());
+    multipage_fleet.push(defender_onboarded_host());
     assert_eq!(multipage_fleet.len(), PAGE_SIZE * 2 + 1);
 
     let fake = FakeDefender::start().await;
     fake.set_fleet(multipage_fleet);
-    let config = secret_config(&fake, secret.clone());
+    let config = secret_config(&fake, secret);
     let multipage = observe(
         &config,
         Some(healthy_roster()),
@@ -2673,28 +2687,28 @@ async fn top_and_skip_pagination_reads_multipage_exact_full_page_and_fails_close
     );
     assert_eq!(multipage.receipt.inputs.machines_error, None);
     assert_eq!(multipage.receipt.inputs.machines.len(), PAGE_SIZE * 2 + 1);
-    assert_eq!(multipage.receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(
+        multipage.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
     assert_eq!(multipage.receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(multipage.health.state, HealthState::Verified);
     assert_eq!(
         verify_portable(&check_from(&multipage)).outcome,
         ContractOutcome::Passed
     );
+}
 
-    // 2. Fleet of exactly one full page (PAGE_SIZE = 10,000 machines, no @odata.nextLink):
-    //    client must probe page 2 ($skip=10000), receive an empty page (< PAGE_SIZE), and then
-    //    record a complete passing listing.
-    let mut exact_page_fleet = Vec::with_capacity(PAGE_SIZE);
-    exact_page_fleet.push(onboarded_aad());
-    for index in 1..(PAGE_SIZE - 1) {
-        exact_page_fleet.push(filler_machine(index));
-    }
-    exact_page_fleet.push(onboarded_host());
-    assert_eq!(exact_page_fleet.len(), PAGE_SIZE);
+#[tokio::test]
+async fn top_and_skip_pagination_reads_fleet_of_exactly_one_full_page() {
+    let (_dir, secret) = secret_file();
+    let exact_page_fleet = exact_full_page_defender_fleet();
 
+    // Fleet of exactly PAGE_SIZE = 10,000 machines with no @odata.nextLink: client must probe
+    // page 2 ($skip=10000), receive an empty page (< PAGE_SIZE), and then record Complete + Passed.
     let exact_fake = FakeDefender::start().await;
-    exact_fake.set_fleet(exact_page_fleet.clone());
-    let config = secret_config(&exact_fake, secret.clone());
+    exact_fake.set_fleet(exact_page_fleet);
+    let config = secret_config(&exact_fake, secret);
     let exact = observe(
         &config,
         Some(healthy_roster()),
@@ -2726,10 +2740,16 @@ async fn top_and_skip_pagination_reads_multipage_exact_full_page_and_fails_close
         verify_portable(&check_from(&exact)).outcome,
         ContractOutcome::Passed
     );
+}
 
-    // 3. Failure on page 2 after a full page (even though both roster computers already appeared
-    //    on page 1): HTTP 500, HTTP 404, and malformed JSON each fail closed as PaginationGap;
-    //    persistent HTTP 429 fails closed as RateLimited. Never Complete, never Passed/Failed.
+#[tokio::test]
+async fn top_and_skip_pagination_fails_closed_on_later_page_errors_and_full_next_link_page() {
+    let (_dir, secret) = secret_file();
+    let exact_page_fleet = exact_full_page_defender_fleet();
+
+    // Failure on page 2 after a full page (even though both roster computers already appeared
+    // on page 1): HTTP 500, HTTP 404, and malformed JSON each fail closed as PaginationGap;
+    // persistent HTTP 429 fails closed as RateLimited. Never Complete, never Passed/Failed.
     let page2_path = format!("/api/machines?$top={PAGE_SIZE}&$skip={PAGE_SIZE}");
     for (label, page, expected_error, expected_reason) in [
         (
@@ -2802,14 +2822,14 @@ async fn top_and_skip_pagination_reads_multipage_exact_full_page_and_fails_close
         );
     }
 
-    // 4. Full page reached via @odata.nextLink with no further @odata.nextLink fails closed as
-    //    PaginationGap rather than assuming completion.
+    // Full page reached via @odata.nextLink with no further @odata.nextLink fails closed as
+    // PaginationGap rather than assuming completion.
     let next_link_full = FakeDefender::start().await;
     let next_p2 = format!("/api/machines?$top={PAGE_SIZE}&$skiptoken=full-p2");
     next_link_full.set(
         &format!("/api/machines?$top={PAGE_SIZE}"),
         vec![Page::ok(machines_page(
-            vec![onboarded_aad()],
+            vec![defender_onboarded_aad()],
             Some(next_link_full.link(&next_p2)),
         ))],
     );
