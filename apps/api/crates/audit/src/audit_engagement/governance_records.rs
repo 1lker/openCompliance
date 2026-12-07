@@ -9,14 +9,15 @@ use axum::{
 };
 use sqlx::PgConnection;
 
-use super::{AuditEngagement, invalid};
+use super::AuditEngagement;
 use crate::{
-    ApiError, ApiFailure, AppState, access,
-    control_register::positive_id,
+    ApiError, AppError, AppState, access,
+    errors::{self, invalid},
     governance::{
         internal_audits, management_reviews,
         nonconformities::{self, CreateFromEngagementFeedback, NonconformityResponse},
     },
+    validation::positive_id,
 };
 
 pub(super) use crate::governance::{
@@ -25,7 +26,7 @@ pub(super) use crate::governance::{
 };
 
 /// Parses, sorts, and checks canonical positive IDs with no duplicates.
-pub(super) fn normalize_ids(raw: &mut Vec<String>) -> Result<Vec<i64>, ApiFailure> {
+pub(super) fn normalize_ids(raw: &mut Vec<String>) -> Result<Vec<i64>, AppError> {
     let mut ids = raw
         .iter()
         .map(|id| positive_id(id))
@@ -41,7 +42,7 @@ pub(super) fn normalize_ids(raw: &mut Vec<String>) -> Result<Vec<i64>, ApiFailur
 pub(super) async fn held_internal_audits(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT audit_id FROM audit_engagement_internal_audits
          WHERE workspace_id = $1 AND engagement_id = $2",
@@ -50,13 +51,13 @@ pub(super) async fn held_internal_audits(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn held_management_reviews(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT review_id FROM audit_engagement_management_reviews
          WHERE workspace_id = $1 AND engagement_id = $2",
@@ -65,13 +66,13 @@ pub(super) async fn held_management_reviews(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn held_nonconformities(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT nonconformity_id FROM audit_engagement_nonconformities
          WHERE workspace_id = $1 AND engagement_id = $2",
@@ -80,7 +81,7 @@ pub(super) async fn held_nonconformities(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Pins internal audits at their current revisions. Returns false when any ID is absent from the
@@ -89,7 +90,7 @@ pub(super) async fn attach_internal_audits(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     audit_ids: &[i64],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     if audit_ids.is_empty() {
         return Ok(true);
     }
@@ -106,7 +107,7 @@ pub(super) async fn attach_internal_audits(
     .bind(audit_ids)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     Ok(inserted == audit_ids.len() as u64)
 }
@@ -117,7 +118,7 @@ pub(super) async fn attach_management_reviews(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     review_ids: &[i64],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     if review_ids.is_empty() {
         return Ok(true);
     }
@@ -134,7 +135,7 @@ pub(super) async fn attach_management_reviews(
     .bind(review_ids)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     Ok(inserted == review_ids.len() as u64)
 }
@@ -145,7 +146,7 @@ pub(super) async fn attach_nonconformities(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     nonconformity_ids: &[i64],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     if nonconformity_ids.is_empty() {
         return Ok(true);
     }
@@ -163,7 +164,7 @@ pub(super) async fn attach_nonconformities(
     .bind(nonconformity_ids)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
     Ok(inserted == nonconformity_ids.len() as u64)
 }
@@ -171,7 +172,7 @@ pub(super) async fn attach_nonconformities(
 pub(super) async fn selected_internal_audits(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedInternalAudit>, ApiFailure> {
+) -> Result<Vec<SelectedInternalAudit>, AppError> {
     internal_audits::selected_for_engagement(connection, &engagement.workspace_id, &engagement.id)
         .await
 }
@@ -179,7 +180,7 @@ pub(super) async fn selected_internal_audits(
 pub(super) async fn selected_management_reviews(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedManagementReview>, ApiFailure> {
+) -> Result<Vec<SelectedManagementReview>, AppError> {
     management_reviews::selected_for_engagement(
         connection,
         &engagement.workspace_id,
@@ -191,7 +192,7 @@ pub(super) async fn selected_management_reviews(
 pub(super) async fn selected_nonconformities(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedNonconformity>, ApiFailure> {
+) -> Result<Vec<SelectedNonconformity>, AppError> {
     nonconformities::selected_for_engagement(connection, &engagement.workspace_id, &engagement.id)
         .await
 }
@@ -221,14 +222,14 @@ pub async fn raise_nonconformity(
     Path((id, feedback_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<CreateFromEngagementFeedback>, JsonRejection>,
-) -> Result<(StatusCode, Json<NonconformityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<NonconformityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let feedback_id = positive_id(&feedback_id)?;
     let (status, nonconformity) =
         nonconformities::create_from_engagement_feedback(&mut tx, &member, &id, feedback_id, input)
             .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {

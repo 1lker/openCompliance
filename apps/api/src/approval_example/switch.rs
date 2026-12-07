@@ -12,13 +12,11 @@ use super::{
     roster::{self, ROSTER, RosterMember},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, SESSION_MAX_AGE_SECONDS, SessionError},
-    api_error, oidc_store,
+    errors, limits, oidc_store,
     route_guard::{self, ApiRoutes, Requirement},
 };
-
-const SWITCH_BODY_LIMIT: usize = 1024;
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -55,7 +53,7 @@ pub(crate) fn routes(access: &AccessPolicy) -> ApiRoutes {
                 Requirement::Public("the approval example switches between its synthetic members"),
                 switch,
             )
-            .layer(DefaultBodyLimit::max(SWITCH_BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
 }
 
@@ -63,16 +61,12 @@ fn available(access: &AccessPolicy) -> bool {
     access.approval_example && access.oidc.is_none() && !access.public_demo
 }
 
-fn require_available(access: &AccessPolicy) -> Result<(), ApiFailure> {
+fn require_available(access: &AccessPolicy) -> Result<(), AppError> {
     if available(access) {
         Ok(())
     } else {
-        Err(not_found())
+        Err(errors::not_found())
     }
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
 #[utoipa::path(
@@ -84,7 +78,7 @@ fn not_found() -> ApiFailure {
 )]
 pub(crate) async fn roster_list(
     State(state): State<AppState>,
-) -> Result<Json<ExampleRoster>, ApiFailure> {
+) -> Result<Json<ExampleRoster>, AppError> {
     require_available(&state.access)?;
     Ok(Json(ExampleRoster {
         workspace_id: WORKSPACE,
@@ -107,25 +101,28 @@ pub(crate) async fn switch(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<SwitchRole>, JsonRejection>,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
     require_available(&state.access)?;
     state.access.require_origin(&headers)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    let target = roster::find(&payload.member_id).ok_or_else(not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let target = roster::find(&payload.member_id).ok_or_else(errors::not_found)?;
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     if !oidc_store::require_preview_policy(&mut tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     access::require_workspace_role(&mut tx, WORKSPACE, target.member_id, target.role).await?;
     let previous = match state.access.session_digest(&headers) {
         Some(digest) => access::end_session(&mut tx, &digest)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .filter(|(workspace, _)| workspace == WORKSPACE)
             .map(|(_, member)| member),
         None => None,
@@ -133,16 +130,14 @@ pub(crate) async fn switch(
     let token = access::open_preview_session(&mut tx, WORKSPACE, target.member_id)
         .await
         .map_err(|error| match error {
-            SessionError::Database(error) => access::unavailable(error),
-            SessionError::Token => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
-            }
+            SessionError::Database(error) => errors::database_unavailable(error),
+            SessionError::Token => AppError::internal(ErrorCode::AccessUnavailable),
         })?
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     switched_event(&mut tx, previous.as_deref(), target.member_id)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::NO_CONTENT,
         state.access.cookie(&token, SESSION_MAX_AGE_SECONDS),

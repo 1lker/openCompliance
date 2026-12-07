@@ -13,10 +13,12 @@ use axum::{
 };
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, AppError, AppState, ErrorCode, access,
     config::DueSoonWindow,
-    control_register::{TEXT_MAX, invalid, positive_id},
+    errors::{self, invalid},
+    limits::TEXT_MAX,
     valid_id,
+    validation::positive_id,
 };
 
 pub mod deadline;
@@ -67,7 +69,7 @@ pub async fn list(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<ListDsrQuery>, QueryRejection>,
-) -> Result<Json<DataSubjectRequestPage>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let reader = store::reader_for(&member)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -75,7 +77,7 @@ pub async fn list(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let (counts, requests, total, next_before) =
         store::list(&mut tx, &member, reader, &settings, &query).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestPage {
         access: member,
@@ -110,7 +112,7 @@ pub async fn create(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<CreateDataSubjectRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<DataSubjectRequestDetailResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<DataSubjectRequestDetailResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -173,7 +175,7 @@ pub async fn create(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok((
         status,
@@ -206,7 +208,7 @@ pub async fn detail(
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let reader = store::reader_for(&member)?;
     let dsr_id = positive_id(&id)?;
@@ -214,7 +216,7 @@ pub async fn detail(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request = store::load_detail(&mut tx, &member, reader, &settings, dsr_id).await?;
     store::record_reviewer_read(&mut tx, &member, reader, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -247,7 +249,7 @@ pub async fn list_events(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ListDsrEventsQuery>, QueryRejection>,
-) -> Result<Json<DsrEventPage>, ApiFailure> {
+) -> Result<Json<DsrEventPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let reader = store::reader_for(&member)?;
     let dsr_id = positive_id(&id)?;
@@ -255,7 +257,7 @@ pub async fn list_events(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (events, total, next_before) =
         store::list_events(&mut tx, &member, reader, dsr_id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DsrEventPage {
         access: member,
         events,
@@ -282,15 +284,15 @@ pub async fn requester(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<RequesterDetailsResponse>, ApiFailure> {
+) -> Result<Json<RequesterDetailsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     if !member.has_privacy() {
-        return Err(crate::route_guard::wrong_role());
+        return Err(crate::route_guard::wrong_role_error());
     }
     let dsr_id = positive_id(&id)?;
     let (requester_ref, anonymised_at, requester_details) =
         store::read_requester_details_only(&mut tx, &member.workspace_id, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RequesterDetailsResponse {
         access: member,
         dsr_id: dsr_id.to_string(),
@@ -322,7 +324,7 @@ pub async fn update(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdateDataSubjectRequest>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -358,7 +360,7 @@ pub async fn update(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -390,7 +392,7 @@ pub async fn change_owner(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeDsrOwner>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -402,7 +404,7 @@ pub async fn change_owner(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -435,7 +437,7 @@ pub async fn update_identity(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdateDsrIdentity>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -455,7 +457,7 @@ pub async fn update_identity(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -488,7 +490,7 @@ pub async fn pause_clock(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<PauseDsrClock>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -509,7 +511,7 @@ pub async fn pause_clock(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -542,7 +544,7 @@ pub async fn resume_clock(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ResumeDsrClock>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -554,7 +556,7 @@ pub async fn resume_clock(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -587,7 +589,7 @@ pub async fn extend_deadline(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExtendDsrDeadline>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -607,7 +609,7 @@ pub async fn extend_deadline(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -640,7 +642,7 @@ pub async fn update_workflow(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdateDsrWorkflow>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -671,7 +673,7 @@ pub async fn update_workflow(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -704,7 +706,7 @@ pub async fn record_response(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordDsrResponse>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -743,7 +745,7 @@ pub async fn record_response(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -776,7 +778,7 @@ pub async fn anonymise(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<DsrActorBinding>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -787,7 +789,7 @@ pub async fn anonymise(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -816,7 +818,7 @@ pub async fn run_retention(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<DsrActorBinding>, JsonRejection>,
-) -> Result<Json<DsrRetentionRunResult>, ApiFailure> {
+) -> Result<Json<DsrRetentionRunResult>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -824,7 +826,7 @@ pub async fn run_retention(
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let (cutoff_date, anonymised_ids) = store::run_retention(&mut tx, &member, &settings).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let anonymised_count = anonymised_ids.len() as i64;
     Ok(Json(DsrRetentionRunResult {
         access: member,
@@ -853,7 +855,7 @@ pub async fn update_settings(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<UpdateDsrSettings>, JsonRejection>,
-) -> Result<Json<DsrSettingsResponse>, ApiFailure> {
+) -> Result<Json<DsrSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
@@ -862,7 +864,7 @@ pub async fn update_settings(
     let settings =
         store::upsert_settings(&mut tx, &member, retention_days, due_soon_extension(window))
             .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DsrSettingsResponse {
         access: member,
         settings,
@@ -889,7 +891,7 @@ pub async fn export(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ExportDsrRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let reader = store::reader_for(&member)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -912,19 +914,16 @@ pub async fn export(
     )
     .await?;
     let bytes = serde_json::to_vec(&snapshot)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "dsr_export_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::DsrExportUnavailable))?;
     if bytes.len() > types::MAX_EXPORT_BYTES {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "dsr_export_too_large",
-        ));
+        return Err(AppError::unprocessable(ErrorCode::DsrExportTooLarge));
     }
     let filename = HeaderValue::from_str(&format!(
         "attachment; filename=data-subject-requests-{}-to-{}.json",
         input.period_from, input.period_until
     ))
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "dsr_export_unavailable"))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(|_| AppError::internal(ErrorCode::DsrExportUnavailable))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         [
             (
@@ -958,7 +957,7 @@ pub async fn select_for_engagement(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SelectDsrEngagement>, JsonRejection>,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -972,7 +971,7 @@ pub async fn select_for_engagement(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,
@@ -1005,7 +1004,7 @@ pub async fn remove_from_engagement(
     window: Option<Extension<DueSoonWindow>>,
     Path((id, engagement_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<DataSubjectRequestDetailResponse>, ApiFailure> {
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let dsr_id = positive_id(&id)?;
     if !valid_id(&engagement_id) {
@@ -1017,7 +1016,7 @@ pub async fn remove_from_engagement(
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
         store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
         access: member,

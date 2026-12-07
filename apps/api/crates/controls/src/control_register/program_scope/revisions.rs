@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 
 use super::{ScopeEntryResponse, bind_session, definition, lock_for_update, register_entry};
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{ControlQuery, PAGE_SIZE, invalid, positive_id},
+    errors,
     people::{PersonRef, person_sql},
 };
 
@@ -74,7 +74,7 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ScopeEntryRevisionPage>, ApiFailure> {
+) -> Result<Json<ScopeEntryRevisionPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -98,7 +98,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions
@@ -107,7 +107,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ScopeEntryRevisionPage {
         access: member,
         revisions,
@@ -141,7 +141,7 @@ pub async fn append(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReviseScopeEntry>, JsonRejection>,
-) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ScopeEntryResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -166,23 +166,23 @@ pub async fn append(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = saved {
         if saved.revision - 1 != input.expected_revision
             || saved.name != name
             || saved.description != description
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let current = current_revision(&mut tx, &member, id).await?;
         if current != input.expected_revision {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
         let revision = current
             .checked_add(1)
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+            .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
         sqlx::query(
             "INSERT INTO program_scope_entry_revisions
                  (workspace_id,scope_entry_id,revision,name,description,revised_by_member_id,request_id)
@@ -197,11 +197,11 @@ pub async fn append(
         .bind(&input.request_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ScopeEntryResponse {
@@ -215,7 +215,7 @@ async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     sqlx::query_scalar::<_, i32>(
         "SELECT COALESCE(max(revision), 1) FROM program_scope_entry_revisions
          WHERE workspace_id=$1 AND scope_entry_id=$2",
@@ -224,5 +224,5 @@ async fn current_revision(
     .bind(id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

@@ -6961,7 +6961,7 @@ mod routes {
             call,
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         serde_json::to_value(coverage).unwrap()["connectors"]
             .as_array()
@@ -7304,7 +7304,7 @@ mod routes {
                 ),
             )
             .await
-            .map_err(|(status, _)| status)
+            .map_err(|err| err.status())
             .unwrap();
             assert_eq!(exported.status(), StatusCode::OK);
             let digest = exported.headers()["x-content-sha256"]
@@ -7434,7 +7434,7 @@ mod routes {
                 ),
             )
             .await
-            .map_err(|(status, _)| status)
+            .map_err(|err| err.status())
             .unwrap();
             assert_eq!(exported.status(), StatusCode::OK);
             let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)

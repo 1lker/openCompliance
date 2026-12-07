@@ -3,12 +3,11 @@
 
 use std::{collections::HashSet, io, sync::OnceLock};
 
-use axum::http::StatusCode;
 use serde::Deserialize;
 
 use super::{EvidenceItemCadence, EvidenceItemDefinition, EvidenceItemNeed, EvidenceItemType};
 use crate::{
-    ApiFailure, api_error,
+    AppError, ErrorCode,
     control_register::{
         evidence_schedule::EvidenceInterval,
         starter_controls::library::{self, Library},
@@ -106,14 +105,14 @@ fn startup_check(loaded: &Result<ItemSet, Vec<String>>) -> io::Result<&ItemSet> 
 
 /// The shipped item set. The server refuses to start when it is invalid, so this only fails in
 /// a process that skipped the startup check.
-pub fn shipped() -> Result<&'static ItemSet, ApiFailure> {
+pub fn shipped() -> Result<&'static ItemSet, AppError> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(replacement) = test_support::replacement() {
         return Ok(replacement);
     }
     loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped evidence item set failed validation");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+        AppError::internal(ErrorCode::AccessUnavailable)
     })
 }
 

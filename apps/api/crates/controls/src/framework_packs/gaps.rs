@@ -22,20 +22,19 @@ use super::{
     readiness::{self, ControlEvidence, RequirementReadiness},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     config::DueSoonWindow,
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
-        invalid, not_found,
         policies::links::{self as policy_links, PolicyStanding},
-        positive_id,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
+    errors::{conflict, database_input, database_unavailable, invalid, not_found},
     people::PersonRef,
+    validation::positive_id,
 };
 
 /// Current owner and applicability of a control, from its latest revision.
@@ -178,7 +177,7 @@ pub async fn requirements(
     window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     query: Result<Query<GapQuery>, QueryRejection>,
-) -> Result<Json<GapView>, ApiFailure> {
+) -> Result<Json<GapView>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -193,7 +192,7 @@ pub async fn requirements(
     .bind(pack.id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mappings = sqlx::query_as::<_, MappedControl>(&format!(
         "SELECT m.requirement_id, c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
@@ -211,7 +210,7 @@ pub async fn requirements(
     .bind(pack.id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let unmapped_citations = sqlx::query_as::<_, UnmappedCitation>(&format!(
         "SELECT DISTINCT c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS control_title,
@@ -234,7 +233,7 @@ pub async fn requirements(
     .bind(pack.id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
     let window = window.map(|Extension(window)| window);
     let judged = readiness::compute(&mut tx, &member, pack.id, &path, window, None).await?;
@@ -246,7 +245,7 @@ pub async fn requirements(
     } else {
         HashMap::new()
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
     for mut mapping in mappings {
@@ -412,7 +411,7 @@ pub async fn map(
     headers: HeaderMap,
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<MapControl>, JsonRejection>,
-) -> Result<(StatusCode, Json<MappingResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<MappingResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -430,15 +429,15 @@ pub async fn map(
     .bind(&input.binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if let Some(mapping) = replay {
         if mapping.pack_id != pack.id
             || mapping.requirement_identifier != input.requirement_identifier
             || mapping.control_id != input.control_id
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(MappingResponse {
@@ -457,12 +456,12 @@ pub async fn map(
     .bind(&input.requirement_identifier)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let Some((requirement_id, is_section)) = requirement else {
         return Err(not_found());
     };
     if is_section {
-        return Err(api_error(StatusCode::CONFLICT, "requirement_is_section"));
+        return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
     let revision = current_revision(&mut tx, &member, control_id).await?;
@@ -480,7 +479,7 @@ pub async fn map(
     .bind(&input.binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     let mapping = sqlx::query_as::<_, Mapping>(&format!(
         "SELECT {MAPPING_FIELDS} FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
@@ -491,8 +490,8 @@ pub async fn map(
     .bind(control_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let status = if created.is_some() {
         StatusCode::CREATED
     } else {
@@ -556,7 +555,7 @@ pub async fn for_control(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ControlRequirementPage>, ApiFailure> {
+) -> Result<Json<ControlRequirementPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -582,7 +581,7 @@ pub async fn for_control(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before = if requirements.len() > PAGE_SIZE {
         requirements.truncate(PAGE_SIZE);
         requirements
@@ -591,7 +590,7 @@ pub async fn for_control(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ControlRequirementPage {
         access: member,
         requirements,

@@ -17,11 +17,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use axum::{
-    Json,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
-};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use ring::hmac;
 use serde::{Deserialize, Serialize};
@@ -29,9 +25,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    AppError, AppState, ErrorCode,
     access::Member,
-    api_error,
     config::{Lookup, setting},
     route_guard,
 };
@@ -209,13 +204,13 @@ pub struct Minted {
 }
 
 /// Draws a new token value from the system's random source.
-pub fn mint() -> Result<Minted, ApiFailure> {
+pub fn mint() -> Result<Minted, AppError> {
     let draw = || -> Result<(String, String), getrandom::Error> {
         Ok((random_hex::<PUBLIC_BYTES>()?, random_hex::<SECRET_BYTES>()?))
     };
     let (public_id, secret) = draw().map_err(|_| {
         tracing::error!("Could not draw an API token value");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "token_unavailable")
+        AppError::internal(ErrorCode::TokenUnavailable)
     })?;
     Ok(Minted {
         value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
@@ -263,10 +258,10 @@ fn lower_hex(value: &str, length: usize) -> bool {
 }
 
 /// The token the request presents in its one `Authorization: Bearer` header.
-fn presented(headers: &HeaderMap) -> Result<Presented<'_>, TokenRefusal> {
+fn presented(headers: &HeaderMap) -> Result<Presented<'_>, AppError> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(value), None) = (values.next(), values.next()) else {
-        return Err(TokenRefusal::required());
+        return Err(token_required());
     };
     let credentials = value
         .to_str()
@@ -281,7 +276,7 @@ fn presented(headers: &HeaderMap) -> Result<Presented<'_>, TokenRefusal> {
             lower_hex(public_id, PUBLIC_BYTES * 2) && lower_hex(secret, SECRET_BYTES * 2)
         })
         .map(|(public_id, secret)| Presented { public_id, secret })
-        .ok_or_else(TokenRefusal::invalid)
+        .ok_or_else(invalid_token)
 }
 
 /// The token a request presented and the server holds.
@@ -372,7 +367,7 @@ async fn found(
     connection: &mut PgConnection,
     presented: &Presented<'_>,
     lock: bool,
-) -> Result<(Stored, Member), TokenRefusal> {
+) -> Result<(Stored, Member), AppError> {
     let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
                              revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
                       FROM api_tokens WHERE public_id = $1";
@@ -380,7 +375,7 @@ async fn found(
         .bind(presented.public_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(TokenRefusal::unavailable)?;
+        .map_err(token_unavailable)?;
     let stored = match stored {
         Some(stored) if stored.proves(presented) => stored,
         Some(stored) => {
@@ -389,11 +384,11 @@ async fn found(
                 token = stored.id,
                 "An API token was refused: the secret part does not match"
             );
-            return Err(TokenRefusal::invalid());
+            return Err(invalid_token());
         }
         None => {
             tracing::warn!("An API token was refused: no token has its public part");
-            return Err(TokenRefusal::invalid());
+            return Err(invalid_token());
         }
     };
     let member_sql = format!(
@@ -406,24 +401,24 @@ async fn found(
         .bind(&stored.created_by_member_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(TokenRefusal::unavailable)?
+        .map_err(token_unavailable)?
     else {
         tracing::warn!(
             workspace = %stored.workspace_id,
             token = stored.id,
             "An API token was refused: its creator is no longer an active member"
         );
-        return Err(TokenRefusal::invalid());
+        return Err(invalid_token());
     };
     let stored = if lock {
         let locked = sqlx::query_as::<_, Stored>(&format!("{read_token} FOR SHARE"))
             .bind(presented.public_id)
             .fetch_optional(connection)
             .await
-            .map_err(TokenRefusal::unavailable)?;
+            .map_err(token_unavailable)?;
         match locked {
             Some(locked) if locked.id == stored.id && locked.proves(presented) => locked,
-            _ => return Err(TokenRefusal::invalid()),
+            _ => return Err(invalid_token()),
         }
     } else {
         stored
@@ -439,7 +434,7 @@ async fn found(
             token = stored.id,
             "An API token was refused: its creator no longer holds the rights it was made with"
         );
-        return Err(TokenRefusal::invalid());
+        return Err(invalid_token());
     }
     Ok((stored, creator))
 }
@@ -461,11 +456,11 @@ impl Lapse {
         }
     }
 
-    fn refusal(self) -> TokenRefusal {
+    fn refusal(self) -> AppError {
         match self {
-            Self::Expired => TokenRefusal::unauthorized("api_token_expired"),
-            Self::Revoked => TokenRefusal::unauthorized("api_token_revoked"),
-            Self::OutOfScope => TokenRefusal::new(SCOPE_NOT_GRANTED, "scope_not_granted"),
+            Self::Expired => unauthorized_bearer(ErrorCode::ApiTokenExpired),
+            Self::Revoked => unauthorized_bearer(ErrorCode::ApiTokenRevoked),
+            Self::OutOfScope => AppError::new(SCOPE_NOT_GRANTED, ErrorCode::ScopeNotGranted),
         }
     }
 }
@@ -473,72 +468,28 @@ impl Lapse {
 /// The status a token gets on a route its scopes do not name.
 pub const SCOPE_NOT_GRANTED: StatusCode = StatusCode::FORBIDDEN;
 
-/// How a token route refuses a request: the status, the error code and, for the rate limit, when
-/// to try again. A 401 names the Bearer scheme, as RFC 6750 asks.
-#[derive(Debug)]
-pub struct TokenRefusal {
-    status: StatusCode,
-    error: &'static str,
-    retry_after: Option<i32>,
+fn unauthorized_bearer(code: ErrorCode) -> AppError {
+    AppError::unauthorized(code)
+        .with_header(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))
 }
 
-impl TokenRefusal {
-    fn new(status: StatusCode, error: &'static str) -> Self {
-        Self {
-            status,
-            error,
-            retry_after: None,
-        }
-    }
-
-    fn unauthorized(error: &'static str) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, error)
-    }
-
-    fn required() -> Self {
-        Self::unauthorized("api_token_required")
-    }
-
-    pub fn invalid() -> Self {
-        Self::unauthorized("api_token_invalid")
-    }
-
-    fn unavailable(_: sqlx::Error) -> Self {
-        tracing::error!("API token database operation failed");
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
-    }
-
-    fn rate_limited(retry_after: i32) -> Self {
-        Self {
-            status: StatusCode::TOO_MANY_REQUESTS,
-            error: "rate_limited",
-            retry_after: Some(retry_after),
-        }
-    }
-
-    pub fn status(&self) -> StatusCode {
-        self.status
-    }
+fn token_required() -> AppError {
+    unauthorized_bearer(ErrorCode::ApiTokenRequired)
 }
 
-impl From<ApiFailure> for TokenRefusal {
-    fn from((status, Json(ApiError { error })): ApiFailure) -> Self {
-        Self::new(status, error)
-    }
+/// Builds the `401 api_token_invalid` response with a `WWW-Authenticate: Bearer` header.
+pub fn invalid_token() -> AppError {
+    unauthorized_bearer(ErrorCode::ApiTokenInvalid)
 }
 
-impl IntoResponse for TokenRefusal {
-    fn into_response(self) -> Response {
-        let mut response = api_error(self.status, self.error).into_response();
-        let headers = response.headers_mut();
-        if self.status == StatusCode::UNAUTHORIZED {
-            headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-        }
-        if let Some(seconds) = self.retry_after {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
-        }
-        response
-    }
+fn token_unavailable(_: sqlx::Error) -> AppError {
+    tracing::error!("API token database operation failed");
+    AppError::internal(ErrorCode::AccessUnavailable)
+}
+
+fn token_rate_limited(retry_after: i32) -> AppError {
+    AppError::too_many_requests(ErrorCode::RateLimited)
+        .with_header(header::RETRY_AFTER, HeaderValue::from(retry_after))
 }
 
 /// The token route being served: the scope it requires, and whether it changes state.
@@ -567,7 +518,7 @@ struct Counted {
 /// revoked or expired, a minute that began while it was current ends: the requests refused from
 /// then on are counted apart from the ones it made while it worked, so its first refusal is always
 /// within the limit and recorded.
-async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted, TokenRefusal> {
+async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted, AppError> {
     const SAME_WINDOW: &str = "window_started_at > statement_timestamp() - interval '1 minute'
         AND (LEAST(revoked_at, expires_at) > statement_timestamp()
              OR window_started_at >= LEAST(revoked_at, expires_at))";
@@ -590,7 +541,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
     .bind(stored.id)
     .fetch_one(connection)
     .await
-    .map_err(TokenRefusal::unavailable)
+    .map_err(token_unavailable)
 }
 
 /// Records in Activity that the token was refused, and why. The token's value is never recorded.
@@ -626,14 +577,10 @@ pub(crate) async fn admit(
     headers: &HeaderMap,
     scope: Scope,
     settings: Settings,
-) -> Result<(), TokenRefusal> {
+) -> Result<(), AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut connection = state
-        .pool
-        .acquire()
-        .await
-        .map_err(TokenRefusal::unavailable)?;
+    let mut connection = state.pool.acquire().await.map_err(token_unavailable)?;
     let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
     let token = stored.token(creator);
@@ -645,7 +592,7 @@ pub(crate) async fn admit(
         return Err(lapse.refusal());
     }
     if !within_limit {
-        return Err(TokenRefusal::rate_limited(counted.retry_after));
+        return Err(token_rate_limited(counted.retry_after));
     }
     if !token.scopes.contains(&scope) {
         record_refusal(&mut connection, &token, Lapse::OutOfScope).await;
@@ -654,9 +601,9 @@ pub(crate) async fn admit(
     Ok(())
 }
 
-fn undeclared() -> ApiFailure {
+fn undeclared() -> AppError {
     tracing::error!("A handler asked for an API token outside a declared token route");
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+    AppError::internal(ErrorCode::AccessUnavailable)
 }
 
 /// The one guard of a token route's transaction. It reads the token again inside the
@@ -668,17 +615,13 @@ fn undeclared() -> ApiFailure {
 pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, ApiToken), TokenRefusal> {
+) -> Result<(Transaction<'static, Postgres>, ApiToken), AppError> {
     let admission = ADMISSION
         .try_with(|admission| *admission)
         .map_err(|_| undeclared())?;
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(TokenRefusal::unavailable)?;
+    let mut tx = state.pool.begin().await.map_err(token_unavailable)?;
     let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
     let token = stored.token(creator);
@@ -700,7 +643,7 @@ pub async fn guard(
 pub async fn refuse_out_of_scope(
     mut tx: Transaction<'static, Postgres>,
     token: &ApiToken,
-) -> TokenRefusal {
+) -> AppError {
     record_refusal(&mut tx, token, Lapse::OutOfScope).await;
     if tx.commit().await.is_err() {
         tracing::error!("A refused API token could not be recorded in Activity");
@@ -771,7 +714,9 @@ mod tests {
         let Ok(Minted { value, .. }) = mint() else {
             panic!("no token value was drawn")
         };
-        assert!(presented(&HeaderMap::new()).is_err_and(|r| r.error == "api_token_required"));
+        assert!(
+            presented(&HeaderMap::new()).is_err_and(|r| r.code() == ErrorCode::ApiTokenRequired)
+        );
         assert!(presented(&bearer(&format!("bearer {value}"))).is_ok());
         for malformed in [
             value.clone(),
@@ -782,7 +727,8 @@ mod tests {
             format!("Bearer {}", value.replacen(VALUE_PREFIX, "", 1)),
         ] {
             assert!(
-                presented(&bearer(&malformed)).is_err_and(|r| r.error == "api_token_invalid"),
+                presented(&bearer(&malformed))
+                    .is_err_and(|r| r.code() == ErrorCode::ApiTokenInvalid),
                 "{malformed:?} was read"
             );
         }

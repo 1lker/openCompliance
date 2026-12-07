@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 /// The most bytes the body of one change on a test's page holds. A value is accepted only when
 /// it would fit in such a body, so no stored value is larger than one change can carry.
-pub const BODY_LIMIT: usize = 16 * 1024;
+pub const BODY_LIMIT: usize = open_compliance_core::limits::BODY_LIMIT_16K;
 
 /// Largest day count a [`TestParameterValue::Days`] setting accepts.
 pub const MAX_DAYS: u16 = u16::MAX;
