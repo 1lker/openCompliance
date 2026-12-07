@@ -2715,7 +2715,7 @@ async fn db_open_emergency_mr_holds_checkpoint_and_null_default_branch_skips_mr_
     );
     let open_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM gitlab_open_emergency_mrs
-         WHERE workspace_id = $1 AND project_id = 101 AND mr_iid = 29",
+         WHERE workspace_id = $1 AND project_id = 101 AND merge_request_iid = 29",
     )
     .bind(&workspace)
     .fetch_one(&pool)
@@ -3370,7 +3370,7 @@ fn correlate_mr_evidence_rejects_spoofed_system_notes_keeps_post_merge_and_handl
         post_res
             .observations()
             .iter()
-            .any(|o| o.detail.contains("post-merge")),
+            .any(|o| o.detail.contains("after merge")),
         "expected post-merge failure detail: {:?}",
         post_res.observations()
     );
@@ -4263,11 +4263,10 @@ async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_a
     .unwrap();
     sqlx::query(
         "INSERT INTO gitlab_open_emergency_mrs
-             (workspace_id, project_id, production_branch, mr_iid, merged_at, mr_receipt)
-         VALUES ($1, 101, 'main', 88, $2, $3)",
+             (workspace_id, project_id, merge_request_iid, production_branch, observed_mr, updated_at)
+         VALUES ($1, 101, 88, 'main', $2, statement_timestamp())",
     )
     .bind(&workspace)
-    .bind(ts("2026-12-01T12:00:00Z"))
     .bind(sqlx::types::Json(base_mr()))
     .execute(&pool)
     .await

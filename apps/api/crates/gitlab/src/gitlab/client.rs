@@ -225,6 +225,7 @@ fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
 }
 
 /// Validates every resolved socket address for a production self-managed GitLab target.
+#[cfg(test)]
 pub(crate) fn validate_resolved_ips(addrs: &[SocketAddr]) -> Result<(), ConfigError> {
     validate_resolved_ips_for_mode(addrs, true)
 }
@@ -360,17 +361,11 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
             }
         }
     } else {
-        let is_loopback = match host {
-            Host::Domain(domain) => is_loopback_domain(domain),
-            Host::Ipv4(ip) => ip.is_loopback(),
-            Host::Ipv6(ip) => ip.is_loopback(),
-        };
-        let scheme_ok = parsed.scheme() == "https" || (parsed.scheme() == "http" && is_loopback);
-        if !scheme_ok {
+        if parsed.scheme() != "https" && parsed.scheme() != "http" {
             return Err(ConfigError::InvalidBaseUrl);
         }
         // Even when `secure == false`, only loopback is exempted; IMDS/link-local, unspecified /
-        // `0.0.0.0/8`, NAT64, and SIIT addresses remain forbidden.
+        // `0.0.0.0/8`, NAT64, and SIIT addresses remain forbidden regardless of http/https.
         match host {
             Host::Domain(domain) => {
                 if domain.is_empty() {
@@ -392,6 +387,15 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
                     return Err(ConfigError::ForbiddenAddress);
                 }
             }
+        }
+        let is_loopback = match host {
+            Host::Domain(domain) => is_loopback_domain(domain),
+            Host::Ipv4(ip) => ip.is_loopback(),
+            Host::Ipv6(ip) => ip.is_loopback(),
+        };
+        let scheme_ok = parsed.scheme() == "https" || (parsed.scheme() == "http" && is_loopback);
+        if !scheme_ok {
+            return Err(ConfigError::InvalidBaseUrl);
         }
     }
 

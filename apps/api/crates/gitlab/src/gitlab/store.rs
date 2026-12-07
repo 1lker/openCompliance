@@ -960,7 +960,7 @@ async fn earliest_open_emergency_merged_at(
     project_id: i64,
     production_branch: &str,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
         "SELECT MIN((observed_mr->>'mergedAt')::timestamptz)
          FROM gitlab_open_emergency_mrs
          WHERE workspace_id = $1 AND project_id = $2 AND production_branch = $3",
@@ -969,7 +969,7 @@ async fn earliest_open_emergency_merged_at(
     .bind(project_id)
     .bind(production_branch)
     .fetch_one(conn)
-    .await?)
+    .await
 }
 
 async fn upsert_observed_mr(
