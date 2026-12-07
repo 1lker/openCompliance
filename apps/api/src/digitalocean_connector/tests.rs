@@ -142,7 +142,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert!(run_status.is_success(), "{run_status}: {run_body}");
 
     let records: Vec<(String, String, Value)> = sqlx::query_as(
-        "SELECT r.rule_id, c.status, r.receipt
+        "SELECT r.rule_id, c.status, r.record
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.provider = 'digitalocean'",
@@ -152,14 +152,24 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .await
     .unwrap();
     assert_eq!(records.len(), RULES.len(), "expected all 32 DigitalOcean rules recorded");
-    for (rule_id, status_str, receipt_json) in &records {
-        let s = receipt_json.to_string();
-        assert!(!s.contains(TOKEN), "PAT leaked in receipt for {rule_id}");
+    let receipt_json: Value = sqlx::query_scalar(
+        "SELECT receipt FROM digitalocean_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rs = receipt_json.to_string();
+    assert!(!rs.contains(TOKEN), "PAT leaked in digitalocean_runs receipt");
+    assert!(!rs.contains(CANARY_APP_ENV_VALUE), "app env value leaked in receipt");
+    assert!(!rs.contains(CANARY_DB_PASSWORD), "db password leaked in receipt");
+    let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode DigitalOcean receipt");
+    let replayed = receipt.replay();
+    for (rule_id, status_str, record_json) in &records {
+        let s = record_json.to_string();
+        assert!(!s.contains(TOKEN), "PAT leaked in record for {rule_id}");
         assert!(!s.contains(CANARY_APP_ENV_VALUE), "app env value leaked in {rule_id}");
         assert!(!s.contains(CANARY_DB_PASSWORD), "db password leaked in {rule_id}");
-        let receipt: Receipt = serde_json::from_value(receipt_json.clone())
-            .unwrap_or_else(|e| panic!("receipt decode for {rule_id}: {e}"));
-        let replayed = receipt.replay();
         let assessment = replayed
             .assessments
             .iter()

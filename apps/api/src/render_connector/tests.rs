@@ -156,7 +156,7 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     }
 
     let records: Vec<(String, String, Value)> = sqlx::query_as(
-        "SELECT r.rule_id, c.status, r.receipt
+        "SELECT r.rule_id, c.status, r.record
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.provider = 'render'",
@@ -166,13 +166,21 @@ async fn render_connect_verify_run_replay_and_disconnect_stop_collection() {
     .await
     .unwrap();
     assert_eq!(records.len(), RULES.len(), "expected all 29 Render rules recorded");
-    for (rule_id, status_str, receipt_json) in &records {
-        let s = receipt_json.to_string();
+    let receipt_json: Value = sqlx::query_scalar(
+        "SELECT receipt FROM render_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!receipt_json.to_string().contains(WORKSPACE_TOKEN));
+    assert!(!receipt_json.to_string().contains(ORG_AUDIT_TOKEN));
+    let receipt: Receipt = serde_json::from_value(receipt_json).expect("decode Render receipt");
+    let replayed = receipt.replay();
+    for (rule_id, status_str, record_json) in &records {
+        let s = record_json.to_string();
         assert!(!s.contains(WORKSPACE_TOKEN), "workspace token leaked in {rule_id}");
         assert!(!s.contains(ORG_AUDIT_TOKEN), "org audit token leaked in {rule_id}");
-        let receipt: Receipt = serde_json::from_value(receipt_json.clone())
-            .unwrap_or_else(|e| panic!("receipt decode for {rule_id}: {e}"));
-        let replayed = receipt.replay();
         let assessment = replayed
             .assessments
             .iter()

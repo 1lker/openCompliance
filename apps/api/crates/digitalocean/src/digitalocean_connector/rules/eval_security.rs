@@ -762,6 +762,19 @@ pub(super) fn monitoring_alert_policies_active(
         ));
     }
 
+    if inputs.monitoring_alerts_error.is_some() {
+        return Evaluation {
+            rule: MONITORING_ALERT_POLICIES_ACTIVE,
+            coverage,
+            evaluated: Outcome::InsufficientEvidence,
+            evaluated_count: 0,
+            failing_count: 0,
+            observations,
+            description: "Monitoring alert policies could not be read; grant monitoring:read."
+                .to_owned(),
+        };
+    }
+
     let active_classic: Vec<&super::MonitoringAlertPolicy> = inputs
         .monitoring_alerts
         .iter()
