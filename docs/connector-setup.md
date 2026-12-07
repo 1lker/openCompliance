@@ -266,6 +266,47 @@ docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
 
 Exit 0 confirms the exact report digest and the scanner-derived account, resource, timestamp, check, version and verdict. A verified report may record a failed check. Obtain the attachment response through a trusted channel to establish its origin. Operator identity, control assignment and collection completeness come from the workspace record and require separate review.
 
+## Import full Prowler AWS scans (API)
+
+Alongside the single-check attachment flow above (which stays available), Open Compliance exposes a full-scan import API for multi-region AWS JSON-OCSF reports produced by verified Prowler versions (`5.51.0..=5.54.0`, OCSF `1.5.0`). Private evidence storage (`compose.evidence-store.yaml`) is required so exact raw report bytes are retained immutably by SHA-256 digest and verified on startup and `verify-recovery`. Web screens for full-scan imports follow in a separate release.
+
+Run Prowler using your own authorized AWS configuration and request JSON-OCSF output:
+
+```sh
+prowler aws -M json-ocsf
+```
+
+### Configure expected AWS account and scope
+
+Each workspace binds full Prowler scan imports to one 12-digit AWS account. If the [AWS connector](#aws-account-setup) is configured for the workspace, its account is used automatically; otherwise set the workspace's declared AWS account ID and expected scope (`expectedChecks`, `expectedRegions`, `expectedServices`, or `catalogRuleIds`) before importing:
+
+- `GET /api/prowler-imports/settings` — read the resolved expected AWS account, account source, lock state, expected scope, and supported Prowler releases.
+- `PUT /api/prowler-imports/settings` — set the declared 12-digit `awsAccountId` (locked once scans are imported) and expected checks, regions, and services.
+- `GET /api/prowler-imports/catalog` — list verified Prowler AWS checks (with `regional` vs `global` scope), services, catalog rule mappings, and matched workspace controls.
+
+Once a workspace has imported scans, their AWS account is authoritative for future imports and settings updates.
+
+### Upload scans, read findings, and review framework tag suggestions
+
+- `POST /api/prowler-imports` (`Content-Type: application/json`, optional `?fileName=`) — stream a raw Prowler AWS JSON-OCSF array report up to `8 MiB` (`MAX_OBJECT_BYTES`). Returns `201 Created` on a new import or `200 OK` (`deduplicated: true`) on a byte-identical re-import without creating duplicate records. Secret-bearing free-text fields (`message`, `status_detail`, `resources[].data`, `remediation`, `risk_details`, `finding_info.desc`, and arbitrary `unmapped.*`) are stripped at parse time and never persisted to database tables. Unscanned expected checks, regions, services, and `(check, region)` pairs are recorded as `not_assessed` so a missing finding never reads as passing; muted findings (`status = Suppressed` / `status_id = 3`) are stored as failing until covered by an approved time-bounded check exception.
+- `GET /api/prowler-imports` and `GET /api/prowler-imports/{id}` — list scan history ordered by observation time (`observedAt`) and inspect per-scan expected-scope assessments and framework suggestion counts.
+- `GET /api/prowler-imports/{id}/findings` and `GET /api/controls/{id}/prowler-findings` — inspect findings with live check-exception and observation-time supersession status (including supersession when a later scan leaves a control's expected scope `not_assessed`).
+- `GET /api/prowler-imports/{id}/source` — download the exact stored original JSON-OCSF report bytes with `X-Content-SHA256` and `Content-Disposition` headers; records a `prowler_scan_source_downloaded` audit event in `access_events`.
+- `GET /api/prowler-imports/{id}/framework-suggestions` and `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision` — review SOC 2, ISO 27001, and GDPR compliance tag suggestions matched to shipped framework packs and explicitly confirm (recording a requirement mapping) or dismiss each suggestion.
+
+### Verify a full-scan finding offline
+
+Export a finding's `open-compliance.prowler-finding.v1` verification receipt from `GET /api/prowler-imports/{id}/findings/{finding_id}/verification` alongside the stored report from `GET /api/prowler-imports/{id}/source`, then run the same offline CLI command with no database or network access:
+
+```sh
+docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/receipt.json,target=/receipt.json,readonly" \
+  --mount "type=bind,source=$PWD/report.ocsf.json,target=/report.ocsf.json,readonly" \
+  "$app_image" verify-prowler-evidence /receipt.json /report.ocsf.json
+```
+
+Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF versions, AWS account, finding index and attested fields, and deterministic check ID.
+
 ## AWS account setup
 
 The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, no public Systems Manager document, data-at-rest and exposure checks across EFS, ElastiCache, OpenSearch, Redshift, DAX and AWS Backup, plus Essential Eight checks covering Amazon Inspector vulnerability SLAs and scanning coverage, Systems Manager Windows features, application control compliance and supported OS versions, AWS Backup vault access, plan coverage and jobs, restore testing, Vault Lock immutability and resilience, centralised CloudWatch application control logging, S3 backup bucket Object Lock, and supported Lambda and EKS runtimes. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.

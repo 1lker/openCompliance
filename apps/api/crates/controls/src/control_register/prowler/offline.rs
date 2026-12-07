@@ -70,7 +70,7 @@ pub fn verify_json(attachment: impl Read, mut source: impl Read) -> io::Result<s
     {
         return match value.get("format").and_then(serde_json::Value::as_str) {
             Some(crate::prowler_imports::offline::VERIFICATION_FORMAT_V1) => {
-                crate::prowler_imports::offline::verify_value(&value, &mut source)
+                crate::prowler_imports::offline::verify_slice(&bytes, &mut source)
             }
             _ => Err(io::Error::other(
                 "Unsupported Prowler verification receipt format",

@@ -234,12 +234,65 @@ fn verifies_single_finding_from_300_finding_multi_region_report_offline() {
     fs::write(&source, &tampered_source).unwrap();
     assert!(!run().status.success());
 
-    // Report with unsupported scanner version fails even if digest were recomputed.
+    // Tampered v1 receipt with duplicate JSON keys fails.
+    let valid_receipt_json = serde_json::to_string(&receipt_value).unwrap();
+    let dup_verdict_receipt = valid_receipt_json.replacen(
+        r#""reportedVerdict":"fail""#,
+        r#""reportedVerdict":"pass","reportedVerdict":"fail""#,
+        1,
+    );
+    assert_ne!(dup_verdict_receipt, valid_receipt_json);
+    fs::write(&source, &report_bytes).unwrap();
+    fs::write(&receipt_path, dup_verdict_receipt.as_bytes()).unwrap();
+    assert!(!run().status.success());
+
+    // Report with unsupported scanner version fails even when the receipt digest matches it.
     let mut unsupported_rows = rows.clone();
     for row in &mut unsupported_rows {
         row["metadata"]["product"]["version"] = json!("4.2.4");
     }
     let unsupported_bytes = serde_json::to_vec(&unsupported_rows).unwrap();
+    let unsupported_digest = format!("sha256:{:x}", Sha256::digest(&unsupported_bytes));
+    let mut unsupported_source_receipt = receipt_value.clone();
+    unsupported_source_receipt["finding"]["sourceDigest"] = json!(&unsupported_digest);
     fs::write(&source, &unsupported_bytes).unwrap();
-    assert!(!run().status.success());
+    fs::write(
+        &receipt_path,
+        serde_json::to_vec(&unsupported_source_receipt).unwrap(),
+    )
+    .unwrap();
+    let unsupported_source_out = run();
+    assert!(!unsupported_source_out.status.success());
+    let unsupported_source_err = String::from_utf8_lossy(&unsupported_source_out.stderr);
+    assert!(
+        unsupported_source_err.contains("4.2.4")
+            && unsupported_source_err
+                .to_ascii_lowercase()
+                .contains("not supported")
+            && !unsupported_source_err
+                .to_ascii_lowercase()
+                .contains("digest"),
+        "expected unsupported report scanner version error, got: {unsupported_source_err}"
+    );
+
+    // Receipt carrying unsupported scanner version 4.2.4 with matching digest also fails on version.
+    unsupported_source_receipt["finding"]["scannerVersion"] = json!("4.2.4");
+    fs::write(
+        &receipt_path,
+        serde_json::to_vec(&unsupported_source_receipt).unwrap(),
+    )
+    .unwrap();
+    let unsupported_receipt_out = run();
+    assert!(!unsupported_receipt_out.status.success());
+    let unsupported_receipt_err = String::from_utf8_lossy(&unsupported_receipt_out.stderr);
+    assert!(
+        unsupported_receipt_err.contains("4.2.4")
+            && unsupported_receipt_err
+                .to_ascii_lowercase()
+                .contains("unsupported")
+            && !unsupported_receipt_err
+                .to_ascii_lowercase()
+                .contains("digest"),
+        "expected unsupported receipt scanner version error, got: {unsupported_receipt_err}"
+    );
 }

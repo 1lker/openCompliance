@@ -58,7 +58,7 @@ Legacy single-line v1 (`open-compliance-postgres-v1`) and v2 (`open-compliance-p
 
 ### Keep normalized evidence on a separate volume
 
-Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures and every uploaded [evidence document](evidence-documents.md) version use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. Before serving traffic, the app checks that the volume contains every artifact and document version referenced by the database. Exports and document downloads check access and verify the bytes against the stored digest.
+Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures, every uploaded [evidence document](evidence-documents.md) version, external finding report files, and imported Prowler scan reports (`prowler_scan_imports.source_sha256`) use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. Before serving traffic, the app checks that the volume contains every artifact, document version, report file, and Prowler scan report referenced by the database, and `verify-recovery` runs the same check. Exports and downloads check access and verify the bytes against the stored digest.
 
 Pass the same overlay to the backup helper. The snapshot contains `database.dump`, `evidence.tar`, and one manifest that binds their digests. Keep the three files together. The helper takes the database snapshot first, then archives the immutable artifacts and checks that every database reference is present.
 
