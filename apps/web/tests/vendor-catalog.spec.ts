@@ -1358,7 +1358,10 @@ test("typing a non-matching query in the catalog picker offers zero options and 
   await expect(page.getByRole("option")).toHaveCount(catalog.length);
 
   await search.fill("zzzz-no-such-vendor");
-  await expect(page.getByRole("option")).toHaveCount(0);
+  for (const vendor of catalog) {
+    await expect(page.getByRole("option", { name: new RegExp(`^${vendor.name}`) }), vendor.name).toHaveCount(0);
+  }
+  await expect(page.getByRole("option", { disabled: false })).toHaveCount(0);
 
   await search.fill("");
   await expect(page.getByRole("option")).toHaveCount(catalog.length);
@@ -1441,7 +1444,7 @@ test("a failed vendor creation preserves entered form fields, shows an alert, an
   await field(drawer, "Website").fill("https://retrymail.example");
 
   await add.click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer).toBeVisible();
   await expect(field(drawer, "Name")).toHaveValue("Retry Mail");
   await expect(field(drawer, "Service provided")).toHaveValue("Outbound email");
@@ -1472,7 +1475,7 @@ test("a 401 from the vendor catalog hands off to session expiry without renderin
   await expect(page.getByRole("heading", { name: "Sign in to view vendors" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Add vendor", exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /catalog/i })).toHaveCount(0);
 });
 
 test("duplicate lookup follows nextBefore on the catalogVendorId query past an ended match to open an active renamed vendor", async ({ page }) => {

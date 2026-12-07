@@ -436,7 +436,7 @@ test("tier drawer requires every question, prompts before discarding answers, an
   await expect(submit).toBeEnabled();
 
   await submit.click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("radio", { name: "Has system access", exact: true })).toBeChecked();
   await expect(drawer.getByRole("radio", { name: "Stops core operations", exact: true })).toBeChecked();
@@ -502,7 +502,7 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
   await expect(submit).toBeEnabled();
 
   await submit.click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer).toBeVisible();
   expect(writes).toHaveLength(1);
 
@@ -519,7 +519,7 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
   expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
 
   await expect(factValue(summary, "Status")).toHaveText("In use");
-  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "Record review", exact: true })).toBeVisible();
 });
 
 test("details tab for a minimal untiered unapproved vendor shows unanswered tier questions, no stale values, and zero links", async ({ page }) => {
