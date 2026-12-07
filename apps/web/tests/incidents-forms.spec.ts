@@ -1,0 +1,1236 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type {
+  BreachAssessment,
+  IncidentDetail,
+  IncidentFollowUp,
+  IncidentPage,
+  IncidentRegisterSummary,
+  IncidentSettings,
+  IncidentSummary,
+  IncidentTimelineEntry,
+} from "../src/incidents/types";
+import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { person } from "./support/people";
+import { chosenPerson, memberPage } from "./support/personPicker";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const priya = person("priya-shah", "Priya Shah");
+const omar = person("omar-haddad", "Omar Haddad");
+
+const settings: IncidentSettings = {
+  breachDueSoonHours: null,
+  severityTiers: [
+    {
+      severity: "critical",
+      code: "sev-1",
+      label: "Critical",
+      criteria: "Confirmed production compromise or sensitive personal data exposure.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "high",
+      code: "sev-2",
+      label: "High",
+      criteria: "Single account compromise or degraded security controls.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "medium",
+      code: "sev-3",
+      label: "Medium",
+      criteria: "Isolated policy violation or contained malware on one device.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "low",
+      code: "sev-4",
+      label: "Low / Security Event",
+      criteria: "Blocked phishing or noisy scanning with no unauthorized access.",
+      initialResponseSlaMinutes: null,
+    },
+  ],
+  art33Checklist: [
+    {
+      id: "art33_nature_and_counts",
+      label: "Nature of breach, categories and approximate counts of data subjects and records",
+      citation: "GDPR Art. 33(3)(a)",
+    },
+    {
+      id: "art33_dpo_contact",
+      label: "Name and contact details of the DPO or other contact point",
+      citation: "GDPR Art. 33(3)(b)",
+    },
+  ],
+  art34Checklist: [
+    {
+      id: "art34_plain_language_nature",
+      label: "Clear and plain-language description of the nature of the breach",
+      citation: "GDPR Art. 34(2)",
+    },
+  ],
+};
+
+function makeSummary(detail: IncidentDetail): IncidentSummary {
+  return {
+    id: detail.id,
+    reference: detail.reference,
+    kind: detail.kind,
+    isExercise: detail.isExercise,
+    title: detail.title,
+    description: detail.description,
+    severity: detail.severity,
+    state: detail.state,
+    csfFunction: detail.csfFunction,
+    detectedAt: detail.detectedAt,
+    reportedAt: detail.reportedAt,
+    containedAt: detail.containedAt,
+    resolvedAt: detail.resolvedAt,
+    closedAt: detail.closedAt,
+    ownerMemberId: detail.ownerMemberId,
+    owner: detail.owner,
+    ownerActive: detail.ownerActive,
+    reporterMemberId: detail.reporterMemberId,
+    reporter: detail.reporter,
+    affectedSystemsCount: detail.affectedSystemsCount,
+    timelineCount: detail.timelineCount,
+    openFollowUpCount: detail.openFollowUpCount,
+    engagementCount: detail.engagementCount,
+    breach: detail.breach,
+    createdAt: detail.createdAt,
+    updatedAt: detail.updatedAt,
+  };
+}
+
+function makeSecurityDetail(overrides: Partial<IncidentDetail> = {}): IncidentDetail {
+  return {
+    id: "201",
+    reference: "INC-0010",
+    kind: "security",
+    isExercise: false,
+    title: "Compromised build token",
+    description: "CI deploy token leaked in build log with no personal data access.",
+    severity: "high",
+    state: "open",
+    csfFunction: "detect",
+    detectedAt: "2026-12-03T14:00:00Z",
+    reportedAt: "2026-12-03T14:10:00Z",
+    containedAt: null,
+    resolvedAt: null,
+    closedAt: null,
+    ownerMemberId: "priya-shah",
+    owner: priya,
+    ownerActive: true,
+    reporterMemberId: "priya-shah",
+    reporter: priya,
+    affectedSystemsCount: 1,
+    timelineCount: 1,
+    openFollowUpCount: 0,
+    engagementCount: 0,
+    breach: null,
+    createdAt: "2026-12-03T14:10:00Z",
+    updatedAt: "2026-12-03T14:15:00Z",
+    affectedSystems: [{ id: "10", kind: "system", name: "CI runner fleet" }],
+    linkedControls: [],
+    linkedRisks: [],
+    linkedDocuments: [],
+    rootCause: null,
+    correctiveActions: null,
+    lessonsLearned: null,
+    followUpItems: [],
+    engagements: [],
+    breachAssessment: null,
+    timeline: [
+      {
+        id: "t-1",
+        incidentId: "201",
+        occurredAt: "2026-12-03T14:00:00Z",
+        entryKind: "detection",
+        csfFunction: "detect",
+        summary: "Token alert raised",
+        body: "Secret scanner flagged deploy key in workflow output.",
+        redacted: false,
+        correctionOfEntryId: null,
+        authorMemberId: "priya-shah",
+        author: priya,
+        recordedAt: "2026-12-03T14:10:00Z",
+      },
+    ],
+    timelineNextBefore: null,
+    createdBy: priya,
+    updatedBy: priya,
+    ...overrides,
+  };
+}
+
+function makeBreachAssessment(overrides: Partial<BreachAssessment> = {}): BreachAssessment {
+  return {
+    processingRole: "controller",
+    awareAt: "2026-12-01T10:00:00Z",
+    notificationDeadlineAt: "2026-12-04T10:00:00Z",
+    clockState: "past_deadline",
+    isLate: true,
+    breachTypes: ["confidentiality"],
+    riskToIndividuals: "likely",
+    dataSubjectCategories: ["Customers"],
+    approximateDataSubjects: 120,
+    personalDataCategories: ["Email addresses"],
+    approximateRecords: 240,
+    likelyConsequences: "Targeted phishing risk.",
+    measuresTaken: "Revoked bucket policy.",
+    dpoContact: "dpo@northwind.example",
+    processorControllerInformedAt: null,
+    authorityNotificationDecision: "pending",
+    authorityDecisionReasoning: null,
+    authorityDecidedBy: null,
+    authorityDecidedAt: null,
+    authorityNotifiedAt: null,
+    authorityNotificationRef: null,
+    phasedUpdateRefs: [],
+    delayReason: null,
+    dataSubjectsNotificationDecision: "pending",
+    dataSubjectsDecisionReasoning: null,
+    dataSubjectsDecidedBy: null,
+    dataSubjectsDecidedAt: null,
+    dataSubjectsNotifiedAt: null,
+    dataSubjectsExemptionBasis: null,
+    art33Checklist: [],
+    art34Checklist: [],
+    restrictedFieldsRedacted: false,
+    ...overrides,
+  };
+}
+
+function makeBreachDetail(
+  assessmentOverrides: Partial<BreachAssessment> = {},
+  detailOverrides: Partial<IncidentDetail> = {},
+): IncidentDetail {
+  const assessment = makeBreachAssessment(assessmentOverrides);
+  return makeSecurityDetail({
+    id: "202",
+    reference: "INC-0011",
+    kind: "personal_data_breach",
+    title: "Customer export bucket exposed",
+    description: "Temporary read policy exposed customer export files.",
+    severity: "critical",
+    state: "investigating",
+    csfFunction: "respond",
+    breach: {
+      processingRole: assessment.processingRole,
+      awareAt: assessment.awareAt,
+      notificationDeadlineAt: assessment.notificationDeadlineAt,
+      clockState: assessment.clockState,
+      isLate: assessment.isLate,
+      authorityNotificationDecision: assessment.authorityNotificationDecision,
+      dataSubjectsNotificationDecision: assessment.dataSubjectsNotificationDecision,
+      authorityNotifiedAt: assessment.authorityNotifiedAt,
+      dataSubjectsNotifiedAt: assessment.dataSubjectsNotifiedAt,
+      processorControllerInformedAt: assessment.processorControllerInformedAt,
+      restrictedFieldsRedacted: assessment.restrictedFieldsRedacted,
+    },
+    breachAssessment: assessment,
+    ...detailOverrides,
+  });
+}
+
+function computeSummary(records: readonly IncidentDetail[]): IncidentRegisterSummary {
+  const real = records.filter((item) => !item.isExercise);
+  const exercises = records.filter((item) => item.isExercise);
+  return {
+    totalIncidents: real.length,
+    openIncidents: real.filter((item) => item.state !== "closed").length,
+    criticalOrHighOpen: real.filter((item) => item.state !== "closed" && (item.severity === "critical" || item.severity === "high")).length,
+    openBreaches: real.filter((item) => item.state !== "closed" && item.kind !== "security").length,
+    breachDecisionPending: real.filter((item) => item.breach?.authorityNotificationDecision === "pending").length,
+    breachesPastDeadline: real.filter((item) => item.breach?.clockState === "past_deadline").length,
+    breachesDueSoon: real.filter((item) => item.breach?.clockState === "due_soon").length,
+    exerciseCount: exercises.length,
+  };
+}
+
+function makePage(records: readonly IncidentDetail[], exercisesMode: string): IncidentPage {
+  const filtered = records.filter((item) => {
+    if (exercisesMode === "only") return item.isExercise;
+    if (exercisesMode === "include") return true;
+    return !item.isExercise;
+  });
+  return {
+    access: operator,
+    asOf: "2026-12-06T12:00:00Z",
+    total: filtered.length,
+    nextBefore: null,
+    summary: computeSummary(records),
+    settings,
+    incidents: filtered.map(makeSummary),
+  };
+}
+
+function toast(page: Page, text: string): Locator {
+  return page.getByRole("region", { name: "Notifications" }).getByText(text);
+}
+
+async function routeBaseSession(page: Page) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: memberPage(operator, [
+        ["priya-shah", "Priya Shah"],
+        ["omar-haddad", "Omar Haddad"],
+      ]),
+    }),
+  );
+}
+
+test("creates a security incident without breach fields and closes it without requiring breach data", async ({ page }) => {
+  await routeBaseSession(page);
+  const records: IncidentDetail[] = [];
+  const createBodies: Record<string, unknown>[] = [];
+  const closeBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      const mode = new URL(req.url()).searchParams.get("exercises") ?? "exclude";
+      return route.fulfill({ json: makePage(records, mode) });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      createBodies.push(body);
+      const created = makeSecurityDetail({
+        id: "301",
+        reference: "INC-0030",
+        title: String(body.title),
+        description: String(body.description),
+        kind: body.kind as IncidentDetail["kind"],
+        isExercise: Boolean(body.isExercise),
+        severity: body.severity as IncidentDetail["severity"],
+        detectedAt: String(body.detectedAt),
+        ownerMemberId: String(body.ownerMemberId),
+        owner: priya,
+      });
+      records.unshift(created);
+      return route.fulfill({
+        status: 201,
+        json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: created },
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.route(/\/api\/incidents\/301$/, (route) => {
+    const item = records.find((r) => r.id === "301");
+    if (!item) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: item } });
+  });
+
+  await page.route(/\/api\/incidents\/301\/close$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    closeBodies.push(body);
+    const existing = records.find((r) => r.id === "301")!;
+    const closed: IncidentDetail = {
+      ...existing,
+      state: "closed",
+      closedAt: "2026-12-06T12:30:00Z",
+      rootCause: String(body.rootCause),
+      correctiveActions: String(body.correctiveActions),
+      lessonsLearned: body.lessonsLearned ? String(body.lessonsLearned) : null,
+    };
+    records[0] = closed;
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: closed } });
+  });
+
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await expect(drawer).toBeVisible();
+
+  // Security incident is selected by default; breach-only fields stay hidden.
+  await expect(drawer.getByLabel("Awareness date (UTC)")).toHaveCount(0);
+
+  // Submitting empty form focuses the first invalid field (Title).
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
+  await expect(titleInput).toHaveAttribute("aria-invalid", "true");
+  await expect(titleInput).toBeFocused();
+
+  await titleInput.fill("Compromised CI deploy token");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Rotated leaked runner token; no customer data accessible.");
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0030 recorded.")).toBeVisible();
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    kind: "security",
+    isExercise: false,
+    title: "Compromised CI deploy token",
+    ownerMemberId: "priya-shah",
+  });
+  expect(createBodies[0]).not.toHaveProperty("awareAt");
+
+  // Navigate to the full record page and close without any breach fields.
+  await page.goto("/incidents/301");
+  await expect(page.getByRole("heading", { name: "Compromised CI deploy token", level: 1 })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Breach assessment" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "More actions for Compromised CI deploy token" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+
+  const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(closeDrawer).toBeVisible();
+  await expect(closeDrawer.getByText(/Authority notification/i)).toHaveCount(0);
+
+  await closeDrawer.getByRole("textbox", { name: /^Root cause/ }).fill("Workflow printed secret env variable.");
+  await closeDrawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Masked secrets in CI logs and rotated token.");
+  await closeDrawer.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0030 closed.")).toBeVisible();
+  expect(closeBodies).toHaveLength(1);
+  expect(closeBodies[0]).toMatchObject({
+    rootCause: "Workflow printed secret env variable.",
+    correctiveActions: "Masked secrets in CI logs and rotated token.",
+  });
+});
+
+test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour deadline three days later at 10:00 UTC", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail();
+  const breachBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+
+  await page.route(/\/api\/incidents\/201\/breach$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    breachBodies.push(body);
+    const assessment = makeBreachAssessment({
+      awareAt: String(body.awareAt),
+      notificationDeadlineAt: "2026-12-04T10:00:00Z",
+      clockState: "past_deadline",
+      isLate: true,
+    });
+    current = {
+      ...current,
+      kind: "both",
+      breach: {
+        processingRole: assessment.processingRole,
+        awareAt: assessment.awareAt,
+        notificationDeadlineAt: assessment.notificationDeadlineAt,
+        clockState: assessment.clockState,
+        isLate: assessment.isLate,
+        authorityNotificationDecision: assessment.authorityNotificationDecision,
+        dataSubjectsNotificationDecision: assessment.dataSubjectsNotificationDecision,
+        authorityNotifiedAt: assessment.authorityNotifiedAt,
+        dataSubjectsNotifiedAt: assessment.dataSubjectsNotifiedAt,
+        processorControllerInformedAt: assessment.processorControllerInformedAt,
+        restrictedFieldsRedacted: false,
+      },
+      breachAssessment: assessment,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Flag as personal data breach" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Flag personal data breach", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByLabel("Awareness date (UTC)").fill("2026-12-01");
+  await drawer.getByLabel("Awareness time (UTC)").fill("10:00");
+
+  // Live preview shows exact 72-hour statutory deadline 3 days later at 10:00 UTC.
+  await expect(drawer.getByText("4 Dec 2026, 10:00 UTC")).toBeVisible();
+
+  await drawer.getByRole("button", { name: "Flag breach", exact: true }).click();
+  await expect(toast(page, "Personal data breach flagged.")).toBeVisible();
+
+  expect(breachBodies).toHaveLength(1);
+  expect(breachBodies[0]).toMatchObject({
+    flagAsBreach: true,
+    awareAt: "2026-12-01T10:00:00Z",
+  });
+
+  // Record page now displays server-computed deadline and past-deadline state.
+  await expect(page.getByText("4 Dec 2026, 10:00 UTC")).toBeVisible();
+  await expect(page.getByText(/Past deadline/)).toBeVisible();
+});
+
+test("refuses closing a personal data breach without notification decision and reasoning", async ({ page }) => {
+  await routeBaseSession(page);
+  const breach = makeBreachDetail({
+    authorityNotificationDecision: "pending",
+    authorityDecisionReasoning: null,
+    dataSubjectsNotificationDecision: "pending",
+    dataSubjectsDecisionReasoning: null,
+  });
+  let closeCalled = 0;
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: breach } }),
+  );
+  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
+    closeCalled += 1;
+    return route.fulfill({ status: 400, json: { error: "breach_decision_required" } });
+  });
+
+  await page.goto("/incidents/202");
+  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Misconfigured bucket ACL.");
+  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Locked ACL and added policy test.");
+  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  // Refused with an error banner; drawer stays open and preserves typed root cause.
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Misconfigured bucket ACL.");
+  expect(closeCalled).toBe(0);
+
+  // Also verify server-side refusal renders error banner while keeping input when client thinks decisions are present.
+  const staleBreach = makeBreachDetail({
+    authorityNotificationDecision: "not_required",
+    authorityDecisionReasoning: "Initial note.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Initial note.",
+    isLate: false,
+    clockState: "not_required",
+  });
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: staleBreach } }),
+  );
+  await page.goto("/incidents/202");
+  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  const drawer2 = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await drawer2.getByRole("textbox", { name: /^Root cause/ }).fill("Server check test.");
+  await drawer2.getByRole("textbox", { name: /^Corrective actions/ }).fill("Server check action.");
+  await drawer2.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  expect(closeCalled).toBe(1);
+  await expect(drawer2.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer2.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Server check test.");
+});
+
+test("requires a reason for delay on late authority notification and keeps the breach marked late", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeBreachDetail({
+    awareAt: "2026-12-01T10:00:00Z",
+    notificationDeadlineAt: "2026-12-04T10:00:00Z",
+    clockState: "past_deadline",
+    isLate: true,
+    authorityNotificationDecision: "pending",
+    dataSubjectsNotificationDecision: "pending",
+  });
+  const savedPayloads: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/breach$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    savedPayloads.push(body);
+    const updatedAssessment = makeBreachAssessment({
+      authorityNotificationDecision: "notify",
+      authorityDecisionReasoning: String(body.authorityDecisionReasoning),
+      authorityNotifiedAt: String(body.authorityNotifiedAt),
+      authorityNotificationRef: body.authorityNotificationRef ? String(body.authorityNotificationRef) : null,
+      delayReason: String(body.delayReason),
+      clockState: "notified_late",
+      isLate: true,
+      dataSubjectsNotificationDecision: "not_required",
+      dataSubjectsDecisionReasoning: String(body.dataSubjectsDecisionReasoning),
+    });
+    current = {
+      ...current,
+      breach: {
+        ...current.breach!,
+        clockState: "notified_late",
+        isLate: true,
+        authorityNotificationDecision: "notify",
+        authorityNotifiedAt: updatedAssessment.authorityNotifiedAt,
+        dataSubjectsNotificationDecision: "not_required",
+      },
+      breachAssessment: updatedAssessment,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/202?tab=breach");
+  await page.getByRole("button", { name: "Update assessment", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("radiogroup", { name: /^Authority notification decision/ })
+    .getByRole("radio", { name: "Notify", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Authority decision reasoning/ })
+    .fill("Risk to individuals cannot be ruled out.");
+  // Enter notification time past 4 Dec 2026 10:00 UTC.
+  await drawer.getByLabel("Authority notified date (UTC)").fill("2026-12-05");
+  await drawer.getByLabel("Authority notified time (UTC)").fill("12:00");
+
+  // Delay reason field appears automatically when notified after 72h deadline.
+  const delayInput = drawer.getByRole("textbox", { name: /^Reason for delay/ });
+  await expect(delayInput).toBeVisible();
+
+  await drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ })
+    .getByRole("radio", { name: "Not required", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })
+    .fill("Low likelihood of high risk.");
+
+  // Submitting without delay reason fails validation and focuses the delay reason field.
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
+  await expect(delayInput).toBeFocused();
+  expect(savedPayloads).toHaveLength(0);
+
+  await delayInput.fill("Forensic log correlation required external cloud provider support.");
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({
+    authorityNotifiedAt: "2026-12-05T12:00:00Z",
+    delayReason: "Forensic log correlation required external cloud provider support.",
+  });
+  await expect(page.getByText(/Notified late/).first()).toBeVisible();
+});
+
+test("appends an immutable timeline entry and exposes no edit or delete affordances", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail();
+  const appended: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/201\/timeline$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    appended.push(body);
+    const entry: IncidentTimelineEntry = {
+      id: "t-2",
+      incidentId: "201",
+      occurredAt: "2026-12-03T15:00:00Z",
+      entryKind: body.entryKind as IncidentTimelineEntry["entryKind"],
+      csfFunction: (body.csfFunction as IncidentTimelineEntry["csfFunction"]) ?? null,
+      summary: String(body.summary),
+      body: String(body.body),
+      redacted: false,
+      correctionOfEntryId: body.correctionOfEntryId ? String(body.correctionOfEntryId) : null,
+      authorMemberId: "priya-shah",
+      author: priya,
+      recordedAt: "2026-12-03T15:05:00Z",
+    };
+    current = {
+      ...current,
+      timelineCount: current.timelineCount + 1,
+      timeline: [entry, ...current.timeline],
+    };
+    return route.fulfill({ status: 201, json: { access: operator, entry } });
+  });
+
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "Add timeline entry", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Add timeline entry", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Summary/ }).fill("Revoked compromised deploy token");
+  await drawer.getByRole("textbox", { name: /^Details/ }).fill("Deleted token in CI settings and verified no further API calls.");
+  await drawer.getByRole("button", { name: "Add timeline entry", exact: true }).click();
+
+  await expect(toast(page, "Timeline entry added.")).toBeVisible();
+  expect(appended).toHaveLength(1);
+  expect(appended[0]).toMatchObject({
+    summary: "Revoked compromised deploy token",
+    body: "Deleted token in CI settings and verified no further API calls.",
+  });
+
+  const timelineList = page.getByRole("list", { name: "Incident timeline" });
+  await expect(timelineList.getByText("Revoked compromised deploy token")).toBeVisible();
+  await expect(timelineList.getByRole("button", { name: /Edit|Delete|Remove/i })).toHaveCount(0);
+});
+
+test("closing an incident with two follow-up actions submits and renders two owned items", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail();
+  const closeBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/201\/close$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    closeBodies.push(body);
+    const items = (body.followUpItems as Array<{ title: string; ownerMemberId: string; dueOn?: string | null }> ?? []);
+    const createdFollowUps: IncidentFollowUp[] = items.map((item, idx) => ({
+      id: `fu-${idx + 1}`,
+      incidentId: "201",
+      incidentReference: "INC-0010",
+      incidentTitle: current.title,
+      title: item.title,
+      ownerMemberId: item.ownerMemberId,
+      owner: item.ownerMemberId === "omar-haddad" ? omar : priya,
+      ownerActive: true,
+      dueOn: item.dueOn ?? null,
+      overdue: false,
+      status: "open",
+      completedAt: null,
+      completedBy: null,
+      completionNote: null,
+      createdAt: "2026-12-06T12:30:00Z",
+      createdBy: priya,
+    }));
+    current = {
+      ...current,
+      state: "closed",
+      closedAt: "2026-12-06T12:30:00Z",
+      rootCause: String(body.rootCause),
+      correctiveActions: String(body.correctiveActions),
+      openFollowUpCount: createdFollowUps.length,
+      followUpItems: createdFollowUps,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/201?tab=details");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Unmasked build output.");
+  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Added secret masking and short-lived OIDC tokens.");
+
+  await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
+  await drawer.getByRole("textbox", { name: /^Follow-up item 1 title/ }).fill("Migrate CI jobs to OIDC tokens");
+  await expect(chosenPerson(drawer, "Follow-up item 1 owner")).toHaveText("Priya Shah");
+  await drawer.getByLabel(/Follow-up item 1 due date/).fill("2026-12-20");
+
+  await drawer.getByRole("button", { name: "Add follow-up item", exact: true }).click();
+  await drawer.getByRole("textbox", { name: /^Follow-up item 2 title/ }).fill("Add secret-scanning gate to build pipeline");
+  await chosenPerson(drawer, "Follow-up item 2 owner").click();
+  const secondOwner = drawer.getByRole("combobox", { name: /^Follow-up item 2 owner/ });
+  await secondOwner.fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+
+  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
+  await expect(toast(page, "INC-0010 closed.")).toBeVisible();
+
+  expect(closeBodies).toHaveLength(1);
+  expect(closeBodies[0]?.followUpItems).toEqual([
+    { title: "Migrate CI jobs to OIDC tokens", ownerMemberId: "priya-shah", dueOn: "2026-12-20" },
+    { title: "Add secret-scanning gate to build pipeline", ownerMemberId: "omar-haddad", dueOn: null },
+  ]);
+
+  const followUpList = page.getByRole("list", { name: "Follow-up items" });
+  await expect(followUpList.getByText("Migrate CI jobs to OIDC tokens", { exact: true })).toBeVisible();
+  await expect(followUpList.getByText("Add secret-scanning gate to build pipeline", { exact: true })).toBeVisible();
+  await expect(followUpList.getByText(/Omar Haddad/)).toBeVisible();
+});
+
+test("records an exercise separately so real incident totals stay excluded", async ({ page }) => {
+  await routeBaseSession(page);
+  const records: IncidentDetail[] = [makeSecurityDetail()];
+  const createBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      const mode = new URL(req.url()).searchParams.get("exercises") ?? "exclude";
+      return route.fulfill({ json: makePage(records, mode) });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      createBodies.push(body);
+      const created = makeSecurityDetail({
+        id: "305",
+        reference: "EX-0001",
+        isExercise: Boolean(body.isExercise),
+        title: String(body.title),
+        description: String(body.description),
+      });
+      records.unshift(created);
+      return route.fulfill({
+        status: 201,
+        json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: created },
+      });
+    }
+    return route.fallback();
+  });
+  await page.route(/\/api\/incidents\/305$/, (route) => {
+    const item = records.find((r) => r.id === "305")!;
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: item } });
+  });
+
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q4 ransomware tabletop drill");
+  await drawer.getByRole("checkbox", { name: /Mark as an incident or recovery exercise/ }).check();
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Simulated backup restore exercise.");
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+
+  await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]?.isExercise).toBe(true);
+  // Switches to Exercises view and keeps real Incidents total at 1 (excluding EX-0001).
+  await expect(page).toHaveURL(/mode=exercises/);
+  const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
+  await expect(incidentsTotal).toHaveText("1");
+});
+
+test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail();
+  const pinBodies: Record<string, unknown>[] = [];
+  const severityBodies: Record<string, unknown>[] = [];
+  const stateBodies: Record<string, unknown>[] = [];
+  const ownerBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/201\/severity$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    severityBodies.push(body);
+    current = { ...current, severity: body.severity as IncidentDetail["severity"] };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/incidents\/201\/state$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    stateBodies.push(body);
+    current = {
+      ...current,
+      state: body.state as IncidentDetail["state"],
+      csfFunction: (body.csfFunction as IncidentDetail["csfFunction"]) ?? null,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:01:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/incidents\/201\/owner$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ownerBodies.push(body);
+    current = {
+      ...current,
+      ownerMemberId: String(body.ownerMemberId),
+      owner: body.ownerMemberId === "omar-haddad" ? omar : priya,
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:02:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/audit-engagements(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        nextAfter: null,
+        engagements: [
+          {
+            id: "eng-1",
+            workspaceId: "northwind",
+            title: "SOC 2 Type II 2026",
+            state: "in_review",
+            periodState: "in_progress",
+            periodFrom: "2026-01-01",
+            periodUntil: "2026-12-31",
+            createdByMemberId: "priya-shah",
+            createdAt: "2026-01-05T09:00:00Z",
+            accessStartsOn: "2026-11-01",
+            accessEndsOn: "2027-01-31",
+            releasedAt: "2026-11-01T09:00:00Z",
+            completedAt: null,
+            activeReviewers: 1,
+            removedReviewers: 0,
+            reviewItems: 5,
+            itemsToReview: 2,
+            invitedByDisplayName: "Priya Shah",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(/\/api\/incidents\/201\/engagements$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    pinBodies.push(body);
+    current = {
+      ...current,
+      engagementCount: 1,
+      engagements: [
+        {
+          engagementId: String(body.engagementId),
+          title: "SOC 2 Type II 2026",
+          redactRestrictedFields: Boolean(body.redactRestrictedFields),
+          pinnedAt: "2026-12-06T12:00:00Z",
+          pinnedBy: priya,
+        },
+      ],
+    };
+    return route.fulfill({ status: 201, json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/201?tab=details");
+
+  // Single-fact dialog: Change severity
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change severity" }).click();
+  const severityDialog = page.getByRole("dialog", { name: "Change severity", exact: true });
+  await expect(severityDialog).toBeVisible();
+  await severityDialog.getByRole("combobox", { name: /^Severity/ }).click();
+  await page.getByRole("option", { name: /Critical/ }).click();
+  await severityDialog.getByRole("button", { name: "Save severity", exact: true }).click();
+  await expect(toast(page, "Severity updated.")).toBeVisible();
+  expect(severityBodies).toHaveLength(1);
+  expect(severityBodies[0]?.severity).toBe("critical");
+
+  // Single-fact dialog: Change status
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change status" }).click();
+  const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
+  await expect(statusDialog).toBeVisible();
+  await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
+  await page.getByRole("option", { name: "Contained", exact: true }).click();
+  await statusDialog.getByRole("combobox", { name: /^NIST CSF 2\.0 function/ }).click();
+  await page.getByRole("option", { name: "Respond", exact: true }).click();
+  await statusDialog.getByRole("textbox", { name: /^Reason/ }).fill("Revoked compromised deploy token.");
+  await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
+  await expect(toast(page, "Status updated.")).toBeVisible();
+  expect(stateBodies).toHaveLength(1);
+  expect(stateBodies[0]).toMatchObject({
+    state: "contained",
+    csfFunction: "respond",
+    reason: "Revoked compromised deploy token.",
+  });
+
+  // Single-fact dialog: Change owner
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Change owner" }).click();
+  const ownerDialog = page.getByRole("dialog", { name: "Change owner", exact: true });
+  await expect(ownerDialog).toBeVisible();
+  await expect(chosenPerson(ownerDialog, "Owner")).toHaveText("Priya Shah");
+  await chosenPerson(ownerDialog, "Owner").click();
+  await ownerDialog.getByRole("combobox", { name: /^Owner/ }).fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(chosenPerson(ownerDialog, "Owner")).toHaveText("Omar Haddad");
+  await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
+  await expect(toast(page, "Owner updated.")).toBeVisible();
+  expect(ownerBodies).toHaveLength(1);
+  expect(ownerBodies[0]).toMatchObject({ ownerMemberId: "omar-haddad" });
+
+  // Single-fact dialog: Pin to audit engagement (redaction checked by default)
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Pin to engagement" }).click();
+  const pinDialog = page.getByRole("dialog", { name: "Pin to audit engagement", exact: true });
+  await expect(pinDialog).toBeVisible();
+  const redactBox = pinDialog.getByRole("checkbox", { name: /Redact restricted breach fields/ });
+  await expect(redactBox).toBeChecked();
+  await pinDialog.getByRole("combobox", { name: /^Audit engagement/ }).click();
+  await page.getByRole("option", { name: /SOC 2 Type II 2026/ }).click();
+  await pinDialog.getByRole("button", { name: "Pin to engagement", exact: true }).click();
+
+  await expect(toast(page, "Incident pinned to audit engagement.")).toBeVisible();
+  expect(pinBodies).toHaveLength(1);
+  expect(pinBodies[0]).toMatchObject({
+    engagementId: "eng-1",
+    redactRestrictedFields: true,
+  });
+});
+
+test("dirty-close confirmation guards typed input while untouched drawers close immediately and server errors stay in Banner", async ({ page }) => {
+  await routeBaseSession(page);
+  const current = makeSecurityDetail();
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: makePage([current], "exclude") });
+    }
+    return route.fulfill({ status: 500, json: { error: "internal_error" } });
+  });
+
+  await page.goto("/incidents");
+  const openDrawer = async () => {
+    await page.getByRole("button", { name: "Record incident", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+
+  await expectUntouchedClosesAtOnce(page, openDrawer);
+  await expectChangedAsksFirst(
+    page,
+    openDrawer,
+    (drawer) => drawer.getByRole("textbox", { name: /^Title/ }).fill("Unsaved incident draft"),
+    (drawer) => expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Unsaved incident draft"),
+    "Record incident",
+  );
+
+  // Server failure shows error Banner and preserves typed input.
+  const drawer = await openDrawer();
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Network outage");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Primary edge proxy unavailable.");
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Network outage");
+});
+
+test("record incident form drawer meets WCAG 2.2 AA accessibility across viewports", { tag: "@matrix" }, async ({ page }) => {
+  await routeBaseSession(page);
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: makePage([], "exclude") }),
+  );
+
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await expect(drawer).toBeVisible();
+
+  const scan = await scanAccessibility(page, (axe) =>
+    axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]),
+  );
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("edit incident keeps reporter and reported time required and preserves them on save", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeSecurityDetail({
+    reporterMemberId: "priya-shah",
+    reporter: priya,
+    reportedAt: "2026-12-05T10:15:00Z",
+  });
+  const putBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/201$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      putBodies.push(body);
+      const nextReporterId = typeof body.reporterMemberId === "string" ? body.reporterMemberId : current.reporterMemberId;
+      current = {
+        ...current,
+        title: String(body.title),
+        description: String(body.description),
+        reportedAt: typeof body.reportedAt === "string" ? body.reportedAt : current.reportedAt,
+        reporterMemberId: nextReporterId,
+        reporter: nextReporterId === "omar-haddad" ? omar : priya,
+      };
+      return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:05:00Z", settings, incident: current } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/incidents/201");
+  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+  await page.getByRole("menuitem", { name: "Edit incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Edit incident", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await expect(chosenPerson(drawer, "Reporter")).toHaveText("Priya Shah");
+
+  // Clearing Reporter refuses submission without sending PUT.
+  await drawer.getByRole("button", { name: "Clear selection" }).nth(1).click();
+  await expect(chosenPerson(drawer, "Reporter")).toHaveCount(0);
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  const reporterInput = drawer.getByRole("combobox", { name: /^Reporter/ });
+  await expect(reporterInput).toHaveAttribute("aria-invalid", "true");
+  expect(putBodies).toHaveLength(0);
+
+  // Restore Reporter to Priya Shah.
+  await reporterInput.fill("Priya");
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await expect(chosenPerson(drawer, "Reporter")).toHaveText("Priya Shah");
+
+  // Clearing Reported date and time refuses submission without sending PUT.
+  const reportedDate = drawer.getByLabel("Reported date (UTC)");
+  const reportedTime = drawer.getByLabel("Reported time (UTC)");
+  await reportedDate.fill("");
+  await reportedTime.fill("");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(reportedDate).toHaveAttribute("aria-invalid", "true");
+  expect(putBodies).toHaveLength(0);
+
+  // Restore Reported date and time, update Title, and save.
+  await reportedDate.fill("2026-12-05");
+  await reportedTime.fill("10:15");
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Updated build token incident");
+  await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
+
+  await expect(toast(page, "INC-0010 updated.")).toBeVisible();
+  expect(putBodies).toHaveLength(1);
+  expect(putBodies[0]).toMatchObject({
+    title: "Updated build token incident",
+    reportedAt: "2026-12-05T10:15:00Z",
+    reporterMemberId: "priya-shah",
+  });
+  await expect(page.getByRole("heading", { name: "Updated build token incident", level: 1 })).toBeVisible();
+});
+
+test("closing a past-deadline breach without authority notification recorded is not blocked for a missing delay reason", async ({ page }) => {
+  await routeBaseSession(page);
+  let current = makeBreachDetail({
+    clockState: "past_deadline",
+    isLate: true,
+    authorityNotifiedAt: null,
+    delayReason: null,
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Personal data exposed.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low risk after key rotation.",
+  });
+  const closeBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    closeBodies.push(body);
+    current = {
+      ...current,
+      state: "closed",
+      closedAt: "2026-12-06T12:30:00Z",
+      rootCause: String(body.rootCause),
+      correctiveActions: String(body.correctiveActions),
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/202");
+  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
+  await page.getByRole("menuitem", { name: "Close incident" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Overly permissive export bucket policy.");
+  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Restricted bucket ACL and rotated export keys.");
+  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0011 closed.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  expect(closeBodies).toHaveLength(1);
+  expect(closeBodies[0]).toMatchObject({
+    rootCause: "Overly permissive export bucket policy.",
+    correctiveActions: "Restricted bucket ACL and rotated export keys.",
+  });
+});
+
+test("incident settings drawer configures breach due-soon window and severity tiers and clears back to not set", async ({ page }) => {
+  await routeBaseSession(page);
+  let currentSettings: IncidentSettings = {
+    ...settings,
+    breachDueSoonHours: null,
+    severityTiers: settings.severityTiers.map((tier) => ({ ...tier })),
+  };
+  const savedPayloads: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        ...makePage([makeSecurityDetail()], "exclude"),
+        settings: currentSettings,
+      },
+    }),
+  );
+  await page.route(/\/api\/incidents\/settings$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      return route.fulfill({ json: { access: operator, settings: currentSettings } });
+    }
+    if (req.method() === "PUT") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      savedPayloads.push(body);
+      const tiers = body.severityTiers as Array<{
+        severity: IncidentSettings["severityTiers"][number]["severity"];
+        label: string;
+        criteria: string;
+        initialResponseSlaMinutes?: number | null;
+      }>;
+      currentSettings = {
+        ...currentSettings,
+        breachDueSoonHours: typeof body.breachDueSoonHours === "number" ? body.breachDueSoonHours : null,
+        severityTiers: currentSettings.severityTiers.map((existing) => {
+          const updated = tiers.find((tier) => tier.severity === existing.severity);
+          return updated
+            ? {
+              ...existing,
+              label: updated.label,
+              criteria: updated.criteria,
+              initialResponseSlaMinutes: updated.initialResponseSlaMinutes ?? null,
+            }
+            : existing;
+        }),
+      };
+      return route.fulfill({ json: { access: operator, settings: currentSettings } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/incidents");
+  await page.getByRole("button", { name: "More incident actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Incident settings", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Incident settings", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(/Not set/)).toBeVisible();
+
+  const dueSoonInput = drawer.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  for (const outOfRange of ["0", "72"]) {
+    await dueSoonInput.fill(outOfRange);
+    await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
+    await expect(dueSoonInput).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(savedPayloads).toHaveLength(0);
+
+  await dueSoonInput.fill("12");
+  await drawer.getByRole("textbox", { name: /^SEV-1 label/ }).fill("Critical / P1");
+  await drawer.getByRole("textbox", { name: /^SEV-1 criteria/ }).fill("Confirmed production outage or personal data exposure.");
+  await drawer.getByRole("spinbutton", { name: /^SEV-1 initial response time/ }).fill("30");
+  await drawer.getByRole("button", { name: "Save settings", exact: true }).click();
+
+  await expect(toast(page, "Incident settings saved.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({ breachDueSoonHours: 12 });
+  expect(savedPayloads[0]?.severityTiers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        severity: "critical",
+        label: "Critical / P1",
+        criteria: "Confirmed production outage or personal data exposure.",
+        initialResponseSlaMinutes: 30,
+      }),
+    ]),
+  );
+
+  // Reopen settings, clear the due-soon window, and verify null is persisted.
+  await page.getByRole("button", { name: "More incident actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Incident settings", exact: true }).click();
+  const drawer2 = page.getByRole("dialog", { name: "Incident settings", exact: true });
+  await expect(drawer2).toBeVisible();
+  const dueSoonInput2 = drawer2.getByRole("spinbutton", { name: /Due-soon reminder window/ });
+  await dueSoonInput2.fill("");
+  await drawer2.getByRole("button", { name: "Save settings", exact: true }).click();
+
+  await expect(toast(page, "Incident settings saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(2);
+  expect(savedPayloads[1]).toMatchObject({ breachDueSoonHours: null });
+});

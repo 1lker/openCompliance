@@ -392,6 +392,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/test-catalog\/custom-rules(?:\?|$)/, { rules: [], nextAfter: null, total: 0 }],
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
+    [/\/api\/incidents(?:\?|$)/, {
+      asOf: "2026-12-03T09:00:00Z", total: 0, nextBefore: null,
+      summary: {
+        totalIncidents: 0, openIncidents: 0, criticalOrHighOpen: 0, openBreaches: 0,
+        breachDecisionPending: 0, breachesPastDeadline: 0, breachesDueSoon: 0, exerciseCount: 0,
+      },
+      settings: { breachDueSoonHours: null, severityTiers: [], art33Checklist: [], art34Checklist: [] },
+      incidents: [],
+    }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
     [/\/api\/migrations(?:\?|$)/, {
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
