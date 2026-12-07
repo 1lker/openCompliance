@@ -855,7 +855,10 @@ fn upstream_auth_and_scope_errors_map_to_conflict_not_oc_401_or_403() {
     for (error, code) in [
         (SourceError::Authentication, "gitlab_token_refused"),
         (SourceError::ScopeDenied, "gitlab_scope_denied"),
-        (SourceError::ProjectUnreachable, "gitlab_project_unreachable"),
+        (
+            SourceError::ProjectUnreachable,
+            "gitlab_project_unreachable",
+        ),
         (SourceError::PlanUnavailable, "gitlab_plan_unavailable"),
     ] {
         let (status, body) = routes::map_source_error(error);
