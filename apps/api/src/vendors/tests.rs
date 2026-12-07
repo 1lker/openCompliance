@@ -434,6 +434,7 @@ async fn tier_answers_set_the_tier_and_next_review_date_by_the_documented_rule()
         ("none", "yes", "no", Tier::Medium),
         ("internal", "no", "no", Tier::Medium),
         ("personal", "no", "no", Tier::High),
+        ("special_category", "no", "no", Tier::High),
         ("none", "no", "yes", Tier::Medium),
     ];
     for (index, (shared, access, dependency, tier)) in cases.into_iter().enumerate() {

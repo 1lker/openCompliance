@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { connectorMarks, frameworkMarks, type MarkKind } from "../../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, vendorMarks, type MarkKind } from "../../src/ui/marks/manifest";
 
 export type Appearance = "light" | "dark" | "system";
 export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
@@ -19,7 +19,10 @@ const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
  * an owner's file added or withdrawn there changes no spec.
  */
 export function manifestForm(kind: MarkKind, id: string): MarkFormName {
-  const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> = kind === "framework" ? frameworkMarks : connectorMarks;
+  const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> =
+    kind === "framework" ? frameworkMarks
+      : kind === "connector" ? connectorMarks
+        : vendorMarks;
   return Object.hasOwn(decisions, id) ? decisions[id]!.decision : "fallback";
 }
 
