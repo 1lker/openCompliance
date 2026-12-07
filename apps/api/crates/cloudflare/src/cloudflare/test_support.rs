@@ -97,6 +97,30 @@ pub fn envelope(result: Value) -> Value {
     })
 }
 
+/// Paginated envelope without `total_pages`, matching Cloudflare's documented `result_info`
+/// schema for `/accounts/{account_id}/members`, `/iam/user_groups`, and group `/members`
+/// (`https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/`,
+/// `https://developers.cloudflare.com/api/resources/iam/subresources/user_groups/methods/list/`).
+pub fn paged_envelope_without_total_pages(
+    result: Vec<Value>,
+    page: u32,
+    per_page: u32,
+    total_count: u64,
+) -> Value {
+    json!({
+        "success": true,
+        "errors": [],
+        "messages": [],
+        "result": result,
+        "result_info": {
+            "page": page,
+            "per_page": per_page,
+            "count": result.len(),
+            "total_count": total_count
+        }
+    })
+}
+
 pub fn paged_envelope(
     result: Vec<Value>,
     page: u32,
@@ -160,11 +184,18 @@ pub fn zone_json(id: &str, name: &str, legacy_plan: &str, plan_name: &str, pause
     })
 }
 
+// Matches Cloudflare's documented `/zones/{zone_id}/entitlements` 200 payload with numeric
+// `int64` `feature.id` and empty `deleted_date`
+// (`https://developers.cloudflare.com/api/resources/zones/subresources/entitlements/methods/list/`).
 pub fn waf_entitlement(allocated: bool) -> Value {
     json!({
-        "id": "ent-waf-managed",
+        "id": "waf.managed_rulesets",
+        "created_date": "2021-09-17T20:39:02.000000",
+        "deleted_date": "",
+        "edited_date": "2021-09-17T20:39:11.000000",
         "feature": {
-            "id": "waf_managed_rulesets",
+            "feature_set": "waf",
+            "id": 42,
             "key": "waf.managed_rulesets",
             "name": "WAF Managed Rulesets"
         },
@@ -184,7 +215,12 @@ pub fn setting_json(id: &str, value: &str) -> Value {
     }))
 }
 
-pub fn waf_ruleset_json(ruleset_id: &str, enabled: bool, override_action: Option<&str>) -> Value {
+pub fn waf_ruleset_json_with_expression(
+    ruleset_id: &str,
+    enabled: bool,
+    override_action: Option<&str>,
+    expression: &str,
+) -> Value {
     let mut action_params = json!({ "id": ruleset_id });
     if let Some(action) = override_action {
         action_params["overrides"] = json!({ "action": action });
@@ -199,11 +235,15 @@ pub fn waf_ruleset_json(ruleset_id: &str, enabled: bool, override_action: Option
                 "id": "rule-managed-1",
                 "action": "execute",
                 "enabled": enabled,
-                "expression": "true",
+                "expression": expression,
                 "action_parameters": action_params
             }
         ]
     }))
+}
+
+pub fn waf_ruleset_json(ruleset_id: &str, enabled: bool, override_action: Option<&str>) -> Value {
+    waf_ruleset_json_with_expression(ruleset_id, enabled, override_action, "true")
 }
 
 pub fn audit_event_json(hours_ago: i64, context: &str) -> Value {
@@ -337,7 +377,7 @@ impl FakeCloudflare {
         );
         self.set(
             &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
-            vec![Page::ok(paged_envelope(
+            vec![Page::ok(paged_envelope_without_total_pages(
                 vec![
                     member_json(
                         MEMBER_ANA,
@@ -364,13 +404,12 @@ impl FakeCloudflare {
                 1,
                 50,
                 3,
-                1,
             ))],
         );
         // Ben inherits Super Administrator through an IAM User Group.
         self.set(
             &format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=1&per_page=500"),
-            vec![Page::ok(paged_envelope(
+            vec![Page::ok(paged_envelope_without_total_pages(
                 vec![json!({
                     "id": GROUP_ADMINS,
                     "name": "Platform Super Admins",
@@ -387,14 +426,13 @@ impl FakeCloudflare {
                 1,
                 500,
                 1,
-                1,
             ))],
         );
         self.set(
             &format!(
                 "/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups/{GROUP_ADMINS}/members?page=1&per_page=500"
             ),
-            vec![Page::ok(paged_envelope(
+            vec![Page::ok(paged_envelope_without_total_pages(
                 vec![json!({
                     "id": MEMBER_BEN,
                     "email": "ben@northwind.example",
@@ -402,7 +440,6 @@ impl FakeCloudflare {
                 })],
                 1,
                 500,
-                1,
                 1,
             ))],
         );

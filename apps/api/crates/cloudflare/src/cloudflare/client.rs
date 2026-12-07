@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
 
@@ -58,6 +58,20 @@ pub struct Listing<T> {
     pub error: Option<SourceError>,
 }
 
+/// Deserializes an optional Cloudflare Client API v4 field where both an omitted key (via
+/// `#[serde(default)]`) and an explicit JSON `null` resolve to `T::default()`. Cloudflare's Go
+/// backend can serialize nil slices and optional strings as explicit `null`
+/// (`https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/`,
+/// `https://developers.cloudflare.com/api/resources/iam/subresources/user_groups/methods/list/`,
+/// `https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/methods/get/`).
+fn null_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Deserialize)]
 struct ApiErrorItem {
     #[serde(default)]
@@ -68,14 +82,14 @@ struct ApiErrorItem {
 
 #[derive(Deserialize)]
 struct ErrorEnvelope {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     errors: Vec<ApiErrorItem>,
 }
 
 #[derive(Deserialize)]
 struct SuccessProbe {
     success: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     errors: Vec<ApiErrorItem>,
 }
 
@@ -87,9 +101,12 @@ struct ResultInfo {
     total_pages: Option<u32>,
 }
 
+/// Cloudflare Client API v4 success envelope (`https://developers.cloudflare.com/api/`).
+/// `result` is required on `success: true` responses so a missing or `null` wrapper is always
+/// rejected as `SourceError::InvalidResponse` instead of silently defaulting to an empty list.
 #[derive(Deserialize)]
 struct Envelope<T> {
-    result: Option<T>,
+    result: T,
     #[serde(default)]
     result_info: Option<ResultInfo>,
 }
@@ -150,18 +167,63 @@ pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     Some((at - now).to_std().unwrap_or(Duration::ZERO))
 }
 
-/// Parses the reset duration `t=<seconds>` from Cloudflare's `Ratelimit` header, e.g. `r=0, t=5`.
-fn ratelimit_reset(value: &str) -> Option<Duration> {
-    for part in value.split([',', ';']) {
-        let part = part.trim();
-        if let Some(rest) = part.strip_prefix("t=") {
-            let digits = rest.trim();
-            if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return digits.parse::<u64>().ok().map(Duration::from_secs);
+fn split_comma_outside_quotes(value: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut start = 0usize;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (index, ch) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_quotes => escaped = true,
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                items.push(&value[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&value[start..]);
+    items
+}
+
+/// Parses the reset duration `t=<seconds>` from Cloudflare's `Ratelimit` header
+/// (`https://developers.cloudflare.com/fundamentals/api/reference/limits/`), a comma-separated
+/// list of structured-field items such as `"default";r=50;t=30, "burst";r=0;t=120`.
+/// Selects the maximum `t=` among exhausted (`r=0`) items, falling back to the maximum `t=` across
+/// all items when none reports `r=0`.
+pub(crate) fn ratelimit_reset(value: &str) -> Option<Duration> {
+    let mut exhausted_max: Option<u64> = None;
+    let mut overall_max: Option<u64> = None;
+    for item in split_comma_outside_quotes(value) {
+        let mut remaining: Option<u64> = None;
+        let mut reset: Option<u64> = None;
+        for part in item.split(';') {
+            let part = part.trim();
+            if let Some(rest) = part.strip_prefix("r=").or_else(|| part.strip_prefix("R=")) {
+                let digits = rest.trim();
+                if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                    remaining = digits.parse::<u64>().ok();
+                }
+            } else if let Some(rest) = part.strip_prefix("t=").or_else(|| part.strip_prefix("T=")) {
+                let digits = rest.trim();
+                if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                    reset = digits.parse::<u64>().ok();
+                }
+            }
+        }
+        if let Some(secs) = reset {
+            overall_max = Some(overall_max.map_or(secs, |cur| cur.max(secs)));
+            if remaining == Some(0) {
+                exhausted_max = Some(exhausted_max.map_or(secs, |cur| cur.max(secs)));
             }
         }
     }
-    None
+    exhausted_max.or(overall_max).map(Duration::from_secs)
 }
 
 fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
@@ -201,18 +263,19 @@ struct RawAccountSettings {
     enforce_twofactor: Option<bool>,
 }
 
+// https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/
 #[derive(Deserialize)]
 struct RawMember {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     status: String,
     #[serde(default)]
     email: Option<String>,
     #[serde(default)]
     user: Option<RawMemberUser>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     roles: Vec<RawMemberRole>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     policies: Vec<RawPolicy>,
 }
 
@@ -228,36 +291,37 @@ struct RawMemberUser {
 
 #[derive(Deserialize)]
 struct RawMemberRole {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     name: String,
 }
 
 #[derive(Deserialize)]
 struct RawPolicy {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     id: String,
     #[serde(default)]
     access: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     permission_groups: Vec<RawPermissionGroup>,
 }
 
 #[derive(Deserialize)]
 struct RawPermissionGroup {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     name: String,
 }
 
+// https://developers.cloudflare.com/api/resources/iam/subresources/user_groups/methods/list/
 #[derive(Deserialize)]
 struct RawUserGroup {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     policies: Vec<RawPolicy>,
 }
 
@@ -290,13 +354,14 @@ struct RawAuditActor {
     context: Option<String>,
 }
 
+// https://developers.cloudflare.com/api/resources/zones/methods/list/
 #[derive(Deserialize)]
 struct RawZone {
     id: String,
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     paused: bool,
     #[serde(default, rename = "type")]
     zone_type: Option<String>,
@@ -314,10 +379,15 @@ struct RawZonePlan {
     name: Option<String>,
 }
 
+// https://developers.cloudflare.com/api/resources/zones/subresources/entitlements/methods/list/
+// `feature.id` is an `int64` number and `deleted_date` is an ISO 8601 timestamp when deleted or
+// empty string when active.
 #[derive(Deserialize)]
 struct RawZoneEntitlement {
     #[serde(default)]
     id: Option<String>,
+    #[serde(default)]
+    deleted_date: Option<String>,
     #[serde(default)]
     feature: Option<RawEntitlementFeature>,
     #[serde(default)]
@@ -327,7 +397,7 @@ struct RawZoneEntitlement {
 #[derive(Deserialize)]
 struct RawEntitlementFeature {
     #[serde(default)]
-    id: Option<String>,
+    id: Option<i64>,
     #[serde(default)]
     key: Option<String>,
     #[serde(default)]
@@ -350,23 +420,24 @@ struct RawZoneSetting {
     modified_on: Option<DateTime<Utc>>,
 }
 
+// https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/methods/get/
 #[derive(Deserialize)]
 struct RawWafRuleset {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     id: String,
     #[serde(default)]
     version: Option<String>,
     #[serde(default)]
     last_updated: Option<DateTime<Utc>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     rules: Vec<RawWafRule>,
 }
 
 #[derive(Deserialize)]
 struct RawWafRule {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_or_default")]
     action: String,
     #[serde(default)]
     enabled: Option<bool>,
@@ -560,11 +631,14 @@ impl Cloudflare {
                         .and_then(|value| value.to_str().ok())
                         .and_then(|value| retry_after(value, Utc::now()))
                         .or_else(|| {
-                            response
+                            let joined = response
                                 .headers()
-                                .get("ratelimit")
-                                .and_then(|value| value.to_str().ok())
-                                .and_then(ratelimit_reset)
+                                .get_all("ratelimit")
+                                .iter()
+                                .filter_map(|value| value.to_str().ok())
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            ratelimit_reset(&joined)
                         })
                         .ok_or(SourceError::RateLimited)?;
                     if retries > BACKOFF_DOUBLINGS {
@@ -595,7 +669,7 @@ impl Cloudflare {
         match self.fetch(url, token, deadline).await? {
             FetchOutcome::Ok(bytes) => {
                 let envelope = decode_envelope::<T>(&bytes)?;
-                envelope.result.ok_or(SourceError::InvalidResponse)
+                Ok(envelope.result)
             }
             FetchOutcome::NotFound(bytes) => {
                 let errors = decode_errors(&bytes);
@@ -644,14 +718,15 @@ impl Cloudflare {
             let error = match self.fetch(url, token, deadline).await {
                 Ok(FetchOutcome::Ok(bytes)) => match decode_envelope::<Vec<T>>(&bytes) {
                     Ok(envelope) => {
-                        let Some(page_items) = envelope.result else {
-                            return Listing {
-                                items,
-                                error: Some(SourceError::InvalidResponse),
-                            };
-                        };
+                        let page_items = envelope.result;
                         let page_empty = page_items.is_empty();
                         items.extend(page_items);
+                        // `/zones` returns `total_pages` + `total_count`; `/members`,
+                        // `/iam/user_groups`, and `/iam/user_groups/{id}/members` return
+                        // `result_info: { count, page, per_page, total_count }` without
+                        // `total_pages`
+                        // (`https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/`,
+                        // `https://developers.cloudflare.com/api/resources/iam/subresources/user_groups/methods/list/`).
                         let done = match envelope.result_info {
                             Some(ResultInfo {
                                 total_pages: Some(total_pages),
@@ -857,18 +932,19 @@ impl Cloudflare {
         token: &Token,
         deadline: Instant,
     ) -> Result<AuditLogsSummary, SourceError> {
+        // https://developers.cloudflare.com/api/resources/accounts/subresources/logs/subresources/audit/methods/list/
+        // Explicitly request `direction=desc` so bounded sampling (`limit=100`) captures the
+        // newest audit events in the window.
         let mut url = self.url(&["accounts", account_id, "logs", "audit"])?;
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("since", &since.to_rfc3339_opts(SecondsFormat::Secs, true));
             pairs.append_pair("before", &before.to_rfc3339_opts(SecondsFormat::Secs, true));
+            pairs.append_pair("direction", "desc");
             pairs.append_pair("limit", AUDIT_LOGS_LIMIT);
         }
         let entries = match self.fetch(url, token, deadline).await? {
-            FetchOutcome::Ok(bytes) => {
-                let envelope = decode_envelope::<Vec<RawAuditLog>>(&bytes)?;
-                envelope.result.unwrap_or_default()
-            }
+            FetchOutcome::Ok(bytes) => decode_envelope::<Vec<RawAuditLog>>(&bytes)?.result,
             FetchOutcome::NotFound(bytes) => {
                 let errors = decode_errors(&bytes);
                 return Err(if is_plan_gate_error(&errors) {
@@ -952,8 +1028,16 @@ impl Cloudflare {
     ) -> Result<Vec<ZoneEntitlement>, SourceError> {
         let url = self.url(&["zones", zone_id, "entitlements"])?;
         let raw: Vec<RawZoneEntitlement> = self.fetch_json(url, token, deadline).await?;
+        // https://developers.cloudflare.com/api/resources/zones/subresources/entitlements/methods/list/
+        // Ignore deleted entitlements (`deleted_date` is non-empty when deleted, `""` when active).
         Ok(raw
             .into_iter()
+            .filter(|entry| {
+                entry
+                    .deleted_date
+                    .as_deref()
+                    .is_none_or(|date| date.trim().is_empty())
+            })
             .map(|entry| {
                 let (feature_id, feature_key, feature_name) = match entry.feature {
                     Some(feature) => (feature.id, feature.key, feature.name),
@@ -1011,8 +1095,7 @@ impl Cloudflare {
         match self.fetch(url, token, deadline).await? {
             FetchOutcome::Ok(bytes) => {
                 let envelope = decode_envelope::<RawWafRuleset>(&bytes)?;
-                let ruleset = envelope.result.ok_or(SourceError::InvalidResponse)?;
-                Ok(Some(convert_waf_ruleset(ruleset)))
+                Ok(Some(convert_waf_ruleset(envelope.result)))
             }
             FetchOutcome::NotFound(bytes) => {
                 let errors = decode_errors(&bytes);

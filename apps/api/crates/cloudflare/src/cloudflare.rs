@@ -246,9 +246,9 @@ pub async fn observe(
     let started_at = Utc::now();
     let lookback_days = settings
         .require_events_in_days()
+        .filter(|&days| days > 0)
         .map(i64::from)
-        .unwrap_or(DEFAULT_AUDIT_LOOKBACK_DAYS)
-        .max(1);
+        .unwrap_or(DEFAULT_AUDIT_LOOKBACK_DAYS);
     let audit_window_before = started_at;
     let audit_window_since = started_at - chrono::Duration::days(lookback_days);
 
@@ -324,7 +324,7 @@ pub async fn observe(
                     inputs.user_groups = groups.items;
                     inputs.user_groups_error = groups.error;
 
-                    for group in &inputs.user_groups {
+                    for group in rules::unique_user_groups(&inputs.user_groups) {
                         if rules::group_grants_admin(group) {
                             let listing = config
                                 .cloudflare
@@ -360,7 +360,6 @@ pub async fn observe(
                         .await;
                     inputs.zones_error = zones.error;
 
-                    let mut any_entitled_zone = false;
                     for zone in zones.items {
                         if !zone.in_scope() {
                             inputs.zones.push(ZoneObservation {
@@ -426,7 +425,6 @@ pub async fn observe(
                             waf_error: None,
                         };
                         if rules::zone_waf_entitlement(&obs) == WafEntitlement::Entitled {
-                            any_entitled_zone = true;
                             obs.waf_checked = true;
                             match config
                                 .cloudflare
@@ -440,7 +438,14 @@ pub async fn observe(
                         inputs.zones.push(obs);
                     }
 
-                    if inputs.is_enterprise() && any_entitled_zone {
+                    // https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/
+                    // https://developers.cloudflare.com/api/resources/accounts/methods/get/
+                    // Account-level WAF rulesets apply only to Enterprise-plan zones (which can
+                    // live inside `standard` accounts via `enterprise_zone_quota` as well as
+                    // `enterprise` accounts). Query the optional account entrypoint only when at
+                    // least one Enterprise-plan zone lacks an enforcing zone-level paid WAF
+                    // ruleset.
+                    if inputs.needs_account_waf_fallback() {
                         inputs.account_waf_checked = true;
                         match config
                             .cloudflare

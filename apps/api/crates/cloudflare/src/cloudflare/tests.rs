@@ -11,20 +11,22 @@ use serde_json::{Value, json};
 
 use super::{
     Config, Failure,
-    client::{Cloudflare, Token, retry_after},
+    client::{Cloudflare, Token, ratelimit_reset, retry_after},
     observe,
     rules::{
         self, ACCOUNT_2FA_ENFORCED, ACCOUNT_SETTINGS_READ, ACCOUNT_WAF_READ, ADMINS_2FA,
         ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS, AUDIT_LOGS_ACTIVE, CLOUDFLARE_MANAGED_RULESET_ID,
-        CLOUDFLARE_OWASP_RULESET_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES, LEAVER_GRACE_DAYS,
-        LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome, PARAMETERS, REQUIRE_EVENTS_IN_DAYS, RULES,
-        Receipt, RuleSettings, SSL_MODE_FULL_STRICT, SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE,
-        SourceError, WAF_MANAGED_RULES_ENABLED, ZONE_READ, ZONE_SETTINGS_READ, ZONE_WAF_READ,
+        CLOUDFLARE_OWASP_RULESET_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES, GroupMembersListing,
+        LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome, PARAMETERS,
+        REQUIRE_EVENTS_IN_DAYS, RULES, Receipt, RuleSettings, SSL_MODE_FULL_STRICT,
+        SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE, SourceError, WAF_MANAGED_RULES_ENABLED,
+        ZONE_READ, ZONE_SETTINGS_READ, ZONE_WAF_READ,
     },
     test_support::{
-        ACCOUNT_ID, FakeCloudflare, MEMBER_ANA, MEMBER_BEN, Page, TOKEN, ZONE_FREE_ID,
-        ZONE_PROD_ID, audit_event_json, configured_settings, envelope, member_json, paged_envelope,
-        setting_json, token_file, waf_entitlement, waf_ruleset_json, zone_json,
+        ACCOUNT_ID, FakeCloudflare, GROUP_ADMINS, MEMBER_ANA, MEMBER_BEN, MEMBER_CORA, Page, TOKEN,
+        ZONE_FREE_ID, ZONE_PROD_ID, audit_event_json, configured_settings, envelope, member_json,
+        paged_envelope, paged_envelope_without_total_pages, setting_json, token_file,
+        waf_entitlement, waf_ruleset_json, waf_ruleset_json_with_expression, zone_json,
     },
     valid_account_id,
 };
@@ -796,7 +798,7 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
     );
     verify_all_portable(&collected.receipt.inputs);
 
-    // 5. Enterprise account with account-level managed WAF passes when zone entrypoint is 404,
+    // 5. Enterprise-plan zone with account-level managed WAF passes when zone entrypoint is 404,
     //    and reports missing Account WAF Read on HTTP 403.
     let fake = FakeCloudflare::start().await;
     fake.set(
@@ -807,6 +809,22 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "type": "enterprise",
             "settings": { "enforce_twofactor": true }
         })))],
+    );
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![zone_json(
+                ZONE_PROD_ID,
+                "northwind.example",
+                "enterprise",
+                "Enterprise Website",
+                false,
+            )],
+            1,
+            50,
+            1,
+            1,
+        ))],
     );
     fake.set(
         &format!(
@@ -822,10 +840,11 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
         &format!(
             "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
         ),
-        vec![Page::ok(waf_ruleset_json(
+        vec![Page::ok(waf_ruleset_json_with_expression(
             CLOUDFLARE_MANAGED_RULESET_ID,
             true,
             None,
+            "cf.zone.plan eq \"ENT\"",
         ))],
     );
     let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
@@ -1158,4 +1177,1253 @@ async fn large_zone_account_exports_within_portable_size_limit() {
         Outcome::Passed
     );
     verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitlements() {
+    // 1. Documented Cloudflare `/zones/{zone_id}/entitlements` 200 payload shape with numeric
+    //    `int64` `feature.id` values and mixed allocation types (`max_count`, `bool`,
+    //    `enum_number`).
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
+        vec![Page::ok(envelope(json!([
+            {
+                "allocation": { "type": "max_count", "value": 3 },
+                "created_date": "2021-09-17T20:33:36.000000",
+                "deleted_date": "",
+                "edited_date": "2021-09-17T20:34:01.000000",
+                "feature": {
+                    "feature_set": "page_rules",
+                    "id": 1,
+                    "key": "page_rules",
+                    "name": "Page Rules"
+                },
+                "id": "page_rules"
+            },
+            {
+                "allocation": { "type": "bool", "value": true },
+                "created_date": "2021-09-17T20:39:02.000000",
+                "deleted_date": "",
+                "edited_date": "2021-09-17T20:39:11.000000",
+                "feature": {
+                    "feature_set": "argo",
+                    "id": 38,
+                    "key": "argo.allow_tiered_caching",
+                    "name": "Argo Tiered Cache"
+                },
+                "id": "argo.allow_tiered_caching"
+            },
+            {
+                "allocation": { "type": "enum_number", "value": [10, 60, 600, 3600] },
+                "created_date": "2021-09-17T20:47:36.000000",
+                "deleted_date": "",
+                "edited_date": "2021-09-17T20:47:43.000000",
+                "feature": {
+                    "feature_set": "rate_limiting",
+                    "id": 32,
+                    "key": "rate_limiting.sampling_period_secs",
+                    "name": "rate_limiting.sampling_period_secs"
+                },
+                "id": "rate_limiting.sampling_period_secs"
+            },
+            {
+                "allocation": { "type": "bool", "value": true },
+                "created_date": "2021-09-17T20:50:00.000000",
+                "deleted_date": "",
+                "edited_date": "2021-09-17T20:50:00.000000",
+                "feature": {
+                    "feature_set": "waf",
+                    "id": 99,
+                    "key": "waf.managed_rulesets",
+                    "name": "WAF Managed Rulesets"
+                },
+                "id": "waf.managed_rulesets"
+            }
+        ])))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.cloudflare_complete());
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    let zone_obs = &collected.receipt.inputs.zones[0];
+    assert_eq!(zone_obs.entitlements_error, None);
+    let feature_ids: Vec<Option<i64>> = zone_obs
+        .entitlements
+        .iter()
+        .map(|entry| entry.feature_id)
+        .collect();
+    assert_eq!(feature_ids, vec![Some(1), Some(38), Some(32), Some(99)]);
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Deleted paid-WAF entitlement (`deleted_date` non-empty) on a Free zone must be ignored so
+    //    the zone stays `OutOfLicence` rather than falsely becoming `Entitled` and failing.
+    let fake = FakeCloudflare::start().await;
+    fake.seed_free_zone();
+    fake.set(
+        &format!("/client/v4/zones/{ZONE_FREE_ID}/entitlements"),
+        vec![Page::ok(envelope(json!([
+            {
+                "allocation": { "type": "bool", "value": true },
+                "created_date": "2021-09-17T20:50:00.000000",
+                "deleted_date": "2025-01-15T10:00:00.000000",
+                "edited_date": "2025-01-15T10:00:00.000000",
+                "feature": {
+                    "feature_set": "waf",
+                    "id": 99,
+                    "key": "waf.managed_rulesets",
+                    "name": "WAF Managed Rulesets"
+                },
+                "id": "waf.managed_rulesets"
+            }
+        ])))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.zones[0].entitlements.is_empty());
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::InsufficientEvidence
+    );
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert_eq!(
+        waf_check.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expressions() {
+    let seed_zone_tls = |fake: &FakeCloudflare, zone_id: &str| {
+        fake.set(
+            &format!("/client/v4/zones/{zone_id}/entitlements"),
+            vec![Page::ok(envelope(json!([waf_entitlement(true)])))],
+        );
+        fake.set(
+            &format!("/client/v4/zones/{zone_id}/settings/ssl"),
+            vec![Page::ok(setting_json("ssl", "strict"))],
+        );
+        fake.set(
+            &format!("/client/v4/zones/{zone_id}/settings/always_use_https"),
+            vec![Page::ok(setting_json("always_use_https", "on"))],
+        );
+        fake.set(
+            &format!("/client/v4/zones/{zone_id}/settings/min_tls_version"),
+            vec![Page::ok(setting_json("min_tls_version", "1.2"))],
+        );
+    };
+
+    // 1. Mixed Enterprise + Pro zones on an Enterprise account: account-level WAF covers ONLY
+    //    the Enterprise zone; the Pro zone lacking zone-level WAF must fail (never false pass).
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+        vec![Page::ok(envelope(json!({
+            "id": ACCOUNT_ID,
+            "name": "Northwind Ent",
+            "type": "enterprise",
+            "settings": { "enforce_twofactor": true }
+        })))],
+    );
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![
+                zone_json(
+                    "zone-ent",
+                    "ent.northwind.example",
+                    "enterprise",
+                    "Enterprise Website",
+                    false,
+                ),
+                zone_json(
+                    "zone-pro",
+                    "shop.northwind.example",
+                    "pro",
+                    "Pro Website",
+                    false,
+                ),
+            ],
+            1,
+            50,
+            2,
+            1,
+        ))],
+    );
+    seed_zone_tls(&fake, "zone-ent");
+    seed_zone_tls(&fake, "zone-pro");
+    fake.set(
+        "/client/v4/zones/zone-ent/rulesets/phases/http_request_firewall_managed/entrypoint",
+        vec![Page::cf_error(
+            StatusCode::NOT_FOUND,
+            10003,
+            "could not find entrypoint ruleset",
+        )],
+    );
+    fake.set(
+        "/client/v4/zones/zone-pro/rulesets/phases/http_request_firewall_managed/entrypoint",
+        vec![Page::cf_error(
+            StatusCode::NOT_FOUND,
+            10003,
+            "could not find entrypoint ruleset",
+        )],
+    );
+    fake.set(
+        &format!(
+            "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Non-Enterprise zone HTTP 403 on `Zone WAF Read` must NEVER be masked by an account-level
+    //    WAF ruleset: must report `InsufficientEvidence` naming `Zone WAF Read`.
+    fake.set(
+        "/client/v4/zones/zone-pro/rulesets/phases/http_request_firewall_managed/entrypoint",
+        vec![Page::cf_error(
+            StatusCode::FORBIDDEN,
+            9109,
+            "Unauthorized to access requested resource",
+        )],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::InsufficientEvidence
+    );
+    assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_WAF_READ, Some(false))));
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert_eq!(
+        waf_check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        waf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(ZONE_WAF_READ))
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. A `"standard"` account holding an Enterprise-plan zone (`enterprise_zone_quota`) covered
+    //    at account level must query `account_waf_entrypoint` and pass.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+        vec![Page::ok(envelope(json!({
+            "id": ACCOUNT_ID,
+            "name": "Northwind Standard With Ent Zone",
+            "type": "standard",
+            "legacy_flags": {
+                "enterprise_zone_quota": { "available": 1, "current": 1, "maximum": 2 }
+            },
+            "settings": { "enforce_twofactor": true }
+        })))],
+    );
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![zone_json(
+                "zone-ent",
+                "prod.northwind.example",
+                "enterprise",
+                "Enterprise Website",
+                false,
+            )],
+            1,
+            50,
+            1,
+            1,
+        ))],
+    );
+    seed_zone_tls(&fake, "zone-ent");
+    fake.set(
+        "/client/v4/zones/zone-ent/rulesets/phases/http_request_firewall_managed/entrypoint",
+        vec![Page::cf_error(
+            StatusCode::NOT_FOUND,
+            10003,
+            "could not find entrypoint ruleset",
+        )],
+    );
+    fake.set(
+        &format!(
+            "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.cloudflare_complete());
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 4. Account-level execute rule scoped only to `staging.northwind.example` leaves
+    //    `prod.northwind.example` uncovered -> must fail, not falsely pass.
+    fake.set(
+        &format!(
+            "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.name eq \"staging.northwind.example\" and cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 5. Account-level execute rule using `cf.zone.name in {...}` covering `prod.northwind.example`
+    //    passes cleanly.
+    fake.set(
+        &format!(
+            "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "(cf.zone.name in {\"staging.northwind.example\" \"prod.northwind.example\"}) and cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 6. Account-level execute rule with a partial/unprovable expression (e.g., URI path or
+    //    `http.host` predicate) returns `InsufficientEvidence` rather than falsely passing.
+    fake.set(
+        &format!(
+            "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "(http.request.uri.path starts_with \"/admin\") and cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::InsufficientEvidence
+    );
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert_eq!(
+        waf_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn enterprise_per_zone_waf_skips_account_waf_fallback_and_stays_verified_on_403() {
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+        vec![Page::ok(envelope(json!({
+            "id": ACCOUNT_ID,
+            "name": "Northwind Ent",
+            "type": "enterprise",
+            "settings": { "enforce_twofactor": true }
+        })))],
+    );
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![zone_json(
+                ZONE_PROD_ID,
+                "northwind.example",
+                "enterprise",
+                "Enterprise Website",
+                false,
+            )],
+            1,
+            50,
+            1,
+            1,
+        ))],
+    );
+    let account_waf_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+    fake.set(
+        &account_waf_path,
+        vec![Page::cf_error(
+            StatusCode::FORBIDDEN,
+            10000,
+            "Authentication error",
+        )],
+    );
+
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(fake.hits(&account_waf_path), 0);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.cloudflare_complete());
+    for rule in RULES {
+        assert_eq!(
+            collected.receipt.outcomes.get(rule.id),
+            Some(&Outcome::Passed),
+            "{}",
+            rule.id
+        );
+    }
+    verify_all_portable(&collected.receipt.inputs);
+
+    // Even if a stored receipt carries an unneeded optional account WAF 403 error while every
+    // Enterprise zone already enforces zone-level WAF, `api_errors` and `cloudflare_complete`
+    // ignore it.
+    let mut replay_inputs = collected.receipt.inputs.clone();
+    replay_inputs.account_waf_checked = true;
+    replay_inputs.account_waf_error = Some(SourceError::PermissionDenied);
+    assert!(replay_inputs.api_errors().is_empty());
+    assert!(replay_inputs.cloudflare_complete());
+    assert_eq!(
+        rules::assess(&replay_inputs)[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_members() {
+    let today = Utc::now().date_naive();
+    let settings = configured_settings();
+
+    // 1. Active member lacking a non-empty email prevents an unmatched leaver from passing:
+    //    settles to `InsufficientEvidence` (`SourceUnavailable`) with an evidence-gap observation.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![
+                member_json(
+                    MEMBER_ANA,
+                    "ana@northwind.example",
+                    "accepted",
+                    Some(true),
+                    &["Super Administrator - All Privileges"],
+                ),
+                json!({
+                    "id": "mem-no-email",
+                    "status": "accepted",
+                    "email": null,
+                    "user": {
+                        "id": "usr-no-email",
+                        "email": "   ",
+                        "two_factor_authentication_enabled": true
+                    },
+                    "roles": [],
+                    "policies": []
+                }),
+            ],
+            1,
+            50,
+            2,
+        ))],
+    );
+    let cleo_roster = sample_roster(
+        vec![person(
+            "p-cleo",
+            Status::Leaver,
+            Some(today - Duration::days(10)),
+            Some("cleo@northwind.example"),
+        )],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&cleo_roster)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::InsufficientEvidence
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "evidence-gap-members-without-email"
+                && obs.detail.contains("mem-no-email"))
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Confirmed matched leaver failure stays `Failed` even when another member lacks an email.
+    let both_roster = sample_roster(
+        vec![
+            person(
+                "p-cleo",
+                Status::Leaver,
+                Some(today - Duration::days(10)),
+                Some("cleo@northwind.example"),
+            ),
+            person(
+                "p-ana",
+                Status::Leaver,
+                Some(today - Duration::days(5)),
+                Some("ana@northwind.example"),
+            ),
+        ],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&both_roster)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::Failed
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "evidence-gap-members-without-email")
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. Single HR leaver matching multiple active/pending Cloudflare records (e.g. accepted +
+    //    pending) must fail once past grace rather than being marked `Ambiguous`.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![
+                member_json(
+                    MEMBER_ANA,
+                    "ana@northwind.example",
+                    "accepted",
+                    Some(true),
+                    &["Super Administrator - All Privileges"],
+                ),
+                member_json(
+                    "mem-ben-accepted",
+                    "ben@northwind.example",
+                    "accepted",
+                    Some(true),
+                    &["Administrator Read Only"],
+                ),
+                member_json(
+                    "mem-ben-pending",
+                    "BEN@northwind.example",
+                    "pending",
+                    Some(false),
+                    &["Administrator Read Only"],
+                ),
+            ],
+            1,
+            50,
+            3,
+        ))],
+    );
+    let ben_roster = sample_roster(
+        vec![person(
+            "p-ben",
+            Status::Leaver,
+            Some(today - Duration::days(5)),
+            Some("ben@northwind.example"),
+        )],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&ben_roster)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::Failed
+    );
+    let check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == LEAVERS_REMOVED.id)
+        .unwrap();
+    assert!(check.observations().iter().any(|obs| {
+        obs.source.contains("mem-ben-accepted") && obs.source.contains("mem-ben-pending")
+    }));
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 4. HR-side collision (two HR roster people sharing one email) remains `Ambiguous` ->
+    //    `InsufficientEvidence`.
+    let hr_collision_roster = sample_roster(
+        vec![
+            person(
+                "p-ben-1",
+                Status::Leaver,
+                Some(today - Duration::days(5)),
+                Some("ben@northwind.example"),
+            ),
+            person(
+                "p-ben-2",
+                Status::Active,
+                None,
+                Some("BEN@northwind.example"),
+            ),
+        ],
+        true,
+    );
+    let collected = collect_with(&fake, &settings, Some(&hr_collision_roster)).await;
+    assert_eq!(
+        collected.receipt.outcomes[LEAVERS_REMOVED.id],
+        Outcome::InsufficientEvidence
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrapper() {
+    // 1. Explicit JSON `null` for optional arrays and strings (`errors`, `roles`, `policies`,
+    //    `permission_groups`, `rules`, `status`, `id`, `name`) decodes cleanly to empty defaults.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(json!({
+            "success": true,
+            "errors": null,
+            "messages": null,
+            "result": [
+                {
+                    "id": MEMBER_ANA,
+                    "status": "accepted",
+                    "email": "ana@northwind.example",
+                    "user": {
+                        "id": "usr-ana",
+                        "email": "ana@northwind.example",
+                        "two_factor_authentication_enabled": true
+                    },
+                    "roles": null,
+                    "policies": [
+                        {
+                            "id": null,
+                            "access": "allow",
+                            "permission_groups": [
+                                { "id": null, "name": "Super Administrator - All Privileges" },
+                                { "id": null, "name": null }
+                            ]
+                        },
+                        {
+                            "id": null,
+                            "access": "allow",
+                            "permission_groups": null
+                        }
+                    ]
+                },
+                {
+                    "id": MEMBER_BEN,
+                    "status": "accepted",
+                    "email": "ben@northwind.example",
+                    "user": {
+                        "id": "usr-ben",
+                        "email": "ben@northwind.example",
+                        "two_factor_authentication_enabled": true
+                    },
+                    "roles": [
+                        { "id": null, "name": "Super Administrator - All Privileges" },
+                        { "id": null, "name": null }
+                    ],
+                    "policies": null
+                },
+                {
+                    "id": "mem-null-status",
+                    "status": null,
+                    "email": "inactive@northwind.example",
+                    "user": null,
+                    "roles": null,
+                    "policies": null
+                }
+            ],
+            "result_info": {
+                "page": 1,
+                "per_page": 50,
+                "count": 3,
+                "total_count": 3
+            }
+        }))],
+    );
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=1&per_page=500"),
+        vec![Page::ok(json!({
+            "success": true,
+            "errors": null,
+            "result": [
+                {
+                    "id": "grp-null-policies",
+                    "name": null,
+                    "policies": null
+                }
+            ],
+            "result_info": {
+                "page": 1,
+                "per_page": 500,
+                "count": 1,
+                "total_count": 1
+            }
+        }))],
+    );
+    fake.set(
+        &format!(
+            "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+        ),
+        vec![Page::ok(json!({
+            "success": true,
+            "errors": null,
+            "result": {
+                "id": null,
+                "version": "1",
+                "rules": null
+            }
+        }))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.cloudflare_complete());
+    assert_eq!(collected.receipt.outcomes[ADMINS_2FA.id], Outcome::Passed);
+    assert_eq!(
+        collected.receipt.outcomes[ALL_MEMBERS_2FA.id],
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected.receipt.outcomes[SUPER_ADMIN_COUNT.id],
+        Outcome::Passed
+    );
+    // `"rules": null` decodes cleanly as empty rules -> Pro zone fails WAF instead of InvalidResponse.
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Missing top-level `result` wrapper on HTTP 200 `{"success": true}` must fail with
+    //    `SourceError::InvalidResponse` instead of silently defaulting to an empty list and passing.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/logs/audit"),
+        vec![Page::ok(json!({ "success": true, "errors": [] }))],
+    );
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
+        vec![Page::ok(json!({ "success": true, "errors": [] }))],
+    );
+    fake.set(
+        &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
+        vec![Page::ok(json!({ "success": true, "errors": [] }))],
+    );
+    let collected = collect_with(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.inputs.audit_logs_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.inputs.members_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        collected.receipt.inputs.zones[0].entitlements_error,
+        Some(SourceError::InvalidResponse)
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(json!({ "success": true, "errors": [] }))],
+    );
+    let collected = collect_with(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.inputs.zones_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        collected.receipt.outcomes[SSL_MODE_FULL_STRICT.id],
+        Outcome::InsufficientEvidence
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn zone_permissions_403_attribution_and_total_count_only_multipage_pagination() {
+    // 1. HTTP 403 on `/zones` -> `Zone Read` `granted == Some(false)` and all 4 zone checks
+    //    report `MissingPermission` naming `Zone Read`.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::cf_error(
+            StatusCode::FORBIDDEN,
+            9109,
+            "Unauthorized to access requested resource",
+        )],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_READ, Some(false))));
+    let checks = rules::results(WORKSPACE, &collected.receipt.inputs);
+    for rule in [
+        SSL_MODE_FULL_STRICT,
+        ALWAYS_USE_HTTPS,
+        MIN_TLS_VERSION,
+        WAF_MANAGED_RULES_ENABLED,
+    ] {
+        let check = checks
+            .iter()
+            .find(|c| c.collection().rule.id == rule.id)
+            .unwrap();
+        assert_eq!(
+            collected.receipt.outcomes[rule.id],
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission],
+            "{}",
+            rule.id
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(ZONE_READ)),
+            "{}",
+            rule.id
+        );
+    }
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. HTTP 403 on `/zones/{id}/entitlements` -> `Zone Read` `granted == Some(false)` and
+    //    `WAF_MANAGED_RULES_ENABLED` names `Zone Read`.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
+        vec![Page::cf_error(
+            StatusCode::FORBIDDEN,
+            9109,
+            "Unauthorized to access requested resource",
+        )],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_READ, Some(false))));
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        waf_check.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(
+        waf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(ZONE_READ))
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. HTTP 403 on `/zones/{id}/settings/*` -> `Zone Settings Read` `granted == Some(false)` and
+    //    all 3 TLS checks report `MissingPermission` naming `Zone Settings Read` while WAF passes.
+    let fake = FakeCloudflare::start().await;
+    for setting in ["ssl", "always_use_https", "min_tls_version"] {
+        fake.set(
+            &format!("/client/v4/zones/{ZONE_PROD_ID}/settings/{setting}"),
+            vec![Page::cf_error(
+                StatusCode::FORBIDDEN,
+                9109,
+                "Unauthorized to access requested resource",
+            )],
+        );
+    }
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_SETTINGS_READ, Some(false))));
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    let checks = rules::results(WORKSPACE, &collected.receipt.inputs);
+    for rule in [SSL_MODE_FULL_STRICT, ALWAYS_USE_HTTPS, MIN_TLS_VERSION] {
+        let check = checks
+            .iter()
+            .find(|c| c.collection().rule.id == rule.id)
+            .unwrap();
+        assert_eq!(
+            collected.receipt.outcomes[rule.id],
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission],
+            "{}",
+            rule.id
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(ZONE_SETTINGS_READ)),
+            "{}",
+            rule.id
+        );
+    }
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 4. Multi-page pagination using Cloudflare's `total_count`-only `result_info` shape (without
+    //    `total_pages`) across `/members` and `/iam/user_groups`.
+    let fake = FakeCloudflare::start().await;
+    let members_p1 = format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50");
+    let members_p2 = format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=2&per_page=50");
+    fake.set(
+        &members_p1,
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![
+                member_json(
+                    MEMBER_ANA,
+                    "ana@northwind.example",
+                    "accepted",
+                    Some(true),
+                    &["Super Administrator - All Privileges"],
+                ),
+                member_json(
+                    MEMBER_BEN,
+                    "ben@northwind.example",
+                    "accepted",
+                    Some(true),
+                    &["Administrator Read Only"],
+                ),
+            ],
+            1,
+            50,
+            3,
+        ))],
+    );
+    fake.set(
+        &members_p2,
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![member_json(
+                MEMBER_CORA,
+                "cora@northwind.example",
+                "accepted",
+                Some(true),
+                &["Administrator"],
+            )],
+            2,
+            50,
+            3,
+        ))],
+    );
+    let groups_p1 = format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=1&per_page=500");
+    let groups_p2 = format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=2&per_page=500");
+    fake.set(
+        &groups_p1,
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![json!({
+                "id": GROUP_ADMINS,
+                "name": "Platform Super Admins",
+                "policies": [
+                    {
+                        "id": "pol-1",
+                        "access": "allow",
+                        "permission_groups": [
+                            {"id": "pg-sa", "name": "Super Administrator - All Privileges"}
+                        ]
+                    }
+                ]
+            })],
+            1,
+            500,
+            2,
+        ))],
+    );
+    fake.set(
+        &groups_p2,
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![json!({
+                "id": "grp-readers",
+                "name": "Read Only Viewers",
+                "policies": []
+            })],
+            2,
+            500,
+            2,
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(fake.hits(&members_p1), 1);
+    assert_eq!(fake.hits(&members_p2), 1);
+    assert_eq!(fake.hits(&groups_p1), 1);
+    assert_eq!(fake.hits(&groups_p2), 1);
+    assert_eq!(collected.receipt.inputs.members.len(), 3);
+    assert_eq!(collected.receipt.inputs.user_groups.len(), 2);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert!(collected.receipt.inputs.cloudflare_complete());
+    for rule in RULES {
+        assert_eq!(
+            collected.receipt.outcomes[rule.id],
+            Outcome::Passed,
+            "{}",
+            rule.id
+        );
+    }
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 5. `total_count`-only pagination stops with `PaginationGap` if a subsequent page is empty
+    //    before reaching `total_count`.
+    fake.set(
+        &members_p2,
+        vec![Page::ok(paged_envelope_without_total_pages(
+            Vec::new(),
+            2,
+            50,
+            3,
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.inputs.members_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.outcomes[ALL_MEMBERS_2FA.id],
+        Outcome::InsufficientEvidence
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly() {
+    // 1. Unit tests for Cloudflare's structured-field `Ratelimit` header parser.
+    assert_eq!(
+        ratelimit_reset("\"default\";r=50;t=30, \"burst\";r=0;t=120"),
+        Some(std::time::Duration::from_secs(120))
+    );
+    assert_eq!(
+        ratelimit_reset("\"default\";r=0;t=30, \"burst\";r=10;t=120"),
+        Some(std::time::Duration::from_secs(30))
+    );
+    assert_eq!(
+        ratelimit_reset("\"a\";r=0;t=15, \"b\";r=0;t=45"),
+        Some(std::time::Duration::from_secs(45))
+    );
+    assert_eq!(
+        ratelimit_reset("\"default\";r=50;t=30, \"burst\";r=10;t=120"),
+        Some(std::time::Duration::from_secs(120))
+    );
+    assert_eq!(
+        ratelimit_reset("\"policy,with,comma\";r=0;t=25"),
+        Some(std::time::Duration::from_secs(25))
+    );
+    assert_eq!(
+        ratelimit_reset("r=0, t=5"),
+        Some(std::time::Duration::from_secs(5))
+    );
+    assert_eq!(ratelimit_reset(""), None);
+    assert_eq!(ratelimit_reset("\"default\";r=0;t=bad"), None);
+
+    // 2. End-to-end 429 handling: when `default` has `r=50;t=0` and `burst` is exhausted with
+    //    `r=0;t=999` (past the run lease), client picks `t=999` and stops immediately as
+    //    `RateLimited` without sleeping 0s on `default`.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS)
+                .header("ratelimit", "\"default\";r=50;t=0, \"burst\";r=0;t=999"),
+        ],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.inputs.account_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(fake.hits(&format!("/client/v4/accounts/{ACCOUNT_ID}")), 1);
+
+    // 3. When `burst` is exhausted with `r=0;t=0` while `default` has `r=50;t=999`, client picks
+    //    `t=0`, retries, and succeeds.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS)
+                .header("ratelimit", "\"default\";r=50;t=999, \"burst\";r=0;t=0"),
+            Page::ok(envelope(json!({
+                "id": ACCOUNT_ID,
+                "name": "Northwind",
+                "type": "standard",
+                "settings": { "enforce_twofactor": true }
+            }))),
+        ],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(fake.hits(&format!("/client/v4/accounts/{ACCOUNT_ID}")), 2);
+    assert_eq!(
+        collected.receipt.outcomes[ACCOUNT_2FA_ENFORCED.id],
+        Outcome::Passed
+    );
+
+    // 4. Audit Logs v2 query explicitly includes `direction=desc`.
+    assert!(
+        fake.requests()
+            .iter()
+            .any(|(_, path)| path.contains("/logs/audit?") && path.contains("direction=desc")),
+        "expected /logs/audit query to pass direction=desc explicitly"
+    );
+
+    // 5. `require_events_in_days = 0` settles cleanly to `InsufficientEvidence` (neither false
+    //    failure on active accounts nor false pass), and replays identically offline.
+    let mut zero_days = configured_settings();
+    zero_days.audit_logs_active = Settings::defaults(PARAMETERS[3].parameters)
+        .with(REQUIRE_EVENTS_IN_DAYS.key, SettingValue::Days { days: 0 })
+        .into_vec();
+    let collected = collect_with(&fake, &zero_days, Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
+        Outcome::InsufficientEvidence
+    );
+    let audit_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == AUDIT_LOGS_ACTIVE.id)
+        .unwrap();
+    assert!(
+        audit_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "invalid-setting-require-events-in-days")
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn duplicate_user_groups_and_group_member_errors_deduplicate_cleanly() {
+    // 1. Multi-page `/iam/user_groups` returning the same `group.id` on pages 1 and 2 must only
+    //    fetch `/iam/user_groups/{group.id}/members` once.
+    let fake = FakeCloudflare::start().await;
+    let admin_group = json!({
+        "id": GROUP_ADMINS,
+        "name": "Platform Super Admins",
+        "policies": [
+            {
+                "id": "pol-1",
+                "access": "allow",
+                "permission_groups": [
+                    {"id": "pg-sa", "name": "Super Administrator - All Privileges"}
+                ]
+            }
+        ]
+    });
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=1&per_page=500"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![admin_group.clone()],
+            1,
+            500,
+            2,
+        ))],
+    );
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups?page=2&per_page=500"),
+        vec![Page::ok(paged_envelope_without_total_pages(
+            vec![admin_group],
+            2,
+            500,
+            2,
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let group_members_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/iam/user_groups/{GROUP_ADMINS}/members?page=1&per_page=500"
+    );
+    assert_eq!(fake.hits(&group_members_path), 1);
+    assert_eq!(collected.receipt.inputs.group_members.len(), 1);
+    assert_eq!(collected.receipt.outcomes[ADMINS_2FA.id], Outcome::Passed);
+    assert_eq!(
+        collected.receipt.outcomes[SUPER_ADMIN_COUNT.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Even if stored `Inputs.group_members` contains duplicate `group_id` listings with
+    //    distinct errors, `check_admins_2fa` and `check_super_admin_count` deduplicate via
+    //    `latest_by_id` so observation keys remain unique and portable verification succeeds.
+    let mut dup_inputs = collected.receipt.inputs.clone();
+    dup_inputs.group_members = vec![
+        GroupMembersListing {
+            group_id: GROUP_ADMINS.to_owned(),
+            group_name: "Platform Super Admins".to_owned(),
+            members: Vec::new(),
+            error: Some(SourceError::Unavailable),
+        },
+        GroupMembersListing {
+            group_id: GROUP_ADMINS.to_owned(),
+            group_name: "Platform Super Admins".to_owned(),
+            members: Vec::new(),
+            error: Some(SourceError::RateLimited),
+        },
+    ];
+    let checks = rules::results(WORKSPACE, &dup_inputs);
+    for rule in [ADMINS_2FA, SUPER_ADMIN_COUNT] {
+        let check = checks
+            .iter()
+            .find(|c| c.collection().rule.id == rule.id)
+            .unwrap();
+        let err_obs: Vec<_> = check
+            .observations()
+            .iter()
+            .filter(|obs| obs.key == format!("group-members-error-{GROUP_ADMINS}"))
+            .collect();
+        assert_eq!(err_obs.len(), 1, "{}", rule.id);
+        assert_eq!(err_obs[0].label, "Rate limited", "{}", rule.id);
+    }
+    verify_all_portable(&dup_inputs);
 }

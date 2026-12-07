@@ -228,7 +228,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Reads every Cloudflare account member and the latest complete HR people roster, matching leavers by case-insensitive work email against member.user.email and member.email. Active and pending memberships past end_date + Leaver grace days fail.",
             passes_when: "Members and the HR roster were read in full, at least one leaver was judged, zero leavers are undecided, and every due leaver has no Cloudflare account membership.",
             fails_when: "Any leaver still holds an accepted or pending Cloudflare account membership after end_date + Leaver grace days.",
-            insufficient_when: "Members could not be read in full or are empty, no complete HR roster is recorded, or a leaver is undecided (missing Leaver grace days after end date, missing end date, missing work email, or ambiguous email match).",
+            insufficient_when: "Members could not be read in full or are empty, no complete HR roster is recorded, an active or pending Cloudflare member lacks an email address while a leaver is unmatched, or a leaver is undecided (missing Leaver grace days after end date, missing end date, missing work email, or HR-side ambiguous email match).",
         }],
     },
     CatalogRule {
@@ -240,7 +240,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Queries Account Audit Logs v2 over a recent window to confirm logging is active and readable, recording sample counts, event timestamps, and actor contexts. When Require audit events within days is set, verifies at least one event occurred within that window.",
             passes_when: "Audit Logs v2 responded HTTP 200 with success == true, and either Require audit events within days is unset or at least one event timestamp falls within that window.",
             fails_when: "Require audit events within days is set and zero audit log events exist within the configured window.",
-            insufficient_when: "Account Settings Read is missing (HTTP 403), the API request failed or was rate limited, or events within the configured window lacked timestamps.",
+            insufficient_when: "Account Settings Read is missing (HTTP 403), the API request failed or was rate limited, Require audit events within days is set to 0, or events within the configured window lacked timestamps.",
         }],
     },
     CatalogRule {
@@ -285,10 +285,10 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Deploy the Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset in phase http_request_firewall_managed without disabling it or overriding its action to 'log'. Free-plan zones lack paid WAF managed rulesets and report insufficient evidence.",
         versions: &[RuleVersion {
             version: WAF_MANAGED_RULES_ENABLED.version,
-            checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (plus the account-level entrypoint on Enterprise accounts) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing.",
+            checks: "Lists active zones, checks zone entitlements and plan tier, and reads the Ruleset Engine http_request_firewall_managed entrypoint (falling back to the account-level entrypoint only for Enterprise-plan zones lacking an enforcing zone-level ruleset, verifying that the account rule expression covers the zone) to verify Cloudflare Managed Ruleset or OWASP Core Ruleset is actively enforcing.",
             passes_when: "Zones, entitlements, and rulesets were read in full, at least one active zone was evaluated, and every active zone is entitled and enforces Cloudflare Managed Ruleset or OWASP Core Ruleset.",
             fails_when: "Any active zone confirmed to be on Pro, Business, or Enterprise has no enforcing paid WAF managed ruleset deployed (or disables/overrides it to 'log').",
-            insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read on Enterprise) is missing, or no active zone exists.",
+            insufficient_when: "A zone is on the Free plan (out_of_licence), plan entitlements cannot be determined, Zone Read / Zone WAF Read (or Account WAF Read when an Enterprise-plan zone lacks zone-level WAF) is missing, an Enterprise account-level rule expression cannot be proven to cover the zone, or no active zone exists.",
         }],
     },
 ];
@@ -364,7 +364,7 @@ pub const LEAVER_GRACE_DAYS: Parameter = Parameter {
 pub const REQUIRE_EVENTS_IN_DAYS: Parameter = Parameter {
     key: "require_events_in_days",
     label: "Require audit events within days",
-    description: "Optional lookback window in whole days within which at least one Audit Logs v2 event must exist. Leave unset to check only that Audit Logs v2 is active and readable.",
+    description: "Optional lookback window in whole days (at least 1) within which at least one Audit Logs v2 event must exist. Leave unset to check only that Audit Logs v2 is active and readable.",
     kind: Kind::Days,
     default: None,
     valid_name: test_settings::any_name,
@@ -755,6 +755,48 @@ impl Zone {
                 kind.eq_ignore_ascii_case("secondary") || kind.eq_ignore_ascii_case("internal")
             })
     }
+
+    /// True when the zone's own plan metadata identifies an Enterprise-plan zone
+    /// (`https://developers.cloudflare.com/api/resources/zones/methods/list/`).
+    /// Cloudflare account-level WAF rulesets execute exclusively on Enterprise-plan zones
+    /// (`cf.zone.plan eq "ENT"`), regardless of `account.type`
+    /// (`https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/`,
+    /// `https://developers.cloudflare.com/api/resources/accounts/methods/get/`).
+    pub fn is_enterprise_plan(&self) -> bool {
+        if let Some(legacy) = self.plan_legacy_id.as_deref() {
+            let lower = legacy.trim().to_ascii_lowercase();
+            if !lower.is_empty() {
+                if lower == "enterprise"
+                    || lower.starts_with("enterprise_")
+                    || lower.starts_with("enterprise-")
+                    || lower == "ent"
+                    || lower.starts_with("ent_")
+                    || lower.starts_with("ent-")
+                {
+                    return true;
+                }
+                if lower == "free"
+                    || lower.starts_with("free_")
+                    || lower.starts_with("free-")
+                    || lower == "pro"
+                    || lower.starts_with("pro_")
+                    || lower.starts_with("pro-")
+                    || lower == "biz"
+                    || lower.starts_with("biz_")
+                    || lower.starts_with("biz-")
+                    || lower == "business"
+                    || lower.starts_with("business_")
+                    || lower.starts_with("business-")
+                {
+                    return false;
+                }
+            }
+        }
+        self.plan_name.as_deref().is_some_and(|name| {
+            name.split(|ch: char| !ch.is_ascii_alphanumeric())
+                .any(|token| token.eq_ignore_ascii_case("enterprise"))
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -763,8 +805,10 @@ impl Zone {
 pub struct ZoneEntitlement {
     #[schema(required = true)]
     pub id: Option<String>,
+    /// Numeric `int64` feature identifier from `GET /client/v4/zones/{zone_id}/entitlements`
+    /// (`https://developers.cloudflare.com/api/resources/zones/subresources/entitlements/methods/list/`).
     #[schema(required = true)]
-    pub feature_id: Option<String>,
+    pub feature_id: Option<i64>,
     #[schema(required = true)]
     pub feature_key: Option<String>,
     #[schema(required = true)]
@@ -911,7 +955,7 @@ impl Inputs {
         push(self.account_error);
         push(self.members_error);
         push(self.user_groups_error);
-        for listing in &self.group_members {
+        for listing in latest_by_id(&self.group_members, |listing| listing.group_id.as_str()) {
             push(listing.error);
         }
         push(self.audit_logs_error);
@@ -923,23 +967,38 @@ impl Inputs {
             push(zone.min_tls_version_error);
             push(zone.waf_error);
         }
-        if self.account_waf_checked {
+        if self.account_waf_checked && self.needs_account_waf_fallback() {
             push(self.account_waf_error);
         }
         errors
     }
 
     /// True when every Cloudflare API read attempted during the run finished without an API error
-    /// (Free-plan `OutOfLicence` gates do not mark the connection incomplete).
+    /// (Free-plan `OutOfLicence` gates and unneeded optional Enterprise account-level WAF fallback
+    /// errors do not mark the connection incomplete).
     pub fn cloudflare_complete(&self) -> bool {
         self.api_errors().is_empty()
     }
 
-    pub fn is_enterprise(&self) -> bool {
-        self.account
-            .as_ref()
-            .and_then(|account| account.account_type.as_deref())
-            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("enterprise"))
+    /// True when at least one in-scope Enterprise-plan zone entitled to paid WAF lacks an
+    /// enforcing zone-level paid WAF ruleset (without a zone-level WAF read error), so the
+    /// optional Enterprise account-level WAF entrypoint fallback is needed
+    /// (`https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/`).
+    pub fn needs_account_waf_fallback(&self) -> bool {
+        latest_by_id(&self.zones, |entry| entry.zone.id.as_str())
+            .into_iter()
+            .any(|entry| {
+                entry.zone.in_scope()
+                    && entry.zone.is_enterprise_plan()
+                    && entry.entitlements_error != Some(SourceError::PermissionDenied)
+                    && zone_waf_entitlement(entry) == WafEntitlement::Entitled
+                    && entry.waf_checked
+                    && entry.waf_error.is_none()
+                    && entry
+                        .waf_ruleset
+                        .as_ref()
+                        .is_none_or(|rs| ruleset_enforces_paid_waf(rs).is_empty())
+            })
     }
 }
 
@@ -1030,6 +1089,12 @@ fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
     map.into_values().collect()
 }
 
+/// Deduplicates IAM User Groups by `group.id` (keeping the latest page's view) so duplicate group
+/// IDs across pages never fetch `user_group_members` twice or emit duplicate observation keys.
+pub(crate) fn unique_user_groups(groups: &[UserGroup]) -> Vec<&UserGroup> {
+    latest_by_id(groups, |group| group.id.as_str())
+}
+
 /// Whether each of the 4 core permissions was granted on the latest run.
 pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 4] {
     let account_errors = [
@@ -1039,9 +1104,8 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 4] {
         inputs.audit_logs_error,
     ];
     let account_denied = account_errors.contains(&Some(SourceError::PermissionDenied))
-        || inputs
-            .group_members
-            .iter()
+        || latest_by_id(&inputs.group_members, |listing| listing.group_id.as_str())
+            .into_iter()
             .any(|listing| listing.error == Some(SourceError::PermissionDenied));
     let account_read_any = inputs.account.is_some()
         || !inputs.members.is_empty()
@@ -1255,7 +1319,8 @@ fn resolve_admins<'a>(inputs: &'a Inputs) -> (Vec<AdminMatch<'a>>, Coverage) {
     if let Some(error) = inputs.user_groups_error {
         coverage = coverage.and(!inputs.user_groups.is_empty(), coverage_reason(error));
     }
-    for listing in &inputs.group_members {
+    let group_members = latest_by_id(&inputs.group_members, |listing| listing.group_id.as_str());
+    for listing in &group_members {
         if let Some(error) = listing.error {
             let observed_any = !inputs.members.is_empty() || !listing.members.is_empty();
             coverage = coverage.and(observed_any, coverage_reason(error));
@@ -1271,7 +1336,7 @@ fn resolve_admins<'a>(inputs: &'a Inputs) -> (Vec<AdminMatch<'a>>, Coverage) {
     // Map member ID and normalized email -> groups granting admin / super-admin privileges.
     let mut group_admin_by_id: BTreeMap<&str, Vec<(&str, bool)>> = BTreeMap::new();
     let mut group_admin_by_email: BTreeMap<String, Vec<(&str, bool)>> = BTreeMap::new();
-    for listing in &inputs.group_members {
+    for listing in &group_members {
         let Some(group) = groups_by_id.get(listing.group_id.as_str()) else {
             continue;
         };
@@ -1486,7 +1551,7 @@ fn check_admins_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         ));
     }
-    for listing in &inputs.group_members {
+    for listing in latest_by_id(&inputs.group_members, |listing| listing.group_id.as_str()) {
         if let Some(error) = listing.error {
             facts.push(error_observation(
                 &format!("group-members-error-{}", listing.group_id),
@@ -1982,7 +2047,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         ));
     }
-    for listing in &inputs.group_members {
+    for listing in latest_by_id(&inputs.group_members, |listing| listing.group_id.as_str()) {
         if let Some(error) = listing.error {
             facts.push(error_observation(
                 &format!("group-members-error-{}", listing.group_id),
@@ -2082,7 +2147,7 @@ impl LeaverStanding {
 
 struct EvaluatedLeaver<'a> {
     person: &'a Person,
-    member: Option<&'a Member>,
+    members: Vec<&'a Member>,
     standing: LeaverStanding,
 }
 
@@ -2131,6 +2196,10 @@ struct LeaverInputs {
     passed: usize,
     undecided: usize,
     still_member: BTreeMap<NaiveDate, usize>,
+    /// Active or pending Cloudflare members lacking a non-empty email address; when non-zero,
+    /// unmatched leavers cannot settle the check to `Passed`.
+    #[serde(default)]
+    members_without_email: usize,
 }
 
 impl LeaverInputs {
@@ -2145,8 +2214,10 @@ impl LeaverInputs {
     }
 
     fn outcome(&self, grace: Option<u32>, today: NaiveDate) -> ContractOutcome {
-        let passed = (self.passed > 0).then_some(LeaverStanding::NoAccount);
-        let undecided = (self.undecided > 0).then_some(LeaverStanding::NoEndDate);
+        let passed = (self.passed > 0 && self.members_without_email == 0)
+            .then_some(LeaverStanding::NoAccount);
+        let undecided = (self.undecided > 0 || (self.passed > 0 && self.members_without_email > 0))
+            .then_some(LeaverStanding::NoEndDate);
         leaver_verdict(
             passed.into_iter().chain(undecided).chain(
                 self.still_member
@@ -2297,21 +2368,44 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let today = observed_at.date_naive();
     let source = hr_source_name(recorded.provider);
 
+    // https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/
+    // Both `email` and `user.email` are optional; active or pending Cloudflare members lacking a
+    // non-empty email cannot be matched to HR leavers and must prevent a false `Passed` verdict.
     let mut by_email: BTreeMap<String, Vec<&Member>> = BTreeMap::new();
+    let mut members_without_email: Vec<&Member> = Vec::new();
     for &member in &members {
         if !member.is_active_or_pending() {
             continue;
         }
-        for address in member.normalized_emails() {
+        let emails = member.normalized_emails();
+        if emails.is_empty() {
+            members_without_email.push(member);
+            continue;
+        }
+        for address in emails {
             by_email.entry(address).or_default().push(member);
         }
     }
-    let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
+
+    // Reserve `Ambiguous` for HR-side collisions only (multiple HR roster people sharing a work
+    // email or reaching the same Cloudflare member). Cloudflare has no suspended-member state
+    // (`accepted` and `pending` both represent live or pending access,
+    // https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/),
+    // so a single HR leaver matching multiple active/pending Cloudflare records is unremoved
+    // access and fails once past grace.
+    let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut hr_member_holders: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for person in &recorded.roster.people {
-        if let Some(key) = person.key(MatchKey::WorkEmail)
-            && let Some([member]) = by_email.get(&key).map(Vec::as_slice)
-        {
-            *holders.entry(member.id.as_str()).or_default() += 1;
+        if let Some(key) = person.key(MatchKey::WorkEmail) {
+            if let Some(matched) = by_email.get(&key) {
+                for member in matched {
+                    hr_member_holders
+                        .entry(member.id.as_str())
+                        .or_default()
+                        .insert(person.id.as_str());
+                }
+            }
+            *hr_email_counts.entry(key).or_default() += 1;
         }
     }
 
@@ -2324,33 +2418,37 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             let Some(key) = person.key(MatchKey::WorkEmail) else {
                 return EvaluatedLeaver {
                     person,
-                    member: None,
+                    members: Vec::new(),
                     standing: LeaverStanding::NoWorkEmail,
                 };
             };
-            let matched = match by_email.get(&key).map(Vec::as_slice).unwrap_or_default() {
-                [] => None,
-                [member] => Some(*member),
-                _ => {
-                    return EvaluatedLeaver {
-                        person,
-                        member: None,
-                        standing: LeaverStanding::Ambiguous,
-                    };
-                }
-            };
-            let standing = match matched {
-                None => LeaverStanding::NoAccount,
-                Some(member)
-                    if holders.get(member.id.as_str()).copied().unwrap_or_default() > 1 =>
-                {
-                    LeaverStanding::Ambiguous
-                }
-                Some(_) => still_member_standing(person.end_date, grace, today),
+            if hr_email_counts.get(&key).copied().unwrap_or_default() > 1 {
+                return EvaluatedLeaver {
+                    person,
+                    members: Vec::new(),
+                    standing: LeaverStanding::Ambiguous,
+                };
+            }
+            let matched = by_email.get(&key).cloned().unwrap_or_default();
+            if matched.iter().any(|member| {
+                hr_member_holders
+                    .get(member.id.as_str())
+                    .is_some_and(|people| people.len() > 1)
+            }) {
+                return EvaluatedLeaver {
+                    person,
+                    members: matched,
+                    standing: LeaverStanding::Ambiguous,
+                };
+            }
+            let standing = if matched.is_empty() {
+                LeaverStanding::NoAccount
+            } else {
+                still_member_standing(person.end_date, grace, today)
             };
             EvaluatedLeaver {
                 person,
-                member: matched,
+                members: matched,
                 standing,
             }
         })
@@ -2371,7 +2469,10 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             ))
     });
 
-    let mut judged_inputs = LeaverInputs::default();
+    let mut judged_inputs = LeaverInputs {
+        members_without_email: members_without_email.len(),
+        ..LeaverInputs::default()
+    };
     for leaver in &leavers {
         match leaver.standing {
             LeaverStanding::NoAccount => judged_inputs.passed += 1,
@@ -2387,7 +2488,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             }
         }
     }
-    let evaluated = leaver_verdict(leavers.iter().map(|leaver| leaver.standing));
+    let evaluated = judged_inputs.outcome(grace, today);
     let count = |standing: LeaverStanding| {
         leavers
             .iter()
@@ -2397,11 +2498,13 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let total = leavers.len();
     let undecided_count = leavers.iter().filter(|l| l.standing.undecided()).count();
     let waiting = count(LeaverStanding::GraceNotSet);
-    let coverage = if waiting > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
-    } else {
-        Coverage::complete()
-    };
+    let mut coverage = Coverage::complete();
+    if waiting > 0 {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+    }
+    if !members_without_email.is_empty() && judged_inputs.passed > 0 {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
 
     let mut facts = vec![
         roster_observation(recorded, observed_at),
@@ -2419,6 +2522,35 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         },
     ];
+    if !members_without_email.is_empty() {
+        let listed_ids: Vec<&str> = members_without_email
+            .iter()
+            .take(5)
+            .map(|member| member.id.as_str())
+            .collect();
+        let more = members_without_email.len().saturating_sub(listed_ids.len());
+        let suffix = if more > 0 {
+            format!(" (and {more} more)")
+        } else {
+            String::new()
+        };
+        facts.push(Observation {
+            key: "evidence-gap-members-without-email".to_owned(),
+            label: "Evidence gap".to_owned(),
+            detail: format!(
+                "{} active or pending Cloudflare {} no non-empty email address ({}{suffix}), so unmatched departed personnel cannot be proven removed.",
+                members_without_email.len(),
+                if members_without_email.len() == 1 {
+                    "member has"
+                } else {
+                    "members have"
+                },
+                listed_ids.join(", "),
+            ),
+            source: SOURCE.to_owned(),
+            observed_at,
+        });
+    }
     if waiting > 0 {
         facts.push(Observation {
             key: "missing-setting-grace-days".to_owned(),
@@ -2456,9 +2588,16 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 || "with no end date recorded".to_owned(),
                 |end| format!("on {}", format_day(end)),
             );
-            let member_status = leaver
-                .member
-                .map_or("unknown", |member| member.status.as_str());
+            let member_status = if leaver.members.is_empty() {
+                "unknown".to_owned()
+            } else {
+                leaver
+                    .members
+                    .iter()
+                    .map(|member| member.status.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             let (label, detail) = match leaver.standing {
                 LeaverStanding::StillMemberAfterGrace => (
                     "Membership still present",
@@ -2473,9 +2612,15 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 ),
                 LeaverStanding::NoAccount => (
                     "No membership",
-                    format!(
-                        "{email} left {left}. No Cloudflare account membership matches this email."
-                    ),
+                    if members_without_email.is_empty() {
+                        format!(
+                            "{email} left {left}. No Cloudflare account membership matches this email."
+                        )
+                    } else {
+                        format!(
+                            "{email} left {left}. No Cloudflare account membership with an email matches this address, but email-less Cloudflare members prevent confirming removal."
+                        )
+                    },
                 ),
                 LeaverStanding::NotDue => (
                     "Not due yet",
@@ -2504,16 +2649,20 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 LeaverStanding::Ambiguous => (
                     "Undecided",
                     format!(
-                        "{email} left {left}. More than one Cloudflare member matches this email or more than one roster person reaches the member."
+                        "{email} left {left}. More than one person on the HR roster shares this email or matches the same Cloudflare member."
                     ),
                 ),
             };
-            let obs_source = match leaver.member {
-                Some(member) => format!(
-                    "{source} person {}; {SOURCE}, member {}",
-                    leaver.person.id, member.id
-                ),
-                None => format!("{source} person {}", leaver.person.id),
+            let obs_source = if leaver.members.is_empty() {
+                format!("{source} person {}", leaver.person.id)
+            } else {
+                let ids = leaver
+                    .members
+                    .iter()
+                    .map(|member| member.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{source} person {}; {SOURCE}, member {ids}", leaver.person.id)
             };
             observations.push(Observation {
                 key: format!("who-left-{}-{}", leaver.standing.order(), leaver.person.id),
@@ -2589,6 +2738,9 @@ impl AuditLogsInputs {
         let Some(days) = settings.days(REQUIRE_EVENTS_IN_DAYS.key) else {
             return ContractOutcome::Passed;
         };
+        if days == 0 {
+            return ContractOutcome::InsufficientEvidence;
+        }
         let window = Duration::days(i64::from(days));
         if let Some(newest) = self.newest_action_time {
             if self.window_before.signed_duration_since(newest) <= window {
@@ -2716,7 +2868,7 @@ fn check_audit_logs_active(inputs: &Inputs) -> CheckResult {
         summary.actor_contexts.join(", ")
     };
 
-    let observations = vec![
+    let mut observations = vec![
         Observation {
             key: "audit-logs-v2".to_owned(),
             label: "Audit Logs v2".to_owned(),
@@ -2737,6 +2889,18 @@ fn check_audit_logs_active(inputs: &Inputs) -> CheckResult {
             observed_at,
         },
     ];
+    if settings.days(REQUIRE_EVENTS_IN_DAYS.key) == Some(0) {
+        observations.push(Observation {
+            key: "invalid-setting-require-events-in-days".to_owned(),
+            label: "Invalid setting".to_owned(),
+            detail: format!(
+                "{} is set to 0 days; configure at least 1 day, or leave it unset to check only that Audit Logs v2 is active and readable.",
+                REQUIRE_EVENTS_IN_DAYS.label
+            ),
+            source: SETTINGS_SOURCE.to_owned(),
+            observed_at,
+        });
+    }
 
     CheckResult::new(
         collection_for(
@@ -3188,7 +3352,6 @@ pub(crate) enum WafEntitlement {
 fn entitlement_mentions_paid_waf(entry: &ZoneEntitlement) -> bool {
     [
         entry.feature_key.as_deref(),
-        entry.feature_id.as_deref(),
         entry.feature_name.as_deref(),
         entry.id.as_deref(),
     ]
@@ -3249,15 +3412,42 @@ pub(crate) fn zone_waf_entitlement(zone: &ZoneObservation) -> WafEntitlement {
     WafEntitlement::Unknown
 }
 
+/// Returns the paid managed WAF ruleset ID executed by `rule` when the rule is an enabled,
+/// non-log/non-skip `execute` rule targeting Cloudflare Managed Ruleset or OWASP Core Ruleset.
+fn paid_waf_execute_ruleset_id(rule: &WafRule) -> Option<&str> {
+    if !rule.action.trim().eq_ignore_ascii_case("execute") {
+        return None;
+    }
+    if rule.enabled == Some(false) {
+        return None;
+    }
+    let target_id = rule.ruleset_id.as_deref().map(str::trim)?;
+    if target_id
+        .to_ascii_lowercase()
+        .ends_with(FREE_MANAGED_RULESET_SUFFIX)
+    {
+        return None;
+    }
+    let is_paid_managed = target_id.eq_ignore_ascii_case(CLOUDFLARE_MANAGED_RULESET_ID)
+        || target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID);
+    if !is_paid_managed {
+        return None;
+    }
+    if rule.override_enabled == Some(false) {
+        return None;
+    }
+    if rule.override_action.as_deref().is_some_and(|action| {
+        let action = action.trim();
+        action.eq_ignore_ascii_case("log") || action.eq_ignore_ascii_case("skip")
+    }) {
+        return None;
+    }
+    Some(target_id)
+}
+
 fn ruleset_enforces_paid_waf(ruleset: &WafRuleset) -> Vec<String> {
     let mut active = Vec::new();
     for rule in &ruleset.rules {
-        if !rule.action.trim().eq_ignore_ascii_case("execute") {
-            continue;
-        }
-        if rule.enabled == Some(false) {
-            continue;
-        }
         if rule
             .expression
             .as_deref()
@@ -3265,32 +3455,358 @@ fn ruleset_enforces_paid_waf(ruleset: &WafRuleset) -> Vec<String> {
         {
             continue;
         }
-        let Some(target_id) = rule.ruleset_id.as_deref().map(str::trim) else {
-            continue;
-        };
-        if target_id
-            .to_ascii_lowercase()
-            .ends_with(FREE_MANAGED_RULESET_SUFFIX)
-        {
-            continue;
+        if let Some(target_id) = paid_waf_execute_ruleset_id(rule) {
+            active.push(target_id.to_owned());
         }
-        let is_paid_managed = target_id.eq_ignore_ascii_case(CLOUDFLARE_MANAGED_RULESET_ID)
-            || target_id.eq_ignore_ascii_case(CLOUDFLARE_OWASP_RULESET_ID);
-        if !is_paid_managed {
-            continue;
-        }
-        if rule.override_enabled == Some(false) {
-            continue;
-        }
-        if rule.override_action.as_deref().is_some_and(|action| {
-            let action = action.trim();
-            action.eq_ignore_ascii_case("log") || action.eq_ignore_ascii_case("skip")
-        }) {
-            continue;
-        }
-        active.push(target_id.to_owned());
     }
     active
+}
+
+/// Three-valued Kleene logic used to evaluate Cloudflare account-level WAF Wirefilter
+/// `execute` rule expressions for a specific Enterprise-plan zone
+/// (`https://developers.cloudflare.com/waf/account/managed-rulesets/`,
+/// `https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TriState {
+    True,
+    False,
+    Unknown,
+}
+
+impl TriState {
+    fn from_bool(value: bool) -> Self {
+        if value { Self::True } else { Self::False }
+    }
+
+    fn not(self) -> Self {
+        match self {
+            Self::True => Self::False,
+            Self::False => Self::True,
+            Self::Unknown => Self::Unknown,
+        }
+    }
+
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::False, _) | (_, Self::False) => Self::False,
+            (Self::True, Self::True) => Self::True,
+            _ => Self::Unknown,
+        }
+    }
+
+    fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::True, _) | (_, Self::True) => Self::True,
+            (Self::False, Self::False) => Self::False,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+enum ExprToken {
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    Comma,
+    And,
+    Or,
+    Not,
+    Eq,
+    Ne,
+    In,
+    Str(String),
+    Word(String),
+}
+
+fn tokenize_waf_expression(input: &str) -> Option<Vec<ExprToken>> {
+    let mut tokens = Vec::new();
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        match ch {
+            '(' => tokens.push(ExprToken::LParen),
+            ')' => tokens.push(ExprToken::RParen),
+            '{' => tokens.push(ExprToken::LBrace),
+            '}' => tokens.push(ExprToken::RBrace),
+            ',' => tokens.push(ExprToken::Comma),
+            '"' => {
+                let mut text = String::new();
+                loop {
+                    let next = chars.next()?;
+                    match next {
+                        '\\' => {
+                            let escaped = chars.next()?;
+                            text.push(escaped);
+                        }
+                        '"' => break,
+                        other => text.push(other),
+                    }
+                }
+                tokens.push(ExprToken::Str(text));
+            }
+            '&' if chars.peek() == Some(&'&') => {
+                chars.next();
+                tokens.push(ExprToken::And);
+            }
+            '|' if chars.peek() == Some(&'|') => {
+                chars.next();
+                tokens.push(ExprToken::Or);
+            }
+            '=' if chars.peek() == Some(&'=') => {
+                chars.next();
+                tokens.push(ExprToken::Eq);
+            }
+            '!' if chars.peek() == Some(&'=') => {
+                chars.next();
+                tokens.push(ExprToken::Ne);
+            }
+            '!' => tokens.push(ExprToken::Not),
+            other => {
+                let mut word = String::new();
+                word.push(other);
+                while let Some(&peek) = chars.peek() {
+                    if peek.is_whitespace()
+                        || matches!(
+                            peek,
+                            '(' | ')' | '{' | '}' | ',' | '"' | '&' | '|' | '=' | '!'
+                        )
+                    {
+                        break;
+                    }
+                    word.push(peek);
+                    chars.next();
+                }
+                let token = if word.eq_ignore_ascii_case("and") {
+                    ExprToken::And
+                } else if word.eq_ignore_ascii_case("or") {
+                    ExprToken::Or
+                } else if word.eq_ignore_ascii_case("not") {
+                    ExprToken::Not
+                } else if word.eq_ignore_ascii_case("eq") {
+                    ExprToken::Eq
+                } else if word.eq_ignore_ascii_case("ne") {
+                    ExprToken::Ne
+                } else if word.eq_ignore_ascii_case("in") {
+                    ExprToken::In
+                } else {
+                    ExprToken::Word(word)
+                };
+                tokens.push(token);
+            }
+        }
+    }
+    Some(tokens)
+}
+
+fn parse_string_set(inner: &[ExprToken]) -> Option<Vec<&str>> {
+    let mut values = Vec::new();
+    for token in inner {
+        match token {
+            ExprToken::Str(value) => values.push(value.as_str()),
+            ExprToken::Comma => {}
+            _ => return None,
+        }
+    }
+    Some(values)
+}
+
+fn eval_waf_atom(atom: &[ExprToken], zone_name: &str) -> TriState {
+    match atom {
+        [ExprToken::Word(word)] if word.eq_ignore_ascii_case("true") => TriState::True,
+        [ExprToken::Word(word)] if word.eq_ignore_ascii_case("false") => TriState::False,
+        [ExprToken::Word(field), ExprToken::Eq, ExprToken::Str(value)]
+        | [ExprToken::Str(value), ExprToken::Eq, ExprToken::Word(field)] => {
+            if field.eq_ignore_ascii_case("cf.zone.plan") {
+                TriState::from_bool(value.eq_ignore_ascii_case("ENT"))
+            } else if field.eq_ignore_ascii_case("cf.zone.name") {
+                TriState::from_bool(value.eq_ignore_ascii_case(zone_name))
+            } else {
+                TriState::Unknown
+            }
+        }
+        [ExprToken::Word(field), ExprToken::Ne, ExprToken::Str(value)]
+        | [ExprToken::Str(value), ExprToken::Ne, ExprToken::Word(field)] => {
+            if field.eq_ignore_ascii_case("cf.zone.plan") {
+                TriState::from_bool(!value.eq_ignore_ascii_case("ENT"))
+            } else if field.eq_ignore_ascii_case("cf.zone.name") {
+                TriState::from_bool(!value.eq_ignore_ascii_case(zone_name))
+            } else {
+                TriState::Unknown
+            }
+        }
+        [
+            ExprToken::Word(field),
+            ExprToken::In,
+            ExprToken::LBrace,
+            inner @ ..,
+            ExprToken::RBrace,
+        ] => {
+            let Some(values) = parse_string_set(inner) else {
+                return TriState::Unknown;
+            };
+            if field.eq_ignore_ascii_case("cf.zone.plan") {
+                TriState::from_bool(values.iter().any(|v| v.eq_ignore_ascii_case("ENT")))
+            } else if field.eq_ignore_ascii_case("cf.zone.name") {
+                TriState::from_bool(values.iter().any(|v| v.eq_ignore_ascii_case(zone_name)))
+            } else {
+                TriState::Unknown
+            }
+        }
+        _ => TriState::Unknown,
+    }
+}
+
+const MAX_WAF_EXPR_DEPTH: usize = 32;
+
+struct WafExprParser<'a> {
+    tokens: &'a [ExprToken],
+    pos: usize,
+    depth: usize,
+    zone_name: &'a str,
+}
+
+impl<'a> WafExprParser<'a> {
+    fn peek(&self) -> Option<&'a ExprToken> {
+        self.tokens.get(self.pos)
+    }
+
+    fn parse_or(&mut self) -> Option<TriState> {
+        let mut lhs = self.parse_and()?;
+        while matches!(self.peek(), Some(ExprToken::Or)) {
+            self.pos += 1;
+            let rhs = self.parse_and()?;
+            lhs = lhs.or(rhs);
+        }
+        Some(lhs)
+    }
+
+    fn parse_and(&mut self) -> Option<TriState> {
+        let mut lhs = self.parse_not()?;
+        while matches!(self.peek(), Some(ExprToken::And)) {
+            self.pos += 1;
+            let rhs = self.parse_not()?;
+            lhs = lhs.and(rhs);
+        }
+        Some(lhs)
+    }
+
+    fn parse_not(&mut self) -> Option<TriState> {
+        if matches!(self.peek(), Some(ExprToken::Not)) {
+            if self.depth >= MAX_WAF_EXPR_DEPTH {
+                return None;
+            }
+            self.pos += 1;
+            self.depth += 1;
+            let inner = self.parse_not();
+            self.depth -= 1;
+            return inner.map(TriState::not);
+        }
+        self.parse_primary()
+    }
+
+    fn parse_primary(&mut self) -> Option<TriState> {
+        if matches!(self.peek(), Some(ExprToken::LParen)) {
+            if self.depth >= MAX_WAF_EXPR_DEPTH {
+                return None;
+            }
+            self.pos += 1;
+            self.depth += 1;
+            let inner = self.parse_or();
+            self.depth -= 1;
+            let val = inner?;
+            if !matches!(self.peek(), Some(ExprToken::RParen)) {
+                return None;
+            }
+            self.pos += 1;
+            return Some(val);
+        }
+        let start = self.pos;
+        let mut nesting = 0usize;
+        while let Some(token) = self.peek() {
+            match token {
+                ExprToken::LParen | ExprToken::LBrace => {
+                    nesting += 1;
+                    self.pos += 1;
+                }
+                ExprToken::RParen | ExprToken::RBrace => {
+                    if nesting == 0 {
+                        break;
+                    }
+                    nesting -= 1;
+                    self.pos += 1;
+                }
+                ExprToken::And | ExprToken::Or if nesting == 0 => break,
+                _ => {
+                    self.pos += 1;
+                }
+            }
+        }
+        if nesting != 0 || self.pos == start {
+            return None;
+        }
+        Some(eval_waf_atom(&self.tokens[start..self.pos], self.zone_name))
+    }
+}
+
+/// Evaluates whether an account-level WAF `execute` rule expression applies to all traffic of an
+/// Enterprise-plan zone named `zone_name`. Unrecognized predicates (such as `http.host` or URI
+/// path filters) evaluate to `TriState::Unknown` so partial or unparseable expressions never
+/// falsely pass a zone.
+fn account_waf_expression_scope(expression: Option<&str>, zone_name: &str) -> TriState {
+    let Some(expression) = expression.map(str::trim).filter(|expr| !expr.is_empty()) else {
+        return TriState::Unknown;
+    };
+    let Some(tokens) = tokenize_waf_expression(expression) else {
+        return TriState::Unknown;
+    };
+    if tokens.is_empty() {
+        return TriState::Unknown;
+    }
+    let mut parser = WafExprParser {
+        tokens: &tokens,
+        pos: 0,
+        depth: 0,
+        zone_name,
+    };
+    match parser.parse_or() {
+        Some(result) if parser.pos == tokens.len() => result,
+        _ => TriState::Unknown,
+    }
+}
+
+enum AccountWafMatch {
+    /// At least one active, enforcing paid managed ruleset execute rule provably covers the zone.
+    Enforcing(Vec<String>),
+    /// At least one active, enforcing paid managed ruleset execute rule exists, but its scoping
+    /// expression cannot be proven to cover all traffic of this zone.
+    Unproven(Vec<String>),
+    /// No active, enforcing paid managed ruleset execute rule applies to this zone.
+    NotCovering,
+}
+
+fn account_ruleset_paid_waf_for_zone(ruleset: &WafRuleset, zone_name: &str) -> AccountWafMatch {
+    let mut enforcing = Vec::new();
+    let mut unproven = Vec::new();
+    for rule in &ruleset.rules {
+        let Some(target_id) = paid_waf_execute_ruleset_id(rule) else {
+            continue;
+        };
+        match account_waf_expression_scope(rule.expression.as_deref(), zone_name) {
+            TriState::True => enforcing.push(target_id.to_owned()),
+            TriState::Unknown => unproven.push(target_id.to_owned()),
+            TriState::False => {}
+        }
+    }
+    if !enforcing.is_empty() {
+        AccountWafMatch::Enforcing(enforcing)
+    } else if !unproven.is_empty() {
+        AccountWafMatch::Unproven(unproven)
+    } else {
+        AccountWafMatch::NotCovering
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -3319,13 +3835,6 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
     if let Some(error) = inputs.zones_error {
         coverage = coverage.and(!inputs.zones.is_empty(), coverage_reason(error));
     }
-
-    let enterprise = inputs.is_enterprise();
-    let account_waf_ids: Vec<String> = inputs
-        .account_waf_ruleset
-        .as_ref()
-        .map(ruleset_enforces_paid_waf)
-        .unwrap_or_default();
 
     let zones = latest_by_id(&inputs.zones, |entry| entry.zone.id.as_str());
     let mut active_zones = 0u32;
@@ -3398,6 +3907,7 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                     .as_ref()
                     .map(ruleset_enforces_paid_waf)
                     .unwrap_or_default();
+                let zone_is_enterprise = entry.zone.is_enterprise_plan();
                 if !zone_waf_ids.is_empty() {
                     enforcing_count = enforcing_count.saturating_add(1);
                     evals.push(WafZoneEval {
@@ -3408,18 +3918,6 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             entry.zone.name,
                             entry.zone.id,
                             zone_waf_ids.join(", ")
-                        ),
-                    });
-                } else if enterprise && !account_waf_ids.is_empty() {
-                    enforcing_count = enforcing_count.saturating_add(1);
-                    evals.push(WafZoneEval {
-                        zone: &entry.zone,
-                        standing: WafZoneStanding::Enforcing,
-                        detail: format!(
-                            "Zone {} (id {}, plan {plan_label}): active Enterprise account-level WAF managed rulesets enforcing ({}).",
-                            entry.zone.name,
-                            entry.zone.id,
-                            account_waf_ids.join(", ")
                         ),
                     });
                 } else if let Some(error) = entry.waf_error {
@@ -3458,31 +3956,6 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             ),
                         });
                     }
-                } else if enterprise
-                    && inputs.account_waf_error == Some(SourceError::PermissionDenied)
-                {
-                    missing_account_waf_permission = true;
-                    gap_reasons.push(CoverageReason::MissingPermission);
-                    evals.push(WafZoneEval {
-                        zone: &entry.zone,
-                        standing: WafZoneStanding::MissingPermission,
-                        detail: format!(
-                            "Zone {} (id {}): no zone-level WAF managed ruleset deployed, and account-level WAF check returned HTTP 403; token lacks {ACCOUNT_WAF_READ}.",
-                            entry.zone.name, entry.zone.id
-                        ),
-                    });
-                } else if enterprise && let Some(error) = inputs.account_waf_error {
-                    gap_reasons.push(coverage_reason(error));
-                    evals.push(WafZoneEval {
-                        zone: &entry.zone,
-                        standing: WafZoneStanding::Unreadable,
-                        detail: format!(
-                            "Zone {} (id {}): no zone-level WAF managed ruleset deployed, and Enterprise account-level WAF could not be read ({}).",
-                            entry.zone.name,
-                            entry.zone.id,
-                            coverage_reason(error).as_str()
-                        ),
-                    });
                 } else if !entry.waf_checked {
                     gap_reasons.push(CoverageReason::SourceUnavailable);
                     evals.push(WafZoneEval {
@@ -3493,6 +3966,89 @@ fn check_waf_managed_rules_enabled(workspace: &str, inputs: &Inputs) -> CheckRes
                             entry.zone.name, entry.zone.id
                         ),
                     });
+                } else if zone_is_enterprise {
+                    // https://developers.cloudflare.com/waf/account/managed-rulesets/deploy-api/
+                    // Account-level WAF rulesets execute only on Enterprise-plan zones
+                    // (`cf.zone.plan eq "ENT"`), and only when the execute rule's expression
+                    // covers the zone.
+                    if inputs.account_waf_error == Some(SourceError::PermissionDenied) {
+                        missing_account_waf_permission = true;
+                        gap_reasons.push(CoverageReason::MissingPermission);
+                        evals.push(WafZoneEval {
+                            zone: &entry.zone,
+                            standing: WafZoneStanding::MissingPermission,
+                            detail: format!(
+                                "Zone {} (id {}): no zone-level WAF managed ruleset deployed, and account-level WAF check returned HTTP 403; token lacks {ACCOUNT_WAF_READ}.",
+                                entry.zone.name, entry.zone.id
+                            ),
+                        });
+                    } else if let Some(error) = inputs.account_waf_error {
+                        gap_reasons.push(coverage_reason(error));
+                        evals.push(WafZoneEval {
+                            zone: &entry.zone,
+                            standing: WafZoneStanding::Unreadable,
+                            detail: format!(
+                                "Zone {} (id {}): no zone-level WAF managed ruleset deployed, and Enterprise account-level WAF could not be read ({}).",
+                                entry.zone.name,
+                                entry.zone.id,
+                                coverage_reason(error).as_str()
+                            ),
+                        });
+                    } else if !inputs.account_waf_checked {
+                        gap_reasons.push(CoverageReason::SourceUnavailable);
+                        evals.push(WafZoneEval {
+                            zone: &entry.zone,
+                            standing: WafZoneStanding::Unreadable,
+                            detail: format!(
+                                "Zone {} (id {}): no zone-level WAF managed ruleset deployed, and Enterprise account-level WAF entrypoint was not checked.",
+                                entry.zone.name, entry.zone.id
+                            ),
+                        });
+                    } else {
+                        match inputs
+                            .account_waf_ruleset
+                            .as_ref()
+                            .map(|rs| account_ruleset_paid_waf_for_zone(rs, &entry.zone.name))
+                        {
+                            Some(AccountWafMatch::Enforcing(ids)) => {
+                                enforcing_count = enforcing_count.saturating_add(1);
+                                evals.push(WafZoneEval {
+                                    zone: &entry.zone,
+                                    standing: WafZoneStanding::Enforcing,
+                                    detail: format!(
+                                        "Zone {} (id {}, plan {plan_label}): active Enterprise account-level WAF managed rulesets enforcing ({}).",
+                                        entry.zone.name,
+                                        entry.zone.id,
+                                        ids.join(", ")
+                                    ),
+                                });
+                            }
+                            Some(AccountWafMatch::Unproven(ids)) => {
+                                gap_reasons.push(CoverageReason::SourceUnavailable);
+                                evals.push(WafZoneEval {
+                                    zone: &entry.zone,
+                                    standing: WafZoneStanding::Unreadable,
+                                    detail: format!(
+                                        "Zone {} (id {}, plan {plan_label}): no zone-level WAF managed ruleset deployed, and Enterprise account-level WAF rule(s) ({}) use a scoping expression that cannot be proven to cover all traffic for this zone.",
+                                        entry.zone.name,
+                                        entry.zone.id,
+                                        ids.join(", ")
+                                    ),
+                                });
+                            }
+                            Some(AccountWafMatch::NotCovering) | None => {
+                                failing_count = failing_count.saturating_add(1);
+                                evals.push(WafZoneEval {
+                                    zone: &entry.zone,
+                                    standing: WafZoneStanding::NotEnforcing,
+                                    detail: format!(
+                                        "Zone {} (id {}, plan {plan_label}): no active enforcing Cloudflare Managed Ruleset or OWASP Core Ruleset deployed at zone or Enterprise account scope for this zone.",
+                                        entry.zone.name, entry.zone.id
+                                    ),
+                                });
+                            }
+                        }
+                    }
                 } else {
                     failing_count = failing_count.saturating_add(1);
                     evals.push(WafZoneEval {
