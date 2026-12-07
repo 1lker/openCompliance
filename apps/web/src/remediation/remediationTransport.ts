@@ -10,7 +10,7 @@ export { RemediationApiError };
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
 export type FixDocumentRef = { id: string; version: number; title: string; uploadedThrough?: string };
-export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified";
+export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
 
 export type TaskHistoryEntry = {
   kind: TaskHistoryKind;
@@ -44,8 +44,12 @@ export type RemediationTaskRecord = {
   dueOn: string | null;
   dueReason: string | null;
   overdue: boolean;
-  status: "open" | "fixed" | "verified";
-  closedBy: "run" | "evidence" | "decision" | null;
+  status: "open" | "fixed" | "verified" | "closed_without_proof";
+  closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  closureNote?: string | null;
+  connectorDisconnected?: boolean;
+  connectorDisconnectedAt?: string | null;
+  closedConnectorDisconnectedAt?: string | null;
   fixDocument: FixDocumentRef | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
@@ -68,8 +72,8 @@ export const SEND_BACK_REASON_MAX = 2000;
 const TASKS_PATH = "/api/remediations";
 const DUE_DATES_PATH = "/api/remediations/due-dates";
 const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
-const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified"];
-const CLOSURES = ["run", "evidence", "decision"] as const;
+const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified", "closed_without_proof"];
+const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The sources a recorded fix document closes; automated sources close by a passing run, vendor findings by decision. */
@@ -211,13 +215,23 @@ function decodeHistory(value: unknown): TaskHistoryEntry[] {
 
 export function decodeRemediationTask(value: unknown, expectedId?: string): RemediationTaskRecord {
   const task = requireRecord(value);
+  const { connectorDisconnected } = task;
   if (
     typeof task.id !== "string"
     || (expectedId !== undefined && task.id !== expectedId)
-    || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified")
+    || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified"
+      && task.status !== "closed_without_proof")
+    || (connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
   ) {
     throw new RemediationApiError(500);
   }
+  const closureNote = task.closureNote !== undefined ? optionalText(task.closureNote) : undefined;
+  const connectorDisconnectedAt = task.connectorDisconnectedAt !== undefined
+    ? optionalText(task.connectorDisconnectedAt)
+    : undefined;
+  const closedConnectorDisconnectedAt = task.closedConnectorDisconnectedAt !== undefined
+    ? optionalText(task.closedConnectorDisconnectedAt)
+    : undefined;
   return {
     id: task.id,
     sourceKind: requireText(task.sourceKind),
@@ -235,6 +249,10 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     overdue: task.overdue === true,
     status: task.status,
     closedBy: CLOSURES.find((closure) => closure === task.closedBy) ?? null,
+    ...(closureNote !== undefined ? { closureNote } : {}),
+    ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
+    ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
+    ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),
     fixDocument: decodeFixDocument(task.fixDocument),
     fixedAt: optionalText(task.fixedAt),
     fixedBy: decodePerson(task.fixedBy),

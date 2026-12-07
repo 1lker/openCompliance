@@ -68,6 +68,9 @@ pub async fn run_for(
     day: Option<NaiveDate>,
     workspace: Option<&str>,
 ) -> Result<u64, sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(pool).await? {
+        return Ok(0);
+    }
     let due: Vec<(String, i64)> = sqlx::query_as(&due_controls())
         .bind(day)
         .bind(workspace)
