@@ -21,8 +21,8 @@ const providerMessages = new Map([
 ]);
 
 class VerificationProviderError extends ApiError {
-  constructor(readonly explanation: string | undefined) {
-    super(502);
+  constructor(readonly explanation: string | undefined, status = 502) {
+    super(status);
   }
 }
 
@@ -75,6 +75,16 @@ export async function verifyConnection(
     cache: "no-store",
     signal,
   });
+  if (response.status === 409) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (isRecord(payload) && payload.error === "connector_disconnected") {
+      throw new VerificationProviderError(
+        "GitHub is disconnected. Reconnect it on Connectors to verify.",
+        409,
+      );
+    }
+    throw new ApiError(response.status);
+  }
   if (response.status === 502) {
     const payload: unknown = await response.json().catch(() => undefined);
     const message = isRecord(payload) && typeof payload.error === "string"

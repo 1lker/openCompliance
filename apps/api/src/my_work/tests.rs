@@ -13,6 +13,7 @@ use crate::{
     route_guard,
 };
 
+mod github_installation;
 mod operator_queue;
 mod queue;
 pub(crate) mod seed;

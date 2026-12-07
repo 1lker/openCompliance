@@ -92,8 +92,8 @@ test("shows each repository's results, names the permission to accept and lists 
   const dispatch = region.getByRole("row").filter({ hasText: "northwind/dispatch" });
   await expect(dispatch.locator('[data-status-form="badge"]')).toHaveCount(2);
 
-  const banner = region.getByText("Accept the new permissions in GitHub");
-  await expect(banner).toBeVisible();
+  await expect(region.getByRole("link", { name: "Setup guide" }))
+    .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#install-the-app-and-set-the-connection");
   await expect(region.getByText(/^Administration \(read\) for /)).toBeVisible();
   await expect(region.getByRole("link", { name: "Open GitHub" }))
     .toHaveAttribute("href", "https://github.com/organizations/northwind/settings/installations/2");
@@ -147,9 +147,9 @@ test("runs every test now for the operator and shows the new results", async ({ 
     return route.fulfill({ json: report({ accepted }) });
   });
   const region = testsRegion(page);
-  await expect(region.getByText("Accept the new permissions in GitHub")).toBeVisible();
+  await expect(region.getByRole("link", { name: "Open GitHub" })).toBeVisible();
   await region.getByRole("button", { name: "Run tests" }).click();
-  await expect(region.getByText("Accept the new permissions in GitHub")).toHaveCount(0);
+  await expect(region.getByRole("link", { name: "Open GitHub" })).toHaveCount(0);
   expect(writes).toEqual([{ workspaceId: "example", memberId: "operator" }]);
   await expectOneToastOnly(page);
   const dispatch = region.getByRole("row").filter({ hasText: "northwind/dispatch" });
@@ -266,11 +266,46 @@ test("closes the created App's panel without asking once the key is downloaded",
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
 
+test("tells operators to update a self-hosted GitHub App's permissions before an organization owner accepts, and links the setup guide", async ({ page }) => {
+  const missingMembers = {
+    ...report({ accepted: true }),
+    organization: {
+      targetId: "9001",
+      name: "northwind",
+      tests: [
+        result("github.org-2fa-required", "Organization requires two-factor authentication", "passed"),
+        result("github.members-2fa-enabled", "Members use two-factor authentication", "insufficient_evidence", ["members"]),
+      ],
+    },
+    missingPermissions: [{
+      permission: "members",
+      tests: ["Members use two-factor authentication"],
+    }],
+  };
+  await openConfigured(page, () => missingMembers);
+  const region = testsRegion(page);
+  const guideLink = region.getByRole("link", { name: "Setup guide" });
+  await expect(guideLink).toHaveAttribute(
+    "href",
+    "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#install-the-app-and-set-the-connection",
+  );
+  await expect(region.getByRole("link", { name: "Open GitHub" }))
+    .toHaveAttribute("href", "https://github.com/organizations/northwind/settings/installations/2");
+  await expect(region.getByText(/Members \(read\)/)).toBeVisible();
+
+  // Updating a self-hosted App's own permissions must come before an organization owner accepts the request.
+  const bannerText = await guideLink.locator("xpath=ancestor::*[.//*[contains(., 'Members (read)')]][1]").innerText();
+  const updateStep = bannerText.search(/update.*permissions/i);
+  const acceptStep = bannerText.search(/organization owner[\s\S]*accept/i);
+  expect(updateStep).toBeGreaterThanOrEqual(0);
+  expect(acceptStep).toBeGreaterThan(updateStep);
+});
+
 test("puts the permissions banner's action under its text on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await openConfigured(page, () => report({ accepted: false }));
   const region = testsRegion(page);
-  const steps = region.getByText(/^An organization owner opens the installation/);
+  const steps = region.getByText(/organization owner/i);
   const action = region.getByRole("link", { name: "Open GitHub" });
   await expect(action).toBeVisible();
   const text = await steps.boundingBox();

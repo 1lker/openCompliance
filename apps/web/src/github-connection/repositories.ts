@@ -204,6 +204,7 @@ export async function decideRepository(
 }
 
 const listingMessages = new Map([
+  ["connector_disconnected", "GitHub is disconnected. Reconnect it on Connectors to list repositories."],
   ["source_timeout", "GitHub did not respond in time. Try again."],
   ["source_unavailable", "GitHub could not list the repositories. Try again later."],
   ["source_scope_unavailable", "The GitHub App could not list repositories with the permissions it was granted."],

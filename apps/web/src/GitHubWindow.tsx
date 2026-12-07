@@ -13,6 +13,7 @@ import { ControlApiError } from "./controls/transport";
 import { DateText } from "./ui/DateText";
 import type { components } from "./generated/schema";
 import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
+import { useIsNarrow } from "./my-work/useIsNarrow";
 
 type WindowRequest = components["schemas"]["WindowRequest"];
 type WindowResult = components["schemas"]["WindowResult"];
@@ -127,6 +128,7 @@ export default function GitHubWindow({
   blocked = false,
   repositories = [],
   onAccessFailure,
+  onHealthChanged,
   backfill,
 }: {
   workspaceId: string;
@@ -136,8 +138,10 @@ export default function GitHubWindow({
   /** The selected repositories a date window can be collected from. A backfill belongs to one run's repository. */
   repositories?: SelectedRepository[];
   onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
+  onHealthChanged?: () => void;
   backfill?: { runId: string; from: string; until: string; repositoryId?: string };
 }) {
+  const isNarrow = useIsNarrow();
   const [chosen, setChosen] = useState("");
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
@@ -196,10 +200,16 @@ export default function GitHubWindow({
     setResult(undefined);
     try {
       const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId, repositoryId);
-      if (!requestSignal.aborted) setResult(result);
+      if (!requestSignal.aborted) {
+        setResult(result);
+        if (result.reason !== "non_contiguous_window") onHealthChanged?.();
+      }
     } catch (failure) {
       if (!requestSignal.aborted && !(await onAccessFailure(failure)) && !requestSignal.aborted) {
         setError(collectionError(failure));
+        if (!(failure instanceof BackfillScopeChangedError) && !(failure instanceof ControlApiError && failure.status === 409)) {
+          onHealthChanged?.();
+        }
       }
     } finally {
       submitting.current = false;
@@ -253,8 +263,25 @@ export default function GitHubWindow({
           </Text>
         )}
         {error && <Banner status="error" role="alert" title={error} />}
-        <Button type="submit" label={backfill ? "Collect backfill window" : "Collect date window"}
-          isLoading={busy} isDisabled={!valid || blocked || (choosing && repositoryId === undefined)} />
+        {backfill ? (
+          <Button
+            type="submit"
+            label="Collect backfill window"
+            isLoading={busy}
+            isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
+          />
+        ) : (
+          <VStack hAlign={isNarrow ? "stretch" : "start"}>
+            <Button
+              type="submit"
+              label="Collect date window"
+              variant="secondary"
+              width={isNarrow ? "100%" : undefined}
+              isLoading={busy}
+              isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
+            />
+          </VStack>
+        )}
         {result && (
           <VStack gap={2} role="status" hAlign="start">
             <Text as="p" weight="semibold">

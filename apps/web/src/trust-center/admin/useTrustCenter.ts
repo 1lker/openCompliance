@@ -1,0 +1,225 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../../api";
+import { trustCenterKeys } from "../queries";
+import {
+  loadTrustCenter,
+  publishTrustCenterDocument,
+  TrustCenterApiError,
+  TrustCenterScopeError,
+  updateTrustCenterSettings,
+  withdrawTrustCenterDocument,
+} from "../transport";
+import type {
+  PublishDocumentInput,
+  TrustCenterDocument,
+  TrustCenterOverview,
+  TrustCenterSettings,
+  UpdateSettingsInput,
+} from "../types";
+
+export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
+
+export interface TrustCenterFailure {
+  message: string;
+  changed?: true;
+}
+
+function isScopeError(error: unknown): boolean {
+  return error instanceof TrustCenterScopeError
+    || (error instanceof ApiError && (error.status === 401 || error.status === 403));
+}
+
+function mergeDocument(existing: readonly TrustCenterDocument[], incoming: TrustCenterDocument): TrustCenterDocument[] {
+  const next = existing.filter((item) => item.id !== incoming.id);
+  next.push(incoming);
+  next.sort((left, right) => {
+    const timeDiff = Date.parse(right.publishedAt) - Date.parse(left.publishedAt);
+    if (timeDiff !== 0) return timeDiff;
+    return right.id.localeCompare(left.id);
+  });
+  return next;
+}
+
+function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocument[]): TrustCenterOverview {
+  let publishedCount = 0;
+  let withdrawnCount = 0;
+  for (const item of documents) {
+    if (item.status === "published") publishedCount += 1;
+    else withdrawnCount += 1;
+  }
+  return { ...current, documents, publishedCount, withdrawnCount };
+}
+
+function publishFailureMessage(error: unknown): TrustCenterFailure {
+  if (error instanceof TrustCenterApiError) {
+    if (error.code === "document_already_published") {
+      return { message: "This document is already published on the Trust Center." };
+    }
+    if (error.code === "request_id_reused") {
+      return { message: "This request conflicts with one already saved. Review the details and try again." };
+    }
+    if (error.status === 404) {
+      return { message: "The selected evidence document could not be found. Choose another document and try again." };
+    }
+    if (error.code === "invalid_request") {
+      return { message: "Check the selected document and public details, then try again." };
+    }
+  }
+  return { message: "Could not publish the document. Try again." };
+}
+
+function withdrawFailureMessage(error: unknown): TrustCenterFailure {
+  if (error instanceof TrustCenterApiError && error.status === 404) {
+    return { message: "This publication was already removed or changed. Showing the current list.", changed: true };
+  }
+  return { message: "Could not withdraw the document. Try again." };
+}
+
+function settingsFailureMessage(error: unknown): TrustCenterFailure {
+  if (error instanceof TrustCenterApiError && error.code === "invalid_request") {
+    return { message: "The Trust Center setting could not be validated. Try again." };
+  }
+  return { message: "Could not update the Trust Center setting. Try again." };
+}
+
+/**
+ * Loads the operator Trust Center overview and executes publish, withdraw, and settings mutations.
+ * Keeps the last good data under a refresh failure banner, withdraws data on a scope failure, and
+ * updates the exact overview query key on each mutation.
+ */
+export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
+  const [unavailable, setUnavailable] = useState(false);
+  const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
+  const overviewKey = useMemo(() => trustCenterKeys.overview(access), [scopeSignature]);
+  const pendingPublish = useRef<{ key: string; id: string } | undefined>(undefined);
+
+  const rejectScope = useCallback((error: unknown): boolean => {
+    if (!isScopeError(error)) return false;
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
+    queryClient.removeQueries({ queryKey: overviewKey, exact: true });
+    if (error instanceof ApiError) onAccessChange(error);
+    return true;
+  }, [onAccessChange, overviewKey, queryClient]);
+
+  const query = useQuery({
+    queryKey: overviewKey,
+    queryFn: ({ signal }) => loadTrustCenter(access, signal),
+    enabled: !unavailable,
+  });
+
+  const queryError = query.error;
+  useLayoutEffect(() => {
+    if (queryError) rejectScope(queryError);
+  }, [queryError, rejectScope]);
+
+  const publishMutation = useMutation({
+    mutationFn: async (input: PublishDocumentInput) => {
+      const key = JSON.stringify(input);
+      const request = pendingPublish.current?.key === key
+        ? pendingPublish.current
+        : { key, id: crypto.randomUUID().toLowerCase() };
+      pendingPublish.current = request;
+      const controller = new AbortController();
+      const document = await publishTrustCenterDocument(access, input, request.id, controller.signal);
+      pendingPublish.current = undefined;
+      return document;
+    },
+    onSuccess: (document) => {
+      queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
+        current ? withDocuments(current, mergeDocument(current.documents, document)) : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+    },
+  });
+
+  const withdrawMutation = useMutation({
+    mutationFn: (id: string) => {
+      const controller = new AbortController();
+      return withdrawTrustCenterDocument(access, id, controller.signal);
+    },
+    onSuccess: (document) => {
+      queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
+        current ? withDocuments(current, mergeDocument(current.documents, document)) : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+    },
+  });
+
+  const settingsMutation = useMutation({
+    mutationFn: (input: UpdateSettingsInput) => {
+      const controller = new AbortController();
+      return updateTrustCenterSettings(access, input, controller.signal);
+    },
+    onSuccess: (settings) => {
+      queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
+        current ? { ...current, settings } : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+    },
+  });
+
+  const publish = useCallback(async (input: PublishDocumentInput): Promise<TrustCenterDocument | TrustCenterFailure> => {
+    try {
+      return await publishMutation.mutateAsync(input);
+    } catch (error) {
+      if (error instanceof TrustCenterApiError && error.code === "request_id_reused") {
+        pendingPublish.current = undefined;
+      }
+      if (rejectScope(error)) return { message: "" };
+      return publishFailureMessage(error);
+    }
+  }, [publishMutation, rejectScope]);
+
+  const withdraw = useCallback(async (id: string): Promise<TrustCenterDocument | TrustCenterFailure> => {
+    try {
+      return await withdrawMutation.mutateAsync(id);
+    } catch (error) {
+      if (rejectScope(error)) return { message: "" };
+      const failure = withdrawFailureMessage(error);
+      if (failure.changed) void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+      return failure;
+    }
+  }, [overviewKey, queryClient, rejectScope, withdrawMutation]);
+
+  const updateSettings = useCallback(async (input: UpdateSettingsInput): Promise<TrustCenterSettings | TrustCenterFailure> => {
+    try {
+      return await settingsMutation.mutateAsync(input);
+    } catch (error) {
+      if (rejectScope(error)) return { message: "" };
+      return settingsFailureMessage(error);
+    }
+  }, [rejectScope, settingsMutation]);
+
+  const overview = unavailable ? undefined : query.data;
+  const loadedAt = query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : undefined;
+  const status: TrustCenterStatus = unavailable
+    ? "unavailable"
+    : query.isError
+      ? "error"
+      : overview
+        ? "ready"
+        : "loading";
+
+  return {
+    overview,
+    loadedAt,
+    status,
+    isRefreshing: query.isFetching && Boolean(overview),
+    isPublishing: publishMutation.isPending,
+    isWithdrawing: withdrawMutation.isPending,
+    isUpdatingSettings: settingsMutation.isPending,
+    retry: () => {
+      if (!unavailable) void query.refetch();
+    },
+    publish,
+    withdraw,
+    updateSettings,
+  };
+}
+
+export function isTrustCenterFailure<T extends object>(result: T | TrustCenterFailure): result is TrustCenterFailure {
+  return "message" in result;
+}

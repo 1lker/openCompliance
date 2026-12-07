@@ -227,7 +227,7 @@ async function mockBaseWorkspace(
 
 async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -735,7 +735,7 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
   await expect(page.getByText("secret-req-id-must-not-render")).toHaveCount(0);
   await expect(page.getByText("compliant-must-not-render")).toHaveCount(0);
   await expect(pinned.getByRole("link")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
@@ -925,7 +925,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   );
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const demoForm = page.getByRole("dialog", { name: "Create audit engagement" });
   await demoForm.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
   await expect(
