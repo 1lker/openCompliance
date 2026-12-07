@@ -316,6 +316,12 @@ mod platform_migration {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::trust_center`, with the Trust Center tests that drive the router.
+mod trust_center {
+    pub(crate) use open_compliance_audit::trust_center::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
 mod vendors {
@@ -618,6 +624,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::assign,
         remediation_tasks::fix,
         remediation_tasks::verify,
+        remediation_tasks::send_back,
         remediation_tasks::read,
         remediation_tasks::upload,
         remediation_tasks::due_dates,
@@ -787,7 +794,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         vulnerabilities::policy::read,
         vulnerabilities::policy::update,
         vulnerabilities::import::preview,
-        vulnerabilities::import::apply
+        vulnerabilities::import::apply,
+        trust_center::overview,
+        trust_center::update_settings,
+        trust_center::publish_document,
+        trust_center::withdraw_document,
+        trust_center::public_view,
+        trust_center::public_download
     ),
     components(schemas(
         ops_health::Health,
@@ -1813,6 +1826,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/remediations/{id}/verify",
             route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::verify)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/{id}/send-back",
+            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::send_back)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/remediations/{id}/close",
@@ -3270,6 +3288,43 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::delete(
                 Members(MANAGE_PROGRAM),
                 vulnerabilities::closure::unselect_for_reviewer,
+            ),
+        )
+        .route(
+            "/trust-center",
+            route_guard::get(Members(MANAGE_PROGRAM), trust_center::overview),
+        )
+        .route(
+            "/trust-center/settings",
+            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_settings)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents",
+            route_guard::post(Members(MANAGE_PROGRAM), trust_center::publish_document)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents/{id}/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/public/trust-center/{slug}",
+            route_guard::get(
+                Public(
+                    "serves published Trust Center documents and, when enabled, the read-only subprocessor list to anonymous visitors",
+                ),
+                trust_center::public_view,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/documents/{id}/download",
+            route_guard::get(
+                Public(
+                    "serves a published Trust Center document attachment to anonymous visitors while published",
+                ),
+                trust_center::public_download,
             ),
         )
 }

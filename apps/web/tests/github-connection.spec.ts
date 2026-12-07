@@ -2,13 +2,25 @@ import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
-import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
+import {
+  decisionsPath,
+  notCovered,
+  reportOf,
+  repository,
+  routeOperatorSession,
+  routeRepositories,
+  scope,
+  selected,
+  settingsTestsPath,
+} from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
 const verificationPath = `${connectionPath}/verify`;
+const windowPath = `${connectionPath}/window`;
+const scopeEntriesPath = /\/api\/program\/scope(?:\?|$)/;
 
 const configuredConnection = {
   workspaceId: "example",
@@ -385,7 +397,11 @@ for (const [reason, item] of [
     await page.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
     await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
     await expect(page.getByRole("button", { name: "Collect date window" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Verify connection" })).toBeEnabled();
+    if (item.disconnected) {
+      await expect(page.getByRole("button", { name: "Verify connection" })).toBeDisabled();
+    } else {
+      await expect(page.getByRole("button", { name: "Verify connection" })).toBeEnabled();
+    }
     expect(reads()).toBe(1);
     const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -422,4 +438,242 @@ test("explains each refusal to record a pull request instead of the generic fail
     messages.push(await alert.innerText());
   }
   expect(new Set(messages).size).toBe(3);
+});
+
+test("shows the page header description, a Connectors breadcrumb without a loose back link, and a concise not-set-up block", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: { workspaceId: "example", memberId: "operator", configured: false },
+  }));
+  await routeInventory(page, operatorAccess, () => []);
+  await page.goto("/?view=github");
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  await expect(header).toBeVisible();
+  await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
+  const headerText = (await header.locator(".oc-page-header-text").innerText())
+    .replace("GitHub connection", "")
+    .trim();
+  expect(headerText.length).toBeGreaterThan(0);
+  expect(headerText).toMatch(/GitHub/i);
+  expect(headerText).toMatch(/\.$/);
+
+  await expect(page.getByRole("link", { name: "Back to evidence" })).toHaveCount(0);
+  const breadcrumb = page.getByRole("navigation", { name: "Connector navigation" });
+  const connectorsCrumb = breadcrumb.getByRole("link", { name: "Connectors", exact: true });
+  await expect(connectorsCrumb).toHaveAttribute("href", "/connectors");
+  const precedesHeading = await breadcrumb.evaluate((nav) => {
+    const h1 = document.querySelector("h1");
+    return h1 !== null && Boolean(nav.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(precedesHeading).toBe(true);
+
+  const notSetUp = page.getByRole("group", { name: "GitHub connection" });
+  await expectNotSetUp(notSetUp, { isOperator: true });
+  await expect(notSetUp).not.toContainText("GitHub connection");
+  const consequence = await notSetUp.getByText(/cannot be tested/i).innerText();
+  expect(consequence.trim().split(/[.!?]+/).filter((part) => part.trim().length > 0)).toHaveLength(1);
+
+  await connectorsCrumb.click();
+  await expect(page).toHaveURL(/\/connectors$/);
+});
+
+test("offers header run and menu actions, disconnects after confirmation, and refreshes health after verification", async ({ page }) => {
+  let item = connector("github", {
+    health: "unchecked",
+    healthReason: null,
+    lastCompleteRunAt: null,
+    lastRunCoverage: null,
+  });
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: { workspaceId: "example", memberId: "operator", configured: true },
+  }));
+  await routeInventory(page, operatorAccess, () => [item]);
+  await page.route(verificationPath, (route) => {
+    item = connector("github", {
+      health: "healthy",
+      healthReason: null,
+      lastCompleteRunAt: null,
+      lastRunCoverage: null,
+    });
+    return route.fulfill({ json: { ...reachable, coverage: { checkpoint: null, lastWindow: null } } });
+  });
+  await page.route("**/api/connectors/inventory/github/disconnect", (route) => {
+    item = disconnected("github");
+    return route.fulfill({ json: { access: operatorAccess, connector: item } });
+  });
+
+  await page.goto("/?view=github");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  await expect(header.getByRole("button", { name: "Run now" })).toBeVisible();
+
+  const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
+  await expect(connectionFact).toContainText("Not checked yet");
+  await page.getByRole("region", { name: "Connection verification" })
+    .getByRole("button", { name: "Verify connection" })
+    .click();
+  await expect(connectionFact).toContainText("Verified");
+
+  await header.getByRole("button", { name: "More GitHub connection actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+});
+
+test("disables Run tests, Verify connection and Verify repositories while disconnected", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-05T12:00:00Z"));
+  await page.route(connectionPath, (route) => route.fulfill({ json: { ...scope, configured: true } }));
+  await routeInventory(page, operatorAccess, () => [disconnected("github")]);
+  await routeRepositories(page, () => reportOf([selected("101", "example/billing")]));
+  await page.route(settingsTestsPath, (route) => route.fulfill({
+    json: {
+      ...scope,
+      installationId: "2",
+      repositories: [{ targetId: "101", name: "example/billing", tests: [] }],
+      organization: null,
+      missingPermissions: [],
+      lastRunAt: "2026-12-04T09:00:00Z",
+    },
+  }));
+
+  await page.goto("/?view=github");
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const repositoriesRegion = page.getByRole("region", { name: "Repositories", exact: true });
+  const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
+  const verificationRegion = page.getByRole("region", { name: "Connection verification" });
+
+  await expect(repositoriesRegion.getByText("example/billing")).toBeVisible();
+  await expect(testsRegion.getByText("example/billing")).toBeVisible();
+
+  await expect(header.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(testsRegion.getByRole("button", { name: "Run tests" })).toBeDisabled();
+  await expect(repositoriesRegion.getByRole("button", { name: "Verify repositories" })).toBeDisabled();
+  await expect(verificationRegion.getByRole("button", { name: "Verify connection" })).toBeDisabled();
+
+  await page.getByLabel("Pull request number").fill("42");
+  await expect(page.getByRole("button", { name: "Record pull request" })).toBeDisabled();
+  await page.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
+  await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
+  await expect(page.getByRole("button", { name: "Collect date window" })).toBeDisabled();
+});
+
+test("updates Connection health after Collect date window and Next run after schedule change", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  let item = connector("github", {
+    health: "degraded",
+    healthReason: "rate_limit",
+    nextRunAt: "2026-12-02T15:00:00Z",
+    lastCompleteRunAt: "2026-12-02T08:00:00Z",
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+  await routeInventory(page, operatorAccess, () => [item]);
+  await routeRepositories(page, () => reportOf([selected("101", "example/dispatch")]));
+  await page.route(settingsTestsPath, (route) => route.fulfill({
+    json: {
+      ...scope,
+      installationId: "2",
+      repositories: [],
+      organization: null,
+      missingPermissions: [],
+      lastRunAt: null,
+    },
+  }));
+  await page.route(windowPath, (route) => {
+    item = { ...item, health: "healthy", healthReason: null };
+    return route.fulfill({ json: { status: "complete", checkpoint: "2026-11-25T00:00:00Z", captured: 1 } });
+  });
+
+  await page.goto("/?view=github");
+  const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
+  const nextRunFact = page.locator("dt", { hasText: /^Next run$/ }).first().locator("xpath=following-sibling::dd[1]");
+
+  await expect(connectionFact).toContainText("Needs attention");
+  await expect(connectionFact).toContainText("Rate limited");
+  await expect(nextRunFact.locator('time[datetime="2026-12-02T15:00:00Z"]')).toBeVisible();
+
+  await page.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
+  await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
+  await page.getByRole("button", { name: "Collect date window" }).click();
+  await expect(page.getByText("Collection complete", { exact: true })).toBeVisible();
+  await expect(connectionFact).toContainText("Verified", { timeout: 4_000 });
+
+  await expect(nextRunFact.locator('time[datetime="2026-12-02T15:00:00Z"]')).toBeVisible();
+  item = { ...item, nextRunAt: "2026-12-02T18:00:00Z" };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(nextRunFact.locator('time[datetime="2026-12-02T18:00:00Z"]')).toBeVisible();
+});
+
+test("reloads settings tests immediately after selecting the first repository", async ({ page }) => {
+  const sandbox = repository("104", "example/sandbox");
+  let repositoriesReport = reportOf([sandbox], [notCovered(sandbox, "undecided")]);
+  let testsReport = {
+    ...scope,
+    installationId: "2",
+    repositories: [] as { targetId: string; name: string; tests: never[] }[],
+    organization: null,
+    missingPermissions: [],
+    lastRunAt: null,
+  };
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: { ...scope, configured: true } }));
+  await routeInventory(page, operatorAccess, () => [
+    connector("github", { lastCompleteRunAt: null, lastRunCoverage: null }),
+  ]);
+  await page.route(scopeEntriesPath, (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      entries: [{
+        id: "20",
+        kind: "system",
+        name: "Payments API",
+        description: "Payments API",
+        createdAt: "2026-12-01T10:00:00Z",
+        createdByMemberId: "operator",
+      }],
+      nextBefore: null,
+    },
+  }));
+  await routeRepositories(page, () => repositoriesReport);
+  await page.route(settingsTestsPath, (route) => route.fulfill({ json: testsReport }));
+  await page.route(decisionsPath, (route) => {
+    repositoriesReport = reportOf([
+      selected("104", "example/sandbox", { scopeEntry: { id: "20", name: "Payments API" } }),
+    ]);
+    testsReport = {
+      ...testsReport,
+      repositories: [{ targetId: "104", name: "example/sandbox", tests: [] }],
+    };
+    return route.fulfill({ json: repositoriesReport });
+  });
+
+  await page.goto("/?view=github");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
+  const repositoriesFact = page.locator("dt", { hasText: /^Repositories$/ }).first().locator("xpath=following-sibling::dd[1]");
+
+  await expect(testsRegion.getByRole("heading", { name: "No repository selected" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expect(testsRegion.getByRole("button", { name: "Run tests" })).toBeDisabled();
+
+  await page.getByRole("region", { name: "Not covered", exact: true })
+    .getByRole("button", { name: "Decide example/sandbox" })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Decide repository" });
+  await drawer.getByRole("radio", { name: /Select this repository/ }).check();
+  await drawer.getByRole("combobox", { name: /^Program scope entry/ }).click();
+  await page.getByRole("option", { name: /^Payments API/ }).click();
+  await drawer.getByRole("button", { name: "Select repository" }).click();
+  await expect(drawer).toBeHidden();
+
+  await expect(repositoriesFact).toContainText("1 selected");
+  await expect(header.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await expect(testsRegion.getByRole("button", { name: "Run tests" })).toBeEnabled();
+  await expect(testsRegion.getByText("example/sandbox")).toBeVisible();
+  await expect(testsRegion.getByRole("heading", { name: "No repository selected" })).toHaveCount(0);
 });

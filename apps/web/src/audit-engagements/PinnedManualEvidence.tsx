@@ -1,11 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
+import { Region } from "../ui/Region";
 import { isAuthError, isNotFoundError, pinnedManualEvidenceLabel, sameAccess } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import { readAuditManualEvidence } from "./transport";
@@ -26,6 +28,7 @@ export default function PinnedManualEvidence({
   engagementId,
   inspectorRef,
   selections,
+  headingLevel = 3,
   onAuthFailure,
   onEngagementMissing,
 }: {
@@ -33,6 +36,7 @@ export default function PinnedManualEvidence({
   engagementId: string;
   inspectorRef: Ref<(target: ManualFeedbackTarget) => void>;
   selections: PinnedManualEvidenceSelection[];
+  headingLevel?: 2 | 3;
   onAuthFailure: (error?: ApiError) => void;
   onEngagementMissing: () => void;
 }) {
@@ -41,9 +45,8 @@ export default function PinnedManualEvidence({
 
   useEffect(() => () => request.current?.abort(), []);
 
-  const heading = useRef<HTMLHeadingElement>(null);
   useImperativeHandle(inspectorRef, () => (target) => {
-    heading.current?.focus();
+    document.getElementById("pinned-manual-evidence-heading")?.focus();
     void inspect(target, target);
   });
 
@@ -92,23 +95,47 @@ export default function PinnedManualEvidence({
     ? inspection : undefined;
 
   return (
-    <VStack as="section" aria-labelledby="pinned-manual-evidence-heading" gap={3}>
-      <Heading level={4} id="pinned-manual-evidence-heading" ref={heading} tabIndex={-1}>Pinned manual evidence</Heading>
-      <div className="engagements-selection-list">
-        {selections.map((selection) => (
-          <Button key={selectionKey(selection)}
-            label={`Inspect ${pinnedManualEvidenceLabel(selection)}`}
-            variant={active && selectionKey(active.selection) === selectionKey(selection) ? "secondary" : "ghost"}
-            className="engagements-selection-button"
-            onClick={() => void inspect(selection)} />
-        ))}
-      </div>
-      {active?.result.kind === "loading" && <Spinner label="Loading pinned manual evidence" />}
-      {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
-      {active?.result.kind === "error" && (
-        <Banner status="error" role="alert" title={active.result.message}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void inspect(active.selection, active.target)} />} />
-      )}
-    </VStack>
+    <Region
+      title="Pinned manual evidence"
+      headingId="pinned-manual-evidence-heading"
+      level={headingLevel}
+      isFocusTarget
+    >
+      <VStack gap={3}>
+        <List hasDividers edge="flush" aria-label="Pinned manual evidence items">
+          {selections.map((selection) => {
+            const key = selectionKey(selection);
+            const label = pinnedManualEvidenceLabel(selection);
+            const selected = Boolean(active && selectionKey(active.selection) === key);
+            return (
+              <ListItem
+                key={key}
+                label={<Text>{label}</Text>}
+                endContent={
+                  <Button
+                    label={`Inspect ${label}`}
+                    variant="ghost"
+                    aria-current={selected ? "true" : undefined}
+                    onClick={() => void inspect(selection)}
+                  >
+                    Inspect
+                  </Button>
+                }
+              />
+            );
+          })}
+        </List>
+        {active?.result.kind === "loading" && <Spinner label="Loading pinned manual evidence" />}
+        {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
+        {active?.result.kind === "error" && (
+          <Banner
+            status="error"
+            role="alert"
+            title={active.result.message}
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void inspect(active.selection, active.target)} />}
+          />
+        )}
+      </VStack>
+    </Region>
   );
 }

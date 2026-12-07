@@ -157,7 +157,15 @@ pub struct Finding {
     /// The remediation owner by display name.
     #[sqlx(json)]
     remediation_owner: PersonRef,
+    /// Outcome of the newest report on this finding; absent before the first report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    latest_outcome: Option<ReportOutcome>,
 }
+
+/// The outcome of the newest report on `external_findings f`, or SQL null before the first report.
+const LATEST_OUTCOME: &str = "(SELECT r.outcome FROM external_finding_reports r
+    WHERE r.workspace_id = f.workspace_id AND r.finding_id = f.id
+    ORDER BY r.revision_number DESC LIMIT 1) AS latest_outcome";
 
 /// The finding's people by display name, selected next to the columns of `external_findings f`.
 macro_rules! finding_people {
@@ -286,7 +294,7 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(page)?;
     let query = format!(
-        "SELECT f.*, {FINDING_PEOPLE} FROM external_findings f WHERE {FINDING_SCOPE}
+        "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f WHERE {FINDING_SCOPE}
          AND ($4::text IS NULL OR f.id > $4) ORDER BY f.id LIMIT $5"
     );
     let mut findings = sqlx::query_as::<_, Finding>(&query)
@@ -339,10 +347,8 @@ pub async fn create(
     if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
         return Err(invalid_request());
     }
-    let finding = sqlx::query_as::<_, Finding>(concat!(
-        "SELECT f.*, ",
-        finding_people!(),
-        " FROM external_findings f
+    let finding = sqlx::query_as::<_, Finding>(&format!(
+        "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
     ))
     .bind(&member.workspace_id)
@@ -366,7 +372,8 @@ pub async fn create(
             (workspace_id, created_by_member_id, request_id, title, scope, tester_member_id, remediation_owner_member_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *, ",
-            finding_people!()
+            finding_people!(),
+            ", NULL::external_report_outcome AS latest_outcome"
         ),
     )
     .bind(&member.workspace_id)
@@ -380,10 +387,8 @@ pub async fn create(
     .await
     .map_err(access::unavailable)?;
     let Some(finding) = finding else {
-        let committed = sqlx::query_as::<_, Finding>(concat!(
-            "SELECT f.*, ",
-            finding_people!(),
-            " FROM external_findings f
+        let committed = sqlx::query_as::<_, Finding>(&format!(
+            "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
              WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
         ))
         .bind(&member.workspace_id)
@@ -606,7 +611,7 @@ async fn scoped_finding(
 ) -> Result<Finding, ApiFailure> {
     let lock = if lock { "FOR UPDATE OF f" } else { "" };
     let query = format!(
-        "SELECT f.*, {FINDING_PEOPLE} FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}"
+        "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}"
     );
     sqlx::query_as(&query)
         .bind(&member.workspace_id)

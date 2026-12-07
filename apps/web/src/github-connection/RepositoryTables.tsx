@@ -1,16 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { HStack } from "@astryxdesign/core/HStack";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { HealthText } from "../connectors/ConnectorTable";
+import type { ConnectorHealth } from "../connectors/transport";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
+import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { collectionFailureMessage } from "./verification";
 import type { NotCovered, Repository, RepositoryCoverage } from "./repositories";
+
+/** DESIGN.md 4.8: below 1024 px (64rem), compact columns fit the viewport width without internal scroll. */
+const COMPACT_TABLE_QUERY = "(width < 64rem)";
 
 const coverageKinds: Record<RepositoryCoverage, Coverage> = {
   complete: "covered",
@@ -69,6 +76,39 @@ function WindowCell({ repository }: { repository: Repository }) {
   );
 }
 
+/** Concise window and checkpoint summary for the medium (640–1023 px) table layout. */
+function CompactWindowSummary({ repository }: { repository: Repository }) {
+  const { lastWindow, checkpoint } = repository;
+  if (!lastWindow && !checkpoint) return null;
+  return (
+    <VStack gap={0.5}>
+      {lastWindow && (
+        <Text type="supporting">
+          Window <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime />
+        </Text>
+      )}
+      {lastWindow && !lastWindow.complete && (
+        <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>
+      )}
+      {checkpoint && <Text type="supporting">Checkpoint <DateText value={checkpoint} withTime /></Text>}
+    </VStack>
+  );
+}
+
+const narrowHealth: Record<ConnectorHealth, { state: ConnectionHealthState; reason?: string }> = {
+  unchecked: { state: "configured", reason: "Not checked yet" },
+  healthy: { state: "verified" },
+  degraded: { state: "degraded", reason: "Degraded: rate limited or partial" },
+  failing: { state: "failing", reason: "Failing: access refused or unreachable" },
+  disconnected: { state: "not_configured", reason: "Disconnected" },
+};
+
+/** Single-line connector health for a stacked narrow (< 640 px) repository row. */
+function NarrowHealth({ health }: { health: ConnectorHealth }) {
+  const { state, reason } = narrowHealth[health];
+  return <ConnectorHealthText state={state} reason={reason} />;
+}
+
 function HealthCell({ repository }: { repository: Repository }) {
   return repository.health
     ? <HealthText health={repository.health} />
@@ -99,38 +139,79 @@ export function RepositoryTable({ repositories, onDecide }: {
   onDecide: (repository: Repository) => void;
 }) {
   const isNarrow = useIsNarrow();
+  const isCompact = useMediaQuery(COMPACT_TABLE_QUERY);
   const columns: TableColumn<Repository>[] = isNarrow
     ? [{
       key: "repository",
       header: "Repository",
       width: proportional(1),
       renderCell: (repository) => (
-        <VStack gap={2}>
+        <VStack gap={1.5}>
           <RepositoryName repository={repository} />
-          <DecisionCell repository={repository} />
-          <CoverageCell repository={repository} />
-          <WindowCell repository={repository} />
-          <HealthCell repository={repository} />
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <LifecycleText kind="repository" state={repository.decision ?? "undecided"}
+              detail={repository.scopeEntry?.name ?? (repository.decision === "selected" ? "No scope entry" : undefined)} />
+            {repository.coverage && <CoverageText coverage={coverageKinds[repository.coverage]} />}
+          </HStack>
+          {repository.decision === "out_of_scope" && repository.reason ? (
+            <Text type="supporting">{repository.reason}</Text>
+          ) : repository.health ? (
+            <NarrowHealth health={repository.health} />
+          ) : null}
           <DecideButton repository={repository} onDecide={onDecide} isFull />
         </VStack>
       ),
     }]
-    : [
-      { key: "repository", header: "Repository", width: proportional(1.3, { minWidth: 180 }),
-        renderCell: (repository) => <RepositoryName repository={repository} /> },
-      { key: "decision", header: "Decision", width: proportional(1.3, { minWidth: 180 }),
-        renderCell: (repository) => <DecisionCell repository={repository} /> },
-      { key: "coverage", header: "Coverage", width: pixel(168),
-        renderCell: (repository) => <CoverageCell repository={repository} /> },
-      { key: "window", header: "Last window", width: proportional(1.4, { minWidth: 200 }),
-        renderCell: (repository) => <WindowCell repository={repository} /> },
-      { key: "health", header: "Health", width: pixel(176),
-        renderCell: (repository) => <HealthCell repository={repository} /> },
-      { key: "actions", header: "Actions", width: pixel(148), align: "end",
-        renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} /> },
-    ];
+    : isCompact
+      ? [
+        {
+          key: "repository",
+          header: "Repository",
+          width: proportional(1.55),
+          renderCell: (repository) => (
+            <VStack gap={1}>
+              <RepositoryName repository={repository} />
+              <DecisionCell repository={repository} />
+              <CompactWindowSummary repository={repository} />
+            </VStack>
+          ),
+        },
+        {
+          key: "coverage",
+          header: "Coverage",
+          width: proportional(0.75),
+          renderCell: (repository) => <CoverageCell repository={repository} />,
+        },
+        {
+          key: "health",
+          header: "Health",
+          width: proportional(1.05),
+          renderCell: (repository) => <HealthCell repository={repository} />,
+        },
+        {
+          key: "actions",
+          header: "Actions",
+          width: proportional(1.0),
+          align: "end",
+          renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} />,
+        },
+      ]
+      : [
+        { key: "repository", header: "Repository", width: proportional(1.3),
+          renderCell: (repository) => <RepositoryName repository={repository} /> },
+        { key: "decision", header: "Decision", width: proportional(1.3),
+          renderCell: (repository) => <DecisionCell repository={repository} /> },
+        { key: "coverage", header: "Coverage", width: proportional(0.9),
+          renderCell: (repository) => <CoverageCell repository={repository} /> },
+        { key: "window", header: "Last window", width: proportional(1.4),
+          renderCell: (repository) => <WindowCell repository={repository} /> },
+        { key: "health", header: "Health", width: proportional(1),
+          renderCell: (repository) => <HealthCell repository={repository} /> },
+        { key: "actions", header: "Actions", width: proportional(0.9), align: "end",
+          renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} /> },
+      ];
   return (
-    <VStack isScrollable maxWidth="100%">
+    <VStack className="oc-whole-times">
       <Table aria-label="Repositories" data={repositories} idKey="repositoryId" density="compact" dividers="rows"
         hasHover verticalAlign="middle" columns={columns} />
     </VStack>
@@ -161,7 +242,7 @@ export function NotCoveredTable({ items, onDecide }: {
       header: "Repository",
       width: proportional(1),
       renderCell: (item) => (
-        <VStack gap={2}>
+        <VStack gap={1.5}>
           {name(item)}
           <ChangeCell item={item} />
           {decide(item, true)}
@@ -169,13 +250,13 @@ export function NotCoveredTable({ items, onDecide }: {
       ),
     }]
     : [
-      { key: "repository", header: "Repository", width: proportional(1, { minWidth: 180 }), renderCell: name },
-      { key: "change", header: "What changed", width: proportional(1.4, { minWidth: 200 }),
+      { key: "repository", header: "Repository", width: proportional(1.2), renderCell: name },
+      { key: "change", header: "What changed", width: proportional(1.5),
         renderCell: (item) => <ChangeCell item={item} /> },
-      { key: "actions", header: "Actions", width: pixel(148), align: "end", renderCell: (item) => decide(item) },
+      { key: "actions", header: "Actions", width: proportional(0.7), align: "end", renderCell: (item) => decide(item) },
     ];
   return (
-    <VStack isScrollable maxWidth="100%">
+    <VStack className="oc-whole-times">
       <Table aria-label="Not covered repositories" data={items} idKey="repositoryId" density="compact"
         dividers="rows" hasHover verticalAlign="middle" columns={columns} />
     </VStack>

@@ -45,7 +45,8 @@ export type WorkspaceView =
   | "notifications"
   | "tests"
   | "connector-coverage"
-  | "vulnerabilities";
+  | "vulnerabilities"
+  | "trust-center";
 
 /** Every workspace view needs a session: one signed out gets the sign-in screen. */
 export type ProtectedView = WorkspaceView;

@@ -265,6 +265,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
     'sign_in_throttled', 'oidc_policy_invalidated',
+    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_settings_updated',
     'vulnerability_created', 'vulnerability_updated', 'vulnerability_fixed',
     'vulnerability_reopened', 'vulnerability_acceptance_proposed',
     'vulnerability_acceptance_approved', 'vulnerability_acceptance_rejected',

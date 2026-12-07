@@ -54,7 +54,7 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"], described: true,
   },
-  { name: "Audit engagements", path: viewPaths.engagements, primary: "Create engagement", described: true },
+  { name: "Audit engagements", path: viewPaths.engagements, primary: "New engagement", described: true },
   { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
   { name: "Members", path: viewPaths.members, primary: "Add member", described: true },
@@ -69,6 +69,10 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
   { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true },
+  {
+    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
+    actions: ["Publish document", "More Trust Center actions"], described: true,
+  },
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Tests", path: viewPaths.tests, described: true },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
@@ -87,7 +91,7 @@ const operatorViews: ViewCase[] = [
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document", described: true,
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
+  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App", described: true },
   {
     name: "AWS, connected", path: viewPaths.aws, title: "AWS",
     actions: ["Enable schedule", "Run again", "AWS connection actions"], described: true,

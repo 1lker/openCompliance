@@ -1,16 +1,13 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import type { FormEvent } from "react";
+import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { CreateFindingValidation } from "./helpers";
 
 export interface CreateFindingFormProps {
+  isOpen: boolean;
   access: WorkspaceAccess;
   title: string;
   onTitleChange: (value: string) => void;
@@ -31,8 +28,9 @@ export interface CreateFindingFormProps {
   onCancel: () => void;
 }
 
-/** Operator form to assign a scoped external finding to a tester and remediation owner. */
+/** Operator FormDrawer to assign a scoped external finding to a tester and remediation owner. */
 export function CreateFindingForm({
+  isOpen,
   access,
   title,
   onTitleChange,
@@ -52,84 +50,84 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void onSubmit();
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [touched, setTouched] = useState<{ title?: boolean; scope?: boolean }>({});
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setTouched({});
+  }
+  const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
+
+  function handleSubmit() {
+    void onSubmit().then(() => {
+      if (!validation.isValid) {
+        window.requestAnimationFrame(() => {
+          formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        });
+      }
+    });
   }
 
   return (
-    <VStack as="section" gap={4} aria-labelledby="assign-finding-heading" className="findings-form-sheet">
-      <Heading level={2} id="assign-finding-heading">Assign external finding</Heading>
-      <form noValidate onSubmit={handleSubmit}>
-        <VStack gap={4} maxWidth="42rem">
-          <TextInput
-            label="Title"
-            value={title}
-            onChange={onTitleChange}
-            isRequired
-            isDisabled={busy}
-            description="Concise finding title (1 to 160 characters)."
-            status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
-          />
-          <TextArea
-            label="Scope"
-            value={scope}
-            onChange={onScopeChange}
-            isRequired
-            isDisabled={busy}
-            rows={4}
-            maxLength={2000}
-            description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
-            status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
-          />
-          <HStack gap={4} wrap="wrap">
-            <PersonPicker
-              access={access}
-              role="tester"
-              label="Tester"
-              value={testerId}
-              onChange={onTesterIdChange}
-              onReturnedIdsChange={onReturnedTesterIdsChange}
-              onAuthFailure={onAuthFailure}
-              isRequired
-              isDisabled={busy}
-              width="min(100%, 20rem)"
-              description="Provisioned tester in this workspace."
-              status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
-            />
-            <PersonPicker
-              access={access}
-              role="operator"
-              label="Remediation owner"
-              value={ownerId}
-              onChange={onOwnerIdChange}
-              onReturnedIdsChange={onReturnedOwnerIdsChange}
-              onAuthFailure={onAuthFailure}
-              isRequired
-              isDisabled={busy}
-              width="min(100%, 20rem)"
-              description="Provisioned operator in this workspace."
-              status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
-            />
-          </HStack>
-          {error && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap">
-            <Button
-              type="submit"
-              label="Create finding"
-              variant="primary"
-              isLoading={busy}
-              isDisabled={busy}
-            />
-            <Button
-              label="Cancel"
-              variant="ghost"
-              isDisabled={busy}
-              onClick={onCancel}
-            />
-          </HStack>
-        </VStack>
-      </form>
-    </VStack>
+    <FormDrawer
+      isOpen={isOpen}
+      title="New finding"
+      subtitle="Assigns a scoped finding to an external tester and remediation owner."
+      onClose={onCancel}
+      onSubmit={handleSubmit}
+      submitLabel="Create finding"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      error={error || undefined}
+      formRef={formRef}
+    >
+      <TextInput
+        label="Title"
+        value={title}
+        onChange={onTitleChange}
+        onBlur={() => setTouched((current) => (current.title ? current : { ...current, title: true }))}
+        isDisabled={busy}
+        description="Concise finding title (1 to 160 characters)."
+        status={(submitted || touched.title) && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+      />
+      <TextArea
+        label="Scope"
+        value={scope}
+        onChange={onScopeChange}
+        onBlur={() => setTouched((current) => (current.scope ? current : { ...current, scope: true }))}
+        isDisabled={busy}
+        rows={4}
+        maxLength={2000}
+        description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
+        status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+      />
+      <PersonPicker
+        access={access}
+        role="tester"
+        label="Tester"
+        value={testerId}
+        onChange={onTesterIdChange}
+        onReturnedIdsChange={onReturnedTesterIdsChange}
+        onAuthFailure={onAuthFailure}
+        isDisabled={busy}
+        width="100%"
+        description="Provisioned tester in this workspace."
+        status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
+      />
+      <PersonPicker
+        access={access}
+        role="operator"
+        label="Remediation owner"
+        value={ownerId}
+        onChange={onOwnerIdChange}
+        onReturnedIdsChange={onReturnedOwnerIdsChange}
+        onAuthFailure={onAuthFailure}
+        isDisabled={busy}
+        width="100%"
+        description="Provisioned operator in this workspace."
+        status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
+      />
+    </FormDrawer>
   );
 }

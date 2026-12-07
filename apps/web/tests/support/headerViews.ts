@@ -397,6 +397,14 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
       allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
     }],
+    [/\/api\/trust-center(?:\?|$)/, {
+      documentStorageAvailable: documentStorage,
+      settings: {
+        slug: operator.workspaceId, title: "Trust Center", summary: null, subprocessorsEnabled: false,
+        updatedAt: null, updatedBy: null,
+      },
+      documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
+    }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
     [/\/api\/vulnerabilities\/policy(?:\?|$)/, {
       policy: {

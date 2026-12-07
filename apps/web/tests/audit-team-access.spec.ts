@@ -25,7 +25,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await expect(list.getByText("2 reviewers")).toBeVisible();
   await expect(list.getByText("1 reviewer · 1 removed")).toBeVisible();
 
-  const create = page.getByRole("button", { name: "Create engagement" });
+  const create = page.getByRole("button", { name: "New engagement" });
   await create.click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await expect(drawer).toBeVisible();
@@ -174,7 +174,7 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
   await expect(page.getByText(`Name not set (${unassigned}) is on the audit team.`)).toBeVisible();
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("button", { name: "New engagement" }).click();
   const create = page.getByRole("dialog", { name: "Create audit engagement" });
   await create.getByRole("combobox", { name: /Lead reviewer/ }).click();
   const lead = page.getByRole("option").filter({ hasText: unassigned });
@@ -195,7 +195,9 @@ test("a reviewer with one engagement lands on it, with several on a list that co
   await expect(start.getByText("3 items to review")).toBeVisible();
   await expect(start.getByText("Invited by Ilker Yoru").first()).toBeVisible();
   await expectAccessible(several);
-  await start.getByRole("button", { name: "PCI DSS readiness review" }).click();
+  const targetLink = start.getByRole("link", { name: "PCI DSS readiness review", exact: true });
+  await expect(targetLink).toHaveAttribute("href", "/audit-engagements?engagement=eng-3");
+  await targetLink.click();
   await expect(several).toHaveURL(/engagement=eng-3/);
   await expect(several.getByRole("heading", { name: "PCI DSS readiness review" })).toBeVisible();
 });

@@ -1,5 +1,4 @@
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
@@ -42,9 +41,17 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
   const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
     || (editing === undefined && inScopeFrom !== today);
   return (
-    <FormDrawer title={title} onClose={close} onSubmit={submit} submitLabel={editing ? "Save revision" : "Save scope entry"}
-      isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined} error={error || undefined}>
-      {editing && <Text type="supporting">Saves revision {editing.revision + 1}. Earlier revisions stay in the history.</Text>}
+    <FormDrawer
+      title={title}
+      subtitle={editing ? `Saves revision ${editing.revision + 1}. Earlier revisions stay in the history.` : undefined}
+      onClose={close}
+      onSubmit={submit}
+      submitLabel={editing ? "Save revision" : "Save scope entry"}
+      isSubmitting={busy}
+      isDirty={isDirty}
+      disabledReason={missing || undefined}
+      error={error || undefined}
+    >
       <Selector label="Scope type" options={scopeOptions} value={kind} onChange={setKind} isRequired
         isDisabled={busy || editing !== undefined} width="100%"
         description={editing ? "The type of a recorded entry does not change." : undefined}
