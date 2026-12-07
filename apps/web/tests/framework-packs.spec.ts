@@ -2355,12 +2355,29 @@ function mappableDescendants(requirements: readonly Requirement[], identifier: s
     .flatMap((item) => [...(item.state !== "section" ? [item] : []), ...mappableDescendants(requirements, item.identifier)]);
 }
 
+/** Identifiers the gap tree renders: every mappable requirement and its ancestor sections/parents. */
+function visibleTreeIds(requirements: readonly Requirement[]): Set<string> {
+  const byId = new Map(requirements.map((item) => [item.identifier, item]));
+  const keep = new Set<string>();
+  for (const item of requirements) {
+    if (item.state === "section") continue;
+    let current: Requirement | undefined = item;
+    while (current && !keep.has(current.identifier)) {
+      keep.add(current.identifier);
+      current = current.parent ? byId.get(current.parent) : undefined;
+    }
+  }
+  return keep;
+}
+
 for (const { file, facets } of usPacks) {
   test(`${file}: activates the US pack, counts every mappable requirement including parents, exposes only its metadata pickers, and shows its licence attribution`, async ({ page }) => {
     const { pack, requirements, noControl } = shippedGaps(file);
     if (requirements.length > 500) test.setTimeout(60_000);
     const parentIds = new Set(requirements.map((item) => item.parent).filter(Boolean));
     const mappableParents = requirements.filter((item) => item.state === "no_control" && parentIds.has(item.identifier));
+    const visibleIds = visibleTreeIds(requirements);
+    const omittedSections = requirements.filter((item) => !visibleIds.has(item.identifier));
     const writes: unknown[] = [];
     const state = { active: false };
     const served = (): Pack => ({
@@ -2401,8 +2418,12 @@ for (const { file, facets } of usPacks) {
 
     await expectFacetPickers(page, facets);
 
-    // Every requirement entry is in the tree, and No control counts every mappable requirement (including mappable parents).
-    await expect(page.getByRole("treeitem")).toHaveCount(requirements.length);
+    // Every mappable requirement and its ancestor chain appears in the tree; non-operative sections without mappable children are omitted and never counted.
+    await expect(page.getByRole("treeitem")).toHaveCount(visibleIds.size);
+    for (const omitted of omittedSections) {
+      expect(omitted.state, omitted.identifier).toBe("section");
+      await expect(page.getByRole("treeitem", { name: new RegExp(`^${escapePattern(omitted.identifier)} `) })).toHaveCount(0);
+    }
     await page.getByRole("radio", { name: "No control" }).click();
     await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${noControl} requirements`);
 
