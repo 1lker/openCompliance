@@ -258,10 +258,11 @@ export function workItemHref(item: WorkItem): string {
     case "evidence_request":
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
-      // A control review's item names its control, with the revision to open; a vendor finding's names its vendor.
+      // A control review's item names its control, with the revision to open; a vendor finding's
+      // names its vendor; a task with neither check nor parent belongs to an external finding.
       if (item.checkId) return evidenceHref(item.checkId);
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
-      return item.parentId ? vendorHref(item.parentId, item.id) : views.evidence.href;
+      return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":
       // The live check offers the decision; the exception's own revision is read-only history.
       return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;

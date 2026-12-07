@@ -623,6 +623,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::assign,
         remediation_tasks::fix,
         remediation_tasks::verify,
+        remediation_tasks::send_back,
         remediation_tasks::read,
         remediation_tasks::upload,
         remediation_tasks::due_dates,
@@ -1830,6 +1831,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/remediations/{id}/verify",
             route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::verify)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/{id}/send-back",
+            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::send_back)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/remediations/{id}/close",

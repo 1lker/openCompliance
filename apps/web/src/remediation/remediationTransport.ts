@@ -1,0 +1,413 @@
+import { isRecord, type WorkspaceAccess } from "../api";
+import type { DueDateDefaults, Severity } from "../connector-remediation/transport";
+import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
+import { isProgramRecordId } from "../program-scope/transport";
+import type { PersonRecord } from "../ui/Person";
+import { readErrorCode, RemediationApiError } from "./transport";
+
+export { RemediationApiError };
+
+export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence";
+export type TaskObservation = { label: string; detail: string; recordedAt: string };
+export type FixDocumentRef = { id: string; version: number; title: string; uploadedThrough?: string };
+export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified";
+
+export type TaskHistoryEntry = {
+  kind: TaskHistoryKind;
+  actor: PersonRecord | null;
+  owner: PersonRecord | null;
+  recordedAt: string;
+  severity?: Severity;
+  defaultDueOn?: string;
+  dueOn?: string;
+  dueReason?: string;
+  note: string | null;
+  fixDocument: FixDocumentRef | null;
+};
+
+/**
+ * A remediation task with its source, assignment, due date, recorded fix, verification, optional
+ * check details, and full history including returned fixes and send-back reasons.
+ */
+export type RemediationTaskRecord = {
+  id: string;
+  sourceKind: string;
+  sourceId: string;
+  checkId: string | null;
+  title: string;
+  failedAt: string;
+  owner: PersonRecord | null;
+  unowned: boolean;
+  severity: Severity | null;
+  defaultDueOn: string | null;
+  dueOn: string | null;
+  dueReason: string | null;
+  overdue: boolean;
+  status: "open" | "fixed" | "verified";
+  closedBy: "run" | "evidence" | "decision" | null;
+  fixDocument: FixDocumentRef | null;
+  fixedAt: string | null;
+  fixedBy: PersonRecord | null;
+  selfVerified: boolean;
+  fixerMayVerify: boolean;
+  verifiedAt: string | null;
+  verifiedBy: PersonRecord | null;
+  checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
+  history: TaskHistoryEntry[];
+};
+
+/** Maximum characters accepted for a send-back reason (matches API `control_register::TEXT_MAX`). */
+export const SEND_BACK_REASON_MAX = 2000;
+
+const TASKS_PATH = "/api/remediations";
+const DUE_DATES_PATH = "/api/remediations/due-dates";
+const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
+const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified"];
+const CLOSURES = ["run", "evidence", "decision"] as const;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The sources a recorded fix document closes; automated sources close by a passing run, vendor findings by decision. */
+export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind">): boolean {
+  return task.sourceKind === "review_disposition" || task.sourceKind === "external_finding";
+}
+
+function isSeverity(value: unknown): value is Severity {
+  return typeof value === "string" && (SEVERITIES as readonly string[]).includes(value);
+}
+
+function isHistoryKind(value: unknown): value is TaskHistoryKind {
+  return typeof value === "string" && (HISTORY_KINDS as readonly string[]).includes(value);
+}
+
+function requireRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new RemediationApiError(500);
+  return value;
+}
+
+function requireText(value: unknown): string {
+  if (typeof value !== "string") throw new RemediationApiError(500);
+  return value;
+}
+
+function optionalText(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return requireText(value);
+}
+
+function decodePerson(value: unknown): PersonRecord | null {
+  if (value === null || value === undefined) return null;
+  const person = requireRecord(value);
+  if (typeof person.id !== "string" || typeof person.displayName !== "string") {
+    throw new RemediationApiError(500);
+  }
+  if (person.active !== undefined && typeof person.active !== "boolean") {
+    throw new RemediationApiError(500);
+  }
+  return {
+    id: person.id,
+    displayName: person.displayName,
+    ...(person.active !== undefined ? { active: person.active } : {}),
+  };
+}
+
+function decodeFixDocument(value: unknown): FixDocumentRef | null {
+  if (value === null || value === undefined) return null;
+  const document = requireRecord(value);
+  if (typeof document.id !== "string" || typeof document.version !== "number" || typeof document.title !== "string") {
+    throw new RemediationApiError(500);
+  }
+  const { uploadedThrough } = document;
+  if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
+    throw new RemediationApiError(500);
+  }
+  return {
+    id: document.id,
+    version: document.version,
+    title: document.title,
+    ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+  };
+}
+
+function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
+  if (value === null || value === undefined) return null;
+  const check = requireRecord(value);
+  const result = check.result;
+  if (result !== "passed" && result !== "failed" && result !== "insufficient_evidence") {
+    throw new RemediationApiError(500);
+  }
+  if (!Array.isArray(check.observations)) throw new RemediationApiError(500);
+  return {
+    result,
+    description: requireText(check.description),
+    observations: check.observations.map((item) => {
+      const observation = requireRecord(item);
+      return {
+        label: requireText(observation.label),
+        detail: requireText(observation.detail),
+        recordedAt: requireText(observation.recordedAt),
+      };
+    }),
+  };
+}
+
+function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
+  const entry = requireRecord(value);
+  if (!isHistoryKind(entry.kind) || typeof entry.recordedAt !== "string") {
+    throw new RemediationApiError(500);
+  }
+  if (entry.severity !== undefined && !isSeverity(entry.severity)) {
+    throw new RemediationApiError(500);
+  }
+  if (entry.note !== undefined && entry.note !== null && typeof entry.note !== "string") {
+    throw new RemediationApiError(500);
+  }
+  return {
+    kind: entry.kind,
+    actor: decodePerson(entry.actor),
+    owner: decodePerson(entry.owner),
+    recordedAt: entry.recordedAt,
+    ...(entry.severity !== undefined ? { severity: entry.severity } : {}),
+    ...(typeof entry.defaultDueOn === "string" ? { defaultDueOn: entry.defaultDueOn } : {}),
+    ...(typeof entry.dueOn === "string" ? { dueOn: entry.dueOn } : {}),
+    ...(typeof entry.dueReason === "string" ? { dueReason: entry.dueReason } : {}),
+    note: optionalText(entry.note),
+    fixDocument: decodeFixDocument(entry.fixDocument),
+  };
+}
+
+function decodeHistory(value: unknown): TaskHistoryEntry[] {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value)) throw new RemediationApiError(500);
+  return value.map(decodeHistoryEntry);
+}
+
+export function decodeRemediationTask(value: unknown, expectedId?: string): RemediationTaskRecord {
+  const task = requireRecord(value);
+  if (
+    typeof task.id !== "string"
+    || (expectedId !== undefined && task.id !== expectedId)
+    || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified")
+  ) {
+    throw new RemediationApiError(500);
+  }
+  return {
+    id: task.id,
+    sourceKind: requireText(task.sourceKind),
+    sourceId: optionalText(task.sourceId) ?? "",
+    checkId: optionalText(task.checkId),
+    title: requireText(task.title),
+    failedAt: optionalText(task.failedAt) ?? "",
+    owner: decodePerson(task.owner),
+    unowned: task.unowned === true,
+    severity: isSeverity(task.severity) ? task.severity : null,
+    defaultDueOn: optionalText(task.defaultDueOn),
+    dueOn: typeof task.dueOn === "string" ? task.dueOn : null,
+    dueReason: optionalText(task.dueReason),
+    overdue: task.overdue === true,
+    status: task.status,
+    closedBy: CLOSURES.find((closure) => closure === task.closedBy) ?? null,
+    fixDocument: decodeFixDocument(task.fixDocument),
+    fixedAt: optionalText(task.fixedAt),
+    fixedBy: decodePerson(task.fixedBy),
+    selfVerified: task.selfVerified === true,
+    fixerMayVerify: task.fixerMayVerify === true,
+    verifiedAt: optionalText(task.verifiedAt),
+    verifiedBy: decodePerson(task.verifiedBy),
+    checkDetail: decodeCheck(task.checkDetail),
+    history: decodeHistory(task.history),
+  };
+}
+
+function taskPath(id: string, action?: string) {
+  return `${TASKS_PATH}/${encodeURIComponent(id)}${action ? `/${action}` : ""}`;
+}
+
+async function parseJson(response: Response): Promise<unknown> {
+  if (!response.ok) {
+    throw new RemediationApiError(response.status, await readErrorCode(response));
+  }
+  return response.json();
+}
+
+/** Reads a single remediation task by ID for the signed-in member. */
+export async function readRemediationTask(id: string, signal?: AbortSignal): Promise<RemediationTaskRecord> {
+  const response = await fetch(taskPath(id), {
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    signal,
+  });
+  return decodeRemediationTask(await parseJson(response), id);
+}
+
+/**
+ * Uploads a fix document to the task and records it as the fix (initial or replacement).
+ * Reusing `requestId` on retry after a refusal reuses the stored document.
+ */
+export async function recordRemediationFix(
+  access: WorkspaceAccess,
+  taskId: string,
+  upload: { file: File; title: string; classification: Classification; requestId: string },
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const bytes = await upload.file.arrayBuffer();
+  const params = new URLSearchParams({
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId: upload.requestId,
+    title: upload.title,
+    classification: upload.classification,
+    fileName: upload.file.name,
+    sha256: await sha256(bytes),
+  });
+  const stored = requireRecord(await parseJson(await fetch(`${taskPath(taskId, "documents")}?${params}`, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": declaredContentType(upload.file) || "application/octet-stream" },
+    body: bytes,
+    signal,
+  })));
+  const documentId = requireRecord(stored.document).id;
+  const documentVersion = requireRecord(stored.version).version;
+  if (!isProgramRecordId(documentId) || typeof documentVersion !== "number") {
+    throw new RemediationApiError(500);
+  }
+  const fixed = await parseJson(await fetch(taskPath(taskId, "fix"), {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      documentId,
+      documentVersion,
+    }),
+    signal,
+  }));
+  return decodeRemediationTask(fixed, taskId);
+}
+
+/** Verifies the recorded fix on a task, closing it. */
+export async function verifyRemediationFix(
+  access: WorkspaceAccess,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const payload = await parseJson(await fetch(taskPath(taskId, "verify"), {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+    signal,
+  }));
+  return decodeRemediationTask(payload, taskId);
+}
+
+/** Sends a recorded fix back to the assignee as open with a required reason; history is preserved. */
+export async function sendBackRemediationFix(
+  access: WorkspaceAccess,
+  taskId: string,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const payload = await parseJson(await fetch(taskPath(taskId, "send-back"), {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, reason }),
+    signal,
+  }));
+  return decodeRemediationTask(payload, taskId);
+}
+
+/** Loads remediation tasks linked to an external finding. Returns null when unavailable (404 / non-JSON). */
+export async function loadFindingRemediationTasks(
+  findingId: string,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord[] | null> {
+  const params = new URLSearchParams({ sourceKind: "external_finding", sourceId: findingId });
+  const response = await fetch(`${TASKS_PATH}?${params}`, {
+    signal,
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new RemediationApiError(response.status, await readErrorCode(response));
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return null;
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.tasks)) {
+    throw new RemediationApiError(500);
+  }
+  return payload.tasks.map((item) => decodeRemediationTask(item));
+}
+
+/** Loads default due dates per severity for assigning a remediation task to an external finding. */
+export async function loadFindingDueDates(
+  findingId: string,
+  signal?: AbortSignal,
+): Promise<DueDateDefaults> {
+  const params = new URLSearchParams({ sourceKind: "external_finding", sourceId: findingId });
+  const payload = await parseJson(await fetch(`${DUE_DATES_PATH}?${params}`, {
+    signal,
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+  }));
+  if (
+    !isRecord(payload)
+    || typeof payload.discoveredOn !== "string"
+    || typeof payload.today !== "string"
+    || !ISO_DAY.test(payload.today)
+    || !Array.isArray(payload.defaults)
+    || !payload.defaults.every(
+      (item) => isRecord(item) && isSeverity(item.severity) && typeof item.dueOn === "string" && ISO_DAY.test(item.dueOn),
+    )
+  ) {
+    throw new RemediationApiError(500);
+  }
+  return payload as DueDateDefaults;
+}
+
+/** Opens or reassigns the remediation task for an external finding. */
+export async function assignFindingRemediation(
+  access: WorkspaceAccess,
+  input: {
+    requestId: string;
+    findingId: string;
+    ownerMemberId: string;
+    severity: Severity;
+    dueOn?: string;
+    dueReason?: string;
+  },
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const { findingId, ...rest } = input;
+  const payload = await parseJson(await fetch(TASKS_PATH, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    body: JSON.stringify({
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      sourceKind: "external_finding",
+      sourceId: findingId,
+      ...rest,
+    }),
+    signal,
+  }));
+  return decodeRemediationTask(payload);
+}
