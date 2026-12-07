@@ -694,9 +694,25 @@ mod tests {
             .iter()
             .find(|cert| cert.kind == "ISO/IEC 27018")
             .expect("netlify ISO/IEC 27018");
-        assert_eq!(iso_18.scope.as_deref(), Some("2019 edition"));
+        assert!(
+            iso_18
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("27018:2025"),
+            "netlify ISO/IEC 27018 scope should reflect the July 2026 certificate: {:?}",
+            iso_18.scope
+        );
         assert_eq!(iso_18.access, Some(CertificationAccess::Public));
-        assert_eq!(iso_18.period_or_expiry, None);
+        assert!(
+            iso_18
+                .period_or_expiry
+                .as_deref()
+                .unwrap_or_default()
+                .contains("2028-09-01"),
+            "netlify ISO/IEC 27018 expiry should reflect certificate #MMIND-25090201: {:?}",
+            iso_18.period_or_expiry
+        );
 
         // A 4 Dec value stays where it has one.
         let github = shipped_vendor(&catalog, "github");
@@ -838,9 +854,13 @@ mod tests {
         }
     }
 
-    fn site(url: &str) -> String {
+    fn host(url: &str) -> String {
         let parsed = Url::parse(url).unwrap();
-        let host = parsed.host_str().unwrap().to_lowercase();
+        parsed.host_str().unwrap().to_lowercase()
+    }
+
+    fn site(url: &str) -> String {
+        let host = host(url);
         let labels: Vec<&str> = host.split('.').collect();
         let count = labels.len();
         let second_level = count >= 3
@@ -852,7 +872,8 @@ mod tests {
 
     /// Sites other than the vendor's own that a source link may use, one reviewed pair at a time:
     /// the vendor's parent or owner, its hosted documents, or the company it is part of. A link
-    /// to a third-party trust-portal product host has no place here.
+    /// to a third-party trust-portal product host has no place here. Shared public-suffix hosting
+    /// domains belong in `OTHER_HOSTS`, pinned to one reviewed host at a time.
     const OTHER_DOMAINS: &[(&str, &str)] = &[
         ("amazon-web-services", "awsstatic.com"),
         ("anthropic", "claude.com"),
@@ -880,7 +901,6 @@ mod tests {
         ("mailchimp", "intuit.com"),
         ("mailgun", "sinch.com"),
         ("neon", "databricks.com"),
-        ("notion", "notion.site"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
         ("outreach", "outreach.io"),
@@ -889,24 +909,89 @@ mod tests {
         ("slack", "salesforce.com"),
         ("statsig", "amplitude.com"),
         ("sterling", "fadv.com"),
+        ("supabase", "supabase.io"),
         ("trello", "atlassian.com"),
         ("vonage", "ericsson.com"),
         ("vonage", "vonage.com.au"),
         ("workato", "ctfassets.net"),
     ];
 
-    const CERTIFICATION_REGISTRY: &str = "cloudsecurityalliance.org";
+    /// Exact hosts on shared public-suffix domains that a source link may use, one reviewed
+    /// `(vendor_id, host)` pair at a time. Sibling subdomains on the same suffix are refused.
+    const OTHER_HOSTS: &[(&str, &str)] = &[
+        ("netlify", "compliance-buddy-gateway.netlify.app"),
+        ("notion", "notion.notion.site"),
+    ];
+
+    const CSA_STAR_REGISTRY: &str = "cloudsecurityalliance.org";
+
+    /// Reviewed official public certification registries (non-PSL domains) that certification
+    /// `sourceUrl` links may cite directly alongside the vendor's own site.
+    const CERTIFICATION_REGISTRIES: &[&str] =
+        &["cloudsecurityalliance.org", "globalcbpr.org", "govramp.org"];
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum ReviewedSite<'a> {
+        Own,
+        CertificationRegistry(&'a str),
+        OtherDomain(&'a str),
+        OtherHost(&'a str),
+    }
+
+    fn reviewed_site_for(
+        vendor_id: &str,
+        own_site: &str,
+        url: &str,
+        allow_certification_registry: bool,
+    ) -> Result<ReviewedSite<'static>, String> {
+        let linked_site = site(url);
+        if allow_certification_registry
+            && let Some(&registry) = CERTIFICATION_REGISTRIES
+                .iter()
+                .find(|&&candidate| candidate == linked_site)
+        {
+            return Ok(ReviewedSite::CertificationRegistry(registry));
+        }
+        if linked_site == own_site {
+            return Ok(ReviewedSite::Own);
+        }
+        let linked_host = host(url);
+        if let Some((_, allowed_host)) = OTHER_HOSTS
+            .iter()
+            .find(|&&(id, candidate)| id == vendor_id && candidate == linked_host)
+        {
+            return Ok(ReviewedSite::OtherHost(allowed_host));
+        }
+        if let Some((_, allowed_domain)) = OTHER_DOMAINS
+            .iter()
+            .find(|&&(id, candidate)| id == vendor_id && candidate == linked_site)
+        {
+            return Ok(ReviewedSite::OtherDomain(allowed_domain));
+        }
+        Err(format!(
+            "{vendor_id}: {url} is on a site that is neither the vendor's own nor reviewed"
+        ))
+    }
 
     #[test]
     fn every_source_link_is_on_the_vendors_own_site_or_a_reviewed_site() {
         let catalog = parse(SHIPPED).unwrap();
-        let mut used = BTreeSet::new();
+        let mut used_domains = BTreeSet::new();
+        let mut used_hosts = BTreeSet::new();
+        let mut used_registries = BTreeSet::new();
+        for (id, allowed_host) in OTHER_HOSTS {
+            let suffix = site(&format!("https://{allowed_host}"));
+            assert!(
+                !OTHER_DOMAINS.contains(&(*id, suffix.as_str())),
+                "{id}: exact host {allowed_host} must not also allow its entire suffix {suffix}"
+            );
+        }
         for vendor in &catalog.vendors {
             let own = site(&vendor.website);
-            let mut links: Vec<(&str, &str)> = Vec::new();
+            let mut links: Vec<(&str, &str, bool)> = Vec::new();
             for entity in &vendor.legal_entities {
                 if let Some(url) = &entity.source_url {
-                    links.push(("legal entity sourceUrl", url));
+                    links.push(("legal entity sourceUrl", url, false));
                 }
             }
             if let Some(url) = vendor
@@ -914,12 +999,10 @@ mod tests {
                 .as_ref()
                 .and_then(|hosting| hosting.source_url.as_ref())
             {
-                links.push(("hosting sourceUrl", url));
+                links.push(("hosting sourceUrl", url, false));
             }
             for cert in &vendor.certifications {
-                if site(&cert.source_url) != CERTIFICATION_REGISTRY {
-                    links.push(("certification sourceUrl", &cert.source_url));
-                }
+                links.push(("certification sourceUrl", &cert.source_url, true));
             }
             for (field, url) in [
                 ("trustPageUrl", &vendor.trust_page_url),
@@ -928,29 +1011,160 @@ mod tests {
                 ("subprocessorsUrl", &vendor.subprocessors_url),
             ] {
                 if let Some(url) = url {
-                    links.push((field, url));
+                    links.push((field, url, false));
                 }
             }
-            for (field, url) in links {
-                let linked = site(url);
-                if linked == own {
-                    continue;
+            for (field, url, allow_registry) in links {
+                match reviewed_site_for(&vendor.id, &own, url, allow_registry) {
+                    Ok(ReviewedSite::Own) => {}
+                    Ok(ReviewedSite::CertificationRegistry(registry)) => {
+                        used_registries.insert(registry.to_owned());
+                    }
+                    Ok(ReviewedSite::OtherDomain(linked)) => {
+                        used_domains.insert((vendor.id.clone(), linked.to_owned()));
+                    }
+                    Ok(ReviewedSite::OtherHost(linked)) => {
+                        used_hosts.insert((vendor.id.clone(), linked.to_owned()));
+                    }
+                    Err(_) => {
+                        panic!(
+                            "{}: {field} {url} is on a site that is neither the vendor's own nor reviewed",
+                            vendor.id
+                        );
+                    }
                 }
-                let pair = (vendor.id.as_str(), linked.as_str());
-                assert!(
-                    OTHER_DOMAINS.contains(&pair),
-                    "{}: {field} {url} is on a site that is neither the vendor's own nor reviewed",
-                    vendor.id
-                );
-                used.insert((vendor.id.clone(), linked));
             }
         }
         for (id, linked) in OTHER_DOMAINS {
             assert!(
-                used.contains(&((*id).to_owned(), (*linked).to_owned())),
+                used_domains.contains(&((*id).to_owned(), (*linked).to_owned())),
                 "{id}: reviewed site {linked} is no longer linked; remove it from the list"
             );
         }
+        for (id, linked) in OTHER_HOSTS {
+            assert!(
+                used_hosts.contains(&((*id).to_owned(), (*linked).to_owned())),
+                "{id}: reviewed host {linked} is no longer linked; remove it from the list"
+            );
+        }
+        for registry in CERTIFICATION_REGISTRIES {
+            assert!(
+                used_registries.contains(*registry),
+                "reviewed certification registry {registry} is no longer linked; remove it from the list"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_host_allowlist_pins_shared_suffix_hosts_and_refuses_siblings() {
+        assert_eq!(
+            reviewed_site_for(
+                "netlify",
+                "netlify.com",
+                "https://compliance-buddy-gateway.netlify.app/api/trust/doc?id=netlify-iso-27001-27018-certificate-award-20260723-pdf",
+                true,
+            ),
+            Ok(ReviewedSite::OtherHost(
+                "compliance-buddy-gateway.netlify.app"
+            ))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "notion",
+                "notion.com",
+                "https://notion.notion.site/Notion-s-List-of-Subprocessors-268fa5bcfa0f46b6bc29436b21676734",
+                false,
+            ),
+            Ok(ReviewedSite::OtherHost("notion.notion.site"))
+        );
+
+        for (vendor_id, own_site, url) in [
+            (
+                "netlify",
+                "netlify.com",
+                "https://untrusted-site.netlify.app/fake-cert.pdf",
+            ),
+            ("netlify", "netlify.com", "https://netlify.app/fake"),
+            (
+                "netlify",
+                "netlify.com",
+                "https://sub.compliance-buddy-gateway.netlify.app/fake",
+            ),
+            (
+                "vercel",
+                "vercel.com",
+                "https://compliance-buddy-gateway.netlify.app/fake",
+            ),
+            (
+                "notion",
+                "notion.com",
+                "https://untrusted-workspace.notion.site/fake",
+            ),
+            ("notion", "notion.com", "https://notion.site/fake"),
+            (
+                "notion",
+                "notion.com",
+                "https://sub.notion.notion.site/fake",
+            ),
+            (
+                "digitalocean",
+                "digitalocean.com",
+                "https://dpfapi.azurewebsites.net/api/participants/5296",
+            ),
+        ] {
+            assert!(
+                reviewed_site_for(vendor_id, own_site, url, true).is_err(),
+                "{vendor_id}: unreviewed shared-suffix URL {url} must be refused"
+            );
+        }
+
+        assert_eq!(
+            reviewed_site_for(
+                "supabase",
+                "supabase.com",
+                "https://trust.supabase.io/",
+                false
+            ),
+            Ok(ReviewedSite::OtherDomain("supabase.io"))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "heroku",
+                "heroku.com",
+                "https://compliance.salesforce.com/en/documents/a006e00000t086XAAQ",
+                true,
+            ),
+            Ok(ReviewedSite::OtherDomain("salesforce.com"))
+        );
+
+        assert_eq!(
+            reviewed_site_for(
+                "digitalocean",
+                "digitalocean.com",
+                "https://www.globalcbpr.org/privacy-certifications/directory/",
+                true,
+            ),
+            Ok(ReviewedSite::CertificationRegistry("globalcbpr.org"))
+        );
+        assert!(
+            reviewed_site_for(
+                "digitalocean",
+                "digitalocean.com",
+                "https://www.globalcbpr.org/privacy-certifications/directory/",
+                false,
+            )
+            .is_err(),
+            "certification registries must not be accepted for non-certification links"
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "cloudflare",
+                "cloudflare.com",
+                "https://govramp.org/program-participants#apl",
+                true,
+            ),
+            Ok(ReviewedSite::CertificationRegistry("govramp.org"))
+        );
     }
 
     const MICROSOFT_REGULATORY_PREFIX: &str = "/en-us/compliance/regulatory/offering-";
@@ -1038,7 +1252,7 @@ mod tests {
             .unwrap_or_default();
         let standard = normalize_microsoft_standard(kind);
 
-        if host == CERTIFICATION_REGISTRY {
+        if host == CSA_STAR_REGISTRY {
             if !standard.starts_with("csastar") {
                 return Err(format!(
                     "{vendor_id}: {kind} is not a CSA STAR entry and must not cite {source_url}"
@@ -2158,5 +2372,619 @@ mod tests {
                 "collection note {note:?} in the catalog"
             );
         }
+    }
+
+    #[test]
+    fn eight_platform_providers_carry_verified_connector_research_updates() {
+        let catalog = parse(SHIPPED).unwrap();
+        let research_date = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
+        let fix_date = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+
+        for (id, expected_last_checked) in [
+            ("supabase", research_date),
+            ("vercel", fix_date),
+            ("cloudflare", fix_date),
+            ("netlify", fix_date),
+            ("heroku", fix_date),
+            ("render", fix_date),
+            ("digitalocean", fix_date),
+            ("mongodb-atlas", fix_date),
+        ] {
+            let vendor = shipped_vendor(&catalog, id);
+            assert_eq!(
+                vendor.last_checked, expected_last_checked,
+                "{id}: lastChecked"
+            );
+            assert!(
+                !vendor.legal_entities.is_empty(),
+                "{id}: expected legal entities"
+            );
+            for entity in &vendor.legal_entities {
+                assert!(
+                    entity
+                        .source_url
+                        .as_deref()
+                        .is_some_and(|url| !url.trim().is_empty()),
+                    "{id}: legal entity {} missing sourceUrl",
+                    entity.name
+                );
+                assert!(
+                    entity
+                        .date_read
+                        .is_some_and(|date| date >= research_date && date <= vendor.last_checked),
+                    "{id}: legal entity {} dateRead {:?}",
+                    entity.name,
+                    entity.date_read
+                );
+            }
+            let hosting = vendor
+                .hosting
+                .as_ref()
+                .unwrap_or_else(|| panic!("{id}: expected hosting"));
+            assert!(
+                hosting
+                    .source_url
+                    .as_deref()
+                    .is_some_and(|url| !url.trim().is_empty()),
+                "{id}: hosting missing sourceUrl"
+            );
+            assert!(
+                hosting
+                    .date_read
+                    .is_some_and(|date| date >= research_date && date <= vendor.last_checked),
+                "{id}: hosting dateRead {:?}",
+                hosting.date_read
+            );
+            assert!(
+                !vendor.certifications.is_empty(),
+                "{id}: expected certifications"
+            );
+            for cert in &vendor.certifications {
+                assert_eq!(cert.basis, CertificationBasis::StatedByVendor, "{id}");
+                assert!(
+                    cert.date_read >= research_date && cert.date_read <= vendor.last_checked,
+                    "{id}: {} dateRead {}",
+                    cert.kind,
+                    cert.date_read
+                );
+            }
+        }
+
+        fn cert_kinds(vendor: &CatalogVendor) -> BTreeSet<&str> {
+            vendor
+                .certifications
+                .iter()
+                .map(|cert| cert.kind.as_str())
+                .collect()
+        }
+
+        // Supabase (IAN-392)
+        let supabase = shipped_vendor(&catalog, "supabase");
+        assert_eq!(supabase.legal_entities.len(), 2);
+        assert_eq!(supabase.legal_entities[0].name, "Supabase Pte. Ltd.");
+        assert_eq!(supabase.legal_entities[0].country.as_deref(), Some("SG"));
+        assert_eq!(supabase.legal_entities[1].country.as_deref(), Some("US"));
+        assert_eq!(
+            supabase.trust_page_url.as_deref(),
+            Some("https://trust.supabase.io/")
+        );
+        assert_eq!(
+            supabase.dpa_url.as_deref(),
+            Some("https://supabase.com/legal/customer-resources/data-processing-addendum")
+        );
+        let supabase_soc2 = cert_by_kind(supabase, "SOC 2 Type II");
+        assert_eq!(supabase_soc2.access, Some(CertificationAccess::Gated));
+        assert!(
+            cert_by_kind(supabase, "ISO/IEC 27001")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("27001:2022")
+        );
+        assert_eq!(
+            cert_by_kind(supabase, "HIPAA BAA offered").source_url,
+            "https://supabase.com/legal/customer-resources/business-associate-agreement"
+        );
+
+        // Vercel (IAN-393)
+        let vercel = shipped_vendor(&catalog, "vercel");
+        assert_eq!(
+            vercel.security_page_url.as_deref(),
+            Some("https://vercel.com/docs/security/compliance")
+        );
+        assert_eq!(
+            vercel.privacy_policy_url.as_deref(),
+            Some("https://vercel.com/legal/privacy-notice")
+        );
+        assert_eq!(
+            vercel.subprocessors_url.as_deref(),
+            Some("https://security.vercel.com/subprocessors")
+        );
+        let vercel_contact = vercel.security_contact.as_deref().unwrap_or_default();
+        assert!(vercel_contact.contains("https://hackerone.com/vercel"));
+        assert!(vercel_contact.contains("responsible.disclosure@vercel.com"));
+        let vercel_hosting = vercel.hosting.as_ref().expect("vercel hosting");
+        assert_eq!(vercel_hosting.eu_data_residency_offered, Some(false));
+        assert_eq!(vercel_hosting.date_read, Some(fix_date));
+        let vercel_regions = vercel_hosting.regions.as_deref().unwrap_or_default();
+        assert!(vercel_regions.contains("London"));
+        assert!(vercel_regions.contains("United States"));
+        for required in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 42001",
+            "PCI DSS",
+            "HIPAA BAA offered",
+            "TISAX",
+        ] {
+            let _ = cert_by_kind(vercel, required);
+        }
+        for trust_center_kind in ["SOC 2 Type II", "PCI DSS", "TISAX"] {
+            let cert = cert_by_kind(vercel, trust_center_kind);
+            assert_eq!(
+                cert.source_url, "https://security.vercel.com/",
+                "vercel {trust_center_kind}"
+            );
+            assert_eq!(cert.date_read, fix_date, "vercel {trust_center_kind}");
+        }
+        assert_eq!(
+            cert_by_kind(vercel, "SOC 3").access,
+            Some(CertificationAccess::Public)
+        );
+        assert!(
+            cert_by_kind(vercel, "PCI DSS")
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("v4.0")
+        );
+        let vercel_baa = cert_by_kind(vercel, "HIPAA BAA offered");
+        assert_eq!(
+            vercel_baa.source_url,
+            "https://vercel.com/docs/security/compliance"
+        );
+        assert_eq!(vercel_baa.access, Some(CertificationAccess::OnRequest));
+        assert_eq!(vercel_baa.date_read, fix_date);
+        assert!(vercel.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://security.vercel.com/"
+                && cert.access == Some(CertificationAccess::TrustPortal)
+                && cert.date_read == fix_date
+                && cert.scope.as_deref().unwrap_or_default().contains("HITECH")
+        }));
+        assert!(vercel.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://vercel.com/legal/dora-addendum"
+                && cert.access == Some(CertificationAccess::Public)
+                && cert.date_read == fix_date
+        }));
+        assert!(vercel.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://security.vercel.com/"
+                && cert.access == Some(CertificationAccess::TrustPortal)
+                && cert.date_read == fix_date
+                && cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("Latacora")
+        }));
+        assert!(vercel.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://security.vercel.com/"
+                && cert.access == Some(CertificationAccess::TrustPortal)
+                && cert.date_read == fix_date
+                && cert.scope.as_deref().unwrap_or_default().contains("BCP")
+        }));
+
+        // Cloudflare (IAN-394)
+        let cloudflare = shipped_vendor(&catalog, "cloudflare");
+        assert_eq!(cloudflare.legal_entities[0].date_read, Some(fix_date));
+        assert!(
+            !cloudflare.legal_entities[0]
+                .role
+                .as_deref()
+                .unwrap_or_default()
+                .contains("18 Cloudflare Group international subsidiaries")
+        );
+        assert_eq!(
+            cloudflare
+                .hosting
+                .as_ref()
+                .and_then(|hosting| hosting.eu_data_residency_offered),
+            Some(true)
+        );
+        let cf_kinds = cert_kinds(cloudflare);
+        for required in [
+            "SOC 2 Type II",
+            "ISO/IEC 27001",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+            "PCI DSS (Level 1 Service Provider)",
+            "FedRAMP (High)",
+            "FedRAMP (Moderate)",
+            "C5",
+            "EU Cloud CoC (Level 2)",
+            "HIPAA BAA offered",
+            "ENS",
+            "Cyber Essentials",
+            "ISMAP",
+            "IRAP",
+        ] {
+            assert!(cf_kinds.contains(required), "cloudflare missing {required}");
+        }
+        for omitted in ["SOC 1 Type II", "SOC 3", "CSA STAR (Level 1)", "CSA STAR"] {
+            assert!(
+                !cf_kinds.contains(omitted),
+                "cloudflare must omit {omitted}"
+            );
+        }
+        let cf_irap = cert_by_kind(cloudflare, "IRAP");
+        assert_eq!(
+            cf_irap.source_url,
+            "https://www.cloudflare.com/cloudflare-for-government/australia/irap/"
+        );
+        assert_eq!(cf_irap.access, Some(CertificationAccess::TrustPortal));
+        assert_eq!(cf_irap.date_read, fix_date);
+        assert!(cf_irap.scope.as_deref().unwrap_or_default().contains("36"));
+        assert!(
+            cf_irap
+                .period_or_expiry
+                .as_deref()
+                .unwrap_or_default()
+                .contains("2-year")
+        );
+        assert!(cloudflare.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url
+                    == "https://www.cloudflare.com/trust-hub/compliance-resources/korea-isms/"
+                && cert.access == Some(CertificationAccess::Public)
+                && cert.date_read == fix_date
+                && cert.scope.as_deref().unwrap_or_default().contains("KISA")
+        }));
+        assert!(cloudflare.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://govramp.org/program-participants#apl"
+                && cert.access == Some(CertificationAccess::Public)
+                && cert.date_read == fix_date
+                && cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("SR26002")
+        }));
+
+        // Netlify (IAN-395)
+        let netlify = shipped_vendor(&catalog, "netlify");
+        assert_eq!(netlify.legal_entities.len(), 6);
+        assert_eq!(netlify.legal_entities[0].name, "Netlify, Inc.");
+        assert!(netlify.security_contact.is_some());
+        let netlify_hosting = netlify.hosting.as_ref().expect("netlify hosting");
+        assert_eq!(netlify_hosting.date_read, Some(fix_date));
+        let netlify_regions = netlify_hosting.regions.as_deref().unwrap_or_default();
+        assert!(netlify_regions.contains("UK"));
+        assert!(netlify_regions.contains("DPA"));
+        assert!(netlify_regions.contains("us-east-2"));
+        assert_eq!(
+            cert_by_kind(netlify, "SOC 2 Type II").access,
+            Some(CertificationAccess::TrustPortal)
+        );
+        let netlify_iso27001 = cert_by_kind(netlify, "ISO/IEC 27001");
+        assert_eq!(netlify_iso27001.access, Some(CertificationAccess::Public));
+        assert_eq!(netlify_iso27001.date_read, fix_date);
+        assert!(
+            netlify_iso27001
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("MMIND-25090201")
+        );
+        let netlify_pci = cert_by_kind(netlify, "PCI DSS");
+        assert_eq!(netlify_pci.access, Some(CertificationAccess::TrustPortal));
+        assert_eq!(netlify_pci.date_read, fix_date);
+        assert!(
+            netlify_pci
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .contains("v4.0.1")
+        );
+        let netlify_hipaa = cert_by_kind(netlify, "HIPAA BAA offered");
+        assert_eq!(
+            netlify_hipaa.source_url,
+            "https://www.netlify.com/trust-center/"
+        );
+        assert_eq!(netlify_hipaa.access, Some(CertificationAccess::OnRequest));
+        assert_eq!(netlify_hipaa.date_read, fix_date);
+        assert!(netlify.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://www.netlify.com/trust-center/"
+                && cert.access == Some(CertificationAccess::TrustPortal)
+                && cert.date_read == fix_date
+                && cert.scope.as_deref().unwrap_or_default().contains("DORA")
+        }));
+
+        // Heroku (IAN-396)
+        let heroku = shipped_vendor(&catalog, "heroku");
+        assert_eq!(heroku.legal_entities.len(), 14);
+        assert_eq!(heroku.legal_entities[0].name, "Salesforce, Inc.");
+        assert!(heroku.dpa_url.is_some());
+        assert!(heroku.subprocessors_url.is_some());
+        assert!(heroku.security_contact.is_some());
+        let heroku_hosting = heroku.hosting.as_ref().expect("heroku hosting");
+        assert_eq!(
+            heroku_hosting.source_url.as_deref(),
+            Some("https://devcenter.heroku.com/articles/regions")
+        );
+        assert_eq!(heroku_hosting.date_read, Some(fix_date));
+        let heroku_regions = heroku_hosting.regions.as_deref().unwrap_or_default();
+        assert!(heroku_regions.contains("Private Spaces"));
+        assert!(heroku_regions.contains("United States"));
+        assert_eq!(
+            cert_by_kind(heroku, "SOC 3").access,
+            Some(CertificationAccess::TrustPortal)
+        );
+        let heroku_kinds = cert_kinds(heroku);
+        for required in [
+            "SOC 1 Type II",
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "PCI DSS (Level 1 Service Provider)",
+            "HIPAA BAA offered",
+            "ISO 22301",
+            "HDS",
+            "ISMAP",
+            "ISO 9001",
+            "Cyber Essentials",
+            "Cyber Essentials Plus",
+        ] {
+            assert!(heroku_kinds.contains(required), "heroku missing {required}");
+        }
+        assert!(
+            !heroku_kinds.iter().any(|kind| kind.starts_with("FedRAMP")),
+            "heroku must omit FedRAMP"
+        );
+        assert!(
+            !heroku_kinds.iter().any(|kind| kind.starts_with("CSA STAR")),
+            "heroku must keep standalone CAIQ under other rather than CSA STAR"
+        );
+        assert!(heroku.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url
+                    == "https://compliance.salesforce.com/en/documents/a005A00000s227fQAA"
+                && cert.date_read == fix_date
+                && cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("CSA CAIQ")
+        }));
+        for fir_kind in [
+            "SOC 1 Type II",
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+        ] {
+            assert!(
+                cert_by_kind(heroku, fir_kind)
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("Fir"),
+                "heroku {fir_kind} must include the Fir Private Spaces scope caveat"
+            );
+        }
+        for corporate_kind in ["ISO 9001", "Cyber Essentials", "Cyber Essentials Plus"] {
+            let cert = cert_by_kind(heroku, corporate_kind);
+            assert_eq!(cert.date_read, fix_date, "heroku {corporate_kind}");
+            assert!(
+                cert.scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("confirm exact Heroku scope"),
+                "heroku {corporate_kind} must warn to confirm Heroku scope inside certificate"
+            );
+        }
+        assert!(heroku.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url
+                    == "https://compliance.salesforce.com/en/documents/a005A00000kehJ7QAI"
+                && cert.date_read == fix_date
+                && cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("confirm exact Heroku scope")
+        }));
+
+        // Render (IAN-397)
+        let render = shipped_vendor(&catalog, "render");
+        assert_eq!(
+            render.trust_page_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        assert_eq!(
+            render.security_page_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        assert_eq!(
+            render.subprocessors_url.as_deref(),
+            Some("https://render.com/security")
+        );
+        let render_hosting = render.hosting.as_ref().expect("render hosting");
+        assert_eq!(
+            render_hosting.source_url.as_deref(),
+            Some("https://render.com/docs/regions")
+        );
+        assert_eq!(render_hosting.date_read, Some(fix_date));
+        let render_regions = render_hosting.regions.as_deref().unwrap_or_default();
+        assert!(render_regions.contains("DPA"));
+        assert!(render_regions.contains("United States"));
+        for gated in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "HIPAA BAA offered",
+        ] {
+            assert_eq!(
+                cert_by_kind(render, gated).access,
+                Some(CertificationAccess::Gated),
+                "render {gated}"
+            );
+        }
+
+        // DigitalOcean (IAN-398)
+        let digitalocean = shipped_vendor(&catalog, "digitalocean");
+        assert_eq!(
+            digitalocean.security_page_url.as_deref(),
+            Some("https://www.digitalocean.com/security")
+        );
+        let do_kinds = cert_kinds(digitalocean);
+        for required in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "PCI DSS (SAQ A)",
+            "CSA STAR (Level 1)",
+            "HIPAA BAA offered",
+        ] {
+            assert!(
+                do_kinds.contains(required),
+                "digitalocean missing {required}"
+            );
+        }
+        assert!(
+            !do_kinds.contains("ISO/IEC 27001"),
+            "digitalocean holds no platform-level ISO/IEC 27001"
+        );
+        let do_csa = cert_by_kind(digitalocean, "CSA STAR (Level 1)");
+        assert_eq!(
+            do_csa.source_url,
+            "https://cloudsecurityalliance.org/star/registry/digitalocean/services/digitalocean"
+        );
+        assert!(
+            do_csa
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated")
+        );
+        assert!(digitalocean.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://www.globalcbpr.org/privacy-certifications/directory/"
+                && cert.access == Some(CertificationAccess::Public)
+                && cert.date_read == fix_date
+        }));
+        assert!(digitalocean.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://www.digitalocean.com/legal/privacy-policy"
+                && cert.period_or_expiry.is_none()
+                && cert.date_read == fix_date
+        }));
+
+        // MongoDB Atlas (IAN-399)
+        let mongodb = shipped_vendor(&catalog, "mongodb-atlas");
+        assert_eq!(mongodb.legal_entities.len(), 3);
+        let mongo_countries: BTreeSet<&str> = mongodb
+            .legal_entities
+            .iter()
+            .filter_map(|entity| entity.country.as_deref())
+            .collect();
+        assert_eq!(mongo_countries, BTreeSet::from(["BR", "IE", "US"]));
+        let mongo_hosting = mongodb.hosting.as_ref().expect("mongodb-atlas hosting");
+        assert_eq!(
+            mongo_hosting.source_url.as_deref(),
+            Some("https://www.mongodb.com/docs/atlas/cloud-providers-regions/")
+        );
+        assert_eq!(mongo_hosting.date_read, Some(fix_date));
+        let mongo_kinds = cert_kinds(mongodb);
+        for required in [
+            "SOC 2 Type II",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "CSA STAR (Level 1 and Level 2)",
+            "PCI DSS",
+            "HIPAA BAA offered",
+            "FedRAMP (High)",
+            "TISAX",
+            "HDS",
+            "ISO 9001",
+            "IRAP",
+            "ENS",
+            "Cyber Essentials",
+        ] {
+            assert!(
+                mongo_kinds.contains(required),
+                "mongodb-atlas missing {required}"
+            );
+        }
+        assert_eq!(
+            cert_by_kind(mongodb, "ISO/IEC 27001").access,
+            Some(CertificationAccess::Public)
+        );
+        assert_eq!(
+            cert_by_kind(mongodb, "CSA STAR (Level 1 and Level 2)").source_url,
+            "https://cloudsecurityalliance.org/star/registry/mongodb/services/mongodb-cloud-platform"
+        );
+        let mongo_tisax = cert_by_kind(mongodb, "TISAX");
+        assert_eq!(
+            mongo_tisax.source_url,
+            "https://www.mongodb.com/products/platform/trust/tisax"
+        );
+        assert_eq!(mongo_tisax.access, Some(CertificationAccess::Gated));
+        assert_eq!(mongo_tisax.date_read, fix_date);
+        assert!(mongodb.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://trust.mongodb.com/api/public/documents/9ynDmK.pdf"
+                && cert.date_read == fix_date
+                && cert.scope.as_deref().unwrap_or_default().contains("2.2")
+                && cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("EN 301 549")
+        }));
+        for (url, expected_access) in [
+            (
+                "https://www.mongodb.com/products/platform/trust/cjis",
+                CertificationAccess::OnRequest,
+            ),
+            (
+                "https://www.mongodb.com/products/platform/trust/irs",
+                CertificationAccess::TrustPortal,
+            ),
+            (
+                "https://www.mongodb.com/docs/atlas/government/security/",
+                CertificationAccess::Public,
+            ),
+        ] {
+            assert!(
+                mongodb.certifications.iter().any(|cert| {
+                    cert.kind == "other"
+                        && cert.source_url == url
+                        && cert.access == Some(expected_access)
+                        && cert.date_read == fix_date
+                }),
+                "mongodb-atlas missing Atlas for Government row citing {url}"
+            );
+        }
+        assert!(
+            mongodb.certifications.iter().all(|cert| {
+                !cert
+                    .scope
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+                    .contains("itar")
+            }),
+            "mongodb-atlas must not assert unsubstantiated ITAR scope"
+        );
     }
 }
