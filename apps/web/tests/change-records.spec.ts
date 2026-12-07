@@ -677,7 +677,7 @@ test("preserves unapproved-implementation warning on closed changes and labels s
 test("paginates record history via nextHistoryBefore cursor using Pagination", async ({ page }) => {
   const pageOneHistory: ChangeHistoryEvent[] = [
     {
-      id: "h-31",
+      id: "31",
       action: "closed",
       actor: priya,
       occurredAt: "2026-12-05T10:00:00Z",
@@ -688,7 +688,7 @@ test("paginates record history via nextHistoryBefore cursor using Pagination", a
   ];
   const pageTwoHistory: ChangeHistoryEvent[] = [
     {
-      id: "h-1",
+      id: "1",
       action: "created",
       actor: marco,
       occurredAt: "2026-12-01T08:00:00Z",
@@ -702,10 +702,10 @@ test("paginates record history via nextHistoryBefore cursor using Pagination", a
   const { detailRequests } = await mockChangeRoutes(page, operator, {
     details: (id, before) => {
       if (id !== "101") return undefined;
-      if (before === "h-30") {
+      if (before === "30") {
         return { change: unapprovedNormalChange, history: pageTwoHistory, nextHistoryBefore: null };
       }
-      return { change: unapprovedNormalChange, history: pageOneHistory, nextHistoryBefore: "h-30" };
+      return { change: unapprovedNormalChange, history: pageOneHistory, nextHistoryBefore: "30" };
     },
   });
 
@@ -716,7 +716,7 @@ test("paginates record history via nextHistoryBefore cursor using Pagination", a
 
   await pagination.getByRole("button", { name: /next/i }).click();
   await expect(page.getByText("Initial page 2 event.", { exact: true })).toBeVisible();
-  expect(detailRequests.some((req) => req.id === "101" && req.before === "h-30")).toBe(true);
+  expect(detailRequests.some((req) => req.id === "101" && req.before === "30")).toBe(true);
 
   await pagination.getByRole("button", { name: /previous/i }).click();
   await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();

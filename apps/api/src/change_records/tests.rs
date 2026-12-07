@@ -1192,21 +1192,32 @@ async fn period_register_filters_search_and_cursor_pagination() {
     .await;
     assert_eq!(dec.status, StatusCode::CREATED);
 
-    // Period filter isolates Dec 2026.
-    let dec_page = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}?from=2026-12-01&to=2026-12-31&q=DNS"),
-        Auth::Session(&alice),
-        None,
-    )
-    .await;
-    assert_eq!(dec_page.status, StatusCode::OK, "{}", dec_page.text);
-    assert_eq!(dec_page.body["total"], 1);
-    assert_eq!(
-        dec_page.body["changes"][0]["title"],
-        "December DNS key rotation"
-    );
+    // Period filter isolates Dec 2026, including first-day, last-day, and single-day boundaries.
+    for (query, expected) in [
+        ("from=2026-12-01&to=2026-12-31&q=DNS", 1),
+        ("from=2026-12-05&to=2026-12-31", 1),
+        ("from=2026-12-01&to=2026-12-05", 1),
+        ("from=2026-12-05&to=2026-12-05", 1),
+        ("from=2026-12-04&to=2026-12-04", 0),
+        ("from=2026-12-06&to=2026-12-06", 0),
+    ] {
+        let page = send(
+            &app,
+            Method::GET,
+            &format!("{CHANGES}?{query}"),
+            Auth::Session(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(page.status, StatusCode::OK, "{query}: {}", page.text);
+        assert_eq!(page.body["total"], expected, "{query}: {}", page.text);
+        if expected == 1 {
+            assert_eq!(
+                page.body["changes"][0]["title"],
+                "December DNS key rotation"
+            );
+        }
+    }
 
     // Reversed period -> 400.
     let bad_period = send(
@@ -1351,6 +1362,35 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
     .await;
     assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
     assert_eq!(submitted.body["change"]["state"], "awaiting_approval");
+
+    // Participant can read workspace settings without seeing member active status.
+    let set_win = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&operator),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(set_win.status, StatusCode::OK, "{}", set_win.text);
+    let part_settings = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(part_settings.status, StatusCode::OK);
+    assert_eq!(
+        part_settings.body["settings"]["emergencyApprovalWindowHours"],
+        24
+    );
+    assert!(
+        part_settings.body["settings"]["updatedBy"]
+            .get("active")
+            .is_none()
+    );
 
     // Participant sees only their own change in list; gets byte-identical 404 on operator's change.
     let part_list = send(
@@ -1619,6 +1659,60 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
     .await;
     assert_eq!(rev_c2.status, StatusCode::NOT_FOUND);
     assert_eq!(rev_c2.text, rev_missing.text);
+
+    // Reviewer can read settings without seeing member active status.
+    let set_ws1 = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&op1),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(set_ws1.status, StatusCode::OK, "{}", set_ws1.text);
+    let rev_settings = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_settings.status, StatusCode::OK);
+    assert_eq!(
+        rev_settings.body["settings"]["emergencyApprovalWindowHours"],
+        24
+    );
+    assert!(
+        rev_settings.body["settings"]["updatedBy"]
+            .get("active")
+            .is_none()
+    );
+
+    // Closing the engagement immediately removes the reviewer's access to sampled changes.
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET completed_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&ws1)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rev_closed_list = send(&app, Method::GET, CHANGES, Auth::Session(&reviewer), None).await;
+    assert_eq!(rev_closed_list.status, StatusCode::OK);
+    assert_eq!(rev_closed_list.body["total"], 0);
+    let rev_closed_c1 = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{c1_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_closed_c1.status, StatusCode::NOT_FOUND);
+    assert_eq!(rev_closed_c1.text, rev_missing.text);
 
     // Cross-workspace operator gets 404 with byte-identical body to missing ID.
     let cross_list = send(&app, Method::GET, CHANGES, Auth::Session(&op2), None).await;
@@ -1914,7 +2008,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     )
     .await;
 
-    // 1. Draft edits succeed and record audit context in history.
+    // 1. Draft edits succeed, clear optional fields when emptied, and record audit context in history.
     let created = send(
         &app,
         Method::POST,
@@ -1926,7 +2020,11 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
             "description": "Original scoped description",
             "category": "cloud-console-and-iam",
             "changeType": "normal",
+            "plannedAt": "2026-12-05T10:00:00Z",
+            "riskImpactNote": "Initial risk note",
+            "testingNote": "Initial testing note",
             "rollbackPlan": "Restore IAM JSON snapshot",
+            "linkedTicketRef": "OPS-100",
         })),
     )
     .await;
@@ -1943,7 +2041,11 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
             "description": "Original scoped description",
             "category": "cloud-console-and-iam",
             "changeType": "normal",
-            "rollbackPlan": "Restore IAM JSON snapshot",
+            "plannedAt": null,
+            "riskImpactNote": "",
+            "testingNote": "",
+            "rollbackPlan": "",
+            "linkedTicketRef": null,
         })),
     )
     .await;
@@ -1958,6 +2060,11 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     )
     .await;
     assert_eq!(detail_after_edit.status, StatusCode::OK);
+    assert!(detail_after_edit.body["change"]["plannedAt"].is_null());
+    assert!(detail_after_edit.body["change"]["linkedTicketRef"].is_null());
+    assert_eq!(detail_after_edit.body["change"]["riskImpactNote"], "");
+    assert_eq!(detail_after_edit.body["change"]["testingNote"], "");
+    assert_eq!(detail_after_edit.body["change"]["rollbackPlan"], "");
     let edit_event = &detail_after_edit.body["history"][0];
     assert_eq!(edit_event["action"], "edited");
     assert!(
