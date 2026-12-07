@@ -4926,14 +4926,12 @@ fn ian_441_parameter_validators_enforce_provider_documented_bounds() {
             "VM override {bad:?} must be rejected"
         );
     }
-    assert!(
-        !VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
-            names: vec![
-                "debian:10=2028-12-31".to_owned(),
-                "DEBIAN:10=2027-01-01".to_owned()
-            ]
-        })
-    );
+    assert!(!VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+        names: vec![
+            "debian:10=2028-12-31".to_owned(),
+            "DEBIAN:10=2027-01-01".to_owned()
+        ]
+    }));
 
     for ok in [
         "cloud-functions:python310=2028-01-01",
@@ -5756,7 +5754,10 @@ async fn gate2_r2_f3_backupdr_plan_coverage_empty_associations_with_gap_records_
     assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
 
     let mut bundle = portable::export("northwind", plan_res).unwrap();
-    assert_eq!(bundle.record["judged"]["data"]["noAssociations"], json!(true));
+    assert_eq!(
+        bundle.record["judged"]["data"]["noAssociations"],
+        json!(true)
+    );
 
     // Even if coverage were tampered to Complete, the Judge still evaluates InsufficientEvidence.
     bundle.record["coverage"] = json!({ "state": "complete", "reasons": [] });

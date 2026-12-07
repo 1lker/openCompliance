@@ -10278,7 +10278,10 @@ async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
     let cov_rule = essential_eight::BACKUP_COVERAGE_AND_JOBS;
     let cov_check = find_rule(&pass_res, cov_rule);
     let cov_valid = portable::export("northwind", cov_check).unwrap();
-    assert_eq!(cov_valid.record["judged"]["data"]["protectedItemsPresent"], json!(true));
+    assert_eq!(
+        cov_valid.record["judged"]["data"]["protectedItemsPresent"],
+        json!(true)
+    );
     for omit in [
         &["oldestBackupTime"][..],
         &["minObservedRetentionDays"][..],
