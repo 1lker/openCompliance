@@ -107,6 +107,21 @@ impl Provider {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn http_fixture(
+        url: &str,
+        model: &str,
+        token: Option<&str>,
+    ) -> Result<Self, ConfigurationError> {
+        HttpProvider::new(Settings {
+            url,
+            model,
+            token: token.map(str::to_owned),
+            timeout: REQUEST_TIMEOUT,
+        })
+        .map(Self::Http)
+    }
+
     pub(crate) async fn complete(&self, system: &str, prompt: &str) -> Result<Completion, Error> {
         match self {
             Self::Http(provider) => provider.complete(system, prompt).await,

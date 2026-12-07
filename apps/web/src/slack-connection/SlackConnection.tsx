@@ -51,6 +51,7 @@ const TEST_NAMES: Record<string, string> = {
   "slack.admins-2fa-or-sso": "Owners and admins use two-factor authentication",
   "slack.all-users-2fa-or-sso": "Members use two-factor authentication",
   "slack.owner-admin-count": "Owners and admins within the limit",
+  "slack.leavers-deactivated": "Accounts of people who left are deactivated",
 };
 
 const SHIPPED_TEST_IDS = Object.keys(TEST_NAMES);

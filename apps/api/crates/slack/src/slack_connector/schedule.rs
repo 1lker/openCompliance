@@ -20,6 +20,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as checks,
     },
+    hr_roster, test_settings,
 };
 
 /// Why a run recorded nothing.
@@ -84,10 +85,16 @@ pub(crate) async fn run_tests(
             },
             None,
             None,
+            None,
         )
     };
-    let (identity, listing, admin, admins_and_owners): (_, _, Option<AdminListing>, _) = match token
-    {
+    let (identity, listing, admin, deactivated_admin, admins_and_owners): (
+        _,
+        _,
+        Option<AdminListing>,
+        Option<AdminListing>,
+        _,
+    ) = match token {
         None => refused(SlackError::Authentication),
         Some(token) => {
             let read = async {
@@ -103,15 +110,29 @@ pub(crate) async fn run_tests(
                             != Some(identity.team_id.as_str()))
                         .then_some(identity.team_id.as_str());
                         let listing = config.slack.members(&token, team, deadline).await;
-                        let (admin, admins_and_owners) = if stored.enterprise_install {
+                        let (admin, deactivated_admin, admins_and_owners) = if stored
+                            .enterprise_install
+                        {
                             (
                                 Some(config.slack.admin_users(&token, team, deadline).await),
+                                Some(
+                                    config
+                                        .slack
+                                        .deactivated_admin_users(&token, team, deadline)
+                                        .await,
+                                ),
                                 Some(config.slack.admins_and_owners(&token, team, deadline).await),
                             )
                         } else {
-                            (None, None)
+                            (None, None, None)
                         };
-                        (Some(identity), listing, admin, admins_and_owners)
+                        (
+                            Some(identity),
+                            listing,
+                            admin,
+                            deactivated_admin,
+                            admins_and_owners,
+                        )
                     }
                     Ok(_) => refused(SlackError::Authentication),
                     Err(error) => refused(error),
@@ -132,18 +153,25 @@ pub(crate) async fn run_tests(
         (stored.read_team_id.as_str(), stored.team_name.as_str()),
         |identity| (identity.team_id.as_str(), identity.team_name.as_str()),
     );
+    let granted_scopes: &[String] = identity
+        .as_ref()
+        .map(|identity| identity.granted_scopes.as_slice())
+        .filter(|scopes| !scopes.is_empty())
+        .unwrap_or(&stored.granted_scopes);
     let reading = Reading {
         team_id: read_team_id,
         team_name,
         plan,
         listing: &listing,
         admin: admin.as_ref(),
+        deactivated_admin: deactivated_admin.as_ref(),
         admins_and_owners: admins_and_owners.as_ref(),
+        granted_scopes,
         sso_enforces_mfa: stored.sso_enforces_mfa,
         started_at,
         finished_at,
     };
-    let results = reading.results(Parameters {
+    let mut results = reading.results(Parameters {
         max_owners_and_admins: stored.max_owners_and_admins,
     });
 
@@ -168,6 +196,10 @@ pub(crate) async fn run_tests(
     if let Some(identity) = &identity {
         store::refresh_identity(&mut tx, workspace, identity).await?;
     }
+    let roster = hr_roster::latest(&mut tx, workspace).await?;
+    let leaver_settings =
+        test_settings::resolve(&mut tx, workspace, &rules::LEAVERS_PARAMETERS).await?;
+    results.push(reading.leavers_result(workspace, roster.as_ref(), &leaver_settings));
     let mut recorded = Vec::with_capacity(results.len());
     for result in &results {
         let check_id = checks::record(&mut tx, workspace, result)
@@ -208,6 +240,9 @@ pub(crate) async fn run_tests(
 /// Runs the due scheduled run, if any. Returns whether a run was recorded.
 pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(false);
+    }
     let claimed = store::claim_due(&mut tx, config.workspace()).await?;
     tx.commit().await?;
     let Some(lease) = claimed else {

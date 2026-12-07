@@ -3,12 +3,13 @@
 //! every later one. Each test starts from the example as it was before the program existed (the
 //! role content only), does one thing a person does in the example, and starts the app twice.
 
-use std::path::Path;
+use std::{future::Future, path::Path};
 
 use axum::{Router, http::StatusCode};
 use chrono::{Days, Utc};
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
-use sqlx::{Connection, PgConnection, PgPool, postgres::PgConnectOptions};
+use sqlx::PgPool;
 
 use super::{
     super::{
@@ -18,40 +19,9 @@ use super::{
     },
     get, items, member_call, seeded_counts, state, switch_to,
 };
-use crate::{
-    AppState, access, control_register::starter_controls::library, evidence_store::EvidenceStore,
-};
-
-/// A database of its own that the test drops when it ends, pass or fail.
-struct ScratchDatabase {
-    admin: PgConnectOptions,
-    name: String,
-}
-
-impl Drop for ScratchDatabase {
-    fn drop(&mut self) {
-        let (admin, name) = (self.admin.clone(), self.name.clone());
-        let _ = std::thread::spawn(move || {
-            let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            else {
-                return;
-            };
-            runtime.block_on(async {
-                if let Ok(mut connection) = PgConnection::connect_with(&admin).await {
-                    let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-                        .execute(&mut connection)
-                        .await;
-                }
-            });
-        })
-        .join();
-    }
-}
+use crate::{AppState, control_register::starter_controls::library, evidence_store::EvidenceStore};
 
 struct Example {
-    _database: ScratchDatabase,
     _documents: tempfile::TempDir,
     pool: PgPool,
     state: AppState,
@@ -60,54 +30,43 @@ struct Example {
 
 /// The example as an earlier version left it: migrated, with its roster and role content and
 /// without the program, and private document storage ready for the document.
-async fn before_the_program() -> Example {
+async fn with_example_before_the_program<F, Fut>(body: F)
+where
+    F: FnOnce(Example) -> Fut,
+    Fut: Future<Output = ()>,
+{
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let admin: PgConnectOptions = url.parse().unwrap();
-    let name: String = access::random_token()
-        .unwrap()
-        .to_lowercase()
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(24)
-        .collect();
-    let name = format!("oc_example_{name}");
-    let mut connection = PgConnection::connect_with(&admin).await.unwrap();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&mut connection)
-        .await
-        .unwrap();
-    let database = ScratchDatabase {
-        admin: admin.clone(),
-        name: name.clone(),
-    };
-    let pool = PgPool::connect_with(admin.database(&name)).await.unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    super::super::seed(&pool, None).await.unwrap();
+    ScratchDatabase::run(&url, "oc_example", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        super::super::seed(&pool, None).await.unwrap();
 
-    let documents = tempfile::tempdir().unwrap();
-    let mut state = state(&pool, true);
-    state.evidence_store = Some(EvidenceStore::create(documents.path().join("evidence")).unwrap());
-    content::run(
-        &state,
-        Pending {
-            roles: true,
-            program: false,
-            document: false,
-        },
-    )
-    .await
-    .unwrap();
-    let app = crate::app(state.clone(), Path::new("unused"));
-    Example {
-        _database: database,
-        _documents: documents,
-        pool,
-        state,
-        app,
-    }
+        let documents = tempfile::tempdir().unwrap();
+        let mut state = state(&pool, true);
+        state.evidence_store =
+            Some(EvidenceStore::create(documents.path().join("evidence")).unwrap());
+        content::run(
+            &state,
+            Pending {
+                roles: true,
+                program: false,
+                document: false,
+            },
+        )
+        .await
+        .unwrap();
+        let app = crate::app(state.clone(), Path::new("unused"));
+        body(Example {
+            _documents: documents,
+            pool,
+            state,
+            app,
+        })
+        .await;
+    })
+    .await;
 }
 
 impl Example {
@@ -258,212 +217,224 @@ impl Example {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_example_whose_operator_already_activated_soc_2_starts_with_the_program() {
-    let example = before_the_program().await;
-    example.activate_soc_2().await;
+    with_example_before_the_program(|example| async move {
+        example.activate_soc_2().await;
 
-    example.start_twice().await;
+        example.start_twice().await;
 
-    example.assert_program_complete().await;
-    assert_eq!(
-        example
-            .count("SELECT count(*) FROM framework_pack_activations WHERE workspace_id = $1")
-            .await,
-        1,
-        "the activation stays the operator's own"
-    );
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM framework_pack_activations
-             WHERE workspace_id = $1 AND request_id = $2"
-        )
-        .bind(WORKSPACE)
-        .bind(text::ACTIVATION_REQUEST)
-        .fetch_one(&example.pool)
-        .await
-        .unwrap(),
-        0
-    );
+        example.assert_program_complete().await;
+        assert_eq!(
+            example
+                .count("SELECT count(*) FROM framework_pack_activations WHERE workspace_id = $1")
+                .await,
+            1,
+            "the activation stays the operator's own"
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM framework_pack_activations
+                 WHERE workspace_id = $1 AND request_id = $2"
+            )
+            .bind(WORKSPACE)
+            .bind(text::ACTIVATION_REQUEST)
+            .fetch_one(&example.pool)
+            .await
+            .unwrap(),
+            0
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_example_whose_operator_already_adopted_and_revised_starter_controls_starts_with_the_program()
  {
-    let example = before_the_program().await;
-    example.activate_soc_2().await;
-    example
-        .adopt(&[text::CHANGE_APPROVAL_ENTRY, text::ACCESS_REVIEW_ENTRY])
+    with_example_before_the_program(|example| async move {
+        example.activate_soc_2().await;
+        example
+            .adopt(&[text::CHANGE_APPROVAL_ENTRY, text::ACCESS_REVIEW_ENTRY])
+            .await;
+        let change_control = example.control_of(text::CHANGE_APPROVAL_ENTRY).await;
+        example.revise(&change_control).await;
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        let revisions: Vec<i32> = sqlx::query_scalar(
+            "SELECT DISTINCT control_revision FROM control_scope_links
+             WHERE workspace_id = $1 AND control_id = $2::bigint",
+        )
+        .bind(WORKSPACE)
+        .bind(&change_control)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            revisions,
+            [2],
+            "the program builds on the operator's revision of the control"
+        );
+        let access_control = example.control_of(text::ACCESS_REVIEW_ENTRY).await;
+        let operator = example.cookie(roster::OPERATOR).await;
+        let history = get(
+            &example.app,
+            &operator,
+            &format!("/api/controls/{access_control}/revisions"),
+        )
         .await;
-    let change_control = example.control_of(text::CHANGE_APPROVAL_ENTRY).await;
-    example.revise(&change_control).await;
-
-    example.start_twice().await;
-
-    example.assert_program_complete().await;
-    let revisions: Vec<i32> = sqlx::query_scalar(
-        "SELECT DISTINCT control_revision FROM control_scope_links
-         WHERE workspace_id = $1 AND control_id = $2::bigint",
-    )
-    .bind(WORKSPACE)
-    .bind(&change_control)
-    .fetch_all(&example.pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        revisions,
-        [2],
-        "the program builds on the operator's revision of the control"
-    );
-    let access_control = example.control_of(text::ACCESS_REVIEW_ENTRY).await;
-    let operator = example.cookie(roster::OPERATOR).await;
-    let history = get(
-        &example.app,
-        &operator,
-        &format!("/api/controls/{access_control}/revisions"),
-    )
+        assert_eq!(items(&history, "revisions").len(), 2);
+    })
     .await;
-    assert_eq!(items(&history, "revisions").len(), 2);
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_example_whose_tester_already_recorded_the_report_starts_with_the_program() {
-    let example = before_the_program().await;
-    let finding: String = sqlx::query_scalar(
-        "SELECT id FROM external_findings WHERE workspace_id = $1 AND request_id = $2",
-    )
-    .bind(WORKSPACE)
-    .bind(text::FINDING_REQUEST)
-    .fetch_one(&example.pool)
-    .await
-    .unwrap();
-    example
-        .post(
-            roster::TESTER,
-            &format!("/api/external-findings/{finding}/reports"),
-            json!({
-                "assessedOn": Utc::now().date_naive() - Days::new(3),
-                "documentReference": "tester-own-report.pdf",
-                "documentDigest": format!("sha256:{}", "ab".repeat(32)),
-                "outcome": "finding_confirmed",
-                "summary": "Synthetic report the tester recorded before the program existed.",
-            }),
+    with_example_before_the_program(|example| async move {
+        let finding: String = sqlx::query_scalar(
+            "SELECT id FROM external_findings WHERE workspace_id = $1 AND request_id = $2",
         )
-        .await;
+        .bind(WORKSPACE)
+        .bind(text::FINDING_REQUEST)
+        .fetch_one(&example.pool)
+        .await
+        .unwrap();
+        example
+            .post(
+                roster::TESTER,
+                &format!("/api/external-findings/{finding}/reports"),
+                json!({
+                    "assessedOn": Utc::now().date_naive() - Days::new(3),
+                    "documentReference": "tester-own-report.pdf",
+                    "documentDigest": format!("sha256:{}", "ab".repeat(32)),
+                    "outcome": "finding_confirmed",
+                    "summary": "Synthetic report the tester recorded before the program existed.",
+                }),
+            )
+            .await;
 
-    example.start_twice().await;
+        example.start_twice().await;
 
-    example.assert_program_complete().await;
-    let reports: Vec<String> = sqlx::query_scalar(
-        "SELECT request_id FROM external_finding_reports WHERE workspace_id = $1",
-    )
-    .bind(WORKSPACE)
-    .fetch_all(&example.pool)
-    .await
-    .unwrap();
-    assert_eq!(reports, ["person-did-this"]);
+        example.assert_program_complete().await;
+        let reports: Vec<String> = sqlx::query_scalar(
+            "SELECT request_id FROM external_finding_reports WHERE workspace_id = $1",
+        )
+        .bind(WORKSPACE)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(reports, ["person-did-this"]);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_example_whose_reviewer_already_resolved_the_follow_up_starts_with_the_program() {
-    let example = before_the_program().await;
-    let (engagement, follow_up, follow_up_check): (String, String, String) = sqlx::query_as(
-        "SELECT engagement_id, id::text, check_id FROM audit_engagement_feedback
-         WHERE workspace_id = $1 AND kind = 'follow_up'",
-    )
-    .bind(WORKSPACE)
-    .fetch_one(&example.pool)
-    .await
-    .unwrap();
-    let reviewer = example.cookie(roster::REVIEWER).await;
-    let detail = get(
-        &example.app,
-        &reviewer,
-        &format!("/api/audit-engagements/{engagement}"),
-    )
-    .await;
-    let decided = items(&detail, "selections")
-        .iter()
-        .find(|selection| selection["checkId"] != follow_up_check.as_str())
+    with_example_before_the_program(|example| async move {
+        let (engagement, follow_up, follow_up_check): (String, String, String) = sqlx::query_as(
+            "SELECT engagement_id, id::text, check_id FROM audit_engagement_feedback
+             WHERE workspace_id = $1 AND kind = 'follow_up'",
+        )
+        .bind(WORKSPACE)
+        .fetch_one(&example.pool)
+        .await
         .unwrap();
-    let feedback = format!("/api/audit-engagements/{engagement}/feedback");
-    example
-        .post(
-            roster::REVIEWER,
+        let reviewer = example.cookie(roster::REVIEWER).await;
+        let detail = get(
+            &example.app,
+            &reviewer,
+            &format!("/api/audit-engagements/{engagement}"),
+        )
+        .await;
+        let decided = items(&detail, "selections")
+            .iter()
+            .find(|selection| selection["checkId"] != follow_up_check.as_str())
+            .unwrap();
+        let feedback = format!("/api/audit-engagements/{engagement}/feedback");
+        example
+            .post(
+                roster::REVIEWER,
+                &feedback,
+                json!({
+                    "action": "disposition", "selection": decided,
+                    "disposition": "accepted", "rationale": "Synthetic decision made before the program.",
+                }),
+            )
+            .await;
+        let (status, resolved) = member_call(
+            &example.app,
+            &reviewer,
             &feedback,
             json!({
-                "action": "disposition", "selection": decided,
-                "disposition": "accepted", "rationale": "Synthetic decision made before the program.",
+                "workspaceId": WORKSPACE, "memberId": roster::REVIEWER,
+                "requestId": "person-resolved-it", "action": "resolution",
+                "followUpId": follow_up, "note": "Synthetic resolution before the program.",
             }),
         )
         .await;
-    let (status, resolved) = member_call(
-        &example.app,
-        &reviewer,
-        &feedback,
-        json!({
-            "workspaceId": WORKSPACE, "memberId": roster::REVIEWER,
-            "requestId": "person-resolved-it", "action": "resolution",
-            "followUpId": follow_up, "note": "Synthetic resolution before the program.",
-        }),
-    )
+        assert_eq!(status, StatusCode::CREATED, "{resolved}");
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        let kinds: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT kind::text, count(*) FROM audit_engagement_feedback
+             WHERE workspace_id = $1 AND kind <> 'follow_up' GROUP BY kind ORDER BY kind",
+        )
+        .bind(WORKSPACE)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            kinds,
+            [("disposition".to_owned(), 2), ("resolution".to_owned(), 1)],
+            "the reviewer's decision on one check and the resolution stay; the program decides the other check and does not answer a resolved follow-up"
+        );
+    })
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{resolved}");
-
-    example.start_twice().await;
-
-    example.assert_program_complete().await;
-    let kinds: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT kind::text, count(*) FROM audit_engagement_feedback
-         WHERE workspace_id = $1 AND kind <> 'follow_up' GROUP BY kind ORDER BY kind",
-    )
-    .bind(WORKSPACE)
-    .fetch_all(&example.pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        kinds,
-        [("disposition".to_owned(), 2), ("resolution".to_owned(), 1)],
-        "the reviewer's decision on one check and the resolution stay; the program decides the other check and does not answer a resolved follow-up"
-    );
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_example_program_resumes_when_its_document_storage_appears_later() {
-    let example = before_the_program().await;
-    let mut without_storage = example.state.clone();
-    without_storage.evidence_store = None;
+    with_example_before_the_program(|example| async move {
+        let mut without_storage = example.state.clone();
+        without_storage.evidence_store = None;
 
-    content::seed(&without_storage).await.unwrap();
-    assert!(program::seeded(&example.pool).await.unwrap());
-    assert!(!program::document_seeded(&example.pool).await.unwrap());
-    let without_document = seeded_counts(&example.pool).await;
-    content::seed(&without_storage).await.unwrap();
-    assert_eq!(seeded_counts(&example.pool).await, without_document);
+        content::seed(&without_storage).await.unwrap();
+        assert!(program::seeded(&example.pool).await.unwrap());
+        assert!(!program::document_seeded(&example.pool).await.unwrap());
+        let without_document = seeded_counts(&example.pool).await;
+        content::seed(&without_storage).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, without_document);
 
-    example.start_twice().await;
-    example.assert_program_complete().await;
+        example.start_twice().await;
+        example.assert_program_complete().await;
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
-    let example = before_the_program().await;
-    let program_only = Pending {
-        roles: false,
-        program: true,
-        document: false,
-    };
+    with_example_before_the_program(|example| async move {
+        let program_only = Pending {
+            roles: false,
+            program: true,
+            document: false,
+        };
 
-    content::run(&example.state, program_only).await.unwrap();
-    let first = seeded_counts(&example.pool).await;
-    // A start that stopped before the last write finds every other write in place and runs
-    // the whole program again.
-    content::run(&example.state, program_only).await.unwrap();
-    assert_eq!(seeded_counts(&example.pool).await, first);
+        content::run(&example.state, program_only).await.unwrap();
+        let first = seeded_counts(&example.pool).await;
+        // A start that stopped before the last write finds every other write in place and runs
+        // the whole program again.
+        content::run(&example.state, program_only).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, first);
 
-    example.start_twice().await;
-    example.assert_program_complete().await;
+        example.start_twice().await;
+        example.assert_program_complete().await;
+    })
+    .await;
 }

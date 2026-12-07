@@ -15,6 +15,7 @@
     "scopes": {
       "user": [
         "users:read",
+        "users:read.email",
         "admin.users:read"
       ]
     }

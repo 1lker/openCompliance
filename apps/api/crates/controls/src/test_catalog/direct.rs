@@ -729,7 +729,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 72);
+        assert_eq!(count, 78);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
         // backup checks meet the ART-32 backup, protection and recovery rule.
@@ -758,6 +758,7 @@ mod tests {
             "aws-config-recorder-enabled",
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
+            "slack.leavers-deactivated",
             "google-cloud.no-default-network",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
@@ -816,7 +817,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.3"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "github.accounts-linked-to-current-people",
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.4"),
@@ -930,7 +935,9 @@ mod tests {
             rule_set(&[
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
+                "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
+                "google-cloud.audit-logs-data-access",
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
@@ -945,6 +952,7 @@ mod tests {
             rule_set(&[
                 "aws-backup-plan-coverage-and-jobs",
                 "google-cloud.backupdr-plan-coverage-and-jobs",
+                "google-cloud.sql-automated-backups",
                 "aws-backup-vault-access-controls",
                 "google-cloud.backupdr-vault-iam-controls",
                 "aws-backup-vault-lock-immutability",
@@ -1029,7 +1037,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.5.4"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "github.accounts-linked-to-current-people",
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.6.2"),
@@ -1159,6 +1171,7 @@ mod tests {
             rule_set(&[
                 "aws-backup-plan-coverage-and-jobs",
                 "google-cloud.backupdr-plan-coverage-and-jobs",
+                "google-cloud.sql-automated-backups",
                 "aws-backup-restore-testing",
                 "google-cloud.backupdr-restore-operations",
                 "aws-backup-vault-access-controls",
@@ -1176,7 +1189,11 @@ mod tests {
                 .contains("DORA-ART-12(1)-(3)")
         );
 
-        let key_mgmt = rule_set(&["aws-kms-keys-not-public", "azure-keyvault-recoverable"]);
+        let key_mgmt = rule_set(&[
+            "aws-kms-keys-not-public",
+            "azure-keyvault-recoverable",
+            "google-cloud.kms-key-not-public",
+        ]);
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-7"), key_mgmt);
         let data_encryption: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.24")
             .difference(&key_mgmt)
@@ -1206,6 +1223,7 @@ mod tests {
             .union(&rule_set(&[
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
+                "github.default-code-security-configuration",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
                 "google-cloud.osconfig-app-control-policies",
@@ -1248,7 +1266,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-20"),
-            rule_set(&["google-workspace.leavers-suspended"])
+            rule_set(&[
+                "github.accounts-linked-to-current-people",
+                "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
+            ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
             .union(&rules_with("iso-iec-27001", "A.8.3"))

@@ -1,4 +1,4 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import { decodeSelfReported, isRecord, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import type { DueDateDefaults, Severity } from "../connector-remediation/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -7,10 +7,10 @@ import { readErrorCode, RemediationApiError } from "./transport";
 
 export { RemediationApiError };
 
-export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence";
+export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
 export type FixDocumentRef = { id: string; version: number; title: string; uploadedThrough?: string };
-export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified";
+export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
 
 export type TaskHistoryEntry = {
   kind: TaskHistoryKind;
@@ -35,6 +35,7 @@ export type RemediationTaskRecord = {
   sourceId: string;
   checkId: string | null;
   title: string;
+  provider?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -43,8 +44,12 @@ export type RemediationTaskRecord = {
   dueOn: string | null;
   dueReason: string | null;
   overdue: boolean;
-  status: "open" | "fixed" | "verified";
-  closedBy: "run" | "evidence" | "decision" | null;
+  status: "open" | "fixed" | "verified" | "closed_without_proof";
+  closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  closureNote?: string | null;
+  connectorDisconnected?: boolean;
+  connectorDisconnectedAt?: string | null;
+  closedConnectorDisconnectedAt?: string | null;
   fixDocument: FixDocumentRef | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
@@ -52,7 +57,12 @@ export type RemediationTaskRecord = {
   fixerMayVerify: boolean;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
-  checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
+  checkDetail: {
+    result: TaskCheckResult;
+    description: string;
+    observations: TaskObservation[];
+    selfReported?: SelfReportedSource;
+  } | null;
   history: TaskHistoryEntry[];
 };
 
@@ -62,8 +72,8 @@ export const SEND_BACK_REASON_MAX = 2000;
 const TASKS_PATH = "/api/remediations";
 const DUE_DATES_PATH = "/api/remediations/due-dates";
 const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
-const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified"];
-const CLOSURES = ["run", "evidence", "decision"] as const;
+const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified", "closed_without_proof"];
+const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The sources a recorded fix document closes; automated sources close by a passing run, vendor findings by decision. */
@@ -128,14 +138,35 @@ function decodeFixDocument(value: unknown): FixDocumentRef | null {
   };
 }
 
+function decodeProvider(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new RemediationApiError(500);
+  }
+  return value;
+}
+
 function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
   if (value === null || value === undefined) return null;
   const check = requireRecord(value);
   const result = check.result;
-  if (result !== "passed" && result !== "failed" && result !== "insufficient_evidence") {
+  if (
+    result !== "passed"
+    && result !== "failed"
+    && result !== "insufficient_evidence"
+    && result !== "not_applicable"
+  ) {
     throw new RemediationApiError(500);
   }
   if (!Array.isArray(check.observations)) throw new RemediationApiError(500);
+  let selfReported: SelfReportedSource | undefined;
+  if (check.selfReported !== undefined && check.selfReported !== null) {
+    try {
+      selfReported = decodeSelfReported(check.selfReported);
+    } catch {
+      throw new RemediationApiError(500);
+    }
+  }
   return {
     result,
     description: requireText(check.description),
@@ -147,6 +178,7 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
         recordedAt: requireText(observation.recordedAt),
       };
     }),
+    ...(selfReported !== undefined ? { selfReported } : {}),
   };
 }
 
@@ -183,19 +215,30 @@ function decodeHistory(value: unknown): TaskHistoryEntry[] {
 
 export function decodeRemediationTask(value: unknown, expectedId?: string): RemediationTaskRecord {
   const task = requireRecord(value);
+  const { connectorDisconnected } = task;
   if (
     typeof task.id !== "string"
     || (expectedId !== undefined && task.id !== expectedId)
-    || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified")
+    || (task.status !== "open" && task.status !== "fixed" && task.status !== "verified"
+      && task.status !== "closed_without_proof")
+    || (connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
   ) {
     throw new RemediationApiError(500);
   }
+  const closureNote = task.closureNote !== undefined ? optionalText(task.closureNote) : undefined;
+  const connectorDisconnectedAt = task.connectorDisconnectedAt !== undefined
+    ? optionalText(task.connectorDisconnectedAt)
+    : undefined;
+  const closedConnectorDisconnectedAt = task.closedConnectorDisconnectedAt !== undefined
+    ? optionalText(task.closedConnectorDisconnectedAt)
+    : undefined;
   return {
     id: task.id,
     sourceKind: requireText(task.sourceKind),
     sourceId: optionalText(task.sourceId) ?? "",
     checkId: optionalText(task.checkId),
     title: requireText(task.title),
+    provider: decodeProvider(task.provider),
     failedAt: optionalText(task.failedAt) ?? "",
     owner: decodePerson(task.owner),
     unowned: task.unowned === true,
@@ -206,6 +249,10 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     overdue: task.overdue === true,
     status: task.status,
     closedBy: CLOSURES.find((closure) => closure === task.closedBy) ?? null,
+    ...(closureNote !== undefined ? { closureNote } : {}),
+    ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
+    ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
+    ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),
     fixDocument: decodeFixDocument(task.fixDocument),
     fixedAt: optionalText(task.fixedAt),
     fixedBy: decodePerson(task.fixedBy),

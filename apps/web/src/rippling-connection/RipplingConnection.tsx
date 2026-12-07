@@ -62,6 +62,7 @@ type Period = { from: string; to: string };
 const DEVICE_CHECK_RULE_ID = "rippling.device-disk-encryption";
 const LEAVERS_END_DATE_RULE_ID = "rippling.leavers-have-end-date";
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
+const SLACK_LEAVERS_RULE_ID = "slack.leavers-deactivated";
 
 /** Every test that runs on Rippling or reads Rippling's people roster (IAN-431). */
 const RIPPLING_TESTS = [
@@ -78,6 +79,11 @@ const RIPPLING_TESTS = [
   {
     ruleId: GOOGLE_LEAVERS_RULE_ID,
     title: "Accounts of people who left are suspended",
+    relation: "Reads Rippling's people roster",
+  },
+  {
+    ruleId: SLACK_LEAVERS_RULE_ID,
+    title: "Slack accounts of people who left are deactivated",
     relation: "Reads Rippling's people roster",
   },
 ] as const;
@@ -357,7 +363,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
       ? null
       : row.checkedAt
         ? <DateText value={row.checkedAt} withTime />
-        : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID
+        : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID && row.ruleId !== SLACK_LEAVERS_RULE_ID
           ? <LifecycleText kind="connector_run" state="running" />
           : null
   );

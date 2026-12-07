@@ -293,6 +293,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   const fixFacts = byFix && task.fixedAt !== null;
   const verified = task.status === "verified";
+  const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
 
   const secondaryActions = replacing ? (
@@ -351,7 +352,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           {!fixFacts && task.sourceKind === "external_finding" && task.owner && (
             <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
           )}
-          {task.dueOn && !verified && (
+          {task.dueOn && !closed && (
             <MetadataListItem label="Due">
               <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
             </MetadataListItem>
