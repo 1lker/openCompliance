@@ -111,6 +111,43 @@ const notSetUpConnectors: ReadonlyArray<{
       health: "not_configured", enterpriseInstallOffered: false,
     },
   },
+  {
+    name: "Heroku",
+    path: viewPaths.heroku,
+    apiPath: "**/api/connectors/heroku",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, disconnected: false, health: "not_configured",
+      scopes: [], connection: null, schedule: null, nextRunAt: null, running: false, latestRun: null,
+    },
+  },
+  {
+    name: "Render",
+    path: viewPaths.render,
+    apiPath: "**/api/connectors/render",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "DigitalOcean",
+    path: viewPaths.digitalocean,
+    apiPath: "**/api/connectors/digitalocean",
+    payload: {
+      access: operator, configured: false, hasTokenFile: false, secretReference: null, health: "not_configured",
+      disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null,
+    },
+  },
+  {
+    name: "MongoDB Atlas",
+    path: viewPaths["mongodb-atlas"],
+    apiPath: "**/api/connectors/mongodb-atlas",
+    payload: {
+      access: operator, configured: false, defaultOrgId: null, hasSecretFile: false, secretReference: "",
+      health: "not_configured", disconnected: false, connection: null, schedule: null, nextRunAt: null, running: false,
+      permissions: [], latestRun: null,
+    },
+  },
 ];
 
 test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
