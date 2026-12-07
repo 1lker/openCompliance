@@ -102,21 +102,21 @@ impl<I> Standing<I> {
 
 /// One person who left, the matched account and what the rule established.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EvaluatedLeaver<'a, A, I> {
-    pub person: &'a Person,
+pub struct EvaluatedLeaver<'p, 'a, A, I> {
+    pub person: &'p Person,
     pub account: Option<&'a A>,
     pub standing: Standing<I>,
 }
 
 /// Evaluation of every person who left against one connector's accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Evaluation<'a, A, I> {
+pub struct Evaluation<'p, 'a, A, I> {
     pub outcome: Outcome,
     /// Every person who left, failures first, then the undecided, then the rest.
-    pub leavers: Vec<EvaluatedLeaver<'a, A, I>>,
+    pub leavers: Vec<EvaluatedLeaver<'p, 'a, A, I>>,
 }
 
-impl<A, I: Copy> Evaluation<'_, A, I> {
+impl<A, I: Copy> Evaluation<'_, '_, A, I> {
     pub fn count(&self, test: impl Fn(Standing<I>) -> bool) -> usize {
         self.leavers
             .iter()
@@ -179,12 +179,12 @@ fn verdict<I>(standings: impl IntoIterator<Item = Standing<I>>) -> Outcome {
 /// The rule over a complete connector account list and a complete roster, judged on `today`. The
 /// grace days decide only an account that is still active after the end date: with them unset,
 /// such a person is undecided, and every other person is judged as with any value.
-pub fn evaluate<'a, A: Account>(
+pub fn evaluate<'p, 'a, A: Account>(
     accounts: &'a [A],
-    people: &'a [Person],
+    people: &'p [Person],
     grace: Option<u32>,
     today: NaiveDate,
-) -> Evaluation<'a, A, A::Inactive> {
+) -> Evaluation<'p, 'a, A, A::Inactive> {
     let mut by_email: BTreeMap<String, Vec<&'a A>> = BTreeMap::new();
     for account in accounts {
         let addresses: BTreeSet<String> = account
@@ -205,7 +205,7 @@ pub fn evaluate<'a, A: Account>(
             *holders.entry(account.id()).or_default() += 1;
         }
     }
-    let mut leavers: Vec<EvaluatedLeaver<'a, A, A::Inactive>> = people
+    let mut leavers: Vec<EvaluatedLeaver<'p, 'a, A, A::Inactive>> = people
         .iter()
         .filter(|person| person.status == Status::Leaver)
         .map(|person| {
@@ -282,7 +282,7 @@ pub struct LeaverInputs {
 }
 
 impl LeaverInputs {
-    pub fn of<A, I>(evaluation: &Evaluation<'_, A, I>) -> Self {
+    pub fn of<A, I>(evaluation: &Evaluation<'_, '_, A, I>) -> Self {
         let mut inputs = Self::default();
         for leaver in &evaluation.leavers {
             match leaver.standing {

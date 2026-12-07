@@ -75,25 +75,28 @@ enum Inactive {
     Archived,
 }
 
-impl shared::Account for User {
+struct DirectoryAccount<'a>(&'a User);
+
+impl shared::Account for DirectoryAccount<'_> {
     type Inactive = Inactive;
 
     fn id(&self) -> &str {
-        self.user_id.as_str()
+        self.0.user_id.as_str()
     }
 
     fn emails(&self) -> impl Iterator<Item = &str> {
-        self.primary_email
+        self.0
+            .primary_email
             .iter()
-            .chain(&self.aliases)
-            .chain(&self.non_editable_aliases)
+            .chain(&self.0.aliases)
+            .chain(&self.0.non_editable_aliases)
             .map(String::as_str)
     }
 
     fn inactive(&self) -> Option<Inactive> {
-        if self.suspended {
+        if self.0.suspended {
             Some(Inactive::Suspended)
-        } else if self.archived {
+        } else if self.0.archived {
             Some(Inactive::Archived)
         } else {
             None
@@ -180,7 +183,8 @@ pub fn evaluate<'a>(
     grace: Option<u32>,
     today: NaiveDate,
 ) -> Leavers<'a> {
-    let evaluation = shared::evaluate(users, people, grace, today);
+    let accounts: Vec<DirectoryAccount<'a>> = users.iter().map(DirectoryAccount).collect();
+    let evaluation = shared::evaluate(&accounts, people, grace, today);
     Leavers {
         outcome: evaluation.outcome,
         leavers: evaluation
@@ -188,7 +192,7 @@ pub fn evaluate<'a>(
             .into_iter()
             .map(|leaver| Leaver {
                 person: leaver.person,
-                account: leaver.account,
+                account: leaver.account.map(|found| found.0),
                 standing: Standing::from(leaver.standing),
             })
             .collect(),
@@ -204,9 +208,10 @@ fn leaver_fact(
     source: &str,
     grace: Option<u32>,
     today: NaiveDate,
-    leaver: &shared::EvaluatedLeaver<'_, User, Inactive>,
+    leaver: &shared::EvaluatedLeaver<'_, '_, DirectoryAccount<'_>, Inactive>,
 ) -> Observation {
     let person = leaver.person;
+    let user = leaver.account.map(|found| found.0);
     let standing = Standing::from(leaver.standing);
     let name = person.work_email.as_deref().unwrap_or("no work email");
     let left = person.end_date.map_or_else(
@@ -214,8 +219,7 @@ fn leaver_fact(
         |end| format!("on {}", shared::day(end)),
     );
     // The work email already names the account, so only the account's own name is added.
-    let account = leaver
-        .account
+    let account = user
         .and_then(|user| user.name.as_ref()?.full_name.as_deref())
         .filter(|full| !full.is_empty())
         .map_or_else(
@@ -227,7 +231,7 @@ fn leaver_fact(
             "Account still active",
             format!(
                 "{name} left {left}. {account} in {} can still sign in {} days after the end date, past the {} grace days.",
-                leaver.account.map_or("no unit reported", unit),
+                user.map_or("no unit reported", unit),
                 person.end_date.map_or(0, |end| (today - end).num_days()),
                 grace.unwrap_or_default(),
             ),
@@ -273,7 +277,7 @@ fn leaver_fact(
             ),
         ),
     };
-    let source = match leaver.account {
+    let source = match user {
         Some(account) => format!(
             "{source} person {}; {SOURCE}, user {}",
             person.id, account.user_id
@@ -372,7 +376,8 @@ pub fn leavers_result(
     }
     let grace = shared::grace_days(settings);
     let today = run.finished_at.date_naive();
-    let evaluation = shared::evaluate(users, &recorded.roster.people, grace, today);
+    let accounts: Vec<DirectoryAccount<'_>> = users.iter().map(DirectoryAccount).collect();
+    let evaluation = shared::evaluate(&accounts, &recorded.roster.people, grace, today);
     let count = |standing: shared::Standing<Inactive>| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
     let undecided = evaluation.count(shared::Standing::undecided);

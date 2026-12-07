@@ -163,7 +163,7 @@ fn leaver_fact(
     source: &str,
     grace: Option<u32>,
     today: NaiveDate,
-    leaver: &shared::EvaluatedLeaver<'_, SlackAccount<'_>, ()>,
+    leaver: &shared::EvaluatedLeaver<'_, '_, SlackAccount<'_>, ()>,
 ) -> Observation {
     let person = leaver.person;
     let name = person.work_email.as_deref().unwrap_or("no work email");
