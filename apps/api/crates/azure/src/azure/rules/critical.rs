@@ -462,7 +462,10 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
     // covering Owner assignments at, above, and inside the subscription (resource groups and
     // individual resources):
     // https://learn.microsoft.com/en-us/rest/api/authorization/role-assignments/list-for-subscription
-    eval.gap(&snapshot.all_subscription_role_assignments, "role assignments");
+    eval.gap(
+        &snapshot.all_subscription_role_assignments,
+        "role assignments",
+    );
     eval.gap(&snapshot.role_definitions, "role definitions");
 
     let owners = OwnerRoleMatcher::resolve(&snapshot.role_definitions.items);
