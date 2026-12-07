@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "note": "Starter catalog of common SaaS vendors built from the 4 Dec 2026 audited sets, 5 Dec 2026 primary-source vendor research, and the 7 Dec 2026 full-catalog vendor audit. Facts, links, and certifications are stated by each vendor on the linked source pages and are never independently verified. Workspace fields (data shared, processing role, tiering answers, and computed tier) are intentionally omitted so operators confirm each decision for their own deployment.",
+  "note": "Starter catalog of common SaaS vendors built from the 4 Dec 2026 audited sets, 5 Dec 2026 primary-source vendor research, the 7 Dec 2026 full-catalog vendor audit, and the 8 Dec 2026 live P1 re-read. Facts, links, and certifications are stated by each vendor on the linked source pages and are never independently verified. Workspace fields (data shared, processing role, tiering answers, and computed tier) are intentionally omitted so operators confirm each decision for their own deployment.",
   "vendors": [
     {
       "id": "1password",
@@ -8332,39 +8332,39 @@
       "certifications": [
         {
           "type": "SOC 2 Type II",
-          "scope": "Fivetran platform (AICPA Trust Services Criteria: Security, Availability, and Confidentiality)",
-          "periodOrExpiry": "annual",
+          "scope": "Fivetran platform (AICPA Trust Services Criteria: Security, Availability, and Confidentiality; audited by Securisea CB, LLC)",
+          "periodOrExpiry": "2026-04-01 to 2026-09-30 (semi-annual per Trust Center; next 2026-10-01 to 2027-03-31; fivetran.com/trust describes SOC 2 as annual)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.fivetran.com/trust",
-          "dateRead": "2026-12-07"
+          "dateRead": "2026-12-08"
         },
         {
           "type": "SOC 1 Type II",
-          "scope": "Fivetran platform (issued in accordance with ISAE 3402)",
-          "periodOrExpiry": "annual",
+          "scope": "Fivetran platform (issued in accordance with ISAE 3402; audited by Securisea CB, LLC)",
+          "periodOrExpiry": "2026-04-01 to 2026-09-30 (semi-annual per Trust Center; next 2026-10-01 to 2027-03-31)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.fivetran.com/trust",
-          "dateRead": "2026-12-07"
+          "dateRead": "2026-12-08"
         },
         {
           "type": "ISO/IEC 27001",
-          "scope": "Fivetran platform ISMS (edition not stated on public trust/security pages; Trust Center portal gated by Cloudflare anti-bot challenge)",
+          "scope": "Fivetran platform ISMS (ISO/IEC 27001:2022, audited by Securisea; certificate PDF publicly accessible in Trust Center)",
           "periodOrExpiry": null,
-          "access": "trust-portal",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.fivetran.com/trust",
-          "dateRead": "2026-12-07"
+          "sourceUrl": "https://trust.fivetran.com/",
+          "dateRead": "2026-12-08"
         },
         {
           "type": "ISO/IEC 27701",
-          "scope": "Fivetran privacy information management system extending ISO/IEC 27001 (edition not stated on public trust/privacy pages; Trust Center portal gated by Cloudflare anti-bot challenge)",
+          "scope": "Fivetran privacy information management system extending ISO/IEC 27001 (ISO/IEC 27701:2019, audited by Securisea; certificate PDF publicly accessible in Trust Center)",
           "periodOrExpiry": null,
-          "access": "trust-portal",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.fivetran.com/trust",
-          "dateRead": "2026-12-07"
+          "sourceUrl": "https://trust.fivetran.com/",
+          "dateRead": "2026-12-08"
         },
         {
           "type": "PCI DSS (Level 1)",
@@ -8430,7 +8430,7 @@
           "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-08"
     },
     {
       "id": "fleet",
@@ -10792,12 +10792,12 @@
         },
         {
           "type": "HIPAA BAA offered",
-          "scope": "BAA-supported platform for healthcare and PHI use cases; HIPAA Compliance and BAA available via custom security review on Enterprise plans (HIPAA badge also listed on Trust Center)",
+          "scope": "BAA-supported platform for healthcare and PHI use cases; HIPAA Compliance and Custom Security Review (BAA, DPA, full SOC2 report) listed under Enterprise-level security for Customer Data Platform and AI Decisioning plans (not Basic Reverse ETL free tier; HIPAA also listed on Trust Center)",
           "periodOrExpiry": null,
           "access": "on-request",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://hightouch.com/solutions/healthcare",
-          "dateRead": "2026-12-07"
+          "dateRead": "2026-12-08"
         },
         {
           "type": "other",
@@ -10818,7 +10818,7 @@
           "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-08"
     },
     {
       "id": "hireright",
@@ -18299,12 +18299,12 @@
         },
         {
           "type": "ISO 9001",
-          "scope": "Redis (ISO 9001:2015; trust.redis.io Cloudflare-challenged on 2026-12-07, prior 2026-12-04 Trust Center reading retained)",
+          "scope": "Redis (ISO 9001:2015, audited by Ronet; listed on Redis Trust Center)",
           "periodOrExpiry": null,
-          "access": "gated",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://trust.redis.io/",
-          "dateRead": "2026-12-04"
+          "dateRead": "2026-12-08"
         },
         {
           "type": "PCI DSS (Level 1 Service Provider)",
@@ -18317,12 +18317,12 @@
         },
         {
           "type": "HIPAA BAA offered",
-          "scope": "HIPAA listed on Redis Cloud product page; detailed HIPAA report and BAA terms gated in Trust Center (trust.redis.io Cloudflare-challenged on 2026-12-07)",
+          "scope": "HIPAA-compliant Business Associate Agreement (BAA) offered for HIPAA-secure Redis Cloud services per Redis Trust Center (detailed HIPAA report and BAA terms gated in Trust Center)",
           "periodOrExpiry": null,
-          "access": "gated",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://redis.io/cloud/",
-          "dateRead": "2026-12-07"
+          "sourceUrl": "https://trust.redis.io/",
+          "dateRead": "2026-12-08"
         },
         {
           "type": "CSA STAR (Level 2)",
@@ -18334,7 +18334,7 @@
           "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-08"
     },
     {
       "id": "remote",
