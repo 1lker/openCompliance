@@ -22,16 +22,20 @@ use crate::{
 
 mod aws;
 mod azure;
+pub(crate) mod cloudflare;
 mod database;
 pub(crate) mod entra;
 mod evidence;
 mod github;
 mod google;
 mod google_cloud;
+pub(crate) mod netlify;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod rippling;
+pub(crate) mod supabase;
 mod tls;
+pub(crate) mod vercel;
 
 #[cfg(test)]
 mod tests;
@@ -69,6 +73,14 @@ pub(crate) enum ProbeId {
     OktaWorkspace,
     RipplingConnection,
     RipplingWorkspace,
+    SupabaseConnection,
+    SupabaseWorkspace,
+    VercelConnection,
+    VercelWorkspace,
+    CloudflareConnection,
+    CloudflareWorkspace,
+    NetlifyConnection,
+    NetlifyWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -255,6 +267,10 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    pub(crate) supabase: ConnectorSetup<Arc<crate::supabase::Config>, supabase::Issue>,
+    pub(crate) vercel: ConnectorSetup<Arc<crate::vercel::Config>, vercel::Issue>,
+    pub(crate) cloudflare: ConnectorSetup<Arc<crate::cloudflare::Config>, cloudflare::Issue>,
+    pub(crate) netlify: ConnectorSetup<Arc<crate::netlify::Config>, netlify::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -279,6 +295,10 @@ impl Target {
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
+            supabase: supabase::load(policy, shared_oidc),
+            vercel: vercel::load(policy, shared_oidc),
+            cloudflare: cloudflare::load(policy, shared_oidc),
+            netlify: netlify::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -320,6 +340,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra,
         okta,
         rippling,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
         tls,
         evidence,
         clock,
@@ -338,12 +362,17 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         ),
         azure::probes(&target.azure, scope, paused),
         aws::probes(&target.aws, scope, paused),
-        // Entra, Okta, and Rippling live probes only validate local credential files on disk and
-        // never call an external provider, so they keep full scoping and file-readability checks
-        // even while collection is paused or no database pool is configured.
+        // Entra, Okta, Rippling, Supabase, Vercel, Cloudflare and Netlify live probes only
+        // validate local credential files on disk and never call an external provider, so they
+        // keep full scoping and file-readability checks even while collection is paused or no
+        // database pool is configured.
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
+        supabase::probes(&target.supabase, scope),
+        vercel::probes(&target.vercel, scope),
+        cloudflare::probes(&target.cloudflare, scope),
+        netlify::probes(&target.netlify, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -364,6 +393,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(entra);
     probes.extend(okta);
     probes.extend(rippling);
+    probes.extend(supabase);
+    probes.extend(vercel);
+    probes.extend(cloudflare);
+    probes.extend(netlify);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

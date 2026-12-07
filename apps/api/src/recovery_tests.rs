@@ -555,6 +555,10 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(!crate::github_schedule::run_once(&state, &catch_up).await.unwrap());
         assert!(crate::okta_connector::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::rippling::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::supabase::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::vercel::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::cloudflare::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::netlify::claim_due(&pool, &workspace).await.unwrap().is_none());
         let dns = crate::email_domain::system_resolver();
         assert!(
             !crate::email_domain::schedule::run_once(&pool, dns.as_ref())
@@ -618,6 +622,10 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2125,6 +2133,10 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
                 ]),
             ),
             rippling: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2236,6 +2248,10 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,

@@ -109,7 +109,7 @@ async fn shown(state: &AppState, netlify: &NetlifyConfig, headers: &HeaderMap) -
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -133,7 +133,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled_every(
@@ -164,7 +164,7 @@ async fn scheduled_every(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -312,7 +312,7 @@ async fn export_and_verify(
         ),
     )
     .await
-    .map_err(|(status, _)| status)
+    .map_err(|err| err.status())
     .unwrap();
     assert_eq!(exported.status(), StatusCode::OK);
     let digest = exported.headers()["x-content-sha256"]

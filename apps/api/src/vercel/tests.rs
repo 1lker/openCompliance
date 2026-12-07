@@ -106,7 +106,7 @@ async fn shown(state: &AppState, vercel: &Vercel, headers: &HeaderMap) -> Answer
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -130,7 +130,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled_every(
@@ -161,7 +161,7 @@ async fn scheduled_every(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -337,7 +337,7 @@ async fn an_operator_runs_vercel_checks_replays_offline_and_leaks_no_secrets() {
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK, "{check_id}");
         let digest = exported.headers()["x-content-sha256"]
