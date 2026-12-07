@@ -854,9 +854,13 @@ mod tests {
         }
     }
 
-    fn site(url: &str) -> String {
+    fn host(url: &str) -> String {
         let parsed = Url::parse(url).unwrap();
-        let host = parsed.host_str().unwrap().to_lowercase();
+        parsed.host_str().unwrap().to_lowercase()
+    }
+
+    fn site(url: &str) -> String {
+        let host = host(url);
         let labels: Vec<&str> = host.split('.').collect();
         let count = labels.len();
         let second_level = count >= 3
@@ -868,7 +872,8 @@ mod tests {
 
     /// Sites other than the vendor's own that a source link may use, one reviewed pair at a time:
     /// the vendor's parent or owner, its hosted documents, or the company it is part of. A link
-    /// to a third-party trust-portal product host has no place here.
+    /// to a third-party trust-portal product host has no place here. Shared public-suffix hosting
+    /// domains belong in `OTHER_HOSTS`, pinned to one reviewed host at a time.
     const OTHER_DOMAINS: &[(&str, &str)] = &[
         ("amazon-web-services", "awsstatic.com"),
         ("anthropic", "claude.com"),
@@ -896,8 +901,6 @@ mod tests {
         ("mailchimp", "intuit.com"),
         ("mailgun", "sinch.com"),
         ("neon", "databricks.com"),
-        ("netlify", "netlify.app"),
-        ("notion", "notion.site"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
         ("outreach", "outreach.io"),
@@ -913,18 +916,72 @@ mod tests {
         ("workato", "ctfassets.net"),
     ];
 
+    /// Exact hosts on shared public-suffix domains that a source link may use, one reviewed
+    /// `(vendor_id, host)` pair at a time. Sibling subdomains on the same suffix are refused.
+    const OTHER_HOSTS: &[(&str, &str)] = &[
+        ("netlify", "compliance-buddy-gateway.netlify.app"),
+        ("notion", "notion.notion.site"),
+    ];
+
     const CERTIFICATION_REGISTRY: &str = "cloudsecurityalliance.org";
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum ReviewedSite<'a> {
+        Own,
+        CertificationRegistry,
+        OtherDomain(&'a str),
+        OtherHost(&'a str),
+    }
+
+    fn reviewed_site_for(
+        vendor_id: &str,
+        own_site: &str,
+        url: &str,
+        allow_certification_registry: bool,
+    ) -> Result<ReviewedSite<'static>, String> {
+        let linked_site = site(url);
+        if allow_certification_registry && linked_site == CERTIFICATION_REGISTRY {
+            return Ok(ReviewedSite::CertificationRegistry);
+        }
+        if linked_site == own_site {
+            return Ok(ReviewedSite::Own);
+        }
+        let linked_host = host(url);
+        if let Some((_, allowed_host)) = OTHER_HOSTS
+            .iter()
+            .find(|&&(id, candidate)| id == vendor_id && candidate == linked_host)
+        {
+            return Ok(ReviewedSite::OtherHost(allowed_host));
+        }
+        if let Some((_, allowed_domain)) = OTHER_DOMAINS
+            .iter()
+            .find(|&&(id, candidate)| id == vendor_id && candidate == linked_site)
+        {
+            return Ok(ReviewedSite::OtherDomain(allowed_domain));
+        }
+        Err(format!(
+            "{vendor_id}: {url} is on a site that is neither the vendor's own nor reviewed"
+        ))
+    }
 
     #[test]
     fn every_source_link_is_on_the_vendors_own_site_or_a_reviewed_site() {
         let catalog = parse(SHIPPED).unwrap();
-        let mut used = BTreeSet::new();
+        let mut used_domains = BTreeSet::new();
+        let mut used_hosts = BTreeSet::new();
+        for (id, allowed_host) in OTHER_HOSTS {
+            let suffix = site(&format!("https://{allowed_host}"));
+            assert!(
+                !OTHER_DOMAINS.contains(&(*id, suffix.as_str())),
+                "{id}: exact host {allowed_host} must not also allow its entire suffix {suffix}"
+            );
+        }
         for vendor in &catalog.vendors {
             let own = site(&vendor.website);
-            let mut links: Vec<(&str, &str)> = Vec::new();
+            let mut links: Vec<(&str, &str, bool)> = Vec::new();
             for entity in &vendor.legal_entities {
                 if let Some(url) = &entity.source_url {
-                    links.push(("legal entity sourceUrl", url));
+                    links.push(("legal entity sourceUrl", url, false));
                 }
             }
             if let Some(url) = vendor
@@ -932,12 +989,10 @@ mod tests {
                 .as_ref()
                 .and_then(|hosting| hosting.source_url.as_ref())
             {
-                links.push(("hosting sourceUrl", url));
+                links.push(("hosting sourceUrl", url, false));
             }
             for cert in &vendor.certifications {
-                if site(&cert.source_url) != CERTIFICATION_REGISTRY {
-                    links.push(("certification sourceUrl", &cert.source_url));
-                }
+                links.push(("certification sourceUrl", &cert.source_url, true));
             }
             for (field, url) in [
                 ("trustPageUrl", &vendor.trust_page_url),
@@ -946,29 +1001,108 @@ mod tests {
                 ("subprocessorsUrl", &vendor.subprocessors_url),
             ] {
                 if let Some(url) = url {
-                    links.push((field, url));
+                    links.push((field, url, false));
                 }
             }
-            for (field, url) in links {
-                let linked = site(url);
-                if linked == own {
-                    continue;
+            for (field, url, allow_registry) in links {
+                match reviewed_site_for(&vendor.id, &own, url, allow_registry) {
+                    Ok(ReviewedSite::Own | ReviewedSite::CertificationRegistry) => {}
+                    Ok(ReviewedSite::OtherDomain(linked)) => {
+                        used_domains.insert((vendor.id.clone(), linked.to_owned()));
+                    }
+                    Ok(ReviewedSite::OtherHost(linked)) => {
+                        used_hosts.insert((vendor.id.clone(), linked.to_owned()));
+                    }
+                    Err(_) => {
+                        panic!(
+                            "{}: {field} {url} is on a site that is neither the vendor's own nor reviewed",
+                            vendor.id
+                        );
+                    }
                 }
-                let pair = (vendor.id.as_str(), linked.as_str());
-                assert!(
-                    OTHER_DOMAINS.contains(&pair),
-                    "{}: {field} {url} is on a site that is neither the vendor's own nor reviewed",
-                    vendor.id
-                );
-                used.insert((vendor.id.clone(), linked));
             }
         }
         for (id, linked) in OTHER_DOMAINS {
             assert!(
-                used.contains(&((*id).to_owned(), (*linked).to_owned())),
+                used_domains.contains(&((*id).to_owned(), (*linked).to_owned())),
                 "{id}: reviewed site {linked} is no longer linked; remove it from the list"
             );
         }
+        for (id, linked) in OTHER_HOSTS {
+            assert!(
+                used_hosts.contains(&((*id).to_owned(), (*linked).to_owned())),
+                "{id}: reviewed host {linked} is no longer linked; remove it from the list"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_host_allowlist_pins_shared_suffix_hosts_and_refuses_siblings() {
+        assert_eq!(
+            reviewed_site_for(
+                "netlify",
+                "netlify.com",
+                "https://compliance-buddy-gateway.netlify.app/api/trust/doc?id=netlify-iso-27001-27018-certificate-award-20260723-pdf",
+                true,
+            ),
+            Ok(ReviewedSite::OtherHost(
+                "compliance-buddy-gateway.netlify.app"
+            ))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "notion",
+                "notion.com",
+                "https://notion.notion.site/Notion-s-List-of-Subprocessors-268fa5bcfa0f46b6bc29436b21676734",
+                false,
+            ),
+            Ok(ReviewedSite::OtherHost("notion.notion.site"))
+        );
+
+        for (vendor_id, own_site, url) in [
+            (
+                "netlify",
+                "netlify.com",
+                "https://untrusted-site.netlify.app/fake-cert.pdf",
+            ),
+            ("netlify", "netlify.com", "https://netlify.app/fake"),
+            (
+                "netlify",
+                "netlify.com",
+                "https://sub.compliance-buddy-gateway.netlify.app/fake",
+            ),
+            (
+                "vercel",
+                "vercel.com",
+                "https://compliance-buddy-gateway.netlify.app/fake",
+            ),
+            (
+                "notion",
+                "notion.com",
+                "https://untrusted-workspace.notion.site/fake",
+            ),
+            ("notion", "notion.com", "https://notion.site/fake"),
+            ("notion", "notion.com", "https://sub.notion.notion.site/fake"),
+        ] {
+            assert!(
+                reviewed_site_for(vendor_id, own_site, url, true).is_err(),
+                "{vendor_id}: unreviewed shared-suffix URL {url} must be refused"
+            );
+        }
+
+        assert_eq!(
+            reviewed_site_for("supabase", "supabase.com", "https://trust.supabase.io/", false),
+            Ok(ReviewedSite::OtherDomain("supabase.io"))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "heroku",
+                "heroku.com",
+                "https://compliance.salesforce.com/en/documents/a006e00000t086XAAQ",
+                true,
+            ),
+            Ok(ReviewedSite::OtherDomain("salesforce.com"))
+        );
     }
 
     const MICROSOFT_REGULATORY_PREFIX: &str = "/en-us/compliance/regulatory/offering-";
@@ -2195,6 +2329,42 @@ mod tests {
         ] {
             let vendor = shipped_vendor(&catalog, id);
             assert_eq!(vendor.last_checked, checked_date, "{id}: lastChecked");
+            assert!(
+                !vendor.legal_entities.is_empty(),
+                "{id}: expected legal entities"
+            );
+            for entity in &vendor.legal_entities {
+                assert!(
+                    entity
+                        .source_url
+                        .as_deref()
+                        .is_some_and(|url| !url.trim().is_empty()),
+                    "{id}: legal entity {} missing sourceUrl",
+                    entity.name
+                );
+                assert_eq!(
+                    entity.date_read,
+                    Some(checked_date),
+                    "{id}: legal entity {} dateRead",
+                    entity.name
+                );
+            }
+            let hosting = vendor
+                .hosting
+                .as_ref()
+                .unwrap_or_else(|| panic!("{id}: expected hosting"));
+            assert!(
+                hosting
+                    .source_url
+                    .as_deref()
+                    .is_some_and(|url| !url.trim().is_empty()),
+                "{id}: hosting missing sourceUrl"
+            );
+            assert_eq!(
+                hosting.date_read,
+                Some(checked_date),
+                "{id}: hosting dateRead"
+            );
             assert!(
                 !vendor.certifications.is_empty(),
                 "{id}: expected certifications"
