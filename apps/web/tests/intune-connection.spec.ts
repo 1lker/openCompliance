@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components, paths } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { setAppearance } from "./support/marks";
@@ -265,11 +266,24 @@ function makeConnection(overrides: Partial<IntuneConnection> = {}): IntuneConnec
   };
 }
 
+type CatalogScopeInput = {
+  targetId?: string;
+  targetName?: string;
+  result: "passed" | "failed" | "insufficient_evidence";
+  checkId: string;
+  checkedAt: string;
+};
+
+function isScopeList(value: CatalogScopeInput | readonly CatalogScopeInput[]): value is readonly CatalogScopeInput[] {
+  return Array.isArray(value);
+}
+
 function catalogEntry(
   ruleId: string,
   title: string,
-  scope?: { result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string },
+  scope?: CatalogScopeInput | readonly CatalogScopeInput[],
 ): TestCatalogEntry {
+  const scopes: readonly CatalogScopeInput[] = !scope ? [] : isScopeList(scope) ? scope : [scope];
   return {
     ruleId,
     title,
@@ -288,25 +302,25 @@ function catalogEntry(
       insufficientWhen: "Required Intune data or settings are missing.",
     }],
     connectorHealth: "verified",
-    state: scope ? "run" : "never_run",
-    scopes: scope ? [{
-      targetId: tenantId,
-      targetName: "Northwind Intune tenant",
-      result: scope.result,
+    state: scopes.length > 0 ? "run" : "never_run",
+    scopes: scopes.map((item) => ({
+      targetId: item.targetId ?? tenantId,
+      targetName: item.targetName ?? "Northwind Intune tenant",
+      result: item.result,
       ruleVersion: `${ruleId}@1`,
       versionKnown: true,
-      checkId: scope.checkId,
-      checkedAt: scope.checkedAt,
+      checkId: item.checkId,
+      checkedAt: item.checkedAt,
       coverage: "complete",
       coverageReasons: [],
       runReason: null,
-      lastCompleteRunAt: scope.checkedAt,
-    }] : [],
+      lastCompleteRunAt: item.checkedAt,
+    })),
   };
 }
 
 function makeCatalog(
-  scopes: Partial<Record<string, { result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string }>> = {
+  scopes: Partial<Record<string, CatalogScopeInput | readonly CatalogScopeInput[]>> = {
     "microsoft-intune.disk-encryption": { result: "failed", checkId: "check-intune-disk-encryption", checkedAt: finishedAt },
     "microsoft-intune.antimalware-policy": { result: "failed", checkId: "check-intune-antimalware", checkedAt: finishedAt },
     "microsoft-intune.defender-protection-state": { result: "passed", checkId: "check-intune-defender", checkedAt: finishedAt },
@@ -376,8 +390,13 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
   await expect.poll(() => catalogReads).toBe(1);
 
   const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts.locator("dl dt", { hasText: /^Tenant$/ })).toBeVisible();
+  await expect(facts).toContainText(truncateMiddle(tenantId));
+  await expect(facts.getByRole("button", { name: "Copy tenant ID" })).toBeVisible();
   await expect(facts).toContainText("Every 24 hours");
   await expect(facts.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
+  // Credential source belongs in Access only, never duplicated into Connection facts.
+  await expect(facts).not.toContainText(/Client (secret|certificate) file/);
 
   const diskRow = testRow(page, "Disk encryption on Intune managed devices");
   await expect(diskRow.getByRole("link", { name: "Disk encryption on Intune managed devices" }))
@@ -397,14 +416,27 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
   await expect(defenderRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-intune-defender/);
 
-  // Divergent per-rule last-sync windows (7, 14, 30 days) are shown without collapsing to a single value.
+  // Divergent per-rule last-sync windows (7, 14, 30 days) stay scoped to each rule's own parameter row.
   const devices = page.getByRole("region", { name: "Devices", exact: true });
-  await expect(devices).toContainText("7");
-  await expect(devices).toContainText("14");
-  await expect(devices).toContainText("30");
-  await expect(devices.locator('a[href="/tests?rule=microsoft-intune.disk-encryption"]').first()).toBeVisible();
-  await expect(devices.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy"]').first()).toBeVisible();
-  await expect(devices.locator('a[href="/tests?rule=microsoft-intune.defender-protection-state"]').first()).toBeVisible();
+  const parameters = devices.getByRole("list", { name: "Microsoft Intune parameters by check" });
+  const diskParams = parameters.getByRole("listitem").filter({ hasText: "Disk encryption" });
+  await expect(diskParams).toContainText("7 days");
+  await expect(diskParams).not.toContainText("14 days");
+  await expect(diskParams).not.toContainText("30 days");
+  await expect(diskParams.locator('a[href="/tests?rule=microsoft-intune.disk-encryption"]')).toBeVisible();
+
+  const antimalwareParams = parameters.getByRole("listitem").filter({ hasText: "Anti-malware policy" });
+  await expect(antimalwareParams).toContainText("14 days");
+  await expect(antimalwareParams).toContainText("policy-av-01");
+  await expect(antimalwareParams).not.toContainText("7 days");
+  await expect(antimalwareParams).not.toContainText("30 days");
+  await expect(antimalwareParams.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy"]')).toBeVisible();
+
+  const defenderParams = parameters.getByRole("listitem").filter({ hasText: "Defender protection state" });
+  await expect(defenderParams).toContainText("30 days");
+  await expect(defenderParams).not.toContainText("7 days");
+  await expect(defenderParams).not.toContainText("14 days");
+  await expect(defenderParams.locator('a[href="/tests?rule=microsoft-intune.defender-protection-state"]')).toBeVisible();
 
   // In-scope devices show standings; out-of-scope devices are not mixed into active failure/pass rows.
   await expect(devices).toContainText("NORTHWIND-WIN-01");
@@ -412,6 +444,9 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
   await expect(devices).not.toContainText("PERSONAL-IOS-03");
 
   const access = page.getByRole("region", { name: "Access" });
+  await expect(access).toContainText("Client secret file");
+  await expect(access).toContainText(truncateMiddle(clientId));
+  await expect(access.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
   const permissions = access.getByRole("list", { name: "Microsoft Intune permissions" });
   await expect(permissions.getByRole("listitem")).toHaveCount(2);
   await expect(permissions).toContainText("DeviceManagementManagedDevices.Read.All");
@@ -438,6 +473,106 @@ test("non-primary Intune rules never fall back to latestRun.checkId when absent 
   await expect(defenderRow).toContainText("Passed");
   await expect(antimalwareRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
   await expect(defenderRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
+});
+
+test("non-primary Intune rules ignore stale catalog scopes and scopes for other tenants until the matching run updates", async ({ page }) => {
+  const run1At = "2026-12-05T08:00:00Z";
+  const run2At = finishedAt;
+  const newerOtherTenantAt = "2026-12-05T10:00:00Z";
+  const otherTenantId = "99999999-8888-7777-6666-555555555555";
+  const baseRun = makeRun();
+  const run2 = makeRun({
+    checkId: "chk-intune-disk-run2",
+    finishedAt: run2At,
+    outcome: "passed",
+    diskEncryption: { ...baseRun.diskEncryption, outcome: "passed" },
+    antimalwarePolicy: { ...baseRun.antimalwarePolicy, outcome: "passed" },
+    defenderProtectionState: { ...baseRun.defenderProtectionState, outcome: "passed" },
+  });
+
+  await mockSession(page, operator, null);
+  let catalogReads = 0;
+  let currentCatalog = makeCatalog({
+    "microsoft-intune.disk-encryption": { result: "failed", checkId: "chk-intune-disk-run1", checkedAt: run1At },
+    "microsoft-intune.antimalware-policy": { result: "failed", checkId: "chk-intune-antimalware-run1", checkedAt: run1At },
+    "microsoft-intune.defender-protection-state": { result: "failed", checkId: "chk-intune-defender-run1", checkedAt: run1At },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection({ latestRun: run2 }) }));
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ json: currentCatalog });
+  });
+
+  const waitForCatalogSettled = async (action: () => Promise<unknown>, expectedReads: number) => {
+    const response = page.waitForResponse((res) => res.url().includes("/api/test-catalog") && res.status() === 200);
+    await action();
+    await (await response).finished();
+    await expect.poll(() => catalogReads).toBe(expectedReads);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  };
+
+  // 1. Stale Run 1 catalog scopes (T1 < T2) must never attach old check IDs to Run 2 non-primary rows.
+  await waitForCatalogSettled(() => page.goto("/intune"), 1);
+  const diskRow = testRow(page, "Disk encryption on Intune managed devices");
+  const antimalwareRow = testRow(page, "Anti-malware compliance policy on Intune Windows devices");
+  const defenderRow = testRow(page, "Microsoft Defender protection state on Intune Windows devices");
+
+  await expect(diskRow).toContainText("Passed");
+  await expect(diskRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(diskRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-intune-disk-run2/);
+
+  await expect(antimalwareRow).toContainText("Passed");
+  await expect(antimalwareRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+
+  await expect(defenderRow).toContainText("Passed");
+  await expect(defenderRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(defenderRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+
+  // 2. Scopes belonging to a different tenant targetId (at T2 or even T3 > T2) are ignored.
+  currentCatalog = makeCatalog({
+    "microsoft-intune.disk-encryption": [
+      { targetId: tenantId, result: "failed", checkId: "chk-intune-disk-run1", checkedAt: run1At },
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-disk-other", checkedAt: run2At },
+    ],
+    "microsoft-intune.antimalware-policy": [
+      { targetId: tenantId, result: "failed", checkId: "chk-intune-antimalware-run1", checkedAt: run1At },
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-antimalware-other", checkedAt: run2At },
+    ],
+    "microsoft-intune.defender-protection-state": [
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-defender-other", checkedAt: newerOtherTenantAt },
+    ],
+  });
+  await waitForCatalogSettled(() => page.reload(), 2);
+
+  await expect(diskRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-intune-disk-run2/);
+  await expect(antimalwareRow).toContainText("Passed");
+  await expect(antimalwareRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await expect(defenderRow).toContainText("Passed");
+  await expect(defenderRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(defenderRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+
+  // 3. Once the catalog updates to T2 for the matching tenantId, non-primary rows link to Run 2's check IDs.
+  currentCatalog = makeCatalog({
+    "microsoft-intune.disk-encryption": [
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-disk-other", checkedAt: newerOtherTenantAt },
+      { targetId: tenantId, result: "passed", checkId: "chk-intune-disk-run2", checkedAt: run2At },
+    ],
+    "microsoft-intune.antimalware-policy": [
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-antimalware-other", checkedAt: newerOtherTenantAt },
+      { targetId: tenantId, result: "passed", checkId: "chk-intune-antimalware-run2", checkedAt: run2At },
+    ],
+    "microsoft-intune.defender-protection-state": [
+      { targetId: otherTenantId, targetName: "Other Intune tenant", result: "failed", checkId: "chk-intune-defender-other", checkedAt: newerOtherTenantAt },
+      { targetId: tenantId, result: "passed", checkId: "chk-intune-defender-run2", checkedAt: run2At },
+    ],
+  });
+  await waitForCatalogSettled(() => page.reload(), 3);
+
+  await expect(diskRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-intune-disk-run2/);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-intune-antimalware-run2/);
+  await expect(defenderRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-intune-defender-run2/);
 });
 
 test("opens an Intune evidence check cleanly and names its source as a Microsoft Intune tenant", async ({ page }) => {
@@ -565,7 +700,8 @@ test("handles 401 session expiry, 403 refusal, and 500 initial load failure with
 
   status = 403;
   await page.goto("/intune");
-  await expect(page.getByRole("heading", { name: /unavailable/i }).or(page.getByRole("alert")).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
 
   status = 401;
@@ -644,10 +780,14 @@ test("handles 401 and all 409 conflict codes on POST /api/connectors/intune/runs
 test("enables, validates, edits, handles errors on, and disables the Intune schedule", async ({ page }) => {
   await mockSession(page, operator);
   let current = makeConnection({ schedule: null, nextRunAt: null });
+  let connectionReads = 0;
   const posts: unknown[] = [];
   let overrideError: { status: number; error: string } | null = null;
 
-  await page.route(connectionPath, (route) => route.fulfill({ json: current }));
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return route.fulfill({ json: current });
+  });
   await page.route("**/api/connectors/intune/schedule", (route) => {
     expect(route.request().method()).toBe("POST");
     if (overrideError) {
@@ -689,18 +829,25 @@ test("enables, validates, edits, handles errors on, and disables the Intune sche
   const editDialog = page.getByRole("dialog", { name: "Edit schedule" });
   await expect(editDialog.getByLabel("Interval (hours)")).toHaveValue("12");
 
+  const errorMessages: string[] = [];
   for (const failure of [
     { status: 400, error: "invalid_schedule_interval" },
     { status: 404, error: "not_found" },
     { status: 409, error: "connector_disconnected" },
   ] as const) {
     overrideError = failure;
+    const beforeReads = connectionReads;
     await editDialog.getByLabel("Interval (hours)").fill("6");
     await editDialog.getByRole("button", { name: "Save schedule" }).click();
+    await expect.poll(() => connectionReads, failure.error).toBeGreaterThan(beforeReads);
     await expect(editDialog).toBeVisible();
-    await expect(editDialog.getByRole("alert")).toBeVisible();
-    await expect(editDialog).not.toContainText(failure.error);
+    const alert = editDialog.getByRole("alert").filter({ hasText: /\S/ }).first();
+    await expect(alert, failure.error).toBeVisible();
+    const text = (await alert.innerText()).trim();
+    expect(text, failure.error).not.toContain(failure.error);
+    errorMessages.push(text);
   }
+  expect(new Set(errorMessages).size).toBe(3);
 
   overrideError = null;
   await editDialog.getByLabel("Interval (hours)").fill("6");

@@ -184,11 +184,24 @@ function makeConnection(overrides: Partial<JamfProConnection> = {}): JamfProConn
   };
 }
 
+type CatalogScopeInput = {
+  targetId?: string;
+  targetName?: string;
+  result: "passed" | "failed" | "insufficient_evidence";
+  checkId: string;
+  checkedAt: string;
+};
+
+function isScopeList(value: CatalogScopeInput | readonly CatalogScopeInput[]): value is readonly CatalogScopeInput[] {
+  return Array.isArray(value);
+}
+
 function catalogEntry(
   ruleId: string,
   title: string,
-  scope?: { result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string },
+  scope?: CatalogScopeInput | readonly CatalogScopeInput[],
 ): TestCatalogEntry {
+  const scopes: readonly CatalogScopeInput[] = !scope ? [] : isScopeList(scope) ? scope : [scope];
   return {
     ruleId,
     title,
@@ -207,25 +220,25 @@ function catalogEntry(
       insufficientWhen: "Inventory data or test settings are incomplete.",
     }],
     connectorHealth: "verified",
-    state: scope ? "run" : "never_run",
-    scopes: scope ? [{
-      targetId: serverHost,
-      targetName: serverHost,
-      result: scope.result,
+    state: scopes.length > 0 ? "run" : "never_run",
+    scopes: scopes.map((item) => ({
+      targetId: item.targetId ?? serverHost,
+      targetName: item.targetName ?? item.targetId ?? serverHost,
+      result: item.result,
       ruleVersion: `${ruleId}@1`,
       versionKnown: true,
-      checkId: scope.checkId,
-      checkedAt: scope.checkedAt,
+      checkId: item.checkId,
+      checkedAt: item.checkedAt,
       coverage: "complete",
       coverageReasons: [],
       runReason: null,
-      lastCompleteRunAt: scope.checkedAt,
-    }] : [],
+      lastCompleteRunAt: item.checkedAt,
+    })),
   };
 }
 
 function makeCatalog(
-  scopes: Partial<Record<string, { result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string }>> = {
+  scopes: Partial<Record<string, CatalogScopeInput | readonly CatalogScopeInput[]>> = {
     "jamf-pro.filevault-enabled": { result: "failed", checkId: "check-jamf-pro-filevault", checkedAt: finishedAt },
     "jamf-pro.antimalware-installed": { result: "failed", checkId: "check-jamf-pro-antimalware", checkedAt: finishedAt },
   },
@@ -310,13 +323,21 @@ test("loads Jamf Pro connection, lists both tests with distinct check links, kee
   await expect(antimalwareRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-jamf-pro-antimalware/);
 
-  // Divergent per-rule parameters (7 days vs 30 days) and approved applications remain distinct.
+  // Divergent per-rule parameters (7 days vs 30 days) and approved applications stay scoped to each rule's sub-region.
   const macs = page.getByRole("region", { name: "Managed Macs" });
-  await expect(macs).toContainText("7");
-  await expect(macs).toContainText("30");
-  await expect(macs).toContainText(/crowdstrike falcon/i);
-  await expect(macs.locator('a[href="/tests?rule=jamf-pro.filevault-enabled"]').first()).toBeVisible();
-  await expect(macs.locator('a[href="/tests?rule=jamf-pro.antimalware-installed"]').first()).toBeVisible();
+  const filevault = macs.getByRole("region", { name: "FileVault", exact: true });
+  const filevaultParams = filevault.locator("dl");
+  await expect(filevaultParams).toContainText("7 days");
+  await expect(filevaultParams).not.toContainText("30 days");
+  await expect(filevault.locator('a[href="/tests?rule=jamf-pro.filevault-enabled"]')).toBeVisible();
+
+  const antimalware = macs.getByRole("region", { name: "Anti-malware", exact: true });
+  const antimalwareParams = antimalware.locator("dl");
+  await expect(antimalwareParams).toContainText("30 days");
+  await expect(antimalwareParams).not.toContainText("7 days");
+  await expect(antimalwareParams).toContainText(/crowdstrike falcon/i);
+  await expect(antimalwareParams).toContainText(/sentinelone/i);
+  await expect(antimalware.locator('a[href="/tests?rule=jamf-pro.antimalware-installed"]')).toBeVisible();
 
   // In-scope Macs show their standings including raw FileVault state for undecided Macs; out-of-scope Macs are omitted.
   await expect(macs).toContainText("Northwind-Mac-01");
@@ -347,6 +368,89 @@ test("jamf-pro.antimalware-installed never falls back to latestRun.checkId when 
   // Anti-malware row still surfaces its latest outcome and timestamp from latestRun.
   await expect(antimalwareRow).toContainText("Failed");
   await expect(antimalwareRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
+});
+
+test("jamf-pro.antimalware-installed ignores stale catalog scopes and scopes for other servers until the matching run updates", async ({ page }) => {
+  const run1At = "2026-12-05T08:00:00Z";
+  const run2At = finishedAt;
+  const newerOtherServerAt = "2026-12-05T10:00:00Z";
+  const otherServerHost = "staging.jamfcloud.com";
+  const baseRun = makeRun();
+  const run2 = makeRun({
+    checkId: "chk-jamf-pro-filevault-run2",
+    finishedAt: run2At,
+    outcome: "passed",
+    filevault: { ...baseRun.filevault, outcome: "passed" },
+    antimalware: { ...baseRun.antimalware, outcome: "passed" },
+  });
+
+  await mockSession(page, operator, null);
+  let catalogReads = 0;
+  let currentCatalog = makeCatalog({
+    "jamf-pro.filevault-enabled": { result: "failed", checkId: "chk-jamf-pro-filevault-run1", checkedAt: run1At },
+    "jamf-pro.antimalware-installed": { result: "failed", checkId: "chk-jamf-pro-antimalware-run1", checkedAt: run1At },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection({ latestRun: run2 }) }));
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ json: currentCatalog });
+  });
+
+  const waitForCatalogSettled = async (action: () => Promise<unknown>, expectedReads: number) => {
+    const response = page.waitForResponse((res) => res.url().includes("/api/test-catalog") && res.status() === 200);
+    await action();
+    await (await response).finished();
+    await expect.poll(() => catalogReads).toBe(expectedReads);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  };
+
+  // 1. Stale Run 1 catalog scopes (T1 < T2) must never attach old check IDs to Run 2's anti-malware row.
+  await waitForCatalogSettled(() => page.goto("/jamf-pro"), 1);
+  const filevaultRow = testRow(page, "FileVault enabled on managed Macs");
+  const antimalwareRow = testRow(page, "Approved anti-malware or EDR installed on managed Macs");
+
+  await expect(filevaultRow).toContainText("Passed");
+  await expect(filevaultRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(filevaultRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-jamf-pro-filevault-run2/);
+
+  await expect(antimalwareRow).toContainText("Passed");
+  await expect(antimalwareRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+
+  // 2. Scopes belonging to a different Jamf Pro server targetId (at T2 or even T3 > T2) are ignored.
+  currentCatalog = makeCatalog({
+    "jamf-pro.filevault-enabled": [
+      { targetId: serverHost, result: "failed", checkId: "chk-jamf-pro-filevault-run1", checkedAt: run1At },
+      { targetId: otherServerHost, result: "failed", checkId: "chk-jamf-pro-filevault-other", checkedAt: run2At },
+    ],
+    "jamf-pro.antimalware-installed": [
+      { targetId: serverHost, result: "failed", checkId: "chk-jamf-pro-antimalware-run1", checkedAt: run1At },
+      { targetId: otherServerHost, result: "failed", checkId: "chk-jamf-pro-antimalware-other", checkedAt: run2At },
+      { targetId: otherServerHost, result: "failed", checkId: "chk-jamf-pro-antimalware-other-newer", checkedAt: newerOtherServerAt },
+    ],
+  });
+  await waitForCatalogSettled(() => page.reload(), 2);
+
+  await expect(filevaultRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-jamf-pro-filevault-run2/);
+  await expect(antimalwareRow).toContainText("Passed");
+  await expect(antimalwareRow.locator(`time[datetime="${run2At}"]`)).toHaveCount(1);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+
+  // 3. Once the catalog updates to T2 for the matching serverHost, anti-malware links to Run 2's check ID.
+  currentCatalog = makeCatalog({
+    "jamf-pro.filevault-enabled": [
+      { targetId: otherServerHost, result: "failed", checkId: "chk-jamf-pro-filevault-other", checkedAt: newerOtherServerAt },
+      { targetId: serverHost, result: "passed", checkId: "chk-jamf-pro-filevault-run2", checkedAt: run2At },
+    ],
+    "jamf-pro.antimalware-installed": [
+      { targetId: otherServerHost, result: "failed", checkId: "chk-jamf-pro-antimalware-other-newer", checkedAt: newerOtherServerAt },
+      { targetId: serverHost, result: "passed", checkId: "chk-jamf-pro-antimalware-run2", checkedAt: run2At },
+    ],
+  });
+  await waitForCatalogSettled(() => page.reload(), 3);
+
+  await expect(filevaultRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-jamf-pro-filevault-run2/);
+  await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-jamf-pro-antimalware-run2/);
 });
 
 test("opens a Jamf Pro evidence check cleanly and names its source as a Jamf Pro server", async ({ page }) => {
@@ -468,7 +572,8 @@ test("handles 401 session expiry, 403 refusal, and 500 initial load failure with
 
   status = 403;
   await page.goto("/jamf-pro");
-  await expect(page.getByRole("heading", { name: /unavailable/i }).or(page.getByRole("alert")).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
 
   status = 401;
@@ -546,10 +651,14 @@ test("handles 401 and all 409 conflict codes on POST /api/connectors/jamf-pro/ru
 test("enables, validates, edits, handles errors on, and disables the Jamf Pro schedule", async ({ page }) => {
   await mockSession(page, operator);
   let current = makeConnection({ schedule: null, nextRunAt: null });
+  let connectionReads = 0;
   const posts: unknown[] = [];
   let overrideError: { status: number; error: string } | null = null;
 
-  await page.route(connectionPath, (route) => route.fulfill({ json: current }));
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return route.fulfill({ json: current });
+  });
   await page.route("**/api/connectors/jamf-pro/schedule", (route) => {
     expect(route.request().method()).toBe("POST");
     if (overrideError) {
@@ -590,18 +699,25 @@ test("enables, validates, edits, handles errors on, and disables the Jamf Pro sc
   const editDialog = page.getByRole("dialog", { name: "Edit schedule" });
   await expect(editDialog.getByLabel("Interval (hours)")).toHaveValue("12");
 
+  const errorMessages: string[] = [];
   for (const failure of [
     { status: 400, error: "invalid_schedule_interval" },
     { status: 404, error: "not_found" },
     { status: 409, error: "connector_disconnected" },
   ] as const) {
     overrideError = failure;
+    const beforeReads = connectionReads;
     await editDialog.getByLabel("Interval (hours)").fill("6");
     await editDialog.getByRole("button", { name: "Save schedule" }).click();
+    await expect.poll(() => connectionReads, failure.error).toBeGreaterThan(beforeReads);
     await expect(editDialog).toBeVisible();
-    await expect(editDialog.getByRole("alert")).toBeVisible();
-    await expect(editDialog).not.toContainText(failure.error);
+    const alert = editDialog.getByRole("alert").filter({ hasText: /\S/ }).first();
+    await expect(alert, failure.error).toBeVisible();
+    const text = (await alert.innerText()).trim();
+    expect(text, failure.error).not.toContain(failure.error);
+    errorMessages.push(text);
   }
+  expect(new Set(errorMessages).size).toBe(3);
 
   overrideError = null;
   await editDialog.getByLabel("Interval (hours)").fill("6");
