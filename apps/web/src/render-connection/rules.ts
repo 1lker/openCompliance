@@ -168,6 +168,8 @@ export function connectErrorMessage(error: unknown): string {
       return "Render could not be reached. Try again.";
     case "render_seal_unavailable":
       return "The server could not seal the Render API key. Check Setup check and try again.";
+    case "collection_paused":
+      return "Collection is paused until an administrator confirms this restored installation.";
     default:
       if (error instanceof ApiError && error.status === 404) {
         return "The Render connector is not enabled for this workspace.";
@@ -209,6 +211,11 @@ export function verifyFailureNotice(error: unknown): RenderNoticeFailure {
         title: "Render is disconnected",
         description: "Connect Render again before verifying the connection.",
       };
+    case "collection_paused":
+      return {
+        title: "Collection is paused",
+        description: "An administrator must confirm this restored installation before verifying connections.",
+      };
     case "render_connection_changed":
       return {
         title: "The Render connection changed during verification",
@@ -245,6 +252,13 @@ export function runErrorMessage(error: unknown): { message: string; retryable: b
   }
   if (code === "connector_disconnected") {
     return { message: "Render is disconnected.", retryable: false, shouldRefresh: true };
+  }
+  if (code === "collection_paused") {
+    return {
+      message: "Collection is paused until an administrator confirms this restored installation.",
+      retryable: false,
+      shouldRefresh: true,
+    };
   }
   if (code === "render_connection_changed" || code === "render_run_superseded") {
     return { message: "The Render connection changed during the run. Try again.", retryable: true, shouldRefresh: true };

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
+import { renderFailureResult, type RenderActionResult } from "./actionResult";
 import { renderConnectionKeys, renderConnectionQuery } from "./queries";
 import {
   connectErrorMessage,
@@ -99,16 +100,17 @@ export function useRenderConnection(access: WorkspaceAccess) {
   const connect = useCallback(async (
     request: RenderConnectRequest,
     editing: boolean,
-  ): Promise<string | undefined> => {
+  ): Promise<RenderActionResult> => {
     try {
       await connectMutation.mutateAsync(request);
       setVerifyFailed(null);
       toast.done(editing ? "Render connection updated" : "Render connected");
-      return undefined;
+      return { kind: "ok" };
     } catch (error) {
-      if (isAccessFailure(error)) return undefined;
-      if (error instanceof ApiError && error.status === 404) refresh();
-      return connectErrorMessage(error);
+      return renderFailureResult(error, (failure) => {
+        if (failure instanceof ApiError && failure.status === 404) refresh();
+        return connectErrorMessage(failure);
+      });
     }
   }, [connectMutation, refresh, toast]);
 
@@ -145,31 +147,33 @@ export function useRenderConnection(access: WorkspaceAccess) {
   const saveSchedule = useCallback(async (
     change: ScheduleChange,
     fromDialog: boolean,
-  ): Promise<string | undefined> => {
+  ): Promise<RenderActionResult> => {
     try {
       await scheduleMutation.mutateAsync(change);
       toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
-      return undefined;
+      return { kind: "ok" };
     } catch (error) {
-      if (isAccessFailure(error)) return undefined;
-      const outcome = scheduleErrorMessage(error);
-      if (outcome.shouldRefresh) refresh();
-      if (!fromDialog) toast.failed(outcome.message);
-      return outcome.message;
+      return renderFailureResult(error, (failure) => {
+        const outcome = scheduleErrorMessage(failure);
+        if (outcome.shouldRefresh) refresh();
+        if (!fromDialog) toast.failed(outcome.message);
+        return outcome.message;
+      });
     }
   }, [refresh, scheduleMutation, toast]);
 
-  const disconnect = useCallback(async (): Promise<string | undefined> => {
+  const disconnect = useCallback(async (): Promise<RenderActionResult> => {
     try {
       await disconnectMutation.mutateAsync();
       setVerifyFailed(null);
       toast.done("Render disconnected");
-      return undefined;
+      return { kind: "ok" };
     } catch (error) {
-      if (isAccessFailure(error)) return undefined;
-      const outcome = disconnectErrorMessage(error);
-      if (outcome.shouldRefresh) refresh();
-      return outcome.message;
+      return renderFailureResult(error, (failure) => {
+        const outcome = disconnectErrorMessage(failure);
+        if (outcome.shouldRefresh) refresh();
+        return outcome.message;
+      });
     }
   }, [disconnectMutation, refresh, toast]);
 

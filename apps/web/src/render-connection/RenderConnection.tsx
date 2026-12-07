@@ -4,10 +4,12 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -18,6 +20,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -26,6 +29,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { renderOverlayError, shouldCloseRenderOverlay } from "./actionResult";
 import { ConnectRenderDrawer } from "./ConnectRenderDrawer";
 import { RenderTestsTable } from "./RenderTestsTable";
 import {
@@ -125,6 +129,7 @@ export default function RenderConnection({ access }: {
   access: WorkspaceAccess;
 }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectError, setConnectError] = useState("");
@@ -219,23 +224,23 @@ export default function RenderConnection({ access }: {
 
   async function submitConnect(request: RenderConnectRequest) {
     setConnectError("");
-    const error = await connect(request, isConnected);
-    if (error) setConnectError(error);
-    else setConnectOpen(false);
+    const result = await connect(request, isConnected);
+    if (shouldCloseRenderOverlay(result)) setConnectOpen(false);
+    else setConnectError(renderOverlayError(result));
   }
 
   async function submitSchedule(hours: number, enabled: boolean, fromDialog: boolean) {
     setScheduleError("");
-    const error = await saveSchedule({ intervalHours: hours, enabled }, fromDialog);
-    if (!error) setEditingSchedule(false);
-    else if (fromDialog) setScheduleError(error);
+    const result = await saveSchedule({ intervalHours: hours, enabled }, fromDialog);
+    if (shouldCloseRenderOverlay(result)) setEditingSchedule(false);
+    else if (fromDialog) setScheduleError(renderOverlayError(result));
   }
 
   async function confirmDisconnect() {
     setDisconnectError("");
-    const error = await disconnect();
-    if (error) setDisconnectError(error);
-    else setConfirmingDisconnect(false);
+    const result = await disconnect();
+    if (shouldCloseRenderOverlay(result)) setConfirmingDisconnect(false);
+    else setDisconnectError(renderOverlayError(result));
   }
 
   const linksOut = [
@@ -246,7 +251,7 @@ export default function RenderConnection({ access }: {
   const headerActions = !isConnected ? (
     <>
       <Button
-        label="Connect Render"
+        label={disconnected ? "Reconnect Render" : "Connect Render"}
         variant="primary"
         isDisabled={busy !== ""}
         onClick={openConnect}
@@ -399,7 +404,7 @@ export default function RenderConnection({ access }: {
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Connect Render"
+            title={disconnected ? "Reconnect Render" : "Connect Render"}
             description="Connect verifies the server's read-only Render API key and selects the Render workspace to collect evidence from."
           />
         ) : (
@@ -452,19 +457,28 @@ export default function RenderConnection({ access }: {
         )}
         {connection.scopes.length > 0 && (
           <Rows aria-label="Render access">
-            {connection.scopes.map((scope) => (
-              <ListItem
-                key={scope.scope}
-                label={scope.scope}
-                description={scope.purpose}
-                endContent={(
-                  <LifecycleText
-                    kind="connector_scope"
-                    state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
-                  />
-                )}
-              />
-            ))}
+            {connection.scopes.map((scope) => {
+              const status = (
+                <LifecycleText
+                  kind="connector_scope"
+                  state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
+                />
+              );
+              return (
+                <ListItem
+                  key={scope.scope}
+                  align="first-line"
+                  label={<Text weight="semibold">{scope.scope}</Text>}
+                  description={(
+                    <TightStack>
+                      <Text color="secondary">{scope.purpose}</Text>
+                      {narrow && status}
+                    </TightStack>
+                  )}
+                  endContent={narrow ? undefined : status}
+                />
+              );
+            })}
           </Rows>
         )}
       </Region>

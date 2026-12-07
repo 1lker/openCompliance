@@ -1,11 +1,25 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isRenderPlan, isValidRenderIdentifier, PLAN_OPTIONS } from "./rules";
 import type { RenderConnectionDetails, RenderConnectRequest, RenderPlan } from "./transport";
 
 const INVALID_ID_MESSAGE = "Use 1 to 128 visible ASCII characters with no spaces or slashes.";
+
+type ConnectDraft = {
+  plan: RenderPlan;
+  ownerId: string;
+  orgId: string;
+};
+
+function draftFromDetails(details: RenderConnectionDetails | null): ConnectDraft {
+  return {
+    plan: details?.plan ?? "unknown",
+    ownerId: details?.targetId ?? "",
+    orgId: details?.orgId ?? "",
+  };
+}
 
 /**
  * Form drawer for connecting a Render workspace or updating its plan, workspace ID, and optional
@@ -28,19 +42,21 @@ export function ConnectRenderDrawer({
   onSave: (request: RenderConnectRequest) => void;
   onClose: () => void;
 }) {
-  const initialPlan: RenderPlan = details?.plan ?? "unknown";
-  const initialOwnerId = details?.targetId ?? "";
-  const initialOrgId = details?.orgId ?? "";
-
-  const [plan, setPlan] = useState<RenderPlan>(initialPlan);
-  const [ownerId, setOwnerId] = useState(initialOwnerId);
-  const [orgId, setOrgId] = useState(initialOrgId);
+  const [baseline, setBaseline] = useState<ConnectDraft>(() => draftFromDetails(details));
+  const [plan, setPlan] = useState<RenderPlan>(baseline.plan);
+  const [ownerId, setOwnerId] = useState(baseline.ownerId);
+  const [orgId, setOrgId] = useState(baseline.orgId);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setPlan(details?.plan ?? "unknown");
-    setOwnerId(details?.targetId ?? "");
-    setOrgId(details?.orgId ?? "");
+    const opened = isOpen && !wasOpen.current;
+    wasOpen.current = isOpen;
+    if (!opened) return;
+    const next = draftFromDetails(details);
+    setBaseline(next);
+    setPlan(next.plan);
+    setOwnerId(next.ownerId);
+    setOrgId(next.orgId);
   }, [isOpen, details]);
 
   const trimmedOwnerId = ownerId.trim();
@@ -53,9 +69,9 @@ export function ConnectRenderDrawer({
       ? "Enter a valid Render organization ID or leave it empty."
       : undefined;
 
-  const isDirty = plan !== initialPlan
-    || trimmedOwnerId !== initialOwnerId
-    || trimmedOrgId !== initialOrgId;
+  const isDirty = plan !== baseline.plan
+    || trimmedOwnerId !== baseline.ownerId
+    || trimmedOrgId !== baseline.orgId;
 
   function submit() {
     if (busy || disabledReason) return;

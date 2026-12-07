@@ -59,9 +59,15 @@ export function RenderTestsTable({
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
           {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
-          {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
-            {resultCell(row)}
+            <CheckResultBadge result={row.outcome} />
+            {row.coverage && (
+              <CoverageText
+                coverage={row.coverage}
+                detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+              />
+            )}
+            {time && <Text type="supporting" color="secondary">{time}</Text>}
             {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
           </InlineRow>
         </TightStack>
