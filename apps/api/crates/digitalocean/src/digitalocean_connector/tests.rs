@@ -1527,7 +1527,8 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
         }))],
     );
 
-    // Token-based multi-page Insights destinations (also exercises clearing page_token on has_more_pages)
+    // Token-based multi-page Insights destinations (exercises clearing page_token and advancing
+    // page_num from pagination.page rather than re-fetching page 2)
     fake.set(
         "/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=1",
         vec![Page::ok(json!({
@@ -1551,11 +1552,11 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
                 "enabled": true,
                 "status": { "delivery_status": "DELIVERY_STATUS_ACTIVE" }
             }],
-            "pagination": { "page": 1, "pages": 2 }
+            "pagination": { "page": 2, "pages": 3 }
         }))],
     );
     fake.set(
-        "/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=2",
+        "/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=3",
         vec![Page::ok(json!({
             "destinations": [{
                 "uuid": "dest-siem-2",
@@ -1564,7 +1565,7 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
                 "enabled": true,
                 "status": { "delivery_status": "DELIVERY_STATUS_ACTIVE" }
             }],
-            "pagination": { "page": 2, "pages": 2 }
+            "pagination": { "page": 3, "pages": 3 }
         }))],
     );
 
@@ -1581,9 +1582,19 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
     assert_eq!(inputs.firewalls_error, None);
     assert_eq!(fake.hits("/v2/firewalls?per_page=200&page=1"), 2);
     assert_eq!(fake.hits("/v2/firewalls?per_page=200&page=2"), 1);
-    assert_eq!(inputs.insights_log_destinations.len(), 3);
+    assert_eq!(inputs.insights_log_export_error, None);
+    let dest_uuids: Vec<&str> = inputs
+        .insights_log_destinations
+        .iter()
+        .map(|d| d.uuid.as_str())
+        .collect();
+    assert_eq!(dest_uuids, vec!["dest-1", "dest-siem-1", "dest-siem-2"]);
     assert_eq!(
         fake.hits("/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=2"),
+        0
+    );
+    assert_eq!(
+        fake.hits("/v2/insights/log-export/destinations?pagination.per_page=200&pagination.page=3"),
         1
     );
     assert_eq!(
@@ -2302,6 +2313,8 @@ async fn rule_edge_cases_319_8_9_32_33_34_behave_per_do_openapi() {
         status: "active".to_owned(),
         redirect_http_to_https: false,
         tls_cipher_policy: None,
+        tag: None,
+        droplet_ids: vec![],
         forwarding_rules: vec![LbForwardingRule {
             entry_protocol: "http".to_owned(),
             entry_port: 80,
@@ -2537,4 +2550,444 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
     assert!(
         portable::verify(tampered.as_slice(), &tampered_digest, RULES.iter().copied()).is_err()
     );
+}
+
+#[tokio::test]
+async fn empty_envelopes_fail_closed_and_nullable_map_values_decode_safely() {
+    let fake = FakeDigitalocean::start().await;
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+
+    // Part A1: HTTP 200 `{}` on top-level non-meta envelopes must fail closed with InvalidResponse
+    for path in [
+        "/v2/databases",
+        "/v2/databases/options",
+        "/v2/kubernetes/options",
+        "/v2/monitoring/sinks",
+        "/v2/microvms/mvm-1/access_tokens",
+        "/v2/security/secrets?per_page=200&page=1",
+        "/v2/security/scans/latest?severity=CRITICAL&per_page=200&page=1",
+        "/v2/security/settings",
+    ] {
+        fake.set(path, vec![Page::ok(json!({}))]);
+    }
+    let inputs = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(inputs.databases_error, Some(SourceError::InvalidResponse));
+    assert_eq!(
+        inputs.database_options_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs.doks_options_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs.monitoring_sinks_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs.microvm_tokens_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(inputs.secrets_error, Some(SourceError::InvalidResponse));
+    assert_eq!(
+        inputs.cspm_findings_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs.cspm_settings_error,
+        Some(SourceError::InvalidResponse)
+    );
+    // Must never turn HTTP 200 `{}` into a false Passed verdict
+    assert_eq!(
+        eval(DATABASE_FIREWALL_RESTRICTED, &inputs).outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        eval(MICROVM_TOKENS_EXPIRE, &inputs).outcome(),
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &inputs).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Part A2: HTTP 200 `{}` on per-cluster firewall/logsink, monitoring destinations, and
+    // CSPM affected_resources must also fail closed with InvalidResponse
+    let fake2 = FakeDigitalocean::start().await;
+    let client2 = DigitaloceanClient::new(fake2.origin.clone()).unwrap();
+    fake2.set(
+        "/v2/databases/db-prod-1/firewall",
+        vec![Page::ok(json!({}))],
+    );
+    fake2.set(
+        "/v2/databases/db-prod-1/logsink",
+        vec![Page::ok(json!({}))],
+    );
+    fake2.set(
+        "/v2/monitoring/sinks/destinations",
+        vec![Page::ok(json!({}))],
+    );
+    fake2.set(
+        "/v2/security/scans/latest?severity=CRITICAL&per_page=200&page=1",
+        vec![Page::ok(json!({
+            "scan": {
+                "id": "scan-100",
+                "status": "COMPLETED",
+                "findings": [{
+                    "uuid": "find-1",
+                    "rule_uuid": "rule-1",
+                    "name": "Open port",
+                    "severity": "CRITICAL",
+                    "affected_resources_count": 1,
+                    "suppressed": false
+                }]
+            }
+        }))],
+    );
+    fake2.set(
+        "/v2/security/scans/scan-100/findings/find-1/affected_resources?per_page=200&page=1",
+        vec![Page::ok(json!({}))],
+    );
+    let inputs2 = client2
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(
+        inputs2.databases[0].firewall_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs2.databases[0].logsink_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs2.monitoring_sinks_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        inputs2.cspm_findings_error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    // Part B: Nullable BTreeMap values in `options`, `version_availability`, and `tier_coverage`
+    // decode safely instead of failing with InvalidResponse
+    let fake3 = FakeDigitalocean::start().await;
+    let client3 = DigitaloceanClient::new(fake3.origin.clone()).unwrap();
+    fake3.set(
+        "/v2/databases/options",
+        vec![Page::ok(json!({
+            "options": {
+                "pg": null,
+                "mysql": { "versions": ["8"] }
+            },
+            "version_availability": {
+                "pg": null,
+                "mysql": [{ "version": "8" }]
+            }
+        }))],
+    );
+    fake3.set(
+        "/v2/security/settings",
+        vec![Page::ok(json!({
+            "settings": { "suppressions": null },
+            "tier_coverage": {
+                "BASIC": null,
+                "free": { "resources": [], "tags": [] }
+            }
+        }))],
+    );
+    let inputs3 = client3
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(inputs3.database_options_error, None);
+    assert_eq!(
+        inputs3.database_supported_versions.get("mysql"),
+        Some(&vec!["8".to_owned()])
+    );
+    assert!(!inputs3.database_supported_versions.contains_key("pg"));
+    assert_eq!(inputs3.database_options.len(), 1);
+    assert_eq!(inputs3.cspm_settings_error, None);
+    let settings = inputs3.cspm_settings.as_ref().expect("cspm settings");
+    assert!(!settings.has_basic_tier_coverage);
+    assert_eq!(settings.suppressions_count, 0);
+}
+
+#[tokio::test]
+async fn vpc_isolation_enriches_lb_tags_case_insensitive_urns_and_unresolved_defaults() {
+    let now = Utc::now();
+
+    // Part A: HTTP collect enriches `do:loadbalancer:` tags and matches URN prefixes case-insensitively
+    let fake = FakeDigitalocean::start().await;
+    fake.set(
+        "/v2/vpcs?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "vpcs": [
+                {
+                    "id": "vpc-prod-nyc3",
+                    "name": "prod-nyc3",
+                    "region": "nyc3",
+                    "ip_range": "10.20.0.0/20",
+                    "default": false,
+                    "urn": "do:vpc:vpc-prod-nyc3"
+                },
+                {
+                    "id": "vpc-default-nyc3",
+                    "name": "default-nyc3",
+                    "region": "nyc3",
+                    "ip_range": "10.10.0.0/20",
+                    "default": true,
+                    "urn": "do:vpc:vpc-default-nyc3"
+                }
+            ],
+            "meta": { "total": 2 }
+        }))],
+    );
+    fake.set(
+        "/v2/vpcs/vpc-prod-nyc3/members?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "members": [{ "urn": "DO:Droplet:201", "name": "web-prod-1" }],
+            "meta": { "total": 1 }
+        }))],
+    );
+    fake.set(
+        "/v2/vpcs/vpc-default-nyc3/members?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "members": [{ "urn": "DO:LoadBalancer:lb-prod-1", "name": "web-lb" }],
+            "meta": { "total": 1 }
+        }))],
+    );
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let collected = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(collected.vpcs[0].members[0].tags, vec!["prod".to_owned()]);
+    assert_eq!(collected.vpcs[1].members[0].tags, vec!["prod".to_owned()]);
+    assert_eq!(
+        eval(VPC_CUSTOM_ISOLATION, &collected).outcome(),
+        Outcome::Failed
+    );
+
+    // Part B: Load Balancer assigned via droplet_ids resolves prod tags; non-prod tagged LB passes
+    let mut lb_by_droplet = passing_inputs(now);
+    lb_by_droplet.load_balancers[0].tag = None;
+    lb_by_droplet.load_balancers[0].droplet_ids = vec![201];
+    lb_by_droplet.vpcs.push(Vpc {
+        id: "vpc-default-nyc3".to_owned(),
+        name: "default-nyc3".to_owned(),
+        region: "nyc3".to_owned(),
+        ip_range: "10.10.0.0/20".to_owned(),
+        is_default: true,
+        urn: "do:vpc:vpc-default-nyc3".to_owned(),
+        members: vec![VpcMember {
+            urn: "do:loadbalancer:lb-prod-1".to_owned(),
+            name: "web-lb".to_owned(),
+            tags: vec![],
+        }],
+    });
+    assert_eq!(
+        eval(VPC_CUSTOM_ISOLATION, &lb_by_droplet).outcome(),
+        Outcome::Failed
+    );
+
+    let mut lb_staging = lb_by_droplet.clone();
+    lb_staging.load_balancers[0].tag = Some("staging".to_owned());
+    lb_staging.load_balancers[0].droplet_ids.clear();
+    assert_eq!(
+        eval(VPC_CUSTOM_ISOLATION, &lb_staging).outcome(),
+        Outcome::Passed
+    );
+
+    // Part C: Untagged LB or non-taggable `do:app:` member in default VPC under `productionTags`
+    // MUST return InsufficientEvidence with an unresolved-members observation (never Passed)
+    let mut lb_untagged = lb_staging.clone();
+    lb_untagged.load_balancers[0].tag = None;
+    let untagged_res = eval(VPC_CUSTOM_ISOLATION, &lb_untagged);
+    assert_eq!(untagged_res.outcome(), Outcome::InsufficientEvidence);
+    let has_untagged_note = untagged_res.observations().iter().any(|o| {
+        o.key == "vpc-unresolved-members-vpc-default-nyc3"
+            && o.detail.contains("do:loadbalancer:lb-prod-1")
+    });
+    assert!(has_untagged_note, "{:?}", untagged_res.observations());
+
+    let mut app_in_default = passing_inputs(now);
+    app_in_default.vpcs.push(Vpc {
+        id: "vpc-default-nyc3".to_owned(),
+        name: "default-nyc3".to_owned(),
+        region: "nyc3".to_owned(),
+        ip_range: "10.10.0.0/20".to_owned(),
+        is_default: true,
+        urn: "do:vpc:vpc-default-nyc3".to_owned(),
+        members: vec![VpcMember {
+            urn: "do:app:app-1".to_owned(),
+            name: "northwind-api".to_owned(),
+            tags: vec![],
+        }],
+    });
+    let app_res = eval(VPC_CUSTOM_ISOLATION, &app_in_default);
+    assert_eq!(app_res.outcome(), Outcome::InsufficientEvidence);
+    let has_app_note = app_res.observations().iter().any(|o| {
+        o.key == "vpc-unresolved-members-vpc-default-nyc3" && o.detail.contains("do:app:app-1")
+    });
+    assert!(has_app_note, "{:?}", app_res.observations());
+
+    // Missing load_balancer:read when resolving a default-VPC LB member records MissingPermission
+    let mut lb_missing_scope = lb_by_droplet;
+    lb_missing_scope.load_balancers.clear();
+    lb_missing_scope.load_balancers_error = Some(SourceError::PermissionDenied);
+    let lb_err_res = eval(VPC_CUSTOM_ISOLATION, &lb_missing_scope);
+    assert_eq!(lb_err_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        lb_err_res
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+}
+
+#[tokio::test]
+async fn cspm_in_progress_missing_timestamp_newest_completed_scan_and_settings_health() {
+    let now = Utc::now();
+
+    // Part A: IN_PROGRESS with prior COMPLETED scan missing `created_at` -> InsufficientEvidence
+    let mut missing_ts = passing_inputs(now);
+    missing_ts.cspm_latest_scan = Some(CspmScan {
+        id: "scan-running".to_owned(),
+        status: "IN_PROGRESS".to_owned(),
+        created_at: Some(now),
+    });
+    missing_ts.cspm_prior_completed_scan = Some(CspmScan {
+        id: "scan-prior-no-ts".to_owned(),
+        status: "COMPLETED".to_owned(),
+        created_at: None,
+    });
+    assert_eq!(
+        eval(CSPM_RECENT_SCAN_COMPLETED, &missing_ts).outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Stale prior COMPLETED scan with a real timestamp still fails
+    let mut stale_prior = missing_ts.clone();
+    stale_prior.cspm_prior_completed_scan = Some(CspmScan {
+        id: "scan-prior-stale".to_owned(),
+        status: "COMPLETED".to_owned(),
+        created_at: Some(now - Duration::days(30)),
+    });
+    assert_eq!(
+        eval(CSPM_RECENT_SCAN_COMPLETED, &stale_prior).outcome(),
+        Outcome::Failed
+    );
+
+    // Part B: Ascending `/v2/security/scans` listing picks newest COMPLETED scan by `created_at`
+    let fake = FakeDigitalocean::start().await;
+    fake.set(
+        "/v2/security/scans/latest",
+        vec![Page::ok(json!({
+            "scan": {
+                "id": "scan-running",
+                "status": "IN_PROGRESS",
+                "created_at": now.to_rfc3339()
+            }
+        }))],
+    );
+    fake.set(
+        "/v2/security/scans?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "scans": [
+                {
+                    "id": "scan-old",
+                    "status": "COMPLETED",
+                    "created_at": (now - Duration::days(30)).to_rfc3339()
+                },
+                {
+                    "id": "scan-no-ts",
+                    "status": "COMPLETED",
+                    "created_at": null
+                },
+                {
+                    "id": "scan-fresh",
+                    "status": "COMPLETED",
+                    "created_at": (now - Duration::hours(6)).to_rfc3339()
+                },
+                {
+                    "id": "scan-running",
+                    "status": "IN_PROGRESS",
+                    "created_at": now.to_rfc3339()
+                }
+            ],
+            "meta": { "total": 4 }
+        }))],
+    );
+    let client = DigitaloceanClient::new(fake.origin.clone()).unwrap();
+    let token = AccessToken::parse(TOKEN).unwrap();
+    let collected = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(
+        collected
+            .cspm_prior_completed_scan
+            .as_ref()
+            .map(|s| s.id.as_str()),
+        Some("scan-fresh")
+    );
+    assert_eq!(
+        eval(CSPM_RECENT_SCAN_COMPLETED, &collected).outcome(),
+        Outcome::Passed
+    );
+
+    // Part C (319-67): `cspm_settings_error` degrades primary health ONLY when
+    // `require_basic_workload_coverage == Some(true)`
+    let mut settings_err = passing_inputs(now);
+    settings_err.cspm_settings = None;
+    settings_err.cspm_settings_error = Some(SourceError::Unavailable);
+
+    settings_err.parameters.require_basic_workload_coverage = Some(false);
+    assert!(settings_err.primary_errors().is_empty());
+    assert_eq!(settings_err.health().state, HealthState::Verified);
+
+    settings_err.parameters.require_basic_workload_coverage = None;
+    assert!(settings_err.primary_errors().is_empty());
+    assert_eq!(settings_err.health().state, HealthState::Verified);
+
+    settings_err.parameters.require_basic_workload_coverage = Some(true);
+    assert_eq!(
+        settings_err.primary_errors(),
+        vec![SourceError::Unavailable]
+    );
+    let degraded = settings_err.health();
+    assert_eq!(degraded.state, HealthState::Degraded);
+    assert_eq!(degraded.reason, Some(CoverageReason::SourceUnavailable));
 }

@@ -507,16 +507,23 @@ impl DigitaloceanClient {
             match self.get_json::<P>(url, token, deadline).await {
                 Ok(page) => {
                     pages_read = pages_read.saturating_add(1);
-                    let (page_items, next_tok, has_more_pages) = page.split();
+                    let (page_items, next_tok, current_page, has_more_pages) = page.split();
                     items.extend(page_items);
                     if let Some(tok) = next_tok.filter(|t| !t.trim().is_empty()) {
                         if !seen_tokens.insert(tok.clone()) {
                             return (items, Some(SourceError::PaginationGap));
                         }
+                        if let Some(p) = current_page {
+                            page_num = p;
+                        }
                         page_token = Some(tok);
                     } else if has_more_pages {
                         page_token = None;
-                        page_num = page_num.saturating_add(1);
+                        let next_page = current_page.unwrap_or(page_num).saturating_add(1);
+                        if next_page <= page_num {
+                            return (items, Some(SourceError::PaginationGap));
+                        }
+                        page_num = next_page;
                     } else {
                         return (items, None);
                     }
@@ -866,6 +873,8 @@ impl DigitaloceanClient {
                 status: lb.status,
                 redirect_http_to_https: lb.redirect_http_to_https,
                 tls_cipher_policy: lb.tls_cipher_policy,
+                tag: lb.tag.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()),
+                droplet_ids: lb.droplet_ids,
                 forwarding_rules: lb
                     .forwarding_rules
                     .into_iter()
@@ -1105,9 +1114,10 @@ impl DigitaloceanClient {
         }
 
         // Enrich VPC member tags by joining member URNs (`do:droplet:<id>`, `do:dbaas:<id>`,
-        // `do:kubernetes:<id>`) against collected Droplet, Managed Database, and DOKS tag lists,
+        // `do:kubernetes:<id>`, `do:loadbalancer:<id>`, matched case-insensitively) against
+        // collected Droplet, Managed Database, DOKS, and Load Balancer tag/target metadata,
         // because DO OpenAPI v2 `components.schemas.vpc_member` returns `{ name, urn, created_at }`
-        // with no `tags` field.
+        // with no `tags` field and `components.schemas.load_balancer` carries `tag` / `droplet_ids`.
         // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
         {
             let droplet_tags: BTreeMap<u64, &[String]> = inputs
@@ -1125,24 +1135,47 @@ impl DigitaloceanClient {
                 .iter()
                 .map(|c| (c.id.trim().to_ascii_lowercase(), c.tags.as_slice()))
                 .collect();
+            let lb_tags: BTreeMap<String, Vec<String>> = inputs
+                .load_balancers
+                .iter()
+                .map(|lb| {
+                    let mut tags = BTreeSet::new();
+                    if let Some(tag) = lb.tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                        tags.insert(tag.to_owned());
+                    }
+                    for droplet_id in &lb.droplet_ids {
+                        if let Some(d_tags) = droplet_tags.get(droplet_id) {
+                            for tag in *d_tags {
+                                let trimmed = tag.trim();
+                                if !trimmed.is_empty() {
+                                    tags.insert(trimmed.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    (lb.id.trim().to_ascii_lowercase(), tags.into_iter().collect())
+                })
+                .collect();
             for vpc in &mut inputs.vpcs {
                 for member in &mut vpc.members {
                     let urn = member.urn.trim();
-                    let resolved: Option<&[String]> =
-                        if let Some(id_str) = urn.strip_prefix("do:droplet:") {
+                    let resolved: Option<Vec<String>> =
+                        if let Some(id_str) = strip_urn_prefix(urn, "do:droplet:") {
                             id_str
                                 .parse::<u64>()
                                 .ok()
-                                .and_then(|id| droplet_tags.get(&id).copied())
-                        } else if let Some(id) = urn.strip_prefix("do:dbaas:") {
-                            db_tags.get(&id.trim().to_ascii_lowercase()).copied()
-                        } else if let Some(id) = urn.strip_prefix("do:kubernetes:") {
-                            doks_tags.get(&id.trim().to_ascii_lowercase()).copied()
+                                .and_then(|id| droplet_tags.get(&id).map(|tags| tags.to_vec()))
+                        } else if let Some(id) = strip_urn_prefix(urn, "do:dbaas:") {
+                            db_tags.get(&id.to_ascii_lowercase()).map(|tags| tags.to_vec())
+                        } else if let Some(id) = strip_urn_prefix(urn, "do:kubernetes:") {
+                            doks_tags.get(&id.to_ascii_lowercase()).map(|tags| tags.to_vec())
+                        } else if let Some(id) = strip_urn_prefix(urn, "do:loadbalancer:") {
+                            lb_tags.get(&id.to_ascii_lowercase()).cloned()
                         } else {
                             None
                         };
                     if let Some(tags) = resolved {
-                        member.tags = tags.to_vec();
+                        member.tags = tags;
                     }
                 }
             }
@@ -1497,7 +1530,8 @@ impl DigitaloceanClient {
                     inputs.cspm_scans_error = serr;
                     inputs.cspm_prior_completed_scan = scans
                         .into_iter()
-                        .find(|s| s.status.eq_ignore_ascii_case("COMPLETED"))
+                        .filter(|s| s.status.eq_ignore_ascii_case("COMPLETED"))
+                        .max_by_key(|s| s.created_at)
                         .map(|s| CspmScan {
                             id: s.id,
                             status: s.status,
@@ -1714,6 +1748,16 @@ impl DigitaloceanClient {
 // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 // ============================================================================
 
+/// Strips an ASCII prefix from a DigitalOcean URN case-insensitively and trims the remainder.
+fn strip_urn_prefix<'a>(urn: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = urn.get(..prefix.len())?;
+    if head.eq_ignore_ascii_case(prefix) {
+        urn.get(prefix.len()..).map(str::trim)
+    } else {
+        None
+    }
+}
+
 /// Deserializes an explicitly `null` JSON value (for example nullable arrays returned by
 /// DigitalOcean's Go API services) as `T::default()`.
 /// When paired WITHOUT `#[serde(default)]`, a missing required field still fails deserialization.
@@ -1723,6 +1767,45 @@ where
     D: Deserializer<'de>,
 {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Deserializes a JSON object map whose outer value OR per-key values may be `null`
+/// into `BTreeMap<String, V>` by substituting `V::default()` for null values.
+/// When paired WITHOUT `#[serde(default)]`, a missing required field still fails closed.
+fn deserialize_null_map_default<'de, D, V>(deserializer: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    V: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    let Some(raw) = Option::<BTreeMap<String, Option<V>>>::deserialize(deserializer)? else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(raw
+        .into_iter()
+        .map(|(k, v)| (k, v.unwrap_or_default()))
+        .collect())
+}
+
+/// Deserializes a present JSON field (including explicit `null` -> `T::default()`) as `Some(T)`;
+/// paired with `#[serde(default)]` so an absent key stays `None`, letting `TryFrom` reject `{}`.
+fn deserialize_present_null_default<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Some(Option::<T>::deserialize(deserializer)?.unwrap_or_default()))
+}
+
+/// Deserializes a present JSON object map (including explicit `null` or `null` map values) as
+/// `Some(BTreeMap<String, V>)`; paired with `#[serde(default)]` so an absent key stays `None`.
+fn deserialize_present_null_map_default<'de, D, V>(
+    deserializer: D,
+) -> Result<Option<BTreeMap<String, V>>, D::Error>
+where
+    V: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Some(deserialize_null_map_default(deserializer)?))
 }
 
 /// Deserializes `secret_list_item.version` which DO OpenAPI v2 types as `integer(int32)` while
@@ -1754,7 +1837,7 @@ trait LinkPage: DeserializeOwned {
 
 trait TokenPage: DeserializeOwned {
     type Item;
-    fn split(self) -> (Vec<Self::Item>, Option<String>, bool);
+    fn split(self) -> (Vec<Self::Item>, Option<String>, Option<usize>, bool);
 }
 
 #[derive(Deserialize, Default)]
@@ -1786,12 +1869,12 @@ struct InsightsPagination {
 }
 
 impl InsightsPagination {
-    fn split_next(self) -> (Option<String>, bool) {
+    fn split_next(self) -> (Option<String>, Option<usize>, bool) {
         let has_more = match (self.page, self.pages) {
             (Some(p), Some(total_pages)) => p < total_pages,
             _ => false,
         };
-        (self.next_page_token, has_more)
+        (self.next_page_token, self.page, has_more)
     }
 }
 
@@ -2180,6 +2263,10 @@ struct RawLoadBalancer {
     redirect_http_to_https: bool,
     #[serde(default)]
     tls_cipher_policy: Option<String>,
+    #[serde(default)]
+    tag: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    droplet_ids: Vec<u64>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     forwarding_rules: Vec<RawLbRule>,
 }
@@ -2258,9 +2345,11 @@ struct RawDatabaseCluster {
     maintenance_window: Option<RawDbMaintWindow>,
 }
 
+/// `databases` is required per DO OpenAPI v2 `/v2/databases`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabasesEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     databases: Vec<RawDatabaseCluster>,
 }
 
@@ -2272,9 +2361,11 @@ struct RawDbFirewallRule {
     value: String,
 }
 
+/// `rules` is required per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/firewall`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseFirewallEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     rules: Vec<RawDbFirewallRule>,
 }
 
@@ -2343,9 +2434,11 @@ struct RawDbLogsink {
     config: Option<RawDbLogsinkConfig>,
 }
 
+/// `sinks` is required per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/logsink`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseLogsinksEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawDbLogsink>,
 }
 
@@ -2365,14 +2458,15 @@ struct RawDbEngineOptions {
     versions: Vec<String>,
 }
 
-/// Per DO OpenAPI v2 `/v2/databases/options`: carries both `options.<engine>.versions` and
-/// `version_availability.<engine>[]`.
+/// Per DO OpenAPI v2 `/v2/databases/options`: carries `options.<engine>.versions` and
+/// `version_availability.<engine>[]`. `options` is required so `{}` fails closed; nullable
+/// per-engine values in both maps decode safely.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseOptionsEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_map_default")]
     options: BTreeMap<String, RawDbEngineOptions>,
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_map_default")]
     version_availability: BTreeMap<String, Vec<RawDbVersionOption>>,
 }
 
@@ -2465,9 +2559,11 @@ struct RawDoksOptionsBody {
     versions: Vec<RawDoksVersion>,
 }
 
+/// `options` is required per DO OpenAPI v2 `/v2/kubernetes/options`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DoksOptionsEnvelope {
-    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_null_default")]
     options: RawDoksOptionsBody,
 }
 
@@ -2879,15 +2975,19 @@ struct RawMonitoringSink {
     resources: Vec<RawMonitoringSinkResource>,
 }
 
+/// `sinks` is required per DO OpenAPI v2 `/v2/monitoring/sinks`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MonitoringSinksEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawMonitoringSink>,
 }
 
+/// `destinations` is required per DO OpenAPI v2 `/v2/monitoring/sinks/destinations`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MonitoringDestinationsEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     destinations: Vec<RawMonitoringDest>,
 }
 
@@ -2980,9 +3080,9 @@ struct InsightsLogDestinationsPage {
 
 impl TokenPage for InsightsLogDestinationsPage {
     type Item = RawInsightsLogDest;
-    fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self.pagination.split_next();
-        (self.destinations, tok, more)
+    fn split(self) -> (Vec<Self::Item>, Option<String>, Option<usize>, bool) {
+        let (tok, current_page, more) = self.pagination.split_next();
+        (self.destinations, tok, current_page, more)
     }
 }
 
@@ -3013,9 +3113,9 @@ struct InsightsLogPoliciesPage {
 
 impl TokenPage for InsightsLogPoliciesPage {
     type Item = RawInsightsLogPolicy;
-    fn split(self) -> (Vec<Self::Item>, Option<String>, bool) {
-        let (tok, more) = self.pagination.split_next();
-        (self.policies, tok, more)
+    fn split(self) -> (Vec<Self::Item>, Option<String>, Option<usize>, bool) {
+        let (tok, current_page, more) = self.pagination.split_next();
+        (self.policies, tok, current_page, more)
     }
 }
 
@@ -3058,9 +3158,11 @@ struct RawMicroVmToken {
     expires_at: Option<DateTime<Utc>>,
 }
 
+/// `access_tokens` is required per DO OpenAPI v2 `/v2/microvms/{microvm_id}/access_tokens`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MicroVmTokensEnvelope {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     access_tokens: Vec<RawMicroVmToken>,
 }
 
@@ -3084,9 +3186,11 @@ struct RawSecretMetadata {
     delete_requested_at: Option<DateTime<Utc>>,
 }
 
+/// `secrets` is required per DO OpenAPI v2 `/v2/security/secrets`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct SecretsMetadataPage {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     secrets: Vec<RawSecretMetadata>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     unavailable_regions: Vec<String>,
@@ -3152,15 +3256,43 @@ struct RawCspmFinding {
 }
 
 #[derive(Deserialize)]
-struct CspmLatestFindingsPage {
+struct RawCspmLatestFindingsPage {
     #[serde(default)]
     scan: Option<RawCspmScan>,
-    #[serde(default, deserialize_with = "deserialize_null_default")]
-    findings: Vec<RawCspmFinding>,
+    #[serde(default, deserialize_with = "deserialize_present_null_default")]
+    findings: Option<Vec<RawCspmFinding>>,
     #[serde(default)]
     links: Option<Links>,
     #[serde(default)]
     meta: Option<Meta>,
+}
+
+/// Requires at least one of `scan` (DO OpenAPI v2 `/v2/security/scans/latest` schema) or
+/// top-level `findings` so HTTP `200 {}` fails closed with `InvalidResponse`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize)]
+#[serde(try_from = "RawCspmLatestFindingsPage")]
+struct CspmLatestFindingsPage {
+    scan: Option<RawCspmScan>,
+    findings: Vec<RawCspmFinding>,
+    links: Option<Links>,
+    meta: Option<Meta>,
+}
+
+impl TryFrom<RawCspmLatestFindingsPage> for CspmLatestFindingsPage {
+    type Error = &'static str;
+
+    fn try_from(raw: RawCspmLatestFindingsPage) -> Result<Self, Self::Error> {
+        if raw.scan.is_none() && raw.findings.is_none() {
+            return Err("CSPM latest findings response missing required `scan` or `findings` key");
+        }
+        Ok(Self {
+            scan: raw.scan,
+            findings: raw.findings.unwrap_or_default(),
+            links: raw.links,
+            meta: raw.meta,
+        })
+    }
 }
 
 impl LinkPage for CspmLatestFindingsPage {
@@ -3184,9 +3316,12 @@ struct RawCspmAffectedResource {
     urn: String,
 }
 
+/// `affected_resources` is required per DO OpenAPI v2
+/// `/v2/security/scans/{scan_id}/findings/{finding_uuid}/affected_resources`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct CspmAffectedResourcesPage {
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(deserialize_with = "deserialize_null_default")]
     affected_resources: Vec<RawCspmAffectedResource>,
     #[serde(default)]
     links: Option<Links>,
@@ -3232,9 +3367,34 @@ struct RawTierCoverageEntry {
 }
 
 #[derive(Deserialize)]
-struct CspmSettingsEnvelope {
-    #[serde(default)]
+struct RawCspmSettingsEnvelope {
+    #[serde(default, deserialize_with = "deserialize_present_null_default")]
     settings: Option<RawCspmSettingsBody>,
-    #[serde(default, deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_present_null_map_default")]
+    tier_coverage: Option<BTreeMap<String, RawTierCoverageEntry>>,
+}
+
+/// Requires at least one of `settings` or `tier_coverage` per DO OpenAPI v2
+/// `/v2/security/settings` so HTTP `200 {}` fails closed, while tolerating `null` values
+/// inside `tier_coverage`.
+/// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+#[derive(Deserialize)]
+#[serde(try_from = "RawCspmSettingsEnvelope")]
+struct CspmSettingsEnvelope {
+    settings: Option<RawCspmSettingsBody>,
     tier_coverage: BTreeMap<String, RawTierCoverageEntry>,
+}
+
+impl TryFrom<RawCspmSettingsEnvelope> for CspmSettingsEnvelope {
+    type Error = &'static str;
+
+    fn try_from(raw: RawCspmSettingsEnvelope) -> Result<Self, Self::Error> {
+        if raw.settings.is_none() && raw.tier_coverage.is_none() {
+            return Err("CSPM settings response missing required `settings` or `tier_coverage` key");
+        }
+        Ok(Self {
+            settings: raw.settings,
+            tier_coverage: raw.tier_coverage.unwrap_or_default(),
+        })
+    }
 }

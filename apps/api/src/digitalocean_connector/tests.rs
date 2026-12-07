@@ -1,7 +1,7 @@
 //! End-to-end router tests for the DigitalOcean connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeDigitalocean`. No test calls DigitalOcean.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -9,9 +9,12 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
+use futures_util::FutureExt;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tokio::time::{Duration as StdDuration, Instant};
 use tower::ServiceExt;
+use url::Url;
 
 use super::{
     Config,
@@ -22,9 +25,12 @@ use super::{
     },
 };
 use crate::{
-    access::Role,
+    access::{self, Role},
+    installation_identity::{self, ConfirmableInstallationMode},
     test_catalog::tests::{app, database, get, sign_in},
 };
+
+const MAIN_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -363,8 +369,18 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
             .await
             .unwrap();
     assert_eq!(remaining_after_connector_disc, 0);
+    let disc_events_after_own: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'digitalocean_disconnected'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(disc_events_after_own, 1);
 
-    // 6. Reconnect, then verify inventory disconnect endpoint ALSO deletes sealed token & stops collection (319-18)
+    // 6. Reconnect, then verify inventory disconnect endpoint ALSO deletes sealed token,
+    // emits `digitalocean_disconnected`, and stops collection (319-18 / 319-54)
     let (reconn_status, _) = post(
         &router,
         "/api/connectors/digitalocean/connect",
@@ -384,6 +400,38 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .await;
     assert_eq!(inv_disc, StatusCode::OK, "{inv_disc_body}");
     assert_eq!(inv_disc_body["connector"]["collection"], "disconnected");
+
+    let disc_events_after_inv: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'digitalocean_disconnected'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        disc_events_after_inv, 2,
+        "inventory disconnect must emit digitalocean_disconnected audit event"
+    );
+
+    // Idempotent second inventory disconnect while already disconnected must not emit a duplicate event
+    let (inv_disc_again, _) = post(
+        &router,
+        "/api/connectors/inventory/digitalocean/disconnect",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(inv_disc_again, StatusCode::OK);
+    let disc_events_after_repeat: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'digitalocean_disconnected'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(disc_events_after_repeat, 2);
 
     let (inv_get_status, inv_get_body) = get(&router, "/api/connectors/inventory", &operator).await;
     assert_eq!(inv_get_status, StatusCode::OK, "{inv_get_body}");
@@ -808,4 +856,450 @@ async fn digitalocean_concurrent_run_409_disconnect_race_and_scheduled_claim_due
         due_before, due_after,
         "claim_due must not advance next_due_at while disconnected"
     );
+}
+
+async fn wait_until_blocked_on(pool: &PgPool, holder_pid: i32) {
+    let deadline = Instant::now() + StdDuration::from_secs(5);
+    loop {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_stat_activity
+                 WHERE $1::int4 = ANY(pg_blocking_pids(pid))
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for concurrent writer to block on holder pid {holder_pid}"
+        );
+        tokio::time::sleep(StdDuration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn digitalocean_canonical_lock_order_avoids_deadlock_between_writers() {
+    let pool = database().await;
+    let fake = FakeDigitalocean::start().await;
+    let workspace = unique_workspace("ws-do-lock");
+    let (router, _config, _dir, _pat_path) = router_with_digitalocean(&pool, &workspace, &fake);
+    let operator = sign_in(&pool, &router, &workspace, "op-lock", Role::Operator).await;
+
+    // Seed connector_inventory, digitalocean_connections, and digitalocean_check_schedules rows.
+    let (status, _) = post(
+        &router,
+        "/api/connectors/digitalocean/connect",
+        Some(&operator),
+        json!({ "parameters": full_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &router,
+        "/api/connectors/digitalocean/schedule",
+        Some(&operator),
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Direction 1: Simulate `verify` / `store_collected_run` holding `FOR SHARE` on
+    // `connector_inventory` before locking `digitalocean_connections` and
+    // `digitalocean_check_schedules` `FOR UPDATE`, concurrently with `/connect`, `/disconnect`,
+    // and `/api/connectors/inventory/digitalocean/disconnect`. Any writer locking
+    // `digitalocean_connections` before `connector_inventory` triggers an immediate PostgreSQL
+    // AB-BA deadlock (`40P01`).
+    for path in [
+        "/api/connectors/digitalocean/connect",
+        "/api/connectors/digitalocean/disconnect",
+        "/api/connectors/inventory/digitalocean/disconnect",
+    ] {
+        let (reconn, _) = post(
+            &router,
+            "/api/connectors/digitalocean/connect",
+            Some(&operator),
+            json!({ "parameters": full_parameters() }),
+        )
+        .await;
+        assert_eq!(reconn, StatusCode::OK, "setup before {path}");
+
+        let mut holder = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'digitalocean' FOR SHARE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+
+        let writer = tokio::spawn({
+            let router = router.clone();
+            let operator = operator.clone();
+            let path = path.to_owned();
+            async move { post(&router, &path, Some(&operator), json!({})).await }
+        });
+
+        wait_until_blocked_on(&pool, holder_pid).await;
+
+        // Acquire the remaining tables in canonical order while the writer waits on
+        // `connector_inventory`. Must succeed without AB-BA deadlock.
+        let _fence: i64 = sqlx::query_scalar(
+            "SELECT claim_fence FROM digitalocean_connections
+             WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .expect("canonical lock order must not deadlock on digitalocean_connections");
+        let _sched_fence: i64 = sqlx::query_scalar(
+            "SELECT claim_fence FROM digitalocean_check_schedules
+             WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *holder)
+        .await
+        .expect("canonical lock order must not deadlock on digitalocean_check_schedules");
+        holder.commit().await.unwrap();
+
+        let (writer_status, writer_body) = writer.await.unwrap();
+        assert_eq!(
+            writer_status,
+            StatusCode::OK,
+            "{path} must serialize cleanly without 500/deadlock: {writer_body}"
+        );
+    }
+
+    // Direction 2: Reconnect, hold `FOR UPDATE` on `connector_inventory` (as disconnect/connect
+    // do first), let an in-flight `run_now` finish HTTP and enter `store_collected_run`, then lock
+    // `digitalocean_connections` and `digitalocean_check_schedules` `FOR UPDATE`. Must serialize
+    // cleanly without deadlock.
+    let (reconn, _) = post(
+        &router,
+        "/api/connectors/digitalocean/connect",
+        Some(&operator),
+        json!({ "parameters": full_parameters() }),
+    )
+    .await;
+    assert_eq!(reconn, StatusCode::OK);
+
+    let (arrived, release) = fake.pause_on("/v2/firewalls?per_page=200&page=1");
+    let run_task = tokio::spawn({
+        let router = router.clone();
+        let operator = operator.clone();
+        async move {
+            post(
+                &router,
+                "/api/connectors/digitalocean/runs",
+                Some(&operator),
+                json!({}),
+            )
+            .await
+        }
+    });
+    arrived.notified().await;
+
+    let mut holder = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = 'digitalocean' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *holder)
+    .await
+    .unwrap();
+    release.notify_one();
+
+    wait_until_blocked_on(&pool, holder_pid).await;
+
+    let _fence: i64 = sqlx::query_scalar(
+        "SELECT claim_fence FROM digitalocean_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *holder)
+    .await
+    .expect("store_collected_run must wait on connector_inventory before locking connection");
+    let _sched_fence: i64 = sqlx::query_scalar(
+        "SELECT claim_fence FROM digitalocean_check_schedules WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *holder)
+    .await
+    .expect("store_collected_run must wait on connector_inventory before locking schedule");
+    holder.commit().await.unwrap();
+
+    let (run_status, run_body) = run_task.await.unwrap();
+    assert_eq!(
+        run_status,
+        StatusCode::OK,
+        "in-flight run must serialize cleanly without deadlock: {run_body}"
+    );
+}
+
+struct IsolatedDb {
+    pool: PgPool,
+    admin_url: String,
+    db_name: String,
+}
+
+impl IsolatedDb {
+    async fn create() -> Self {
+        let base_url = std::env::var(MAIN_DATABASE).unwrap();
+        let mut parsed = Url::parse(&base_url).unwrap();
+        parsed.set_path("/postgres");
+        let admin_url = parsed.to_string();
+
+        let suffix = &access::random_token().unwrap()[..16];
+        let db_name = format!("oc_do_pause_{suffix}");
+        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
+            .execute(&admin_pool)
+            .await
+            .unwrap();
+        admin_pool.close().await;
+
+        let mut db_parsed = Url::parse(&base_url).unwrap();
+        db_parsed.set_path(&format!("/{db_name}"));
+        let pool = PgPoolOptions::new()
+            .max_connections(6)
+            .connect(db_parsed.as_str())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        Self {
+            pool,
+            admin_url,
+            db_name,
+        }
+    }
+
+    async fn cleanup(self) {
+        self.pool.close().await;
+        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+            let _ = sqlx::query(
+                "SELECT pg_terminate_backend(pid)
+                 FROM pg_stat_activity
+                 WHERE datname = $1 AND pid <> pg_backend_pid()",
+            )
+            .bind(&self.db_name)
+            .execute(&admin_pool)
+            .await;
+            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
+                .execute(&admin_pool)
+                .await;
+            admin_pool.close().await;
+        }
+    }
+}
+
+async fn with_isolated_db<F, Fut>(body: F)
+where
+    F: FnOnce(PgPool) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let db = IsolatedDb::create().await;
+    let pool = db.pool.clone();
+    let result = AssertUnwindSafe(body(pool)).catch_unwind().await;
+    db.cleanup().await;
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn digitalocean_mid_flight_connect_fence_and_paused_claim_due() {
+    // Part 1: Mid-flight `/connect` bumps `claim_fence`; the in-flight run MUST be refused with
+    // `409 digitalocean_connection_changed`, record zero runs, and release its lease cleanly.
+    let pool = database().await;
+    let fake = FakeDigitalocean::start().await;
+    let workspace = unique_workspace("ws-do-fence");
+    let (router, _config, _dir, _pat_path) = router_with_digitalocean(&pool, &workspace, &fake);
+    let operator = sign_in(&pool, &router, &workspace, "op-fence", Role::Operator).await;
+
+    let (status, _) = post(
+        &router,
+        "/api/connectors/digitalocean/connect",
+        Some(&operator),
+        json!({ "parameters": full_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (arrived, release) = fake.pause_on("/v2/firewalls?per_page=200&page=1");
+    let run_task = tokio::spawn({
+        let router = router.clone();
+        let operator = operator.clone();
+        async move {
+            post(
+                &router,
+                "/api/connectors/digitalocean/runs",
+                Some(&operator),
+                json!({}),
+            )
+            .await
+        }
+    });
+    arrived.notified().await;
+
+    // Reconnect mid-flight to rotate `digitalocean_connections.claim_fence`.
+    let (reconn_status, reconn_body) = post(
+        &router,
+        "/api/connectors/digitalocean/connect",
+        Some(&operator),
+        json!({ "parameters": full_parameters() }),
+    )
+    .await;
+    assert_eq!(reconn_status, StatusCode::OK, "{reconn_body}");
+
+    release.notify_one();
+    let (run_status, run_body) = run_task.await.unwrap();
+    assert_eq!(run_status, StatusCode::CONFLICT, "{run_body}");
+    assert_eq!(run_body["error"], "digitalocean_connection_changed");
+
+    let runs_written: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM digitalocean_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(runs_written, 0);
+
+    // Lease was released cleanly, so a subsequent run succeeds.
+    let (retry_status, retry_body) = post(
+        &router,
+        "/api/connectors/digitalocean/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(retry_status, StatusCode::OK, "{retry_body}");
+
+    // Part 2: Restored-installation pause (`is_paused_held`) prevents `claim_due` and
+    // `run_scheduled_once` from claiming or making outbound calls, without advancing `next_due_at`.
+    // Uses an isolated disposable DB so singleton `installation_identity` never affects parallel tests.
+    with_isolated_db(|isolated_pool| async move {
+        let iso_fake = FakeDigitalocean::start().await;
+        let iso_ws = unique_workspace("ws-do-paused");
+        let (iso_router, iso_config, _iso_dir, _iso_pat) =
+            router_with_digitalocean(&isolated_pool, &iso_ws, &iso_fake);
+        let iso_op = sign_in(
+            &isolated_pool,
+            &iso_router,
+            &iso_ws,
+            "op-pause",
+            Role::Operator,
+        )
+        .await;
+
+        assert_eq!(
+            post(
+                &iso_router,
+                "/api/connectors/digitalocean/connect",
+                Some(&iso_op),
+                json!({ "parameters": full_parameters() }),
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            post(
+                &iso_router,
+                "/api/connectors/digitalocean/schedule",
+                Some(&iso_op),
+                json!({ "intervalHours": 24, "enabled": true }),
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        sqlx::query(
+            "UPDATE digitalocean_check_schedules
+             SET next_due_at = statement_timestamp() - interval '2 hours', lease_until = NULL
+             WHERE workspace_id = $1",
+        )
+        .bind(&iso_ws)
+        .execute(&isolated_pool)
+        .await
+        .unwrap();
+
+        let mut tx = isolated_pool.begin().await.unwrap();
+        installation_identity::mark_restored(&mut tx, Utc::now(), None)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let due_before: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT next_due_at FROM digitalocean_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&iso_ws)
+        .fetch_one(&isolated_pool)
+        .await
+        .unwrap();
+        let hits_before = iso_fake.hits("/v2/account");
+
+        assert!(
+            !claim_due(&isolated_pool, &iso_ws).await.unwrap(),
+            "claim_due must return None while installation collection is paused"
+        );
+        assert!(
+            !run_scheduled_once(&isolated_pool, &iso_config)
+                .await
+                .unwrap(),
+            "run_scheduled_once must skip while installation collection is paused"
+        );
+        assert_eq!(
+            iso_fake.hits("/v2/account"),
+            hits_before,
+            "paused scheduled run must make zero outbound DigitalOcean calls"
+        );
+        let due_after: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT next_due_at FROM digitalocean_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&iso_ws)
+        .fetch_one(&isolated_pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            due_before, due_after,
+            "claim_due must not advance next_due_at while paused"
+        );
+
+        // Confirming production resumes collection so `claim_due` succeeds.
+        let mut tx = isolated_pool.begin().await.unwrap();
+        installation_identity::confirm(
+            &mut tx,
+            ConfirmableInstallationMode::Production,
+            "op-pause",
+            Some(ORIGIN),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        assert!(
+            claim_due(&isolated_pool, &iso_ws).await.unwrap(),
+            "claim_due must claim due schedule after production confirmation"
+        );
+    })
+    .await;
 }

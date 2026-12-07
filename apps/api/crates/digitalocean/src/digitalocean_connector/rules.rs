@@ -602,6 +602,11 @@ pub struct LoadBalancer {
     pub redirect_http_to_https: bool,
     #[schema(required = true)]
     pub tls_cipher_policy: Option<String>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub tag: Option<String>,
+    #[serde(default)]
+    pub droplet_ids: Vec<u64>,
     pub forwarding_rules: Vec<LbForwardingRule>,
 }
 
@@ -1336,7 +1341,8 @@ impl Inputs {
             self.cspm_scan_error,
             self.cspm_scans_error,
             self.cspm_findings_error,
-            self.cspm_settings_error,
+            self.cspm_settings_error
+                .filter(|_| self.parameters.require_basic_workload_coverage == Some(true)),
         ]
         .into_iter()
         .flatten()

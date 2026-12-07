@@ -251,52 +251,72 @@ impl Config {
     }
 }
 
-/// Disconnects DigitalOcean inside an open transaction: deletes the stored sealed credential,
-/// disables any schedule and invalidates in-flight leases, marks `connector_inventory`
-/// disconnected when a connection or inventory row exists, and records `NotConfigured` health.
+/// Disconnects DigitalOcean inside an open transaction: locks `connector_inventory` before
+/// `digitalocean_connections` and `digitalocean_check_schedules`, deletes the stored sealed
+/// credential, disables any schedule and invalidates in-flight leases, marks `connector_inventory`
+/// disconnected when a connection or inventory row exists, records `NotConfigured` health, and
+/// emits [`DISCONNECTED_EVENT`] whenever a connection was deleted or an active inventory row
+/// transitioned to disconnected.
 pub async fn disconnect_from_inventory(
     connection: &mut PgConnection,
     workspace: &str,
     member_id: &str,
 ) -> Result<(), sqlx::Error> {
-    let existing_connection = store::connection(connection, workspace, true).await?;
+    // Lock `connector_inventory` before `digitalocean_connections` and
+    // `digitalocean_check_schedules` whenever a row exists so all writers share one canonical
+    // lock order. When neither a connection nor an inventory row exists, skip inserting a
+    // synthetic inventory row (only disable any schedule and record health).
     let existing_inventory =
-        connector_inventory::store::read(connection, workspace, Provider::Digitalocean).await?;
-
-    store::disconnect(connection, workspace).await?;
-
-    if let Some(conn) = existing_connection {
-        let resources = [conn.target_id];
-        let row = connector_inventory::store::lock(
-            connection,
-            workspace,
-            Provider::Digitalocean,
-            &resources,
-            member_id,
-        )
-        .await?;
-        if row.disconnected_at.is_none() {
-            connector_inventory::store::set_connected(
-                connection,
+        connector_inventory::store::read(&mut *connection, workspace, Provider::Digitalocean)
+            .await?;
+    let mut locked_row = if let Some(existing) = existing_inventory {
+        Some(
+            connector_inventory::store::lock(
+                &mut *connection,
                 workspace,
                 Provider::Digitalocean,
-                false,
+                &existing.resources,
+                member_id,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let existing_connection = store::connection(&mut *connection, workspace, true).await?;
+
+    if locked_row.is_none()
+        && let Some(conn) = &existing_connection
+    {
+        locked_row = Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::Digitalocean,
+                std::slice::from_ref(&conn.target_id),
+                member_id,
+            )
+            .await?,
+        );
+    }
+
+    let mut was_connected_inventory = false;
+    if let Some(row) = locked_row {
+        if let Some(conn) = &existing_connection {
+            connector_inventory::store::set_resources(
+                &mut *connection,
+                workspace,
+                Provider::Digitalocean,
+                std::slice::from_ref(&conn.target_id),
                 member_id,
             )
             .await?;
         }
-    } else if let Some(inv) = existing_inventory {
-        let row = connector_inventory::store::lock(
-            connection,
-            workspace,
-            Provider::Digitalocean,
-            &inv.resources,
-            member_id,
-        )
-        .await?;
-        if row.disconnected_at.is_none() {
+        was_connected_inventory = row.disconnected_at.is_none();
+        if was_connected_inventory {
             connector_inventory::store::set_connected(
-                connection,
+                &mut *connection,
                 workspace,
                 Provider::Digitalocean,
                 false,
@@ -306,8 +326,10 @@ pub async fn disconnect_from_inventory(
         }
     }
 
+    let deleted_connection = store::disconnect(&mut *connection, workspace).await?;
+
     health::record_change(
-        connection,
+        &mut *connection,
         workspace,
         Provider::Digitalocean,
         HealthChange {
@@ -316,6 +338,10 @@ pub async fn disconnect_from_inventory(
         },
     )
     .await?;
+
+    if deleted_connection || was_connected_inventory {
+        access::event(connection, workspace, member_id, DISCONNECTED_EVENT, None).await?;
+    }
     Ok(())
 }
 
@@ -543,11 +569,11 @@ pub(crate) async fn store_collected_run(
     {
         return Err(RunError::Disconnected);
     }
-    if !store::lock_claim(conn, write.claim).await? {
-        return Err(RunError::Superseded);
-    }
     if !store::connection_fence_matches(conn, write.workspace, write.connection_fence).await? {
         return Err(RunError::ConnectionChanged);
+    }
+    if !store::lock_claim(conn, write.claim).await? {
+        return Err(RunError::Superseded);
     }
 
     if let Some(mismatch) = collected.receipt.inputs.target_mismatch.as_ref() {

@@ -1500,37 +1500,51 @@ pub(super) fn cspm_recent_scan_completed(
             ));
         }
         "IN_PROGRESS" => match inputs.cspm_prior_completed_scan.as_ref() {
-            Some(super::CspmScan {
-                id: prior_id,
-                status: prior_status,
-                created_at: Some(prior_ts),
-            }) if prior_status.eq_ignore_ascii_case("COMPLETED")
-                && observed_at.signed_duration_since(*prior_ts) <= limit =>
-            {
-                observations.push(obs(
-                    "cspm-latest-scan",
-                    "CSPM scan in progress with recent completed scan",
-                    format!(
-                        "latest_scan={} is IN_PROGRESS; prior COMPLETED scan {prior_id} created_at={} is within {max_scan_age_days}d — PASS.",
-                        latest.id,
-                        prior_ts.to_rfc3339()
-                    ),
-                    "GET /v2/security/scans",
-                    observed_at,
-                ));
-            }
             Some(prior) if prior.status.eq_ignore_ascii_case("COMPLETED") => {
-                scan_failed = true;
-                observations.push(obs(
-                    "cspm-latest-scan",
-                    "CSPM scan in progress with stale prior scan",
-                    format!(
-                        "latest_scan={} is IN_PROGRESS and prior COMPLETED scan {} is older than {max_scan_age_days}d — FAIL.",
-                        latest.id, prior.id
-                    ),
-                    "GET /v2/security/scans",
-                    observed_at,
-                ));
+                match prior.created_at {
+                    Some(prior_ts) if observed_at.signed_duration_since(prior_ts) <= limit => {
+                        observations.push(obs(
+                            "cspm-latest-scan",
+                            "CSPM scan in progress with recent completed scan",
+                            format!(
+                                "latest_scan={} is IN_PROGRESS; prior COMPLETED scan {} created_at={} is within {max_scan_age_days}d — PASS.",
+                                latest.id,
+                                prior.id,
+                                prior_ts.to_rfc3339()
+                            ),
+                            "GET /v2/security/scans",
+                            observed_at,
+                        ));
+                    }
+                    Some(prior_ts) => {
+                        scan_failed = true;
+                        observations.push(obs(
+                            "cspm-latest-scan",
+                            "CSPM scan in progress with stale prior scan",
+                            format!(
+                                "latest_scan={} is IN_PROGRESS and prior COMPLETED scan {} created_at={} is older than {max_scan_age_days}d — FAIL.",
+                                latest.id,
+                                prior.id,
+                                prior_ts.to_rfc3339()
+                            ),
+                            "GET /v2/security/scans",
+                            observed_at,
+                        ));
+                    }
+                    None => {
+                        scan_undetermined = true;
+                        observations.push(obs(
+                            "cspm-latest-scan",
+                            "CSPM scan in progress with prior completed scan missing timestamp",
+                            format!(
+                                "latest_scan={} is IN_PROGRESS; prior COMPLETED scan {} has created_at=none — insufficientEvidence.",
+                                latest.id, prior.id
+                            ),
+                            "GET /v2/security/scans",
+                            observed_at,
+                        ));
+                    }
+                }
             }
             _ => {
                 scan_undetermined = true;

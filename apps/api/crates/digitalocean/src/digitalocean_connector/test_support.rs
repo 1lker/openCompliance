@@ -372,6 +372,8 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
         status: "active".to_owned(),
         redirect_http_to_https: true,
         tls_cipher_policy: Some("STRONG".to_owned()),
+        tag: Some("prod".to_owned()),
+        droplet_ids: vec![],
         forwarding_rules: vec![
             LbForwardingRule {
                 entry_protocol: "https".to_owned(),
@@ -852,6 +854,7 @@ impl FakeDigitalocean {
                     "status": "active",
                     "redirect_http_to_https": true,
                     "tls_cipher_policy": "STRONG",
+                    "tag": "prod",
                     "forwarding_rules": [{
                         "entry_protocol": "https",
                         "entry_port": 443,

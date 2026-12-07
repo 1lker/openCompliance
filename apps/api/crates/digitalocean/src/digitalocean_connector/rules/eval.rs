@@ -1277,6 +1277,22 @@ pub(super) fn droplets_have_firewall(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MemberTagMatch {
+    MatchesProd,
+    KnownNonProd,
+    Unresolved,
+}
+
+fn strip_urn_prefix<'a>(urn: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = urn.get(..prefix.len())?;
+    if head.eq_ignore_ascii_case(prefix) {
+        urn.get(prefix.len()..).map(str::trim)
+    } else {
+        None
+    }
+}
+
 /// Rule 10: `digitalocean-vpc-custom-isolation`.
 pub(super) fn vpc_custom_isolation(
     inputs: &Inputs,
@@ -1322,48 +1338,115 @@ pub(super) fn vpc_custom_isolation(
 
     let mut evaluated_members = 0_usize;
     let mut failing = 0_usize;
+    let mut unresolved_default_members = 0_usize;
     let mut saw_droplet_member = false;
     let mut saw_db_member = false;
     let mut saw_doks_member = false;
+    let mut saw_lb_member = false;
+
+    let is_prod_tag = |tag: &str| -> bool {
+        prod_tags.contains(tag.trim().to_ascii_lowercase().as_str())
+    };
+    let has_prod_tag = |tags: &[String]| -> bool { tags.iter().any(|t| is_prod_tag(t)) };
 
     // `GET /v2/vpcs/{vpc_id}/members` returns `{ name, urn, created_at }` without `tags`
     // (DO OpenAPI v2 `components.schemas.vpc_member`: https://docs.digitalocean.com/reference/api/reference/openapi.json).
-    // Resolve tags from both enriched member tags and collected Droplet/Database/DOKS lists.
-    let member_has_prod_tag = |member: &super::VpcMember| -> bool {
-        if member
-            .tags
-            .iter()
-            .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
-        {
-            return true;
+    // Resolve tags case-insensitively from enriched member tags and collected Droplet, Database,
+    // DOKS, and Load Balancer (`tag` / `droplet_ids`) lists; return `Unresolved` when a member
+    // cannot be classified against `productionTags`.
+    let classify_member = |member: &super::VpcMember| -> MemberTagMatch {
+        if has_prod_tag(&member.tags) {
+            return MemberTagMatch::MatchesProd;
         }
         let urn = member.urn.trim();
-        if let Some(id_str) = urn.strip_prefix("do:droplet:") {
-            id_str.parse::<u64>().ok().is_some_and(|id| {
-                inputs.droplets.iter().any(|d| {
-                    d.id == id
-                        && d.tags
-                            .iter()
-                            .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
-                })
-            })
-        } else if let Some(id) = urn.strip_prefix("do:dbaas:") {
-            inputs.databases.iter().any(|db| {
-                db.id.eq_ignore_ascii_case(id)
-                    && db
-                        .tags
-                        .iter()
-                        .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
-            })
-        } else if let Some(id) = urn.strip_prefix("do:kubernetes:") {
-            inputs.doks_clusters.iter().any(|c| {
-                c.id.eq_ignore_ascii_case(id)
-                    && c.tags
-                        .iter()
-                        .any(|t| prod_tags.contains(t.trim().to_ascii_lowercase().as_str()))
-            })
+        if let Some(id_str) = strip_urn_prefix(urn, "do:droplet:") {
+            if let Ok(id) = id_str.parse::<u64>()
+                && let Some(d) = inputs.droplets.iter().find(|d| d.id == id)
+            {
+                return if has_prod_tag(&d.tags) {
+                    MemberTagMatch::MatchesProd
+                } else {
+                    MemberTagMatch::KnownNonProd
+                };
+            }
+            if !member.tags.is_empty() {
+                MemberTagMatch::KnownNonProd
+            } else {
+                MemberTagMatch::Unresolved
+            }
+        } else if let Some(id) = strip_urn_prefix(urn, "do:dbaas:") {
+            if let Some(db) = inputs
+                .databases
+                .iter()
+                .find(|db| db.id.eq_ignore_ascii_case(id))
+            {
+                return if has_prod_tag(&db.tags) {
+                    MemberTagMatch::MatchesProd
+                } else {
+                    MemberTagMatch::KnownNonProd
+                };
+            }
+            if !member.tags.is_empty() {
+                MemberTagMatch::KnownNonProd
+            } else {
+                MemberTagMatch::Unresolved
+            }
+        } else if let Some(id) = strip_urn_prefix(urn, "do:kubernetes:") {
+            if let Some(c) = inputs
+                .doks_clusters
+                .iter()
+                .find(|c| c.id.eq_ignore_ascii_case(id))
+            {
+                return if has_prod_tag(&c.tags) {
+                    MemberTagMatch::MatchesProd
+                } else {
+                    MemberTagMatch::KnownNonProd
+                };
+            }
+            if !member.tags.is_empty() {
+                MemberTagMatch::KnownNonProd
+            } else {
+                MemberTagMatch::Unresolved
+            }
+        } else if let Some(id) = strip_urn_prefix(urn, "do:loadbalancer:") {
+            if let Some(lb) = inputs
+                .load_balancers
+                .iter()
+                .find(|lb| lb.id.eq_ignore_ascii_case(id))
+            {
+                if lb.tag.as_deref().is_some_and(is_prod_tag) {
+                    return MemberTagMatch::MatchesProd;
+                }
+                if !lb.droplet_ids.is_empty() {
+                    let mut all_found = true;
+                    for droplet_id in &lb.droplet_ids {
+                        if let Some(d) = inputs.droplets.iter().find(|d| d.id == *droplet_id) {
+                            if has_prod_tag(&d.tags) {
+                                return MemberTagMatch::MatchesProd;
+                            }
+                        } else {
+                            all_found = false;
+                        }
+                    }
+                    return if all_found {
+                        MemberTagMatch::KnownNonProd
+                    } else {
+                        MemberTagMatch::Unresolved
+                    };
+                }
+                if lb.tag.as_deref().is_some_and(|t| !t.trim().is_empty()) {
+                    return MemberTagMatch::KnownNonProd;
+                }
+            }
+            if !member.tags.is_empty() {
+                MemberTagMatch::KnownNonProd
+            } else {
+                MemberTagMatch::Unresolved
+            }
+        } else if !member.tags.is_empty() {
+            MemberTagMatch::KnownNonProd
         } else {
-            false
+            MemberTagMatch::Unresolved
         }
     };
 
@@ -1375,38 +1458,85 @@ pub(super) fn vpc_custom_isolation(
         }
         for member in &vpc.members {
             let urn = member.urn.trim();
-            if urn.starts_with("do:droplet:") {
+            if strip_urn_prefix(urn, "do:droplet:").is_some() {
                 saw_droplet_member = true;
-            } else if urn.starts_with("do:dbaas:") {
+            } else if strip_urn_prefix(urn, "do:dbaas:").is_some() {
                 saw_db_member = true;
-            } else if urn.starts_with("do:kubernetes:") {
+            } else if strip_urn_prefix(urn, "do:kubernetes:").is_some() {
                 saw_doks_member = true;
+            } else if let Some(lb_id) = strip_urn_prefix(urn, "do:loadbalancer:") {
+                saw_lb_member = true;
+                if inputs
+                    .load_balancers
+                    .iter()
+                    .any(|lb| lb.id.eq_ignore_ascii_case(lb_id) && !lb.droplet_ids.is_empty())
+                {
+                    saw_droplet_member = true;
+                }
             }
         }
-        let matching_members: Vec<&super::VpcMember> = vpc
-            .members
-            .iter()
-            .filter(|m| prod_tags.is_empty() || member_has_prod_tag(m))
-            .collect();
+        let mut matching_members: Vec<&super::VpcMember> = Vec::new();
+        let mut unresolved_members: Vec<&super::VpcMember> = Vec::new();
+        for member in &vpc.members {
+            if prod_tags.is_empty() {
+                matching_members.push(member);
+            } else {
+                match classify_member(member) {
+                    MemberTagMatch::MatchesProd => matching_members.push(member),
+                    MemberTagMatch::KnownNonProd => {}
+                    MemberTagMatch::Unresolved => unresolved_members.push(member),
+                }
+            }
+        }
         evaluated_members = evaluated_members.saturating_add(matching_members.len());
         let in_default = vpc.is_default && !matching_members.is_empty();
         if in_default {
             failing = failing.saturating_add(matching_members.len());
         }
+        if vpc.is_default && !unresolved_members.is_empty() {
+            unresolved_default_members =
+                unresolved_default_members.saturating_add(unresolved_members.len());
+            let sample: Vec<&str> = unresolved_members
+                .iter()
+                .take(10)
+                .map(|m| m.urn.as_str())
+                .collect();
+            let extra = unresolved_members.len().saturating_sub(sample.len());
+            let urn_summary = if extra > 0 {
+                format!("{} (+{extra} more)", sample.join(", "))
+            } else {
+                sample.join(", ")
+            };
+            observations.push(obs(
+                format!("vpc-unresolved-members-{}", vpc.id),
+                format!("Unresolved default-VPC members in {}", vpc.name),
+                format!(
+                    "id={}, region={}, unresolved_members={} [{}] — undetermined (insufficientEvidence): member URN(s) carry no resolvable tags under productionTags and cannot be certified as non-production.",
+                    vpc.id,
+                    vpc.region,
+                    unresolved_members.len(),
+                    urn_summary
+                ),
+                "GET /v2/vpcs/{vpc_id}/members",
+                observed_at,
+            ));
+        }
+        let status_note = if in_default {
+            "FAIL: in-scope workloads reside in default VPC"
+        } else if vpc.is_default && !unresolved_members.is_empty() {
+            "undetermined: default VPC holds members unresolvable under productionTags"
+        } else {
+            "PASS"
+        };
         observations.push(obs(
             format!("vpc-{}", vpc.id),
             format!("VPC {}", vpc.name),
             format!(
-                "id={}, region={}, default={}, in_scope_members={} — {}.",
+                "id={}, region={}, default={}, in_scope_members={} — {status_note}.",
                 vpc.id,
                 vpc.region,
                 vpc.is_default,
-                matching_members.len(),
-                if in_default {
-                    "FAIL: in-scope workloads reside in default VPC"
-                } else {
-                    "PASS"
-                }
+                matching_members.len()
             ),
             "GET /v2/vpcs",
             observed_at,
@@ -1441,6 +1571,14 @@ pub(super) fn vpc_custom_isolation(
                 "GET /v2/kubernetes/clusters",
                 &["kubernetes:read"][..],
             ),
+            (
+                saw_lb_member,
+                inputs.load_balancers_error,
+                "vpc-load-balancers-tags-error",
+                "Load Balancer tag enrichment error",
+                "GET /v2/load_balancers",
+                &["load_balancer:read"][..],
+            ),
         ] {
             if needed && let Some(err) = err {
                 coverage = coverage.and(observed_any, err.coverage_reason());
@@ -1451,6 +1589,8 @@ pub(super) fn vpc_custom_isolation(
 
     let evaluated = if failing > 0 {
         Outcome::Failed
+    } else if unresolved_default_members > 0 {
+        Outcome::InsufficientEvidence
     } else if evaluated_members == 0 {
         observations.push(obs(
             "vpc-no-workloads",
@@ -1464,6 +1604,15 @@ pub(super) fn vpc_custom_isolation(
     } else {
         Outcome::Passed
     };
+    let description = if unresolved_default_members > 0 {
+        format!(
+            "Evaluated {evaluated_members} in-scope VPC workload(s); {failing} in default VPC(s); {unresolved_default_members} default-VPC member(s) could not be resolved against productionTags."
+        )
+    } else {
+        format!(
+            "Evaluated {evaluated_members} in-scope VPC workload(s); {failing} in default VPC(s)."
+        )
+    };
     Evaluation {
         rule: VPC_CUSTOM_ISOLATION,
         coverage,
@@ -1471,9 +1620,7 @@ pub(super) fn vpc_custom_isolation(
         evaluated_count: evaluated_members,
         failing_count: failing,
         observations,
-        description: format!(
-            "Evaluated {evaluated_members} in-scope VPC workload(s); {failing} in default VPC(s)."
-        ),
+        description,
     }
 }
 

@@ -17,8 +17,8 @@ use utoipa::ToSchema;
 
 pub use super::store::{Run, RunCheck};
 use super::{
-    CONNECTED_EVENT, Config, DISCONNECTED_EVENT, RunError, RunWrite, SCHEDULE_CONFIGURED_EVENT,
-    Trigger, client, collect_for_stored, deadline, disconnect_from_inventory,
+    CONNECTED_EVENT, Config, RunError, RunWrite, SCHEDULE_CONFIGURED_EVENT, Trigger, client,
+    collect_for_stored, deadline, disconnect_from_inventory,
     rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError},
     store::{self, NewConnection},
     store_collected_run,
@@ -321,7 +321,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "DigitalOcean connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, lacks account:read, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, or lacks account:read", body = ApiError),
         (status = 500, description = "Connection could not be saved or sealed", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
@@ -366,20 +366,6 @@ pub async fn connect(
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
-    store::connect(
-        &mut tx,
-        &member,
-        NewConnection {
-            target_id: &identity.target_id,
-            target_name: &identity.target_name,
-            plan,
-            sealed_token: &sealed,
-            parameters: &parameters,
-        },
-    )
-    .await
-    .map_err(access::unavailable)?;
-
     let resources = vec![identity.target_id.clone()];
     let _ = connector_inventory::store::lock(
         &mut tx,
@@ -405,6 +391,20 @@ pub async fn connect(
         Provider::Digitalocean,
         true,
         &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+
+    store::connect(
+        &mut tx,
+        &member,
+        NewConnection {
+            target_id: &identity.target_id,
+            target_name: &identity.target_name,
+            plan,
+            sealed_token: &sealed,
+            parameters: &parameters,
+        },
     )
     .await
     .map_err(access::unavailable)?;
@@ -446,7 +446,7 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, token target changed, or collection is paused (collection_paused)", body = ConflictError),
+        (status = 409, description = "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed", body = ConflictError),
         (status = 500, description = "Verification state could not be saved", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
@@ -602,7 +602,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, run already in progress, connection changed during run, token target changed, or collection is paused (collection_paused)", body = ConflictError),
+        (status = 409, description = "Connector disconnected, run already in progress, connection changed during run, or token target changed", body = ConflictError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]
@@ -791,6 +791,21 @@ pub async fn disconnect(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&ext, &member.workspace_id).ok_or_else(not_found)?;
 
+    if let Some(existing) =
+        connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Digitalocean)
+            .await
+            .map_err(access::unavailable)?
+    {
+        connector_inventory::store::lock(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Digitalocean,
+            &existing.resources,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     let _stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
         .map_err(access::unavailable)?
@@ -798,16 +813,6 @@ pub async fn disconnect(
     disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(access::unavailable)?;
-
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        DISCONNECTED_EVENT,
-        None,
-    )
-    .await
-    .map_err(access::unavailable)?;
 
     let response = read_connection(&mut tx, Some(&config), &member)
         .await
