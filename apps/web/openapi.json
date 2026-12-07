@@ -48112,7 +48112,7 @@
         ],
         "properties": {
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/ErrorCode"
           },
           "message": {
             "type": "string"
@@ -56436,8 +56436,10 @@
           "clock_not_paused",
           "clock_paused",
           "closure_evidence_required",
+          "collection_paused",
           "collection_unavailable",
           "conflict",
+          "connector_connected",
           "connector_disconnected",
           "connector_export_unavailable",
           "connector_repository_not_selected",
@@ -56474,6 +56476,7 @@
           "drafting_failed",
           "drafting_not_configured",
           "drafting_timed_out",
+          "drill_mode_permanent",
           "dsr_export_too_large",
           "dsr_export_unavailable",
           "dsr_unavailable",
