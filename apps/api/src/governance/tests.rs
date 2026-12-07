@@ -2169,7 +2169,25 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     .await;
     assert_eq!(status, StatusCode::CREATED, "{chk_nc}");
     let chk_nc_id = chk_nc["nonconformity"]["id"].as_str().unwrap().to_owned();
-    let (status, _) = post(
+    let (status, chk_nc_done) = post(
+        &app,
+        &format!("/api/nonconformities/{chk_nc_id}/revisions"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-unsel-chk-done",
+            "title": "Check Source NC",
+            "description": "Linked to unselected check",
+            "correctiveAction": "Enforced required check on repository",
+            "ownerMemberId": "priya",
+            "dueOn": days_ahead(today, 90),
+            "status": "action_completed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{chk_nc_done}");
+    let (status, eff_res) = post(
         &app,
         &format!("/api/nonconformities/{chk_nc_id}/effectiveness-reviews"),
         &lena,
@@ -2185,7 +2203,7 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::CREATED, "{eff_res}");
 
     // Nonconformity from unselected management review.
     let (status, mr_nc) = post(
@@ -2308,7 +2326,7 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     assert_eq!(status, StatusCode::OK, "{op_chk_nc}");
     assert_eq!(op_chk_nc["nonconformity"]["checkSource"]["checkId"], "chk-unsel-1");
     assert_eq!(
-        op_chk_nc["nonconformity"]["effectivenessReviews"][0]["evidenceDocument"]["id"],
+        op_chk_nc["nonconformity"]["effectivenessReviews"][0]["evidenceDocument"]["documentId"],
         doc_id.to_string()
     );
     let (status, rev_chk_nc) = get(&app, &format!("/api/nonconformities/{chk_nc_id}"), &ines).await;
@@ -2319,7 +2337,10 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
 
     let (status, op_mr_nc) = get(&app, &format!("/api/nonconformities/{mr_nc_id}"), &priya).await;
     assert_eq!(status, StatusCode::OK, "{op_mr_nc}");
-    assert_eq!(op_mr_nc["nonconformity"]["managementReviewSource"]["id"], unsel_mr_id);
+    assert_eq!(
+        op_mr_nc["nonconformity"]["managementReviewSource"]["reviewId"],
+        unsel_mr_id
+    );
     let (status, rev_mr_nc) = get(&app, &format!("/api/nonconformities/{mr_nc_id}"), &ines).await;
     assert_eq!(status, StatusCode::OK, "{rev_mr_nc}");
     assert!(rev_mr_nc["nonconformity"]["managementReviewSource"].is_null());
