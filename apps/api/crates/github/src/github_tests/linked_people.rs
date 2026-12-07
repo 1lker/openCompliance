@@ -1482,8 +1482,7 @@ pub fn result(
     inputs.conflicting_logins = conflicting_set.into_iter().collect();
 
     // Sort observations so failures come first, then undecided, then passing.
-    evaluated
-        .sort_by(|a, b| (a.standing.rank(), a.kind, a.id).cmp(&(b.standing.rank(), b.kind, b.id)));
+    evaluated.sort_by_key(|a| (a.standing.rank(), a.kind, a.id));
 
     let count = |pred: fn(Standing) -> bool| {
         evaluated
