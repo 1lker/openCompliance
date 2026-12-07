@@ -254,7 +254,7 @@ test("policy row triggers disable while older policies are loading", { tag: "@ma
 
 test("stacked All policies rows describe their status, review date and metadata via aria-describedby and open on body tap", { tag: "@matrix" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
-  await fixture(page, [inReviewPolicy, draftPolicy]);
+  await fixture(page, [draftPolicy, inReviewPolicy]);
   const table = policiesTable(page);
 
   const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });

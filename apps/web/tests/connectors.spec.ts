@@ -925,10 +925,17 @@ test("loading connector cells stay decorative without unnamed status live region
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
   const googleCloudRow = table.getByRole("row").filter({ hasText: "Google Cloud" });
+  const slackRow = table.getByRole("row").filter({ hasText: "Slack" });
+  const emailDomainsRow = table.getByRole("row").filter({ hasText: "Email domains" });
   await expect(googleCloudRow).toBeVisible();
+  await expect(slackRow).toBeVisible();
+  await expect(emailDomainsRow).toBeVisible();
 
   try {
-    await expect(table.getByRole("status")).toHaveCount(0);
+    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow]) {
+      await expect(loadingRow.getByRole("status")).toHaveCount(0);
+      await expect(loadingRow.locator('[aria-busy="true"]')).toHaveCount(0);
+    }
     await expect(table.locator('[aria-busy="true"]')).toHaveCount(0);
   } finally {
     releaseOwnReads();
