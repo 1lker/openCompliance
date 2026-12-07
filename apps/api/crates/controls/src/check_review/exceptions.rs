@@ -20,18 +20,20 @@ pub mod undecidable;
 use constants::EXCEPTION_MAX_MONTHS;
 
 use super::{
-    CheckLock, EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, authorize_member,
-    database_error, evidence_revision, invalid, not_found, require_check, store as reviews,
-    store_error, text, valid_revision, workspace_evidence_revision,
+    CheckLock, EvidenceRevision, ReviewErrorBody, authorize, authorize_member, database_error,
+    database_write_error, evidence_revision, require_check, store as reviews, store_error,
+    valid_revision, workspace_evidence_revision,
 };
 use crate::{
-    AppState,
+    AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     connector_contract::exception_coverage,
-    control_register::{PAGE_SIZE, positive_id, program_risks::acceptances::RiskAcceptanceReason},
+    control_register::{PAGE_SIZE, program_risks::acceptances::RiskAcceptanceReason},
+    errors::{conflict, forbidden, invalid, invalid_code, not_found},
+    limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
+    validation::{multiline_text, positive_id},
 };
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -355,12 +357,12 @@ pub async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ExceptionQuery>, QueryRejection>,
-) -> Result<Json<ExceptionResponse>, ReviewFailure> {
+) -> Result<Json<ExceptionResponse>, AppError> {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
-    let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
+    let Query(query) = query.map_err(|_| invalid())?;
     let digest = query.evidence_revision_digest;
     if !valid_revision(&digest) {
-        return Err(invalid("invalid_request"));
+        return Err(invalid());
     }
     let exception = by_revision(&mut tx, &member, &id, &digest).await?;
     let (current, past_deciding) = if exception.is_some() {
@@ -422,7 +424,7 @@ async fn earlier_page(
     member: &Member,
     id: &str,
     before: Option<i64>,
-) -> Result<(Vec<CheckException>, Option<String>), ReviewFailure> {
+) -> Result<(Vec<CheckException>, Option<String>), AppError> {
     let reviewer = (!member.is_operator()).then_some(member.member_id.as_str());
     let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
         "{} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
@@ -480,9 +482,9 @@ pub async fn earlier(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<EarlierQuery>, QueryRejection>,
-) -> Result<Json<EarlierExceptionPage>, ReviewFailure> {
+) -> Result<Json<EarlierExceptionPage>, AppError> {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
-    let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
+    let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (mut earlier, next_before) = earlier_page(&state, &mut tx, &member, &id, before).await?;
     tx.commit().await.map_err(database_error)?;
@@ -502,7 +504,7 @@ struct ExpiryBounds {
 }
 
 impl ExpiryBounds {
-    async fn read(connection: &mut PgConnection) -> Result<Self, ReviewFailure> {
+    async fn read(connection: &mut PgConnection) -> Result<Self, AppError> {
         let (now, latest) = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>)>(
             "SELECT statement_timestamp(), statement_timestamp() + make_interval(months => $1)",
         )
@@ -514,11 +516,11 @@ impl ExpiryBounds {
     }
 
     /// Why `expires_at` is refused, if it is.
-    fn refusal(&self, expires_at: DateTime<Utc>) -> Option<&'static str> {
+    fn refusal(&self, expires_at: DateTime<Utc>) -> Option<ErrorCode> {
         if expires_at <= self.now {
-            Some("invalid_expiry")
+            Some(ErrorCode::InvalidExpiry)
         } else if expires_at > self.latest {
-            Some("expiry_beyond_maximum")
+            Some(ErrorCode::ExpiryBeyondMaximum)
         } else {
             None
         }
@@ -544,10 +546,10 @@ pub async fn propose(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ProposeException>, JsonRejection>,
-) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
+) -> Result<(StatusCode, Json<ExceptionResponse>), AppError> {
     let (mut tx, member) = authorize_member(&state, &headers).await?;
     require_check(&mut tx, &member, &id, CheckLock::None).await?;
-    let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
+    let Json(input) = payload.map_err(|_| invalid())?;
     validate(
         &member,
         &input.workspace_id,
@@ -556,12 +558,12 @@ pub async fn propose(
         &input.evidence_revision_digest,
     )?;
     if !valid_id(&input.owner_member_id) {
-        return Err(invalid("invalid_request"));
+        return Err(invalid());
     }
     let digest = input.evidence_revision_digest;
-    let reason = text(input.reason, 2000, "invalid_reason")?;
+    let reason = multiline_text(&input.reason, limits::TEXT_MAX, ErrorCode::InvalidReason)?;
     let expires_at = DateTime::<Utc>::from_timestamp_micros(input.expires_at.timestamp_micros())
-        .ok_or_else(|| invalid("invalid_expiry"))?;
+        .ok_or_else(|| invalid_code(ErrorCode::InvalidExpiry))?;
     let risk = input.risk_id.as_deref().map(positive_id).transpose()?;
     let renews = input
         .renews_exception_id
@@ -572,7 +574,7 @@ pub async fn propose(
     let mut control_available = true;
     if let Some(control) = &input.compensating_control {
         if control.control_revision < 1 {
-            return Err(invalid("invalid_request"));
+            return Err(invalid());
         }
         let control_id = positive_id(&control.control_id)?;
         control_pin = Some((control_id, control.control_revision));
@@ -613,7 +615,7 @@ pub async fn propose(
             || saved.risk_id != input.risk_id
             || saved.renews_exception_id != input.renews_exception_id
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
@@ -628,14 +630,14 @@ pub async fn propose(
     let revision = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     let renews_check = match renews {
         None if by_revision(&mut tx, &member, &id, &digest).await?.is_some() => {
-            return Err(conflict("exception_already_exists"));
+            return Err(conflict(ErrorCode::ExceptionAlreadyExists));
         }
         // A proposal pending on another run of the subject is decided first.
         None => match newest_of_subject(&mut tx, &member, &id).await? {
             Some(newest)
                 if awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await? =>
             {
-                return Err(conflict("exception_pending"));
+                return Err(conflict(ErrorCode::ExceptionPending));
             }
             _ => None,
         },
@@ -666,7 +668,7 @@ pub async fn propose(
     // The expiry is judged against the same reading of the clock the proposal is dated by.
     let bounds = ExpiryBounds::read(&mut tx).await?;
     if let Some(code) = bounds.refusal(expires_at) {
-        return Err(invalid(code));
+        return Err(invalid_code(code));
     }
     sqlx::query(
         "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
@@ -677,7 +679,7 @@ pub async fn propose(
       .bind(input.reason_code.as_str()).bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
       .bind(control_pin.map(|(control_id,_)|control_id)).bind(control_pin.map(|(_,revision)|revision))
       .bind(risk).bind(renews).bind(renews_check).bind(bounds.now)
-      .execute(&mut *tx).await.map_err(database_error)?;
+      .execute(&mut *tx).await.map_err(database_write_error)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -713,7 +715,7 @@ pub async fn decide(
     Path((id, exception_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<DecideException>, JsonRejection>,
-) -> Result<Json<ExceptionResponse>, ReviewFailure> {
+) -> Result<Json<ExceptionResponse>, AppError> {
     let (mut tx, member) = authorize_member(&state, &headers).await?;
     // An approval records the runs that arrived while it was written; take the subject before the
     // check row, as a proposal does.
@@ -721,7 +723,7 @@ pub async fn decide(
         .await
         .map_err(database_error)?;
     require_check(&mut tx, &member, &id, CheckLock::Write).await?;
-    let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
+    let Json(input) = payload.map_err(|_| invalid())?;
     validate(
         &member,
         &input.workspace_id,
@@ -739,10 +741,10 @@ pub async fn decide(
         .map_err(database_error)?
         .ok_or_else(not_found)?;
     if input.single_operator && input.decision != ExceptionDecisionKind::Approved {
-        return Err(invalid("invalid_request"));
+        return Err(invalid());
     }
     let digest = input.evidence_revision_digest;
-    let reason = text(input.reason, 2000, "invalid_reason")?;
+    let reason = multiline_text(&input.reason, limits::TEXT_MAX, ErrorCode::InvalidReason)?;
     let previous = sqlx::query_as::<_, CheckException>(&format!(
         "{EXCEPTION_SELECT} AND d.decided_by_member_id=$3 AND d.request_id=$4"
     ))
@@ -762,7 +764,7 @@ pub async fn decide(
                     && decision.single_operator == input.single_operator
             });
         if !matches {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
@@ -773,16 +775,16 @@ pub async fn decide(
         ));
     }
     if target.evidence_revision_digest != digest {
-        return Err(conflict("revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     if target.decision.is_some() {
-        return Err(conflict("exception_already_decided"));
+        return Err(conflict(ErrorCode::ExceptionAlreadyDecided));
     }
     if matches!(
         target.state,
         ExceptionState::Expired | ExceptionState::Lapsed
     ) {
-        return Err(conflict("exception_expired"));
+        return Err(conflict(ErrorCode::ExceptionExpired));
     }
     require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     // Who may decide is asked only of a decision that can still be made: an exact retry, a
@@ -792,8 +794,8 @@ pub async fn decide(
         not_independent(&mut tx, &member, &id, &target).await?,
         input.single_operator,
     ) {
-        (Some(refusal), false) => return Err(api_error(StatusCode::FORBIDDEN, refusal).into()),
-        (None, true) => return Err(invalid("invalid_request")),
+        (Some(refusal), false) => return Err(forbidden(refusal)),
+        (None, true) => return Err(invalid()),
         _ => {}
     }
     reviews::receipt(&mut tx, &member, &id, &digest)
@@ -815,9 +817,9 @@ pub async fn decide(
          WHERE workspace_id=$1 AND check_id=$2 AND id=$3 AND expires_at>statement_timestamp()"
     ).bind(&member.workspace_id).bind(&id).bind(number).bind(input.decision).bind(reason)
       .bind(&member.member_id).bind(&input.request_id).bind(member.role).bind(input.single_operator)
-      .execute(&mut *tx).await.map_err(database_error)?;
+      .execute(&mut *tx).await.map_err(database_write_error)?;
     if result.rows_affected() == 0 {
-        return Err(conflict("exception_expired"));
+        return Err(conflict(ErrorCode::ExceptionExpired));
     }
     if input.decision == ExceptionDecisionKind::Approved {
         exception_coverage::record_after_approval(&mut tx, &member.workspace_id, &id)
@@ -859,12 +861,12 @@ async fn not_independent(
     member: &Member,
     check: &str,
     exception: &CheckException,
-) -> Result<Option<&'static str>, ReviewFailure> {
+) -> Result<Option<ErrorCode>, AppError> {
     if member.member_id == exception.proposed_by_member_id {
-        return Ok(Some("approver_is_proposer"));
+        return Ok(Some(ErrorCode::ApproverIsProposer));
     }
     if member.member_id == exception.owner_member_id {
-        return Ok(Some("approver_is_exception_owner"));
+        return Ok(Some(ErrorCode::ApproverIsExceptionOwner));
     }
     let compensating = exception
         .compensating_control
@@ -882,7 +884,7 @@ async fn not_independent(
     .fetch_one(connection)
     .await
     .map_err(database_error)?;
-    Ok(owns_control.then_some("approver_owns_control"))
+    Ok(owns_control.then_some(ErrorCode::ApproverOwnsControl))
 }
 
 /// SQL: the rule a check of workspace `$1` is a result of: its connector record's rule, or the
@@ -962,15 +964,15 @@ fn validate(
     actor: &str,
     request_id: &str,
     digest: &str,
-) -> Result<(), ReviewFailure> {
+) -> Result<(), AppError> {
     if member.workspace_id != workspace {
         return Err(not_found());
     }
     if member.member_id != actor {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
+        return Err(forbidden(ErrorCode::SessionChanged));
     }
     if !valid_id(request_id) || !valid_revision(digest) {
-        return Err(invalid("invalid_request"));
+        return Err(invalid());
     }
     Ok(())
 }
@@ -1019,7 +1021,7 @@ async fn require_current(
     workspace: &str,
     id: &str,
     digest: &str,
-) -> Result<EvidenceRevision, ReviewFailure> {
+) -> Result<EvidenceRevision, AppError> {
     let revision = workspace_evidence_revision(state, tx, workspace, id).await?;
     match refusal(state, workspace, &revision, digest) {
         Some(refused) => Err(refused),
@@ -1033,12 +1035,12 @@ fn refusal(
     workspace: &str,
     revision: &EvidenceRevision,
     digest: &str,
-) -> Option<ReviewFailure> {
+) -> Option<AppError> {
     if revision.digest != digest {
-        return Some(conflict("revision_changed"));
+        return Some(conflict(ErrorCode::RevisionChanged));
     }
     if !eligible(state, workspace, revision) {
-        return Some(conflict("exception_not_eligible"));
+        return Some(conflict(ErrorCode::ExceptionNotEligible));
     }
     None
 }
@@ -1046,12 +1048,12 @@ fn refusal(
 /// Whether a failure of `require_current` refuses a decision for good: the run's evidence has
 /// moved, the check can no longer carry an exception, or the check is gone. A failure to read the
 /// evidence is not a verdict; the proposal can be decided once the evidence is readable again.
-pub(crate) fn refused(failure: &ReviewFailure) -> bool {
+pub(crate) fn refused(failure: &AppError) -> bool {
     failure.is_not_found()
-        || (failure.0 == StatusCode::CONFLICT
+        || (failure.status() == StatusCode::CONFLICT
             && matches!(
-                failure.1.error,
-                "revision_changed" | "exception_not_eligible"
+                failure.code(),
+                ErrorCode::RevisionChanged | ErrorCode::ExceptionNotEligible
             ))
 }
 
@@ -1060,7 +1062,7 @@ async fn lock_control_revision(
     member: &Member,
     id: i64,
     revision: i32,
-) -> Result<bool, ReviewFailure> {
+) -> Result<bool, AppError> {
     let available=sqlx::query_scalar::<_,bool>(
         "SELECT true FROM program_controls control
          WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
@@ -1082,7 +1084,7 @@ async fn require_renewable(
     member: &Member,
     id: &str,
     renewed: i64,
-) -> Result<String, ReviewFailure> {
+) -> Result<String, AppError> {
     sqlx::query_as::<_, CheckException>(&format!("{} AND p.id=$3", subject_exception_select()))
         .bind(&member.workspace_id)
         .bind(id)
@@ -1095,10 +1097,10 @@ async fn require_renewable(
         .await?
         .ok_or_else(not_found)?;
     if newest.id != renewed {
-        return Err(conflict("exception_already_renewed"));
+        return Err(conflict(ErrorCode::ExceptionAlreadyRenewed));
     }
     if awaits_decision(state, tx, &member.workspace_id, &newest).await? {
-        return Err(conflict("exception_pending"));
+        return Err(conflict(ErrorCode::ExceptionPending));
     }
     Ok(newest.check_id)
 }
@@ -1120,7 +1122,7 @@ async fn awaits_decision(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     workspace: &str,
     exception: &NewestException,
-) -> Result<bool, ReviewFailure> {
+) -> Result<bool, AppError> {
     if !matches!(exception.state, ExceptionState::Pending) {
         return Ok(false);
     }
@@ -1150,7 +1152,7 @@ async fn newest_of_subject(
     connection: &mut PgConnection,
     member: &Member,
     id: &str,
-) -> Result<Option<NewestException>, ReviewFailure> {
+) -> Result<Option<NewestException>, AppError> {
     let newest = sqlx::query_as::<_, (String, i64, String, ExceptionState)>(&format!(
         "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
@@ -1178,7 +1180,7 @@ async fn risk_available(
     connection: &mut PgConnection,
     member: &Member,
     risk: i64,
-) -> Result<bool, ReviewFailure> {
+) -> Result<bool, AppError> {
     let found = sqlx::query_scalar::<_, bool>(
         "SELECT true FROM program_risks WHERE workspace_id=$1 AND id=$2 FOR KEY SHARE",
     )
@@ -1214,7 +1216,7 @@ async fn by_revision(
     member: &Member,
     id: &str,
     digest: &str,
-) -> Result<Option<CheckException>, ReviewFailure> {
+) -> Result<Option<CheckException>, AppError> {
     sqlx::query_as(&format!(
         "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
     ))
@@ -1235,7 +1237,7 @@ async fn respond(
     evidence_revision_digest: String,
     eligible: bool,
     mut exception: Option<CheckException>,
-) -> Result<ExceptionResponse, ReviewFailure> {
+) -> Result<ExceptionResponse, AppError> {
     people::as_seen_by(access.role, &mut exception);
     let covered_by = coverage::covering(&mut tx, &access, &check_id).await?;
     tx.commit().await.map_err(database_error)?;
@@ -1254,15 +1256,11 @@ async fn respond(
     })
 }
 
-fn conflict(code: &'static str) -> ReviewFailure {
-    api_error(StatusCode::CONFLICT, code).into()
-}
-
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, TimeZone, Utc};
 
-    use super::ExpiryBounds;
+    use super::{ErrorCode, ExpiryBounds};
 
     #[test]
     fn an_expiry_is_judged_against_one_reading_of_the_clock() {
@@ -1270,9 +1268,12 @@ mod tests {
         let latest = Utc.with_ymd_and_hms(2027, 12, 4, 9, 0, 0).unwrap();
         let bounds = ExpiryBounds { now, latest };
         let tick = Duration::microseconds(1);
-        assert_eq!(bounds.refusal(now), Some("invalid_expiry"));
+        assert_eq!(bounds.refusal(now), Some(ErrorCode::InvalidExpiry));
         assert_eq!(bounds.refusal(now + tick), None);
         assert_eq!(bounds.refusal(latest), None);
-        assert_eq!(bounds.refusal(latest + tick), Some("expiry_beyond_maximum"));
+        assert_eq!(
+            bounds.refusal(latest + tick),
+            Some(ErrorCode::ExpiryBeyondMaximum)
+        );
     }
 }

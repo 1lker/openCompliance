@@ -20,10 +20,10 @@ pub(crate) const FORMAT_VERSION: u32 = 1;
 /// The newest format version. Version 2 adds the source's own edition, what the source says about
 /// each requirement, and the mark that tells a parent requirement from a section.
 pub(crate) const LATEST_FORMAT_VERSION: u32 = 2;
-pub const IDENTIFIER_MAX: usize = 64;
+pub const IDENTIFIER_MAX: usize = crate::limits::ID_MAX;
 pub const EDITION_MAX: usize = 32;
-pub(crate) const TITLE_MAX: usize = 160;
-const NOTE_MAX: usize = 2000;
+pub(crate) const TITLE_MAX: usize = crate::limits::TITLE_MAX;
+const NOTE_MAX: usize = crate::limits::TEXT_MAX;
 const CSV_HEADER: [&str; 3] = ["identifier", "title", "parent"];
 
 /// The JSON shape a field's value must have before its content is checked.
@@ -976,9 +976,7 @@ fn digest(file: &PackFile) -> String {
 }
 
 pub(crate) fn text(value: &str, maximum: usize) -> Option<String> {
-    let value = value.trim();
-    (!value.is_empty() && !value.contains('\0') && value.chars().count() <= maximum)
-        .then(|| value.to_owned())
+    crate::validation::text(value, maximum).ok()
 }
 
 fn slug(value: &str, maximum: usize) -> bool {

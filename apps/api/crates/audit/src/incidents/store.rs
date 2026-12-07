@@ -1,15 +1,14 @@
 //! Database queries and transactional mutations for the incidents register (IAN-98).
 
-use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder, Transaction, types::Json as DbJson};
 
 use crate::{
-    ApiFailure,
-    access::{self, Member},
-    api_error,
+    AppError, ErrorCode,
+    access::Member,
     audit_engagement::team_open,
-    control_register::{TODAY_UTC, invalid, not_found},
+    control_register::TODAY_UTC,
+    errors::{self, conflict, invalid, not_found},
     people::{PersonRef, person_json},
     route_guard::{Admits, Internal},
 };
@@ -89,11 +88,11 @@ fn redacted_for(alias: &str, reviewer: &str) -> String {
     )
 }
 
-pub async fn db_now(conn: &mut PgConnection) -> Result<DateTime<Utc>, ApiFailure> {
+pub async fn db_now(conn: &mut PgConnection) -> Result<DateTime<Utc>, AppError> {
     sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
         .fetch_one(conn)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 pub async fn record_idempotency(
@@ -103,7 +102,7 @@ pub async fn record_idempotency(
     target_id: &str,
     request_id: &str,
     digest: &[u8; 32],
-) -> Result<Idempotency, ApiFailure> {
+) -> Result<Idempotency, AppError> {
     let inserted = sqlx::query_scalar::<_, bool>(
         "INSERT INTO incident_mutation_requests
             (workspace_id, actor_member_id, request_id, operation, target_id, request_digest)
@@ -119,7 +118,7 @@ pub async fn record_idempotency(
     .bind(digest.as_slice())
     .fetch_optional(&mut *conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if inserted.is_some() {
         return Ok(Idempotency::New);
@@ -136,7 +135,7 @@ pub async fn record_idempotency(
         .bind(request_id)
         .fetch_one(conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     if existing_op == operation
         && existing_target == target_id
@@ -144,14 +143,14 @@ pub async fn record_idempotency(
     {
         Ok(Idempotency::Replay)
     } else {
-        Err(api_error(StatusCode::CONFLICT, "request_id_conflict"))
+        Err(conflict(ErrorCode::RequestIdConflict))
     }
 }
 
 pub async fn load_settings(
     conn: &mut PgConnection,
     workspace_id: &str,
-) -> Result<IncidentWorkspaceSettings, ApiFailure> {
+) -> Result<IncidentWorkspaceSettings, AppError> {
     let row = sqlx::query_as::<_, (Option<i32>, DbJson<Vec<SeverityTierSetting>>)>(
         "SELECT breach_due_soon_hours, severity_tiers
          FROM incident_workspace_settings
@@ -160,7 +159,7 @@ pub async fn load_settings(
     .bind(workspace_id)
     .fetch_optional(conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (breach_due_soon_hours, severity_tiers) = match row {
         Some((hours, DbJson(tiers))) if tiers.len() == 4 => (hours, tiers),
@@ -180,9 +179,9 @@ pub async fn save_settings(
     member: &Member,
     breach_due_soon_hours: Option<i32>,
     tiers: &[SeverityTierSetting],
-) -> Result<IncidentWorkspaceSettings, ApiFailure> {
+) -> Result<IncidentWorkspaceSettings, AppError> {
     let tiers_json = serde_json::to_value(tiers)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "incidents_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::IncidentsUnavailable))?;
     sqlx::query(
         "INSERT INTO incident_workspace_settings
             (workspace_id, breach_due_soon_hours, severity_tiers, updated_by_member_id, updated_at)
@@ -199,7 +198,7 @@ pub async fn save_settings(
     .bind(&member.member_id)
     .execute(&mut *conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     load_settings(conn, &member.workspace_id).await
 }
 
@@ -210,7 +209,7 @@ pub async fn record_incident_event(
     kind: &str,
     incident_id: i64,
     engagement_id: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events
             (workspace_id, member_id, kind, incident_id, audit_engagement_id)
@@ -223,7 +222,7 @@ pub async fn record_incident_event(
     .bind(engagement_id)
     .execute(conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -237,7 +236,7 @@ pub async fn check_readable(
     reader: Reader,
     incident_id: i64,
     record_read: bool,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let (selected, redacted) = sqlx::query_as::<_, (bool, bool)>(&format!(
         "SELECT {selected}, {redacted}
          FROM incidents i
@@ -250,7 +249,7 @@ pub async fn check_readable(
     .bind(&member.member_id)
     .fetch_optional(&mut *conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if reader == Reader::Reviewer {
@@ -273,7 +272,7 @@ pub async fn check_readable(
             .bind(&member.member_id)
             .execute(&mut *conn)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .rows_affected();
             if recorded == 0 {
                 return Err(not_found());
@@ -290,7 +289,7 @@ pub async fn next_reference(
     conn: &mut PgConnection,
     workspace_id: &str,
     is_exercise: bool,
-) -> Result<String, ApiFailure> {
+) -> Result<String, AppError> {
     let prefix = if is_exercise { "EX" } else { "INC" };
     sqlx::query(
         "SELECT pg_advisory_xact_lock(
@@ -301,7 +300,7 @@ pub async fn next_reference(
     .bind(prefix)
     .execute(&mut *conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let pattern = format!("^{prefix}-([0-9]+)$");
     let max_num = sqlx::query_scalar::<_, Option<i64>>(
@@ -313,7 +312,7 @@ pub async fn next_reference(
     .bind(&pattern)
     .fetch_one(conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .unwrap_or(0);
 
     let next = checked_add_count(max_num, 1)?;
@@ -330,13 +329,13 @@ pub async fn replace_links(
     control_ids: &[i64],
     risk_ids: &[i64],
     document_ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query("DELETE FROM incident_scope_entries WHERE workspace_id = $1 AND incident_id = $2")
         .bind(workspace_id)
         .bind(incident_id)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     if !scope_ids.is_empty() {
         let inserted = sqlx::query(
             "INSERT INTO incident_scope_entries (workspace_id, incident_id, scope_entry_id)
@@ -348,7 +347,7 @@ pub async fn replace_links(
         .bind(scope_ids)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .rows_affected();
         if inserted != scope_ids.len() as u64 {
             return Err(not_found());
@@ -360,7 +359,7 @@ pub async fn replace_links(
         .bind(incident_id)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     if !control_ids.is_empty() {
         let inserted = sqlx::query(
             "INSERT INTO incident_controls (workspace_id, incident_id, control_id)
@@ -372,7 +371,7 @@ pub async fn replace_links(
         .bind(control_ids)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .rows_affected();
         if inserted != control_ids.len() as u64 {
             return Err(not_found());
@@ -384,7 +383,7 @@ pub async fn replace_links(
         .bind(incident_id)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     if !risk_ids.is_empty() {
         let inserted = sqlx::query(
             "INSERT INTO incident_risks (workspace_id, incident_id, risk_id)
@@ -396,7 +395,7 @@ pub async fn replace_links(
         .bind(risk_ids)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .rows_affected();
         if inserted != risk_ids.len() as u64 {
             return Err(not_found());
@@ -408,7 +407,7 @@ pub async fn replace_links(
         .bind(incident_id)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     if !document_ids.is_empty() {
         let inserted = sqlx::query(
             "INSERT INTO incident_documents (workspace_id, incident_id, document_id)
@@ -420,7 +419,7 @@ pub async fn replace_links(
         .bind(document_ids)
         .execute(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
         .rows_affected();
         if inserted != document_ids.len() as u64 {
             return Err(not_found());
@@ -445,7 +444,7 @@ pub async fn append_system_timeline_entry(
     operation: &str,
     request_id: &str,
     digest: &[u8; 32],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let sys_req = format!("sys-{operation}-{request_id}");
     sqlx::query(
         "INSERT INTO incident_timeline_entries
@@ -465,7 +464,7 @@ pub async fn append_system_timeline_entry(
     .bind(digest.as_slice())
     .execute(conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -764,7 +763,7 @@ pub async fn compute_summary(
     reader: Reader,
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
-) -> Result<IncidentRegisterSummary, ApiFailure> {
+) -> Result<IncidentRegisterSummary, AppError> {
     let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
         "SELECT
             count(*) FILTER (WHERE NOT i.is_exercise) AS total_incidents,
@@ -813,7 +812,7 @@ pub async fn compute_summary(
         .build_query_as::<(i64, i64, i64, i64, i64, i64, i64, i64)>()
         .fetch_one(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     Ok(IncidentRegisterSummary {
         total_incidents: row.0,
@@ -834,7 +833,7 @@ pub async fn list_incidents(
     filters: &ListFilters<'_>,
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
-) -> Result<(Vec<IncidentSummary>, i64, Option<String>), ApiFailure> {
+) -> Result<(Vec<IncidentSummary>, i64, Option<String>), AppError> {
     let mut count_qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
         "SELECT count(*) FROM incidents i
          LEFT JOIN incident_breach_assessments b
@@ -845,7 +844,7 @@ pub async fn list_incidents(
         .build_query_scalar::<i64>()
         .fetch_one(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let owner_sql = person_json("i.workspace_id", "i.owner_member_id");
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
@@ -910,7 +909,7 @@ pub async fn list_incidents(
         .build_query_as::<IncidentListRow>()
         .fetch_all(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1108,7 +1107,7 @@ pub async fn load_timeline_page(
     incident_id: i64,
     before: Option<i64>,
     redact: bool,
-) -> Result<(Vec<IncidentTimelineEntry>, Option<String>), ApiFailure> {
+) -> Result<(Vec<IncidentTimelineEntry>, Option<String>), AppError> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
     let mut rows = sqlx::query_as::<_, TimelineRow>(&format!(
         "WITH RECURSIVE page AS (
@@ -1165,7 +1164,7 @@ pub async fn load_timeline_page(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1184,7 +1183,7 @@ pub async fn load_timeline_entry(
     incident_id: i64,
     entry_id: i64,
     redact: bool,
-) -> Result<IncidentTimelineEntry, ApiFailure> {
+) -> Result<IncidentTimelineEntry, AppError> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
     let row = sqlx::query_as::<_, TimelineRow>(&format!(
         "WITH RECURSIVE page AS (
@@ -1236,7 +1235,7 @@ pub async fn load_timeline_entry(
     .bind(entry_id)
     .fetch_optional(conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(row.into_entry(redact))
 }
@@ -1249,7 +1248,7 @@ pub async fn load_incident_detail(
     redact: bool,
     due_soon_hours: Option<i32>,
     now: DateTime<Utc>,
-) -> Result<IncidentDetail, ApiFailure> {
+) -> Result<IncidentDetail, AppError> {
     let owner_sql = person_json("i.workspace_id", "i.owner_member_id");
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let created_by_sql = person_json("i.workspace_id", "i.created_by_member_id");
@@ -1276,7 +1275,7 @@ pub async fn load_incident_detail(
     .bind(incident_id)
     .fetch_optional(&mut *conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let affected_systems = sqlx::query_as::<_, (String, String, String)>(
@@ -1291,7 +1290,7 @@ pub async fn load_incident_detail(
     .bind(incident_id)
     .fetch_all(&mut *conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|(id, kind, name)| IncidentScopeEntry { id, kind, name })
     .collect::<Vec<_>>();
@@ -1314,7 +1313,7 @@ pub async fn load_incident_detail(
     .bind(incident_id)
     .fetch_all(&mut *conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|(id, title)| IncidentControlRef { id, title })
     .collect::<Vec<_>>();
@@ -1345,7 +1344,7 @@ pub async fn load_incident_detail(
         .bind(&member.member_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         sqlx::query_as::<_, (String, String)>(
             "SELECT r.id::text,
@@ -1365,7 +1364,7 @@ pub async fn load_incident_detail(
         .bind(incident_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     }
     .into_iter()
     .map(|(id, title)| IncidentRiskRef { id, title })
@@ -1392,7 +1391,7 @@ pub async fn load_incident_detail(
         .bind(&member.member_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
             "SELECT d.id::text, d.title, d.classification
@@ -1406,7 +1405,7 @@ pub async fn load_incident_detail(
         .bind(incident_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     }
     .into_iter()
     .map(|(id, title, classification)| IncidentDocumentRef {
@@ -1439,7 +1438,7 @@ pub async fn load_incident_detail(
     .bind(incident_id)
     .fetch_all(&mut *conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(IncidentFollowUp::from)
     .collect::<Vec<_>>();
@@ -1467,7 +1466,7 @@ pub async fn load_incident_detail(
         .bind(&member.member_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         sqlx::query_as::<_, EngagementPinRow>(&format!(
             "SELECT pin.engagement_id, e.title, pin.redact_restricted_fields,
@@ -1482,7 +1481,7 @@ pub async fn load_incident_detail(
         .bind(incident_id)
         .fetch_all(&mut *conn)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     }
     .into_iter()
     .map(|row| IncidentEngagementPin {
@@ -1518,7 +1517,7 @@ pub async fn load_incident_detail(
         .bind(incident_id)
         .fetch_optional(&mut *conn)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let assessment = match row {
             Some(b) => {
@@ -1711,7 +1710,7 @@ pub async fn list_follow_ups(
     owner: Option<&str>,
     status: Option<IncidentFollowUpStatus>,
     incident_id: Option<i64>,
-) -> Result<(Vec<IncidentFollowUp>, i64, Option<String>), ApiFailure> {
+) -> Result<(Vec<IncidentFollowUp>, i64, Option<String>), AppError> {
     let status_str = status.map(IncidentFollowUpStatus::as_str);
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT count(*) FROM incident_follow_ups f
@@ -1726,7 +1725,7 @@ pub async fn list_follow_ups(
     .bind(incident_id)
     .fetch_one(&mut *conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let fu_owner_sql = person_json("f.workspace_id", "f.owner_member_id");
     let fu_completed_by_sql = person_json("f.workspace_id", "f.completed_by_member_id");
@@ -1760,7 +1759,7 @@ pub async fn list_follow_ups(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *conn)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1778,7 +1777,7 @@ pub async fn load_follow_up(
     workspace_id: &str,
     incident_id: i64,
     follow_up_id: i64,
-) -> Result<IncidentFollowUp, ApiFailure> {
+) -> Result<IncidentFollowUp, AppError> {
     let fu_owner_sql = person_json("f.workspace_id", "f.owner_member_id");
     let fu_completed_by_sql = person_json("f.workspace_id", "f.completed_by_member_id");
     let fu_created_by_sql = person_json("f.workspace_id", "f.created_by_member_id");
@@ -1802,7 +1801,7 @@ pub async fn load_follow_up(
     .bind(follow_up_id)
     .fetch_optional(conn)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(IncidentFollowUp::from(row))
 }
@@ -1825,7 +1824,7 @@ pub async fn list_activity(
     reader: Reader,
     incident_id: i64,
     before: Option<i64>,
-) -> Result<(Vec<IncidentActivityEvent>, Option<String>), ApiFailure> {
+) -> Result<(Vec<IncidentActivityEvent>, Option<String>), AppError> {
     let member_sql = person_json("a.workspace_id", "a.member_id");
     let reviewer_filter = if reader == Reader::Reviewer {
         format!(
@@ -1863,7 +1862,7 @@ pub async fn list_activity(
     } else {
         query.fetch_all(conn).await
     }
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1890,7 +1889,7 @@ pub async fn list_activity(
 /// Helper for parsing a single optional `IncidentFollowUpStatus` query parameter.
 pub fn parse_follow_up_status(
     raw: Option<&str>,
-) -> Result<Option<IncidentFollowUpStatus>, ApiFailure> {
+) -> Result<Option<IncidentFollowUpStatus>, AppError> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some("open") => Ok(Some(IncidentFollowUpStatus::Open)),

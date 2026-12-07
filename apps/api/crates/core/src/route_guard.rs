@@ -26,9 +26,8 @@ use tower_http::{
 };
 
 use crate::{
-    ApiFailure, AppState,
+    ApiFailure, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
 };
@@ -45,7 +44,11 @@ const SENT_AS_STORED: [&str; 3] = [
 pub const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
 
 pub fn wrong_role() -> ApiFailure {
-    api_error(WRONG_ROLE, "role_not_allowed")
+    wrong_role_error().into_legacy()
+}
+
+pub fn wrong_role_error() -> AppError {
+    AppError::new(WRONG_ROLE, ErrorCode::RoleNotAllowed)
 }
 
 /// What a route requires of an internal member. Every route that admits members names one;
@@ -408,10 +411,10 @@ pub fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
-fn refused_response(failure: ApiFailure) -> Response {
+fn refused_response(failure: AppError) -> Response {
     let refusal = Refusal {
-        status: failure.0,
-        error: failure.1.0.error,
+        status: failure.status(),
+        error: failure.code().as_str(),
     };
     let mut response = failure.into_response();
     response.extensions_mut().insert(refusal);
@@ -432,7 +435,7 @@ async fn enforce(
     };
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
         tracing::error!("A guarded route was served without the application state");
-        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable").into_response();
+        return AppError::internal(ErrorCode::AccessUnavailable).into_response();
     };
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
@@ -457,10 +460,7 @@ async fn enforce(
                             ?error,
                             "Could not read installation collection pause state"
                         );
-                        return refused_response(api_error(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "access_unavailable",
-                        ));
+                        return refused_response(AppError::internal(ErrorCode::AccessUnavailable));
                     }
                 }
             }
@@ -475,7 +475,7 @@ async fn enforce(
 async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
         tracing::error!("A token route was served without the application state");
-        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable").into_response();
+        return AppError::internal(ErrorCode::AccessUnavailable).into_response();
     };
     let settings = request
         .extensions()
@@ -801,8 +801,8 @@ fn compressible() -> impl Predicate + Send + Sync + 'static {
     DefaultPredicate::new().and(zip).and(pdf).and(bytes)
 }
 
-async fn api_not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+async fn api_not_found() -> AppError {
+    crate::errors::not_found()
 }
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the

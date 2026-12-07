@@ -9,15 +9,17 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, MAX_SELECTIONS, engagement_in_scope, event, not_found,
+    AuditEngagement, AuditTarget, MAX_SELECTIONS, engagement_in_scope, event,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     control_register::manual_evidence::{ManualEvidence, evidence_fields},
+    errors::{self, not_found},
     people,
+    validation::parse_positive_id,
 };
 
 #[derive(Deserialize, Eq, FromRow, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -32,10 +34,10 @@ impl ManualEvidenceSelection {
         self.ids().is_ok()
     }
 
-    fn ids(&self) -> Result<(i64, i64), ApiFailure> {
+    fn ids(&self) -> Result<(i64, i64), AppError> {
         Ok((
-            positive_id(&self.control_id)?,
-            positive_id(&self.manual_evidence_id)?,
+            parse_positive_id(&self.control_id).ok_or_else(not_found)?,
+            parse_positive_id(&self.manual_evidence_id).ok_or_else(not_found)?,
         ))
     }
 }
@@ -83,7 +85,7 @@ pub async fn read(
     State(state): State<AppState>,
     Path((id, control_id, manual_evidence_id)): Path<(String, String, String)>,
     headers: HeaderMap,
-) -> Result<Json<AuditManualEvidence>, ApiFailure> {
+) -> Result<Json<AuditManualEvidence>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selection = ManualEvidenceSelection {
@@ -98,7 +100,7 @@ pub async fn read(
         AuditTarget::ManualEvidence(&id, &selection.manual_evidence_id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut evidence]);
     Ok(Json(AuditManualEvidence {
         access: member,
@@ -109,7 +111,7 @@ pub async fn read(
 pub(super) async fn selections(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<ManualEvidenceSelection>, ApiFailure> {
+) -> Result<Vec<ManualEvidenceSelection>, AppError> {
     sqlx::query_as(
         "SELECT control_id::text AS control_id, manual_evidence_id::text AS manual_evidence_id
          FROM audit_engagement_manual_evidence
@@ -122,14 +124,14 @@ pub(super) async fn selections(
     .bind((MAX_SELECTIONS + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// The engagement's pinned manual evidence in the order `selections` lists it, each by title.
 pub(super) async fn pinned(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<PinnedManualEvidence>, ApiFailure> {
+) -> Result<Vec<PinnedManualEvidence>, AppError> {
     sqlx::query_as(
         "SELECT s.control_id::text AS control_id, s.manual_evidence_id::text AS manual_evidence_id,
                 e.title, COALESCE(revision.definition->>'title', control.title) AS control_title,
@@ -150,14 +152,14 @@ pub(super) async fn pinned(
     .bind((MAX_SELECTIONS + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &ManualEvidenceSelection,
-) -> Result<ManualEvidence, ApiFailure> {
+) -> Result<ManualEvidence, AppError> {
     let (control, id) = selection.ids()?;
     sqlx::query_as(&format!(
         "SELECT {}
@@ -176,7 +178,7 @@ pub(super) async fn selected(
     .bind(engagement.window().until)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -186,8 +188,11 @@ pub(super) async fn governing(
     workspace_id: &str,
     control_id: &str,
     manual_evidence_id: &str,
-) -> Result<Option<Governing>, ApiFailure> {
-    let (Ok(control), Ok(id)) = (positive_id(control_id), positive_id(manual_evidence_id)) else {
+) -> Result<Option<Governing>, AppError> {
+    let (Some(control), Some(id)) = (
+        parse_positive_id(control_id),
+        parse_positive_id(manual_evidence_id),
+    ) else {
         return Ok(None);
     };
     Ok(sqlx::query_scalar::<_, NaiveDate>(
@@ -198,7 +203,7 @@ pub(super) async fn governing(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .map(|date| Governing {
         date,
         kind: GoverningDateKind::EvidenceDated,
@@ -209,7 +214,7 @@ pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &ManualEvidenceSelection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (control, id) = selection.ids()?;
     let evidence_on: NaiveDate = sqlx::query_scalar(
         "SELECT evidence_on FROM control_manual_evidence
@@ -220,7 +225,7 @@ pub(super) async fn attach(
     .bind(id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let governing = Governing {
         date: evidence_on,
@@ -239,14 +244,6 @@ pub(super) async fn attach(
     .bind(id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
-}
-
-fn positive_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id: &i64| *id > 0 && id.to_string() == value)
-        .ok_or_else(not_found)
 }

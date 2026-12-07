@@ -1,15 +1,13 @@
 //! Framework packs: versioned requirement lists a workspace activates and maps controls to.
 
-use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiFailure,
-    access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found},
+    AppError, ErrorCode,
+    access::Member,
+    errors::{conflict, database_unavailable, forbidden, invalid, not_found},
     valid_id,
 };
 
@@ -48,12 +46,12 @@ pub(crate) struct WriteBinding {
 }
 
 impl WriteBinding {
-    pub(crate) fn authorize(&self, member: &Member) -> Result<(), ApiFailure> {
+    pub(crate) fn authorize(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) {
             return Err(invalid());
@@ -82,7 +80,7 @@ async fn recorded_pack(
     member: &Member,
     path: &PackPath,
     lock: bool,
-) -> Result<Option<PackRow>, ApiFailure> {
+) -> Result<Option<PackRow>, AppError> {
     let lock = if lock { "FOR UPDATE OF p" } else { "" };
     sqlx::query_as(&format!(
         "SELECT p.id, COALESCE(latest.active, false) AS active
@@ -101,7 +99,7 @@ async fn recorded_pack(
     .bind(&path.edition)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 /// The pack must be recorded and currently active.
@@ -110,15 +108,15 @@ async fn active_pack(
     member: &Member,
     path: &PackPath,
     lock: bool,
-) -> Result<PackRow, ApiFailure> {
+) -> Result<PackRow, AppError> {
     let pack = recorded_pack(connection, member, path, lock).await?;
     match pack {
         Some(pack) if pack.active => Ok(pack),
-        Some(_) => Err(api_error(StatusCode::CONFLICT, "pack_inactive")),
+        Some(_) => Err(conflict(ErrorCode::PackInactive)),
         None if path.origin == Origin::Shipped
             && catalogue::find(&path.framework, &path.edition).is_some() =>
         {
-            Err(api_error(StatusCode::CONFLICT, "pack_inactive"))
+            Err(conflict(ErrorCode::PackInactive))
         }
         None => Err(not_found()),
     }

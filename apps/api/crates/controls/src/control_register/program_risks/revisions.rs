@@ -15,10 +15,10 @@ use super::{
     SCOPE_JOIN, require_active_scope, settle_exceptions,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
+    errors,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -88,7 +88,7 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ProgramRiskRevisionPage>, ApiFailure> {
+) -> Result<Json<ProgramRiskRevisionPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -116,7 +116,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions.last().map(|risk| risk.revision.to_string())
@@ -124,7 +124,7 @@ pub async fn list(
         None
     };
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
         access: member,
         revisions,
@@ -151,7 +151,7 @@ pub async fn append(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReviseProgramRisk>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(request) = payload.map_err(|_| invalid())?;
@@ -170,7 +170,7 @@ pub async fn append(
                 match require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids)
                     .await
                 {
-                    Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
+                    Err(error) if !error.is_not_found() => return Err(error),
                     result => result,
                 };
             require_risk(&mut tx, &member, id, true).await?;
@@ -180,17 +180,17 @@ pub async fn append(
     };
     let (status, mut risk) = if let Some(saved) = saved {
         if saved.revision - 1 != expected_revision || !saved.matches(&input, &scope_ids) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
     } else {
         let current = current_revision(&mut tx, &member, id).await?;
         if current != expected_revision {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
         let revision = current
             .checked_add(1)
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+            .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
         eligibility?;
         sqlx::query(
             "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
@@ -212,7 +212,7 @@ pub async fn append(
         .bind(&input.request_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         sqlx::query(
             "INSERT INTO program_risk_revision_scope_entries (workspace_id,risk_id,revision,scope_entry_id)
              SELECT $1,$2,$3,entry_id FROM unnest($4::bigint[]) entry_id",
@@ -223,10 +223,10 @@ pub async fn append(
         .bind(&scope_ids)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         let saved = by_request(&mut tx, &member, id, &input.request_id)
             .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
         (StatusCode::CREATED, saved)
     };
     settle_exceptions(
@@ -236,7 +236,7 @@ pub async fn append(
         std::slice::from_mut(&mut risk),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProgramRiskResponse {
@@ -250,7 +250,7 @@ pub(super) async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     sqlx::query_scalar(
         "SELECT COALESCE(max(revision),1) FROM program_risk_revisions WHERE workspace_id=$1 AND risk_id=$2",
     )
@@ -258,7 +258,7 @@ pub(super) async fn current_revision(
     .bind(id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) async fn require_risk(
@@ -266,7 +266,7 @@ pub(super) async fn require_risk(
     member: &Member,
     id: i64,
     lock: bool,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let lock = if lock { "FOR UPDATE" } else { "" };
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT true FROM program_risks WHERE workspace_id=$1 AND id=$2 {lock}"
@@ -275,7 +275,7 @@ pub(super) async fn require_risk(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
 }
@@ -285,7 +285,7 @@ async fn by_request(
     member: &Member,
     id: i64,
     request_id: &str,
-) -> Result<Option<ProgramRisk>, ApiFailure> {
+) -> Result<Option<ProgramRisk>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN program_risk_revisions snapshot ON (snapshot.workspace_id,snapshot.risk_id)=(risk.workspace_id,risk.id)
@@ -298,5 +298,5 @@ async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

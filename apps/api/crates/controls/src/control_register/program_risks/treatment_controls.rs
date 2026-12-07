@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 
 use super::revisions::{current_revision, require_risk};
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
+    errors,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -47,12 +47,12 @@ pub struct LinkTreatmentControl {
 }
 
 impl LinkTreatmentControl {
-    fn validate(&self, member: &Member) -> Result<i64, ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<i64, AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if self.expected_risk_revision < 1 || self.control_revision < 1 {
             return Err(invalid());
@@ -126,7 +126,7 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<TreatmentControlPage>, ApiFailure> {
+) -> Result<Json<TreatmentControlPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -143,14 +143,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if links.len() > PAGE_SIZE {
         links.truncate(PAGE_SIZE);
         links.last().map(|link| link.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TreatmentControlPage {
         access: member,
         links,
@@ -177,7 +177,7 @@ pub async fn attach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<LinkTreatmentControl>, JsonRejection>,
-) -> Result<(StatusCode, Json<TreatmentControlResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<TreatmentControlResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -196,7 +196,7 @@ pub async fn attach(
     .bind(input.control_revision)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     require_risk(&mut tx, &member, id, true).await?;
     let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
@@ -212,13 +212,13 @@ pub async fn attach(
     .bind(input.control_revision)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
         if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
         let link = sqlx::query_as(&format!(
             "WITH added AS (
@@ -234,10 +234,10 @@ pub async fn attach(
         .bind(&member.member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         (StatusCode::CREATED, link)
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(TreatmentControlResponse {
@@ -270,7 +270,7 @@ pub async fn unlink(
     Path((id, link_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<UnlinkTreatmentControl>, JsonRejection>,
-) -> Result<Json<TreatmentControlResponse>, ApiFailure> {
+) -> Result<Json<TreatmentControlResponse>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let link_id = positive_id(&link_id)?;
@@ -279,7 +279,7 @@ pub async fn unlink(
         return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(&input.request_id) {
         return Err(invalid());
@@ -294,12 +294,12 @@ pub async fn unlink(
     .bind(link_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     match (ended_by, ended_request) {
         (Some(by), Some(request)) => {
             if by != member.member_id || request != input.request_id {
-                return Err(api_error(StatusCode::CONFLICT, "link_already_ended"));
+                return Err(errors::conflict(ErrorCode::LinkAlreadyEnded));
             }
         }
         _ => {
@@ -312,9 +312,9 @@ pub async fn unlink(
             .bind(&input.request_id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if reused {
-                return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+                return Err(errors::conflict(ErrorCode::RequestIdReused));
             }
             sqlx::query(
                 "UPDATE risk_treatment_controls
@@ -333,9 +333,9 @@ pub async fn unlink(
                     .as_database_error()
                     .is_some_and(|db| db.is_unique_violation())
                 {
-                    api_error(StatusCode::CONFLICT, "request_id_reused")
+                    errors::conflict(ErrorCode::RequestIdReused)
                 } else {
-                    access::unavailable(error)
+                    errors::database_input(error)
                 }
             })?;
         }
@@ -349,8 +349,8 @@ pub async fn unlink(
     .bind(link_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TreatmentControlResponse {
         access: member,
         link,
