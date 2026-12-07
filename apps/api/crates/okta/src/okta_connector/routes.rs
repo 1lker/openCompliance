@@ -131,6 +131,7 @@ pub struct Run {
     trigger: Trigger,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
+    #[schema(value_type = rules::OktaOutcomeSchema)]
     outcome: Outcome,
     /// Why no token was issued; null when the run signed in.
     #[schema(required = true)]
@@ -563,3 +564,6 @@ pub async fn decide(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
+
+#[cfg(test)]
+mod serialisation_tests;
