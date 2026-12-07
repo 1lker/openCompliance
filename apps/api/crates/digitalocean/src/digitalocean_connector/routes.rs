@@ -321,7 +321,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "DigitalOcean connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, or lacks account:read", body = ApiError),
+        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, lacks account:read, or collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Connection could not be saved or sealed", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
@@ -446,7 +446,7 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed", body = ConflictError),
+        (status = 409, description = "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, token target changed, or collection is paused (collection_paused)", body = ConflictError),
         (status = 500, description = "Verification state could not be saved", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
@@ -602,7 +602,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, run already in progress, connection changed during run, or token target changed", body = ConflictError),
+        (status = 409, description = "Connector disconnected, run already in progress, connection changed during run, token target changed, or collection is paused (collection_paused)", body = ConflictError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]

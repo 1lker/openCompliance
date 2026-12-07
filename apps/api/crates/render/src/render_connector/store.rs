@@ -244,12 +244,17 @@ const TAKE_LEASE: &str = "claim_fence = render_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
 /// Claims a due scheduled run for `workspace`, advancing `next_due_at` by one interval only while
-/// an active connection exists and the connector is not marked disconnected in inventory.
+/// an active connection exists, installation collection is not paused, and the connector is not
+/// marked disconnected in inventory.
 pub(crate) async fn claim_due(
     pool: &PgPool,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE render_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -272,12 +277,14 @@ pub(crate) async fn claim_due(
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .bind(Provider::Render.as_str())
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
-    }))
+    });
+    tx.commit().await?;
+    Ok(claim)
 }
 
 /// Takes a manual-run lease in the caller's transaction; returns `None` while another run holds it.

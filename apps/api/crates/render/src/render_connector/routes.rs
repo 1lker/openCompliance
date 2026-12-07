@@ -302,7 +302,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the API key or required scope", body = ApiError),
+        (status = 409, description = "Render refused the API key or required scope, or collection is paused (collection_paused)", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not save Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -551,7 +551,7 @@ async fn record_verify_failure(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Render connection for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the stored API key, required scope, or connector was disconnected", body = ApiError),
+        (status = 409, description = "Render refused the stored API key, required scope, connector was disconnected, or collection is paused (collection_paused)", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not verify Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -772,7 +772,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Render connection for this workspace", body = ApiError),
-        (status = 409, description = "A run is already in progress, connector is disconnected, or connection changed during collection", body = ApiError),
+        (status = 409, description = "A run is already in progress, connector is disconnected, connection changed during collection, or collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]

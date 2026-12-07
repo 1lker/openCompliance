@@ -1980,15 +1980,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/heroku/connect",
-            route_guard::post(Members(ADMINISTER), heroku_connector::routes::connect),
+            route_guard::post_collecting(Members(ADMINISTER), heroku_connector::routes::connect),
         )
         .route(
             "/connectors/heroku/verify",
-            route_guard::post(Members(ADMINISTER), heroku_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), heroku_connector::routes::verify),
         )
         .route(
             "/connectors/heroku/runs",
-            route_guard::post(Members(ADMINISTER), heroku_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), heroku_connector::routes::run_now),
         )
         .route(
             "/connectors/heroku/schedule",
@@ -2007,15 +2007,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/render/connect",
-            route_guard::post(Members(ADMINISTER), render_connector::routes::connect),
+            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::connect),
         )
         .route(
             "/connectors/render/verify",
-            route_guard::post(Members(ADMINISTER), render_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::verify),
         )
         .route(
             "/connectors/render/runs",
-            route_guard::post(Members(ADMINISTER), render_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::run_now),
         )
         .route(
             "/connectors/render/schedule",
@@ -2034,15 +2034,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/digitalocean/connect",
-            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::connect),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                digitalocean_connector::routes::connect,
+            ),
         )
         .route(
             "/connectors/digitalocean/verify",
-            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::verify),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                digitalocean_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/digitalocean/runs",
-            route_guard::post(Members(ADMINISTER), digitalocean_connector::routes::run_now),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                digitalocean_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/digitalocean/schedule",
@@ -2064,18 +2073,21 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/mongodb-atlas/connect",
-            route_guard::post(
+            route_guard::post_collecting(
                 Members(ADMINISTER),
                 mongodb_atlas_connector::routes::connect,
             ),
         )
         .route(
             "/connectors/mongodb-atlas/verify",
-            route_guard::post(Members(ADMINISTER), mongodb_atlas_connector::routes::verify),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                mongodb_atlas_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/mongodb-atlas/runs",
-            route_guard::post(
+            route_guard::post_collecting(
                 Members(ADMINISTER),
                 mongodb_atlas_connector::routes::run_now,
             ),

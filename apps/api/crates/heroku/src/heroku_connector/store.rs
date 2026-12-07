@@ -401,13 +401,17 @@ pub(crate) async fn disable_schedule(
 const TAKE_LEASE: &str = "claim_fence = heroku_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims a due scheduled run when enabled, connected, not disconnected in inventory, and no
-/// lease is active. Never advances `next_due_at` while disconnected.
+/// Claims a due scheduled run when enabled, connected, not disconnected in inventory, collection is
+/// not paused, and no lease is active. Never advances `next_due_at` while disconnected or paused.
 pub(crate) async fn claim_due(
     pool: &PgPool,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claimed = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE heroku_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -429,9 +433,10 @@ pub(crate) async fn claim_due(
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .fetch_optional(pool)
-    .await?
-    .map(|fence| Claim {
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(claimed.map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
     }))

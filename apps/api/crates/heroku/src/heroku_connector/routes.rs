@@ -236,7 +236,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Heroku connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "Heroku refused the token or token file is unreadable", body = ApiError),
+        (status = 409, description = "Heroku refused the token, token file is unreadable, or collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Heroku connection could not be sealed or saved", body = ApiError),
         (status = 502, description = "Heroku API unavailable", body = ApiError)
     )
@@ -368,7 +368,7 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Heroku connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected, or Heroku refused the token or required scope", body = ApiError),
+        (status = 409, description = "Connector disconnected, Heroku refused the token or required scope, or collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Heroku verification could not be recorded", body = ApiError),
         (status = 502, description = "Heroku API unavailable", body = ApiError)
     )
@@ -525,7 +525,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Heroku connection in this workspace", body = ApiError),
-        (status = 409, description = "Connector disconnected or another run is already in progress", body = ApiError),
+        (status = 409, description = "Connector disconnected, another run is already in progress, or collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]

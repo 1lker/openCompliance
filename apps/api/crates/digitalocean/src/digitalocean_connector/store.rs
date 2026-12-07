@@ -265,13 +265,17 @@ pub(crate) async fn save_schedule(
 const TAKE_LEASE: &str = "claim_fence = digitalocean_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims a due scheduled run when enabled, unleased, connected, and not disconnected in
-/// `connector_inventory`, advancing `next_due_at` by one interval.
+/// Claims a due scheduled run when enabled, unleased, connected, not disconnected in
+/// `connector_inventory`, and collection is not paused, advancing `next_due_at` by one interval.
 pub(crate) async fn claim_due(
     pool: &PgPool,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE digitalocean_check_schedules
          SET {TAKE_LEASE},
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -293,12 +297,14 @@ pub(crate) async fn claim_due(
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
-    }))
+    });
+    tx.commit().await?;
+    Ok(claim)
 }
 
 /// Takes a fenced lease for an operator-triggered run now, returning `None` if a run holds it.
