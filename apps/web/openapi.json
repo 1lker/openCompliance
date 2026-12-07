@@ -22888,6 +22888,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -22902,7 +22921,7 @@
             }
           },
           "400": {
-            "description": "Invalid audit ID or revision cursor",
+            "description": "Invalid audit ID, revision cursor or scope parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -23704,6 +23723,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23718,7 +23756,7 @@
             }
           },
           "400": {
-            "description": "Invalid review ID or revision cursor",
+            "description": "Invalid review ID, revision cursor or scope parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -25947,6 +25985,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25961,7 +26018,7 @@
             }
           },
           "400": {
-            "description": "Invalid nonconformity ID or cursor",
+            "description": "Invalid nonconformity ID, cursor or scope parameter",
             "content": {
               "application/json": {
                 "schema": {

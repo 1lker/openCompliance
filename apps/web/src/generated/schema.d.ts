@@ -35421,6 +35421,10 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding revision page */
                 before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
             };
             header?: never;
             path: {
@@ -35440,7 +35444,7 @@ export interface operations {
                     "application/json": components["schemas"]["InternalAuditRevisionPage"];
                 };
             };
-            /** @description Invalid audit ID or revision cursor */
+            /** @description Invalid audit ID, revision cursor or scope parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36059,6 +36063,10 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding revision page */
                 before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
             };
             header?: never;
             path: {
@@ -36078,7 +36086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManagementReviewRevisionPage"];
                 };
             };
-            /** @description Invalid review ID or revision cursor */
+            /** @description Invalid review ID, revision cursor or scope parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -37716,6 +37724,10 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding revision page */
                 before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
             };
             header?: never;
             path: {
@@ -37735,7 +37747,7 @@ export interface operations {
                     "application/json": components["schemas"]["NonconformityRevisionPage"];
                 };
             };
-            /** @description Invalid nonconformity ID or cursor */
+            /** @description Invalid nonconformity ID, cursor or scope parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
