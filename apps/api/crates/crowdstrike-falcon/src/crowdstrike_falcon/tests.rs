@@ -2671,7 +2671,13 @@ async fn full_page_without_cursor_or_total_fails_closed_as_pagination_gap() {
     let full_no_total_p1 = FakeFalcon::start().await;
     full_no_total_p1.set(
         HOSTS_FIRST_PAGE,
-        vec![Page::ok(hosts_page(full_page, None, None, None, Vec::new()))],
+        vec![Page::ok(hosts_page(
+            full_page,
+            None,
+            None,
+            None,
+            Vec::new(),
+        ))],
     );
     let collected = run_fixture(&full_no_total_p1, Some(one_roster), &settings).await;
     assert_eq!(
