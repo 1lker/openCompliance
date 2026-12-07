@@ -2535,7 +2535,10 @@ async fn missing_or_null_meta_and_pagination_fail_closed_as_pagination_gap() {
     // fails closed as PaginationGap (never falsely Failed on empty resources or falsely Passed on
     // matching resources).
     for (label, body) in [
-        ("meta_absent_empty", json!({ "resources": [], "errors": [] })),
+        (
+            "meta_absent_empty",
+            json!({ "resources": [], "errors": [] }),
+        ),
         (
             "meta_absent_nonempty",
             json!({ "resources": [h1()], "errors": [] }),
