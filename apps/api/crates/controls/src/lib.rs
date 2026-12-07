@@ -38,3 +38,6 @@ use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_okta::okta_connector;
 use open_compliance_render::render_connector;
 use open_compliance_slack::slack_connector;
+
+#[cfg(test)]
+mod identity_evidence_tests;
