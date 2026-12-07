@@ -289,7 +289,9 @@ impl DigitaloceanClient {
     fn build_url(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         {
-            let mut path = url.path_segments_mut().map_err(|_| SourceError::Unavailable)?;
+            let mut path = url
+                .path_segments_mut()
+                .map_err(|_| SourceError::Unavailable)?;
             path.clear();
             for segment in segments {
                 path.push(segment);

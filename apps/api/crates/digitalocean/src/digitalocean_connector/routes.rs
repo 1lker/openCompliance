@@ -450,9 +450,14 @@ pub async fn verify(
                         reason: Some(other.coverage_reason()),
                     },
                 };
-                health::record(&mut tx, &member.workspace_id, Provider::Digitalocean, change)
-                    .await
-                    .map_err(access::unavailable)?;
+                health::record(
+                    &mut tx,
+                    &member.workspace_id,
+                    Provider::Digitalocean,
+                    change,
+                )
+                .await
+                .map_err(access::unavailable)?;
             }
             tx.commit().await.map_err(access::unavailable)?;
             return Err(map_verify_error(error));
