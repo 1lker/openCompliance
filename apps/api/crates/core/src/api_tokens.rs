@@ -208,13 +208,13 @@ pub struct Minted {
 }
 
 /// Draws a new token value from the system's random source.
-pub fn mint() -> Result<Minted, ApiFailure> {
+pub fn mint() -> Result<Minted, AppError> {
     let draw = || -> Result<(String, String), getrandom::Error> {
         Ok((random_hex::<PUBLIC_BYTES>()?, random_hex::<SECRET_BYTES>()?))
     };
     let (public_id, secret) = draw().map_err(|_| {
         tracing::error!("Could not draw an API token value");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "token_unavailable")
+        AppError::internal(ErrorCode::TokenUnavailable)
     })?;
     Ok(Minted {
         value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
@@ -786,7 +786,9 @@ mod tests {
         let Ok(Minted { value, .. }) = mint() else {
             panic!("no token value was drawn")
         };
-        assert!(presented(&HeaderMap::new()).is_err_and(|r| r.error == "api_token_required"));
+        assert!(
+            presented(&HeaderMap::new()).is_err_and(|r| r.code == ErrorCode::ApiTokenRequired)
+        );
         assert!(presented(&bearer(&format!("bearer {value}"))).is_ok());
         for malformed in [
             value.clone(),
@@ -797,7 +799,8 @@ mod tests {
             format!("Bearer {}", value.replacen(VALUE_PREFIX, "", 1)),
         ] {
             assert!(
-                presented(&bearer(&malformed)).is_err_and(|r| r.error == "api_token_invalid"),
+                presented(&bearer(&malformed))
+                    .is_err_and(|r| r.code == ErrorCode::ApiTokenInvalid),
                 "{malformed:?} was read"
             );
         }

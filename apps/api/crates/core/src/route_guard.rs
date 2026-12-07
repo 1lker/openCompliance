@@ -723,8 +723,8 @@ fn compressible() -> impl Predicate + Send + Sync + 'static {
     DefaultPredicate::new().and(zip).and(pdf).and(bytes)
 }
 
-async fn api_not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+async fn api_not_found() -> AppError {
+    crate::errors::not_found()
 }
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the
