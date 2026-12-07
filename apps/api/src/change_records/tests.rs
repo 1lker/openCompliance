@@ -3444,8 +3444,7 @@ async fn put_settings_rejects_overflowing_emergency_window_and_preserves_saved_s
     .await;
     assert_eq!(after_set.status, StatusCode::OK, "{}", after_set.text);
     assert_eq!(
-        after_set.body["settings"]["emergencyApprovalWindowHours"],
-        24,
+        after_set.body["settings"]["emergencyApprovalWindowHours"], 24,
         "rejected i32::MAX must leave previously saved setting unchanged: {}",
         after_set.text
     );
