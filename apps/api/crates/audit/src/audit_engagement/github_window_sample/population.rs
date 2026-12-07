@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    ApiFailure, access,
+    AppError, errors,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
@@ -58,7 +58,7 @@ pub(super) async fn validate(
     window: Range<DateTime<Utc>>,
     check_ids: &[String],
     count: i64,
-) -> Result<Vec<PopulationCapture>, ApiFailure> {
+) -> Result<Vec<PopulationCapture>, AppError> {
     if check_ids.len() > MAX_POPULATION
         || count != check_ids.len() as i64
         || window.start >= window.end
@@ -73,7 +73,7 @@ pub(super) async fn validate(
     .bind(check_ids)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if rows.len() != check_ids.len() {
         return Err(invalid_population());
     }

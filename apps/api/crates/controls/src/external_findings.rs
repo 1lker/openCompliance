@@ -12,15 +12,18 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
-    control_register::positive_id,
+    errors::{
+        conflict, database_input, database_unavailable, forbidden, invalid, invalid_code, not_found,
+    },
     evidence_documents::{self, settings::DocumentLimits},
     evidence_store::validate_digest,
+    limits::{TEXT_MAX, TITLE_MAX},
     page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
+    validation::{positive_id, text},
 };
 
 pub mod report_files;
@@ -51,15 +54,15 @@ struct FindingRequestBinding {
 }
 
 impl FindingRequestBinding {
-    fn authorize(&self, member: &Member) -> Result<(), ApiFailure> {
+    fn authorize(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) {
-            return Err(invalid_request());
+            return Err(invalid());
         }
         Ok(())
     }
@@ -111,7 +114,7 @@ enum ReportDocument {
 }
 
 impl RecordReport {
-    fn document(&self) -> Result<ReportDocument, ApiFailure> {
+    fn document(&self) -> Result<ReportDocument, AppError> {
         match (
             &self.document_reference,
             &self.document_digest,
@@ -133,7 +136,7 @@ impl RecordReport {
                     digest: digest.clone(),
                 })
             }
-            _ => Err(invalid_request()),
+            _ => Err(invalid()),
         }
     }
 }
@@ -290,7 +293,7 @@ pub async fn list(
     State(state): State<AppState>,
     page: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
-) -> Result<Json<FindingPage>, ApiFailure> {
+) -> Result<Json<FindingPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(page)?;
     let query = format!(
@@ -305,7 +308,7 @@ pub async fn list(
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
     let next_after = if findings.len() > PAGE_SIZE {
         findings.truncate(PAGE_SIZE);
         findings.last().map(|finding| finding.id.clone())
@@ -313,7 +316,7 @@ pub async fn list(
         None
     };
     event(&mut tx, &member, "external_finding_read", None).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, &mut findings);
     Ok(Json(FindingPage {
         findings,
@@ -338,14 +341,14 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateFinding>, JsonRejection>,
-) -> Result<(StatusCode, Json<Finding>), ApiFailure> {
+) -> Result<(StatusCode, Json<Finding>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid_request())?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
-    input.title = required_text(input.title, 160)?;
-    input.scope = required_text(input.scope, 2000)?;
+    input.title = text(&input.title, TITLE_MAX)?;
+    input.scope = text(&input.scope, TEXT_MAX)?;
     if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
-        return Err(invalid_request());
+        return Err(invalid());
     }
     let finding = sqlx::query_as::<_, Finding>(&format!(
         "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
@@ -356,7 +359,7 @@ pub async fn create(
     .bind(&input.binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if let Some(finding) = finding {
         return retry_finding(tx, finding, &input).await;
     }
@@ -385,7 +388,7 @@ pub async fn create(
     .bind(&input.remediation_owner_member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     let Some(finding) = finding else {
         let committed = sqlx::query_as::<_, Finding>(&format!(
             "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
@@ -396,7 +399,7 @@ pub async fn create(
         .bind(&input.binding.request_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         return retry_finding(tx, committed, &input).await;
     };
     sqlx::query(
@@ -408,7 +411,7 @@ pub async fn create(
     .bind(&finding.tester_member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     event(
         &mut tx,
         &member,
@@ -416,7 +419,7 @@ pub async fn create(
         Some(&finding.id),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((StatusCode::CREATED, Json(finding)))
 }
 
@@ -424,11 +427,11 @@ async fn retry_finding(
     tx: Transaction<'static, Postgres>,
     finding: Finding,
     input: &CreateFinding,
-) -> Result<(StatusCode, Json<Finding>), ApiFailure> {
+) -> Result<(StatusCode, Json<Finding>), AppError> {
     if !finding.matches(input) {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((StatusCode::OK, Json(finding)))
 }
 
@@ -451,12 +454,12 @@ pub async fn read(
     Path(id): Path<String>,
     page: Result<Query<ReportPageQuery>, QueryRejection>,
     headers: HeaderMap,
-) -> Result<Json<FindingDetails>, ApiFailure> {
+) -> Result<Json<FindingDetails>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut finding = scoped_finding(&mut tx, &member, &id, false).await?;
-    let Query(page) = page.map_err(|_| invalid_request())?;
+    let Query(page) = page.map_err(|_| invalid())?;
     if page.before_revision.is_some_and(|revision| revision <= 0) {
-        return Err(invalid_request());
+        return Err(invalid());
     }
     let mut reports = sqlx::query_as::<_, Report>(&format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM external_finding_reports r
@@ -470,7 +473,7 @@ pub async fn read(
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before_revision = if reports.len() > PAGE_SIZE {
         reports.truncate(PAGE_SIZE);
         reports.last().map(|report| report.revision_number)
@@ -478,7 +481,7 @@ pub async fn read(
         None
     };
     event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut finding]);
     people::as_seen_by(member.role, &mut reports);
     let report_file_limits = evidence_documents::offered(&state, limits);
@@ -509,14 +512,14 @@ pub async fn record_report(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordReport>, JsonRejection>,
-) -> Result<(StatusCode, Json<Report>), ApiFailure> {
+) -> Result<(StatusCode, Json<Report>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid_request())?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
-    input.summary = required_text(input.summary, 2000)?;
+    input.summary = text(&input.summary, TEXT_MAX)?;
     let document = input.document()?;
     if !(1..=9999).contains(&input.assessed_on.year()) {
-        return Err(invalid_request());
+        return Err(invalid());
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
     scoped_finding(&mut tx, &member, &id, true).await?;
@@ -531,12 +534,12 @@ pub async fn record_report(
     .bind(&input.binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if let Some(mut report) = replay {
         if !report.matches(&input) {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         people::as_seen_by(member.role, [&mut report]);
         return Ok((StatusCode::OK, Json(report)));
     }
@@ -549,19 +552,19 @@ pub async fn record_report(
     .bind(&id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let revision = match prior {
         None if input.outcome == ReportOutcome::FindingConfirmed => 1,
-        None => return Err(conflict("original_report_required")),
+        None => return Err(conflict(ErrorCode::OriginalReportRequired)),
         Some(_) if input.outcome == ReportOutcome::FindingConfirmed => {
-            return Err(conflict("original_report_already_recorded"));
+            return Err(conflict(ErrorCode::OriginalReportAlreadyRecorded));
         }
         Some((_, date)) if input.assessed_on < date => {
-            return Err(conflict("retest_precedes_prior_assessment"));
+            return Err(conflict(ErrorCode::RetestPrecedesPriorAssessment));
         }
         Some((number, _)) => number
             .checked_add(1)
-            .ok_or_else(|| conflict("report_limit_reached"))?,
+            .ok_or_else(|| conflict(ErrorCode::ReportLimitReached))?,
     };
     let (reference, digest, file) = match document {
         ReportDocument::Stored(file) => (None, None, Some(file)),
@@ -595,10 +598,10 @@ pub async fn record_report(
     .bind(file)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "report_file_unavailable"))?;
+    .map_err(database_input)?
+    .ok_or_else(|| invalid_code(ErrorCode::ReportFileUnavailable))?;
     event(&mut tx, &member, "external_report_recorded", Some(&id)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut report]);
     Ok((StatusCode::CREATED, Json(report)))
 }
@@ -608,7 +611,7 @@ async fn scoped_finding(
     member: &Member,
     id: &str,
     lock: bool,
-) -> Result<Finding, ApiFailure> {
+) -> Result<Finding, AppError> {
     let lock = if lock { "FOR UPDATE OF f" } else { "" };
     let query = format!(
         "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}"
@@ -620,7 +623,7 @@ async fn scoped_finding(
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
         .ok_or_else(not_found)
 }
 
@@ -629,7 +632,7 @@ async fn event(
     member: &Member,
     kind: &str,
     finding: Option<&str>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, external_finding_id)
          VALUES ($1, $2, $3, $4)",
@@ -640,26 +643,6 @@ async fn event(
     .bind(finding)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(())
-}
-
-fn required_text(text: String, max: usize) -> Result<String, ApiFailure> {
-    let text = text.trim();
-    if text.is_empty() || text.contains('\0') || text.chars().count() > max {
-        return Err(invalid_request());
-    }
-    Ok(text.to_owned())
-}
-
-fn invalid_request() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn conflict(reason: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, reason)
 }

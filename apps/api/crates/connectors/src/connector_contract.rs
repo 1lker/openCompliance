@@ -11,6 +11,7 @@ pub mod github;
 pub mod google;
 pub mod google_directory;
 pub mod health;
+pub mod identity_evidence;
 pub mod imported;
 pub mod leavers;
 pub mod portable;

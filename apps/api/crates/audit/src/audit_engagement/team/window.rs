@@ -6,7 +6,7 @@ use std::io;
 use chrono::NaiveDate;
 use sqlx::PgConnection;
 
-use crate::{ApiFailure, access, api_error, config::setting};
+use crate::{AppError, ErrorCode, config::setting, errors};
 
 /// Longest access window, in days including both ends, that the deployment allows.
 pub(crate) const MAX_WINDOW_SETTING: &str = "OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS";
@@ -45,12 +45,9 @@ impl MaxAccessWindow {
 
 /// A window starts no later than it ends. This does not depend on today's date, so a request that
 /// breaks it is refused before anything is written.
-pub(crate) fn ordered(starts_on: NaiveDate, ends_on: NaiveDate) -> Result<(), ApiFailure> {
+pub(crate) fn ordered(starts_on: NaiveDate, ends_on: NaiveDate) -> Result<(), AppError> {
     if starts_on > ends_on {
-        return Err(api_error(
-            axum::http::StatusCode::BAD_REQUEST,
-            "invalid_access_window",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidAccessWindow));
     }
     Ok(())
 }
@@ -62,40 +59,31 @@ pub(crate) async fn check(
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     maximum: Option<MaxAccessWindow>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     ordered(starts_on, ends_on)?;
     let today = sqlx::query_scalar::<_, NaiveDate>("SELECT (now() AT TIME ZONE 'UTC')::date")
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if ends_on < today {
-        return Err(api_error(
-            axum::http::StatusCode::BAD_REQUEST,
-            "invalid_access_window",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidAccessWindow));
     }
     let too_long = maximum
         .is_some_and(|MaxAccessWindow(days)| (ends_on - starts_on).num_days() >= i64::from(days));
     if too_long {
-        return Err(api_error(
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-            "access_window_too_long",
-        ));
+        return Err(errors::unprocessable(ErrorCode::AccessWindowTooLong));
     }
     Ok(())
 }
 
 /// A required reason, trimmed, within the shared note limit.
-pub(crate) fn reason(value: &str) -> Result<String, ApiFailure> {
+pub(crate) fn reason(value: &str) -> Result<String, AppError> {
     let value = value.trim();
     if value.is_empty()
         || value.chars().count() > REASON_MAX_CHARS
         || value.chars().any(|c| c.is_control() && c != '\n')
     {
-        return Err(api_error(
-            axum::http::StatusCode::BAD_REQUEST,
-            "reason_required",
-        ));
+        return Err(errors::invalid_code(ErrorCode::ReasonRequired));
     }
     Ok(value.to_owned())
 }

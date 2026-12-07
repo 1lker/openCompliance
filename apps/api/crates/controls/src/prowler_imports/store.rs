@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection};
 
@@ -17,22 +16,25 @@ use super::{
         DecideProwlerFrameworkSuggestionRequest, EffectiveVerdict, ListFindingsQuery,
         ListSuggestionsQuery, ProwlerCatalogMatchedControl, ProwlerControlFindingsSummary,
         ProwlerFindingView, ProwlerFrameworkSuggestionCounts, ProwlerFrameworkSuggestionView,
-        ProwlerImportFailure, ProwlerImportSettings, ProwlerScanImportSummary,
+        ProwlerImportErrorBody, ProwlerImportSettings, ProwlerScanImportSummary,
         ProwlerScopeAssessmentView, ScopeItemKind, ScopeVerdict, SuggestionDecisionAction,
         SuggestionStatus, UpdateProwlerImportSettingsRequest,
     },
 };
 use crate::{
+    AppError, ErrorCode,
     access::{self, Member},
-    api_error, aws_connector,
+    aws_connector,
     connector_contract::imported,
     control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, invalid, not_found, positive_id,
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
         revisions::{current_revision, require_control},
         starter_controls::library,
     },
+    errors::{self, conflict, forbidden, invalid, not_found, unprocessable},
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
     test_catalog, valid_id,
+    validation::positive_id,
 };
 
 /// SQL predicate: whether finding alias `f` is currently covered by an active, approved,
@@ -148,14 +150,14 @@ pub fn resolve_account(
 pub async fn lock_workspace_import(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<(), ProwlerImportFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended('prowler-workspace-import:' || $1, 0))",
     )
     .bind(workspace_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -173,7 +175,7 @@ pub async fn read_settings(
     connection: &mut PgConnection,
     workspace_id: &str,
     aws_config: Option<&aws_connector::Config>,
-) -> Result<ProwlerImportSettings, ProwlerImportFailure> {
+) -> Result<ProwlerImportSettings, AppError> {
     let row = sqlx::query_as::<_, SettingsRow>(
         "SELECT aws_account_id, expected_checks, expected_regions, expected_services,
                 updated_by_member_id, updated_at
@@ -183,14 +185,14 @@ pub async fn read_settings(
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let account_locked = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1)",
     )
     .bind(workspace_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (declared, expected_checks, expected_regions, expected_services, updated_by, updated_at) =
         match row {
@@ -224,7 +226,7 @@ pub async fn update_settings(
     member: &Member,
     aws_config: Option<&aws_connector::Config>,
     input: UpdateProwlerImportSettingsRequest,
-) -> Result<ProwlerImportSettings, ProwlerImportFailure> {
+) -> Result<ProwlerImportSettings, AppError> {
     lock_workspace_import(connection, &member.workspace_id).await?;
 
     let mut raw_checks = input.expected_checks;
@@ -232,7 +234,7 @@ pub async fn update_settings(
         let trimmed = rule_id.trim();
         let entries = catalog::checks_for_catalog_rule(trimmed);
         if entries.is_empty() {
-            return Err(invalid().into());
+            return Err(invalid());
         }
         for entry in entries {
             raw_checks.push(entry.prowler_check_id.to_owned());
@@ -244,21 +246,21 @@ pub async fn update_settings(
         .iter()
         .all(|item| parser::valid_check_id(item))
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let expected_regions = parser::normalize_scope_items(input.expected_regions);
     if !expected_regions
         .iter()
         .all(|item| parser::valid_aws_region(item))
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let expected_services = parser::normalize_scope_items(input.expected_services);
     if !expected_services
         .iter()
         .all(|item| parser::valid_service_name(item))
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
 
     let requested_account: Option<Option<String>> = match input.aws_account_id {
@@ -267,7 +269,7 @@ pub async fn update_settings(
         Some(Some(raw)) => {
             let trimmed = raw.trim();
             if !parser::valid_account_id(trimmed) {
-                return Err(invalid().into());
+                return Err(invalid());
             }
             Some(Some(trimmed.to_owned()))
         }
@@ -279,7 +281,7 @@ pub async fn update_settings(
     .bind(&member.workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .flatten();
 
     let has_scans = sqlx::query_scalar::<_, bool>(
@@ -288,7 +290,7 @@ pub async fn update_settings(
     .bind(&member.workspace_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let connector_account = aws_config
         .filter(|config| config.workspace() == member.workspace_id)
@@ -306,10 +308,7 @@ pub async fn update_settings(
             }
             Some(Some(account)) => {
                 if account != connector_account {
-                    return Err(ProwlerImportFailure::simple(
-                        StatusCode::CONFLICT,
-                        "prowler_account_managed_by_aws_connector",
-                    ));
+                    return Err(conflict(ErrorCode::ProwlerAccountManagedByAwsConnector));
                 }
                 if has_scans {
                     existing_declared
@@ -323,19 +322,13 @@ pub async fn update_settings(
             None => existing_declared,
             Some(None) => {
                 if has_scans && existing_declared.is_some() {
-                    return Err(ProwlerImportFailure::simple(
-                        StatusCode::CONFLICT,
-                        "prowler_account_locked",
-                    ));
+                    return Err(conflict(ErrorCode::ProwlerAccountLocked));
                 }
                 None
             }
             Some(Some(account)) => {
                 if has_scans && existing_declared.as_deref() != Some(account.as_str()) {
-                    return Err(ProwlerImportFailure::simple(
-                        StatusCode::CONFLICT,
-                        "prowler_account_locked",
-                    ));
+                    return Err(conflict(ErrorCode::ProwlerAccountLocked));
                 }
                 Some(account)
             }
@@ -363,7 +356,7 @@ pub async fn update_settings(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     access::event(
         connection,
@@ -373,7 +366,7 @@ pub async fn update_settings(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     read_settings(connection, &member.workspace_id, aws_config).await
 }
@@ -403,7 +396,7 @@ pub async fn control_catalog_rule_ids(
     connection: &mut PgConnection,
     workspace_id: &str,
     control_id: i64,
-) -> Result<Vec<String>, ProwlerImportFailure> {
+) -> Result<Vec<String>, AppError> {
     let library = library::shipped()?;
     let mut rules = BTreeSet::new();
 
@@ -417,7 +410,7 @@ pub async fn control_catalog_rule_ids(
     .bind(control_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .flatten();
     if let Some(raw) = automated_rule
         && let Some(rule_id) = resolve_catalog_rule_id(&raw)
@@ -433,7 +426,7 @@ pub async fn control_catalog_rule_ids(
     .bind(control_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     for entry_id in adopted_entries {
         if let Some(entry) = library.entry(&entry_id) {
             for rule_ref in &entry.connector_tests {
@@ -461,7 +454,7 @@ pub async fn control_catalog_rule_ids(
     .bind(control_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     for rule_ref in evidence_item_rules {
         if let Some(rule_id) = resolve_catalog_rule_id(&rule_ref) {
             rules.insert(rule_id.to_owned());
@@ -482,7 +475,7 @@ struct WorkspaceControlRow {
 pub async fn workspace_controls_by_catalog_rule(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<HashMap<String, Vec<ProwlerCatalogMatchedControl>>, ProwlerImportFailure> {
+) -> Result<HashMap<String, Vec<ProwlerCatalogMatchedControl>>, AppError> {
     let library = library::shipped()?;
     let controls = sqlx::query_as::<_, WorkspaceControlRow>(&format!(
         "SELECT c.id,
@@ -496,7 +489,7 @@ pub async fn workspace_controls_by_catalog_rule(
     .bind(workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut titles_by_id: HashMap<i64, String> = HashMap::with_capacity(controls.len());
     let mut by_rule: HashMap<String, BTreeMap<i64, String>> = HashMap::new();
@@ -519,7 +512,7 @@ pub async fn workspace_controls_by_catalog_rule(
     .bind(workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     for (control_id, entry_id) in adoptions {
         let Some(title) = titles_by_id.get(&control_id) else {
             continue;
@@ -552,7 +545,7 @@ pub async fn workspace_controls_by_catalog_rule(
     .bind(workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     for (control_id, rule_ref) in active_items {
         let Some(title) = titles_by_id.get(&control_id) else {
             continue;
@@ -590,14 +583,11 @@ struct ScopeCounts {
 }
 
 impl ScopeCounts {
-    fn add_finding(&mut self, finding: &ParsedFinding) -> Result<(), ProwlerImportFailure> {
-        let inc = |value: &mut i32| -> Result<(), ProwlerImportFailure> {
-            *value = value.checked_add(1).ok_or_else(|| {
-                ProwlerImportFailure::simple(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "prowler_count_overflow",
-                )
-            })?;
+    fn add_finding(&mut self, finding: &ParsedFinding) -> Result<(), AppError> {
+        let inc = |value: &mut i32| -> Result<(), AppError> {
+            *value = value
+                .checked_add(1)
+                .ok_or_else(|| AppError::internal(ErrorCode::ProwlerCountOverflow))?;
             Ok(())
         };
         inc(&mut self.finding_count)?;
@@ -650,7 +640,7 @@ pub(crate) fn compute_scope_assessments(
     expected_regions: &[String],
     expected_services: &[String],
     findings: &[ParsedFinding],
-) -> Result<Vec<ComputedScopeAssessment>, ProwlerImportFailure> {
+) -> Result<Vec<ComputedScopeAssessment>, AppError> {
     let mut by_check: HashMap<&str, ScopeCounts> = HashMap::new();
     let mut by_region: HashMap<&str, ScopeCounts> = HashMap::new();
     let mut by_service: HashMap<&str, ScopeCounts> = HashMap::new();
@@ -803,7 +793,7 @@ pub async fn prepare_scan_import(
     workspace_id: &str,
     aws_config: Option<&aws_connector::Config>,
     parsed: &ParsedReport,
-) -> Result<PreparedScanImport, ProwlerImportFailure> {
+) -> Result<PreparedScanImport, AppError> {
     let settings = sqlx::query_as::<_, LockedSettingsRow>(
         "SELECT aws_account_id, expected_checks, expected_regions, expected_services
          FROM prowler_import_settings
@@ -813,7 +803,7 @@ pub async fn prepare_scan_import(
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (declared, expected_checks, expected_regions, expected_services) = match settings {
         Some(row) => (
@@ -827,13 +817,10 @@ pub async fn prepare_scan_import(
 
     let resolved = resolve_account(workspace_id, aws_config, declared);
     let Some(expected_account) = resolved.expected_account_id else {
-        return Err(ProwlerImportFailure::simple(
-            StatusCode::CONFLICT,
-            "prowler_account_not_configured",
-        ));
+        return Err(conflict(ErrorCode::ProwlerAccountNotConfigured));
     };
     if parsed.account_id != expected_account {
-        return Err(ProwlerImportFailure::account_mismatch(
+        return Err(ProwlerImportErrorBody::account_mismatch(
             parsed.account_id.clone(),
             expected_account,
         ));
@@ -847,7 +834,7 @@ pub async fn prepare_scan_import(
     .bind(&parsed.source_sha256)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some(existing_id) = duplicate {
         return Ok(PreparedScanImport::Duplicate(existing_id));
     }
@@ -855,12 +842,9 @@ pub async fn prepare_scan_import(
     let imported_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if parsed.observed_at > imported_at {
-        return Err(ProwlerImportFailure::simple(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "prowler_observation_in_future",
-        ));
+        return Err(unprocessable(ErrorCode::ProwlerObservationInFuture));
     }
 
     Ok(PreparedScanImport::Ready(ReadyScanImport {
@@ -872,10 +856,8 @@ pub async fn prepare_scan_import(
     }))
 }
 
-fn to_i32(value: usize) -> Result<i32, ProwlerImportFailure> {
-    i32::try_from(value).map_err(|_| {
-        ProwlerImportFailure::simple(StatusCode::INTERNAL_SERVER_ERROR, "prowler_count_overflow")
-    })
+fn to_i32(value: usize) -> Result<i32, AppError> {
+    i32::try_from(value).map_err(|_| AppError::internal(ErrorCode::ProwlerCountOverflow))
 }
 
 /// Inserts a new scan, its IAN-82 check results (in canonical subject order), its finding rows,
@@ -887,10 +869,11 @@ pub async fn insert_scan_import(
     file_name: &str,
     parsed: &ParsedReport,
     ready: &ReadyScanImport,
-) -> Result<i64, ProwlerImportFailure> {
-    let account_source = ready.account_source.as_stored_str().ok_or_else(|| {
-        ProwlerImportFailure::simple(StatusCode::CONFLICT, "prowler_account_not_configured")
-    })?;
+) -> Result<i64, AppError> {
+    let account_source = ready
+        .account_source
+        .as_stored_str()
+        .ok_or_else(|| conflict(ErrorCode::ProwlerAccountNotConfigured))?;
     let source_size_bytes = to_i32(parsed.source_size_bytes)?;
     let finding_count = to_i32(parsed.finding_count())?;
     let passed_count = to_i32(parsed.passed_count)?;
@@ -931,7 +914,7 @@ pub async fn insert_scan_import(
     .bind(ready.imported_at)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     // Build IAN-82 check results and record in canonical `(rule_id, target_id, finding_index)`
     // order so subject advisory locks in `exception_coverage` are always taken consistently.
@@ -952,10 +935,11 @@ pub async fn insert_scan_import(
         let check_id = imported::record_in_tx(connection, &member.workspace_id, result)
             .await
             .map_err(|_| {
-                ProwlerImportFailure::simple(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "prowler_check_record_failed",
-                )
+                tracing::error!(
+                    code = ErrorCode::ProwlerCheckRecordFailed.as_str(),
+                    "Failed to record imported Prowler check result"
+                );
+                AppError::internal(ErrorCode::ProwlerCheckRecordFailed)
             })?;
         check_ids[*idx] = check_id;
     }
@@ -1037,7 +1021,7 @@ pub async fn insert_scan_import(
     .bind(&check_ids)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let assessments = compute_scope_assessments(
         &ready.expected_checks,
@@ -1102,7 +1086,7 @@ pub async fn insert_scan_import(
         .bind(&scope_insufficient_counts)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     if !parsed.framework_suggestions.is_empty() {
@@ -1151,7 +1135,7 @@ pub async fn insert_scan_import(
         .bind(&req_identifiers)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
 
     access::event(
@@ -1162,7 +1146,7 @@ pub async fn insert_scan_import(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     Ok(scan_id)
 }
@@ -1171,7 +1155,7 @@ pub async fn list_scans(
     connection: &mut PgConnection,
     workspace_id: &str,
     after: Option<&str>,
-) -> Result<(Vec<ProwlerScanImportSummary>, Option<String>), ProwlerImportFailure> {
+) -> Result<(Vec<ProwlerScanImportSummary>, Option<String>), AppError> {
     let cursor = match after {
         None => None,
         Some(raw) => {
@@ -1184,7 +1168,7 @@ pub async fn list_scans(
             .bind(cursor_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(invalid)?;
             Some(row)
         }
@@ -1202,7 +1186,7 @@ pub async fn list_scans(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_after = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1284,7 +1268,7 @@ async fn load_scan_scope_assessments(
     workspace_id: &str,
     scan_id: i64,
     only_catalog_rules: Option<&[String]>,
-) -> Result<Vec<ProwlerScopeAssessmentView>, ProwlerImportFailure> {
+) -> Result<Vec<ProwlerScopeAssessmentView>, AppError> {
     let filter_clause = if only_catalog_rules.is_some() {
         "AND a.item_kind IN ('check', 'check_region') AND a.catalog_rule_id = ANY($3)"
     } else {
@@ -1332,14 +1316,14 @@ async fn load_scan_scope_assessments(
             .bind(rule_ids)
             .fetch_all(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     } else {
         sqlx::query_as::<_, ScopeAssessmentRow>(&sql)
             .bind(workspace_id)
             .bind(scan_id)
             .fetch_all(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     };
     Ok(enrich_scope_assessments(rows))
 }
@@ -1354,7 +1338,7 @@ pub async fn read_scan_detail(
     connection: &mut PgConnection,
     workspace_id: &str,
     scan_id: i64,
-) -> Result<ScanDetailData, ProwlerImportFailure> {
+) -> Result<ScanDetailData, AppError> {
     let import = sqlx::query_as::<_, ProwlerScanImportSummary>(&format!(
         "{SCAN_SUMMARY_SELECT} WHERE ranked.id = $2"
     ))
@@ -1362,7 +1346,7 @@ pub async fn read_scan_detail(
     .bind(scan_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let scope_assessments =
@@ -1380,7 +1364,7 @@ pub async fn read_scan_detail(
     .bind(scan_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     Ok(ScanDetailData {
         import,
@@ -1393,7 +1377,7 @@ pub async fn read_scan_source_meta(
     connection: &mut PgConnection,
     workspace_id: &str,
     scan_id: i64,
-) -> Result<(String, String), ProwlerImportFailure> {
+) -> Result<(String, String), AppError> {
     sqlx::query_as::<_, (String, String)>(
         "SELECT source_sha256, file_name FROM prowler_scan_imports
          WHERE workspace_id = $1 AND id = $2",
@@ -1402,8 +1386,8 @@ pub async fn read_scan_source_meta(
     .bind(scan_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| ProwlerImportFailure::from(not_found()))
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 #[derive(FromRow)]
@@ -1469,13 +1453,13 @@ impl From<FindingRow> for ProwlerFindingView {
     }
 }
 
-fn validate_optional_filter(value: Option<String>) -> Result<Option<String>, ProwlerImportFailure> {
+fn validate_optional_filter(value: Option<String>) -> Result<Option<String>, AppError> {
     match value {
         None => Ok(None),
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() || trimmed.contains('\0') {
-                return Err(invalid().into());
+                return Err(invalid());
             }
             Ok(Some(trimmed.to_owned()))
         }
@@ -1487,7 +1471,7 @@ pub async fn list_scan_findings(
     member: &Member,
     scan_id: i64,
     query: ListFindingsQuery,
-) -> Result<(Vec<ProwlerFindingView>, Option<String>), ProwlerImportFailure> {
+) -> Result<(Vec<ProwlerFindingView>, Option<String>), AppError> {
     let exists = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1 AND id = $2)",
     )
@@ -1495,9 +1479,9 @@ pub async fn list_scan_findings(
     .bind(scan_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !exists {
-        return Err(not_found().into());
+        return Err(not_found());
     }
 
     let check_filter = validate_optional_filter(query.check_id)?;
@@ -1530,7 +1514,7 @@ pub async fn list_scan_findings(
             .bind(cursor_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(invalid)?;
             Some(idx)
         }
@@ -1599,7 +1583,7 @@ pub async fn list_scan_findings(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_after = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1634,7 +1618,7 @@ pub async fn read_finding_verification(
     workspace_id: &str,
     scan_id: i64,
     finding_id: i64,
-) -> Result<FindingVerificationReceipt, ProwlerImportFailure> {
+) -> Result<FindingVerificationReceipt, AppError> {
     let row = sqlx::query_as::<_, VerificationRow>(
         "SELECT s.source_sha256,
                 f.finding_index,
@@ -1661,8 +1645,8 @@ pub async fn read_finding_verification(
     .bind(finding_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| ProwlerImportFailure::from(not_found()))?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     Ok(FindingVerificationReceipt {
         format: VERIFICATION_FORMAT_V1.to_owned(),
@@ -1707,7 +1691,7 @@ pub async fn read_control_prowler_findings(
     member: &Member,
     control_id: i64,
     query: ControlProwlerFindingsQuery,
-) -> Result<ControlFindingsData, ProwlerImportFailure> {
+) -> Result<ControlFindingsData, AppError> {
     require_control(&mut *connection, member, control_id, false).await?;
 
     let catalog_rule_ids =
@@ -1718,7 +1702,7 @@ pub async fn read_control_prowler_findings(
         Some(raw) => {
             let cursor_id = positive_id(raw)?;
             if catalog_rule_ids.is_empty() {
-                return Err(invalid().into());
+                return Err(invalid());
             }
             let row = sqlx::query_as::<_, (DateTime<Utc>, i64, i64)>(
                 "SELECT observed_at, scan_id, id FROM prowler_scan_findings
@@ -1729,7 +1713,7 @@ pub async fn read_control_prowler_findings(
             .bind(&catalog_rule_ids)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(invalid)?;
             Some(row)
         }
@@ -1761,7 +1745,7 @@ pub async fn read_control_prowler_findings(
     .bind(&member.workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let scope_assessments = if let Some(scan_id) = latest_scan_id {
         load_scan_scope_assessments(
@@ -1810,7 +1794,7 @@ pub async fn read_control_prowler_findings(
     .bind(&catalog_rule_ids)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let not_assessed_count = i64::try_from(
         scope_assessments
@@ -1882,7 +1866,7 @@ pub async fn read_control_prowler_findings(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_after = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -1911,7 +1895,7 @@ async fn synthesize_unscanned_control_scope(
     connection: &mut PgConnection,
     workspace_id: &str,
     catalog_rule_ids: &[String],
-) -> Result<Vec<ProwlerScopeAssessmentView>, ProwlerImportFailure> {
+) -> Result<Vec<ProwlerScopeAssessmentView>, AppError> {
     let settings = sqlx::query_as::<_, (Vec<String>, Vec<String>)>(
         "SELECT expected_checks, expected_regions
          FROM prowler_import_settings
@@ -1920,7 +1904,7 @@ async fn synthesize_unscanned_control_scope(
     .bind(workspace_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((expected_checks, expected_regions)) = settings else {
         return Ok(Vec::new());
     };
@@ -1995,13 +1979,9 @@ struct SuggestionRow {
 }
 
 impl SuggestionRow {
-    fn into_view(self) -> Result<ProwlerFrameworkSuggestionView, ProwlerImportFailure> {
-        let framework = FrameworkTagKind::parse(&self.framework).ok_or_else(|| {
-            ProwlerImportFailure::simple(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "prowler_suggestion_invalid",
-            )
-        })?;
+    fn into_view(self) -> Result<ProwlerFrameworkSuggestionView, AppError> {
+        let framework = FrameworkTagKind::parse(&self.framework)
+            .ok_or_else(|| AppError::internal(ErrorCode::ProwlerSuggestionInvalid))?;
         Ok(ProwlerFrameworkSuggestionView {
             id: self.id.to_string(),
             scan_id: self.scan_id.to_string(),
@@ -2027,7 +2007,7 @@ pub async fn list_framework_suggestions(
     workspace_id: &str,
     scan_id: i64,
     query: ListSuggestionsQuery,
-) -> Result<(Vec<ProwlerFrameworkSuggestionView>, Option<String>), ProwlerImportFailure> {
+) -> Result<(Vec<ProwlerFrameworkSuggestionView>, Option<String>), AppError> {
     let exists = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1 AND id = $2)",
     )
@@ -2035,9 +2015,9 @@ pub async fn list_framework_suggestions(
     .bind(scan_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !exists {
-        return Err(not_found().into());
+        return Err(not_found());
     }
 
     let after_id = match query.after.as_deref() {
@@ -2055,9 +2035,9 @@ pub async fn list_framework_suggestions(
             .bind(cursor_id)
             .fetch_one(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if !found {
-                return Err(invalid().into());
+                return Err(invalid());
             }
             Some(cursor_id)
         }
@@ -2085,7 +2065,7 @@ pub async fn list_framework_suggestions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_after = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
@@ -2131,15 +2111,15 @@ pub async fn decide_framework_suggestion(
     scan_id: i64,
     suggestion_id: i64,
     input: DecideProwlerFrameworkSuggestionRequest,
-) -> Result<ProwlerFrameworkSuggestionView, ProwlerImportFailure> {
+) -> Result<ProwlerFrameworkSuggestionView, AppError> {
     if input.workspace_id != member.workspace_id {
-        return Err(not_found().into());
+        return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch").into());
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(&input.request_id) {
-        return Err(invalid().into());
+        return Err(invalid());
     }
 
     let suggestion = sqlx::query_as::<_, SuggestionRow>(
@@ -2157,7 +2137,7 @@ pub async fn decide_framework_suggestion(
     .bind(suggestion_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let confirm_target = match input.decision {
@@ -2169,7 +2149,7 @@ pub async fn decide_framework_suggestion(
                 || input.pack_edition.is_some()
                 || input.requirement_identifier.is_some()
             {
-                return Err(invalid().into());
+                return Err(invalid());
             }
             None
         }
@@ -2189,10 +2169,7 @@ pub async fn decide_framework_suggestion(
             let (Some(pack_framework), Some(pack_edition), Some(requirement_identifier)) =
                 (pack_framework, pack_edition, requirement_identifier)
             else {
-                return Err(ProwlerImportFailure::simple(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "suggestion_target_required",
-                ));
+                return Err(unprocessable(ErrorCode::SuggestionTargetRequired));
             };
             Some(ConfirmTarget {
                 control_id,
@@ -2231,7 +2208,7 @@ pub async fn decide_framework_suggestion(
                         .bind(requirement_id)
                         .fetch_optional(&mut *connection)
                         .await
-                        .map_err(access::unavailable)?;
+                        .map_err(errors::database_unavailable)?;
                         if let Some(stored) = stored
                             && stored.origin == target.pack_origin
                             && stored.framework == target.pack_framework
@@ -2245,10 +2222,7 @@ pub async fn decide_framework_suggestion(
                 _ => {}
             }
         }
-        return Err(ProwlerImportFailure::simple(
-            StatusCode::CONFLICT,
-            "suggestion_already_decided",
-        ));
+        return Err(conflict(ErrorCode::SuggestionAlreadyDecided));
     }
 
     let updated = match confirm_target {
@@ -2272,16 +2246,13 @@ pub async fn decide_framework_suggestion(
         .bind(&input.request_id)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(errors::database_input)?,
         Some(target) => {
             require_control(&mut *connection, member, target.control_id, true).await?;
             let current_rev =
                 current_revision(&mut *connection, member, target.control_id).await?;
             if current_rev != target.expected_revision {
-                return Err(ProwlerImportFailure::simple(
-                    StatusCode::CONFLICT,
-                    "revision_changed",
-                ));
+                return Err(conflict(ErrorCode::RevisionChanged));
             }
 
             let pack = sqlx::query_as::<_, ActivePackRow>(
@@ -2302,12 +2273,9 @@ pub async fn decide_framework_suggestion(
             .bind(&target.pack_edition)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             let Some(pack) = pack.filter(|row| row.active) else {
-                return Err(ProwlerImportFailure::simple(
-                    StatusCode::CONFLICT,
-                    "framework_pack_not_active",
-                ));
+                return Err(conflict(ErrorCode::FrameworkPackNotActive));
             };
 
             let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
@@ -2320,12 +2288,9 @@ pub async fn decide_framework_suggestion(
             .bind(&target.requirement_identifier)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             let Some((requirement_id, false)) = requirement else {
-                return Err(ProwlerImportFailure::simple(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "suggestion_requirement_unmappable",
-                ));
+                return Err(unprocessable(ErrorCode::SuggestionRequirementUnmappable));
             };
 
             let mapping_request_id = format!("prowler-suggestion:{scan_id}:{suggestion_id}");
@@ -2344,7 +2309,7 @@ pub async fn decide_framework_suggestion(
             .bind(&mapping_request_id)
             .execute(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
 
             if pack.legacy_framework.is_some() {
                 sqlx::query(
@@ -2366,7 +2331,7 @@ pub async fn decide_framework_suggestion(
                 .bind(&member.member_id)
                 .execute(&mut *connection)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
             }
 
             sqlx::query_as::<_, SuggestionRow>(
@@ -2396,7 +2361,7 @@ pub async fn decide_framework_suggestion(
             .bind(&input.request_id)
             .fetch_one(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_input)?
         }
     };
 
@@ -2408,7 +2373,7 @@ pub async fn decide_framework_suggestion(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     updated.into_view()
 }

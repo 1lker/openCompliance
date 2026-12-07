@@ -24,10 +24,10 @@ use super::{
     store::{self, Trigger},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::schedule::INTERVAL_HOURS,
+    errors,
 };
 
 const DOMAIN_ADDED: &str = "email_domain_added";
@@ -119,42 +119,34 @@ pub struct SetEmailDomainSchedule {
     interval_hours: i32,
 }
 
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
 /// The resolver the server layers onto every request. A handler takes it after the guard has
 /// admitted the caller.
 fn installed(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
-) -> Result<Arc<dyn DnsResolver>, ApiFailure> {
+) -> Result<Arc<dyn DnsResolver>, AppError> {
     resolver
         .map(|Extension(resolver)| resolver)
-        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "resolver_unavailable"))
+        .ok_or_else(|| AppError::internal(ErrorCode::ResolverUnavailable))
 }
 
 async fn read(
     tx: &mut Transaction<'_, Postgres>,
     member: Member,
     resolver: &dyn DnsResolver,
-) -> Result<EmailDomains, ApiFailure> {
+) -> Result<EmailDomains, AppError> {
     let workspace = member.workspace_id.clone();
     let domains = store::domains(tx, &workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let mut results = store::latest_results(tx, &workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let state = store::schedule(tx, &workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let last_run = store::last_run(tx, &workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let domains = domains
         .into_iter()
         .map(|stored| {
@@ -222,10 +214,10 @@ async fn record_event(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     kind: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access::event(tx, &member.workspace_id, &member.member_id, kind, None)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -244,11 +236,11 @@ pub async fn list(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
-) -> Result<Json<EmailDomains>, ApiFailure> {
+) -> Result<Json<EmailDomains>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -272,21 +264,21 @@ pub async fn add_domain(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     payload: Result<Json<AddEmailDomain>, JsonRejection>,
-) -> Result<Json<EmailDomains>, ApiFailure> {
-    let Json(payload) = payload.map_err(|_| invalid())?;
+) -> Result<Json<EmailDomains>, AppError> {
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let domain =
-        validated(payload).ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_domain"))?;
+        validated(payload).ok_or_else(|| errors::invalid_code(ErrorCode::InvalidDomain))?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     if !store::add(&mut tx, &member.workspace_id, &member.member_id, &domain)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "domain_already_listed"));
+        return Err(errors::conflict(ErrorCode::DomainAlreadyListed));
     }
     record_event(&mut tx, &member, DOMAIN_ADDED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -341,19 +333,19 @@ pub async fn remove_domain(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
-) -> Result<Json<EmailDomains>, ApiFailure> {
+) -> Result<Json<EmailDomains>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
-    let Path(name) = path.map_err(|_| not_found())?;
+    let Path(name) = path.map_err(|_| errors::not_found())?;
     if !store::remove(&mut tx, &member.workspace_id, &name)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_input)?
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     record_event(&mut tx, &member, DOMAIN_REMOVED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -376,22 +368,19 @@ pub async fn set_schedule(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     payload: Result<Json<SetEmailDomainSchedule>, JsonRejection>,
-) -> Result<Json<EmailDomains>, ApiFailure> {
-    let Json(payload) = payload.map_err(|_| invalid())?;
+) -> Result<Json<EmailDomains>, AppError> {
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     store::save_schedule(&mut tx, &member.workspace_id, payload.interval_hours)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -411,17 +400,17 @@ pub async fn clear_schedule(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
-) -> Result<Json<EmailDomains>, ApiFailure> {
+) -> Result<Json<EmailDomains>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     if store::clear_schedule(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
     }
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))
 }
 
@@ -442,24 +431,24 @@ pub async fn run_now(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
-) -> Result<(StatusCode, Json<EmailDomains>), ApiFailure> {
+) -> Result<(StatusCode, Json<EmailDomains>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     let listed = store::domains(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if listed.is_empty() {
-        return Err(api_error(StatusCode::CONFLICT, "no_domain_listed"));
+        return Err(errors::conflict(ErrorCode::NoDomainListed));
     }
     let deadline = deadline();
     let Some(claim) = store::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     else {
-        return Err(api_error(StatusCode::CONFLICT, "run_in_progress"));
+        return Err(errors::conflict(ErrorCode::RunInProgress));
     };
     let view = read(&mut tx, member, resolver.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     let runner = Arc::clone(&resolver);
     tokio::spawn(async move {

@@ -1,19 +1,19 @@
-use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::{self, Member},
-    api_error,
     capabilities::Capability,
-    control_register::{PAGE_SIZE, invalid, not_found},
+    control_register::PAGE_SIZE,
+    errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
     people::{self, person_sql},
+    validation::{parse_positive_id, positive_id},
 };
 
 use super::model::{
     ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction, ChangeHistoryEvent, ChangeRecord,
-    ChangeSettings, ChangeState, ChangeType, conflict, unprocessable,
+    ChangeSettings, ChangeState, ChangeType,
 };
 
 /// Visibility scope of the authenticated caller, resolved exclusively via `Member` methods
@@ -241,21 +241,21 @@ pub async fn fetch_change(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
-) -> Result<Option<ChangeRecord>, ApiFailure> {
+) -> Result<Option<ChangeRecord>, AppError> {
     let select = change_select_sql(ViewerScope::Workspace, "$0");
     sqlx::query_as::<_, ChangeRecord>(&format!("{select} WHERE c.workspace_id = $1 AND c.id = $2"))
         .bind(workspace_id)
         .bind(change_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(database_unavailable)
 }
 
 pub async fn fetch_change_for_member(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
-) -> Result<ChangeRecord, ApiFailure> {
+) -> Result<ChangeRecord, AppError> {
     let scope = viewer_scope(member);
     let mut record = match scope {
         ViewerScope::Workspace => fetch_change(connection, &member.workspace_id, change_id)
@@ -272,7 +272,7 @@ pub async fn fetch_change_for_member(
             .bind(participant_id)
             .fetch_optional(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(database_unavailable)?
             .ok_or_else(not_found)?
         }
         ViewerScope::Reviewer(reviewer_id) => {
@@ -287,7 +287,7 @@ pub async fn fetch_change_for_member(
             .bind(reviewer_id)
             .fetch_optional(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(database_unavailable)?
             .ok_or_else(not_found)?
         }
     };
@@ -299,7 +299,7 @@ pub async fn lock_change_workspace(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
-) -> Result<LockedChange, ApiFailure> {
+) -> Result<LockedChange, AppError> {
     sqlx::query_as::<_, LockedChange>(
         "SELECT id, change_type, state, requester_member_id, approved_at
          FROM change_records
@@ -310,7 +310,7 @@ pub async fn lock_change_workspace(
     .bind(change_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -318,7 +318,7 @@ pub async fn lock_change_for_member(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
-) -> Result<LockedChange, ApiFailure> {
+) -> Result<LockedChange, AppError> {
     let row = match viewer_scope(member) {
         ViewerScope::Workspace => sqlx::query_as::<_, LockedChange>(
             "SELECT id, change_type, state, requester_member_id, approved_at
@@ -330,7 +330,7 @@ pub async fn lock_change_for_member(
         .bind(change_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(database_unavailable)?,
         ViewerScope::Participant(participant_id) => sqlx::query_as::<_, LockedChange>(
             "SELECT id, change_type, state, requester_member_id, approved_at
              FROM change_records
@@ -342,7 +342,7 @@ pub async fn lock_change_for_member(
         .bind(participant_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(database_unavailable)?,
         ViewerScope::Reviewer(_) => None,
     };
     row.ok_or_else(not_found)
@@ -352,7 +352,7 @@ pub async fn lock_change_for_edit(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
-) -> Result<LockedChangeForEdit, ApiFailure> {
+) -> Result<LockedChangeForEdit, AppError> {
     const EDIT_COLUMNS: &str = "id, title, description, system_scope_entry_id, category,
         change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
         linked_ticket_ref, checklist_steps";
@@ -367,7 +367,7 @@ pub async fn lock_change_for_edit(
         .bind(change_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(database_unavailable)?,
         ViewerScope::Participant(participant_id) => {
             sqlx::query_as::<_, LockedChangeForEdit>(&format!(
                 "SELECT {EDIT_COLUMNS}
@@ -380,7 +380,7 @@ pub async fn lock_change_for_edit(
             .bind(participant_id)
             .fetch_optional(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(database_unavailable)?
         }
         ViewerScope::Reviewer(_) => None,
     };
@@ -391,7 +391,7 @@ pub async fn fetch_evidence_documents(
     connection: &mut PgConnection,
     member: &Member,
     change_id: i64,
-) -> Result<Vec<ChangeEvidenceDocument>, ApiFailure> {
+) -> Result<Vec<ChangeEvidenceDocument>, AppError> {
     let mut docs = match viewer_scope(member) {
         ViewerScope::Participant(_) => return Ok(Vec::new()),
         ViewerScope::Workspace => sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
@@ -403,7 +403,7 @@ pub async fn fetch_evidence_documents(
         .bind(change_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(database_unavailable)?,
         ViewerScope::Reviewer(reviewer_id) => {
             sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
                 "{EVIDENCE_DOCUMENT_SELECT}
@@ -417,7 +417,7 @@ pub async fn fetch_evidence_documents(
             .bind(reviewer_id)
             .fetch_all(connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(database_unavailable)?
         }
     };
     people::as_seen_by(member.role, &mut docs);
@@ -430,7 +430,7 @@ pub async fn fetch_history_page(
     change_id: i64,
     before: Option<i64>,
     viewer_role: access::Role,
-) -> Result<(Vec<ChangeHistoryEvent>, Option<String>), ApiFailure> {
+) -> Result<(Vec<ChangeHistoryEvent>, Option<String>), AppError> {
     let mut events = sqlx::query_as::<_, ChangeHistoryEvent>(concat!(
         "SELECT
             h.id::text AS id,
@@ -455,7 +455,7 @@ pub async fn fetch_history_page(
     .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -470,7 +470,7 @@ pub async fn read_workspace_settings(
     connection: &mut PgConnection,
     workspace_id: &str,
     viewer_role: access::Role,
-) -> Result<ChangeSettings, ApiFailure> {
+) -> Result<ChangeSettings, AppError> {
     let row = sqlx::query_as::<_, ChangeSettings>(concat!(
         "SELECT
             s.emergency_approval_window_hours,
@@ -484,7 +484,7 @@ pub async fn read_workspace_settings(
     .bind(workspace_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mut settings = row.unwrap_or(ChangeSettings {
         emergency_approval_window_hours: None,
         updated_at: None,
@@ -497,21 +497,21 @@ pub async fn read_workspace_settings(
 pub async fn read_emergency_window_hours(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<Option<i32>, ApiFailure> {
+) -> Result<Option<i32>, AppError> {
     sqlx::query_scalar::<_, i32>(
         "SELECT emergency_approval_window_hours FROM change_record_settings WHERE workspace_id = $1",
     )
     .bind(workspace_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 pub async fn require_system_in_workspace(
     connection: &mut PgConnection,
     workspace_id: &str,
     system_scope_entry_id: Option<i64>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let Some(entry_id) = system_scope_entry_id else {
         return Ok(());
     };
@@ -525,9 +525,9 @@ pub async fn require_system_in_workspace(
     .bind(entry_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if !exists {
-        return Err(unprocessable("unknown_system"));
+        return Err(unprocessable(ErrorCode::UnknownSystem));
     }
     Ok(())
 }
@@ -538,7 +538,7 @@ pub async fn resolve_evidence_documents(
     connection: &mut PgConnection,
     workspace_id: &str,
     document_ids: &[i64],
-) -> Result<Vec<(i64, i32)>, ApiFailure> {
+) -> Result<Vec<(i64, i32)>, AppError> {
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -552,9 +552,9 @@ pub async fn resolve_evidence_documents(
     .bind(document_ids)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if resolved.len() != document_ids.len() {
-        return Err(unprocessable("unknown_evidence_document"));
+        return Err(unprocessable(ErrorCode::UnknownEvidenceDocument));
     }
     Ok(resolved)
 }
@@ -571,7 +571,7 @@ pub async fn append_history(
     note: Option<&str>,
     request_id: Option<&str>,
     request_digest: Option<&[u8]>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO change_record_history
              (workspace_id, change_id, action, actor_member_id, from_state, to_state, note,
@@ -589,7 +589,7 @@ pub async fn append_history(
     .bind(request_digest)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     Ok(())
 }
 
@@ -603,7 +603,7 @@ pub async fn check_transition_replay(
     actor_member_id: &str,
     request_id: &str,
     request_digest: &[u8],
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let existing = sqlx::query_scalar::<_, Option<Vec<u8>>>(
         "SELECT request_digest FROM change_record_history
          WHERE workspace_id = $1 AND change_id = $2 AND actor_member_id = $3 AND request_id = $4",
@@ -614,11 +614,11 @@ pub async fn check_transition_replay(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     match existing {
         None => Ok(false),
         Some(Some(saved)) if saved.as_slice() == request_digest => Ok(true),
-        Some(_) => Err(conflict("request_id_reused")),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
     }
 }
 
@@ -627,14 +627,14 @@ pub async fn record_activity(
     workspace_id: &str,
     member_id: &str,
     kind: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
         .bind(workspace_id)
         .bind(member_id)
         .bind(kind)
         .execute(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
     Ok(())
 }
 
@@ -643,7 +643,7 @@ pub async fn record_api_token_activity(
     workspace_id: &str,
     creator_member_id: &str,
     api_token_id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
          VALUES ($1, $2, 'api_token_change_recorded', $3)",
@@ -653,28 +653,22 @@ pub async fn record_api_token_activity(
     .bind(api_token_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(())
 }
 
-pub fn parse_path_change_id(raw: &str) -> Result<i64, ApiFailure> {
-    raw.parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && id.to_string() == raw)
-        .ok_or_else(not_found)
+pub fn parse_path_change_id(raw: &str) -> Result<i64, AppError> {
+    parse_positive_id(raw).ok_or_else(not_found)
 }
 
-pub fn parse_cursor_id(raw: &str) -> Result<i64, ApiFailure> {
-    raw.parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && id.to_string() == raw)
-        .ok_or_else(invalid)
+pub fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
+    positive_id(raw)
 }
 
-pub fn self_approval_refused() -> ApiFailure {
-    api_error(StatusCode::FORBIDDEN, "self_approval_not_allowed")
+pub fn self_approval_refused() -> AppError {
+    forbidden(ErrorCode::SelfApprovalNotAllowed)
 }
 
-pub fn self_rejection_refused() -> ApiFailure {
-    api_error(StatusCode::FORBIDDEN, "self_rejection_not_allowed")
+pub fn self_rejection_refused() -> AppError {
+    forbidden(ErrorCode::SelfRejectionNotAllowed)
 }

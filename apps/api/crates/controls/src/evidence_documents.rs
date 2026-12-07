@@ -13,13 +13,13 @@ use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Guarded, Member, Role},
-    api_error,
-    control_register::{invalid, not_found, positive_id, text},
+    errors::{self, conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     evidence_store::{self, EvidenceStore},
     people::{NamesPeople, PersonRef, person_sql},
     route_guard, valid_id,
+    validation::{positive_id, text},
 };
 
 mod file_type;
@@ -31,7 +31,7 @@ use settings::DocumentLimits;
 const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
 /// Longest document title, in characters.
-pub const TITLE_LIMIT: usize = 160;
+pub const TITLE_LIMIT: usize = crate::limits::TITLE_MAX;
 /// Longest evidence file name, in characters.
 pub const FILE_NAME_LIMIT: usize = 255;
 const DOCUMENT_FIELDS: &str = concat!(
@@ -216,7 +216,7 @@ pub async fn list(
     limits: Option<Extension<DocumentLimits>>,
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
-) -> Result<Json<DocumentPage>, ApiFailure> {
+) -> Result<Json<DocumentPage>, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, None).await?;
     let limits = offered(&state, limits);
     let Query(query) = query.map_err(|_| invalid())?;
@@ -235,7 +235,7 @@ pub async fn list(
     .bind(query.classification)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mut documents = sqlx::query_as::<_, Document>(&format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
          FROM evidence_documents d
@@ -258,14 +258,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before = if documents.len() > PAGE_SIZE {
         documents.truncate(PAGE_SIZE);
         documents.last().map(|document| document.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(DocumentPage {
         access: member,
         limits,
@@ -296,7 +296,7 @@ pub async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<DocumentDetail>, ApiFailure> {
+) -> Result<Json<DocumentDetail>, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let limits = offered(&state, limits);
@@ -314,14 +314,14 @@ pub async fn detail(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before = if versions.len() > PAGE_SIZE {
         versions.truncate(PAGE_SIZE);
         versions.last().map(|version| version.version.to_string())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(DocumentDetail {
         access: member,
         limits,
@@ -364,12 +364,12 @@ pub async fn upload(
     headers: HeaderMap,
     query: Result<Query<NewDocument>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
     let (tx, _, _) = new_document_scope(&state, &headers, input.as_ref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     storage(&state)?;
     let limits = configured(limits);
@@ -430,7 +430,7 @@ pub async fn create_document(
     fields: NewDocumentFields<'_>,
     received: Received,
     owner: OwnerCheck,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     let store = storage(state)?;
     let digest = received.digest.clone();
     let mut wrote_object = false;
@@ -458,7 +458,7 @@ pub async fn create_document(
         Staged::Replayed(upload) => (StatusCode::OK, upload),
         Staged::Created(upload) => (StatusCode::CREATED, upload),
     };
-    if let Err(failure) = tx.commit().await.map_err(access::unavailable) {
+    if let Err(failure) = tx.commit().await.map_err(database_unavailable) {
         if wrote_object {
             discard_unreferenced(&state.pool, store, &digest).await;
         }
@@ -489,7 +489,7 @@ pub(crate) async fn existing_upload(
     member: &Member,
     request_id: &str,
     api_token_id: Option<i64>,
-) -> Result<Option<Upload>, ApiFailure> {
+) -> Result<Option<Upload>, AppError> {
     upload_by_request(connection, member, request_id, api_token_id).await
 }
 
@@ -506,12 +506,12 @@ pub async fn stage_document(
     received: Received,
     owner: OwnerCheck,
     wrote_object: &mut bool,
-) -> Result<Staged, ApiFailure> {
+) -> Result<Staged, AppError> {
     let replayed = |upload: Upload, fields: &NewDocumentFields<'_>, received: &Received| {
         if same_document_upload(&upload, fields, received) {
             Ok(Staged::Replayed(upload))
         } else {
-            Err(api_error(StatusCode::CONFLICT, "request_id_reused"))
+            Err(conflict(ErrorCode::RequestIdReused))
         }
     };
     if let Some(upload) =
@@ -542,11 +542,11 @@ pub async fn stage_document(
     .bind(fields.request_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     let Some(id) = created else {
         let upload = upload_by_request(tx, member, fields.request_id, fields.api_token_id)
             .await?
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+            .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
         return replayed(upload, &fields, &received);
     };
     if let Some((control_id, evidence_request_id)) = fields.evidence_request {
@@ -561,7 +561,7 @@ pub async fn stage_document(
         .bind(id)
         .execute(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
     }
     let store = storage(state)?;
     store_version(
@@ -577,7 +577,7 @@ pub async fn stage_document(
     .await?;
     let upload = upload_by_request(tx, member, fields.request_id, fields.api_token_id)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
     Ok(Staged::Created(upload))
 }
 
@@ -586,7 +586,7 @@ async fn new_document_scope(
     state: &AppState,
     headers: &HeaderMap,
     input: Option<&NewDocument>,
-) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, String), AppError> {
     let (tx, member) = documents_operator(state, headers, None).await?;
     let input = input.ok_or_else(invalid)?;
     bind_request(
@@ -631,12 +631,12 @@ pub async fn upload_version(
     headers: HeaderMap,
     query: Result<Query<NewVersion>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection or document lock held: access is checked before
     // it is read and again, in the transaction that stores it, after it arrived.
     let (tx, _, _) = new_version_scope(&state, &headers, &id, input.as_ref(), false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     storage(&state)?;
     let limits = configured(limits);
@@ -662,7 +662,7 @@ pub async fn upload_version(
     .bind(id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     store_and_finish(
         &state,
         tx,
@@ -682,7 +682,7 @@ async fn new_version_scope(
     id: &str,
     input: Option<&NewVersion>,
     lock: bool,
-) -> Result<(Transaction<'static, Postgres>, Member, i64), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, i64), AppError> {
     let (mut tx, member) = documents_operator(state, headers, Some(id)).await?;
     let id = positive_id(id)?;
     workspace_document(&mut tx, &member, id, lock).await?;
@@ -716,7 +716,7 @@ pub async fn download(
     State(state): State<AppState>,
     Path((id, version)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
@@ -729,7 +729,7 @@ pub async fn download(
     .bind(version)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_unavailable)?
     .ok_or_else(not_found)?;
     let store = storage(&state)?;
     let bytes = read_stored(store, stored.digest.trim_start_matches(DIGEST_PREFIX)).await?;
@@ -741,18 +741,15 @@ pub async fn download(
         Some(version),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(attachment(&stored.content_type, &stored.file_name, bytes))
 }
 
 /// The stored bytes for a digest, checked against it on read.
-pub(crate) async fn read_stored(
-    store: &EvidenceStore,
-    digest: &str,
-) -> Result<Vec<u8>, ApiFailure> {
+pub(crate) async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, AppError> {
     store.read(digest).await.map_err(|_| {
         tracing::error!("Stored evidence document bytes are missing or changed");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+        AppError::internal(ErrorCode::DocumentUnavailable)
     })
 }
 
@@ -809,7 +806,7 @@ async fn workspace_document(
     member: &Member,
     id: i64,
     lock: bool,
-) -> Result<Document, ApiFailure> {
+) -> Result<Document, AppError> {
     let lock = if lock { "FOR UPDATE OF d" } else { "" };
     sqlx::query_as::<_, Document>(&format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
@@ -826,7 +823,7 @@ async fn workspace_document(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -836,7 +833,7 @@ pub async fn version_exists(
     member: &Member,
     document: i64,
     version: i32,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM evidence_document_versions
          WHERE (workspace_id, document_id, version) = ($1, $2, $3))",
@@ -846,7 +843,7 @@ pub async fn version_exists(
     .bind(version)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 /// The upload limits the router carries, resolved only after the caller is authorized. A router
@@ -871,7 +868,7 @@ async fn documents_operator(
     state: &AppState,
     headers: &HeaderMap,
     document: Option<&str>,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let (mut tx, member) = match access::guard_recording_refusal(state, headers).await? {
         Guarded::Admitted(tx, member) => return Ok((tx, member)),
         Guarded::WrongRole(tx, member) => (tx, member),
@@ -887,7 +884,7 @@ async fn documents_operator(
         .bind(id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
     }
     Err(deny(tx, &member, named, None).await)
 }
@@ -898,14 +895,14 @@ pub async fn deny(
     member: &Member,
     document: Option<i64>,
     version: Option<i32>,
-) -> ApiFailure {
+) -> AppError {
     let recorded = async {
         record(&mut tx, member, "document_access_denied", document, version).await?;
-        tx.commit().await.map_err(access::unavailable)
+        tx.commit().await.map_err(database_unavailable)
     }
     .await;
     match recorded {
-        Ok(()) => api_error(route_guard::WRONG_ROLE, "document_access_denied"),
+        Ok(()) => AppError::new(route_guard::WRONG_ROLE, ErrorCode::DocumentAccessDenied),
         Err(failure) => failure,
     }
 }
@@ -916,7 +913,7 @@ pub(crate) async fn record(
     kind: &str,
     document: Option<i64>,
     version: Option<i32>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     insert_event(connection, member, kind, None, document, version).await
 }
 
@@ -927,7 +924,7 @@ pub async fn record_engagement_download(
     engagement_id: &str,
     document: i64,
     version: i32,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     insert_event(
         connection,
         member,
@@ -946,7 +943,7 @@ async fn insert_event(
     engagement_id: Option<&str>,
     document: Option<i64>,
     version: Option<i32>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events
              (workspace_id, member_id, kind, audit_engagement_id, document_id, document_version)
@@ -960,7 +957,7 @@ async fn insert_event(
     .bind(version)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(())
 }
 
@@ -969,12 +966,12 @@ pub fn bind_request(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(request_id) {
         return Err(invalid());
@@ -982,13 +979,11 @@ pub fn bind_request(
     Ok(())
 }
 
-pub fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
-    state.evidence_store.as_ref().ok_or_else(|| {
-        api_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "document_storage_unavailable",
-        )
-    })
+pub fn storage(state: &AppState) -> Result<&EvidenceStore, AppError> {
+    state
+        .evidence_store
+        .as_ref()
+        .ok_or_else(|| AppError::service_unavailable(ErrorCode::DocumentStorageUnavailable))
 }
 
 /// Checks name, type, size, content and, when the client declares one, its hash before anything
@@ -999,7 +994,7 @@ pub async fn receive(
     file_name: &str,
     declared: Option<&str>,
     body: Body,
-) -> Result<Received, ApiFailure> {
+) -> Result<Received, AppError> {
     let file_name = text(file_name, FILE_NAME_LIMIT)?;
     if file_name.chars().any(file_type::unsafe_name_character) {
         return Err(invalid());
@@ -1013,9 +1008,9 @@ pub async fn receive(
         })
         .transpose()?;
     let type_not_allowed = || {
-        api_error(
+        AppError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "document_type_not_allowed",
+            ErrorCode::DocumentTypeNotAllowed,
         )
     };
     let content_type = limits
@@ -1024,14 +1019,14 @@ pub async fn receive(
         .ok_or_else(type_not_allowed)?;
     let bytes = read_limited(body, limits.max_bytes()).await?;
     if bytes.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "document_empty"));
+        return Err(errors::invalid_code(ErrorCode::DocumentEmpty));
     }
     if !file_type::content_matches(&content_type, &bytes) {
         return Err(type_not_allowed());
     }
     let digest = evidence_store::sha256(&bytes);
     if declared.is_some_and(|declared| declared != digest) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "document_hash_mismatch"));
+        return Err(errors::invalid_code(ErrorCode::DocumentHashMismatch));
     }
     Ok(Received {
         digest,
@@ -1042,17 +1037,14 @@ pub async fn receive(
 }
 
 /// Reads the request body, refusing it as soon as it exceeds the configured size limit.
-async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFailure> {
+async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
     let mut bytes = Vec::new();
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
             continue;
         };
         if data.len() > max_bytes - bytes.len() {
-            return Err(api_error(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "document_too_large",
-            ));
+            return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
         }
         bytes.extend_from_slice(&data);
     }
@@ -1060,21 +1052,18 @@ async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFail
 }
 
 impl Received {
-    pub(crate) fn size(&self) -> Result<i64, ApiFailure> {
+    pub(crate) fn size(&self) -> Result<i64, AppError> {
         i64::try_from(self.bytes.len()).map_err(|_| invalid())
     }
 
     /// Writes the bytes to private storage and confirms the store kept them under their digest.
-    pub(crate) async fn write(&self, store: &EvidenceStore) -> Result<(), ApiFailure> {
+    pub(crate) async fn write(&self, store: &EvidenceStore) -> Result<(), AppError> {
         let stored = store.write(self.bytes.to_vec()).await.map_err(|_| {
             tracing::error!("Evidence document bytes could not be stored");
-            api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+            AppError::internal(ErrorCode::DocumentUnavailable)
         })?;
         if stored != self.digest {
-            return Err(api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "document_unavailable",
-            ));
+            return Err(AppError::internal(ErrorCode::DocumentUnavailable));
         }
         Ok(())
     }
@@ -1109,7 +1098,7 @@ async fn store_and_finish(
     (document, version): (i64, i32),
     request_id: &str,
     received: Received,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     let store = storage(state)?;
     let digest = received.digest.clone();
     let mut wrote_object = false;
@@ -1127,7 +1116,9 @@ async fn store_and_finish(
     let upload = match stored {
         Ok(()) => upload_by_request(&mut tx, &member, request_id, None)
             .await
-            .and_then(|upload| upload.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))),
+            .and_then(|upload| {
+                upload.ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))
+            }),
         Err(failure) => Err(failure),
     };
     let upload = match upload {
@@ -1213,14 +1204,14 @@ pub async fn discard_unreferenced_object(pool: &PgPool, store: &EvidenceStore, d
 pub async fn lock_evidence_object_shared(
     connection: &mut PgConnection,
     digest: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))",
     )
     .bind(digest)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(())
 }
 
@@ -1282,7 +1273,7 @@ async fn store_version(
     received: Received,
     api_token_id: Option<i64>,
     wrote_object: &mut bool,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let size = received.size()?;
     lock_evidence_object_shared(connection, &received.digest).await?;
     received.write(store).await?;
@@ -1305,7 +1296,7 @@ async fn store_version(
     .bind(api_token_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     sqlx::query(
         "INSERT INTO access_events
              (workspace_id, member_id, kind, document_id, document_version, api_token_id)
@@ -1318,7 +1309,7 @@ async fn store_version(
     .bind(api_token_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(())
 }
 
@@ -1333,7 +1324,7 @@ async fn upload_by_request(
     member: &Member,
     request_id: &str,
     api_token_id: Option<i64>,
-) -> Result<Option<Upload>, ApiFailure> {
+) -> Result<Option<Upload>, AppError> {
     let found = sqlx::query_as::<_, (String, i32)>(
         "SELECT document_id::text, version FROM evidence_document_versions
          WHERE workspace_id = $1 AND uploaded_by_member_id = $2 AND request_id = $3
@@ -1345,7 +1336,7 @@ async fn upload_by_request(
     .bind(api_token_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let Some((document, version)) = found else {
         return Ok(None);
     };
@@ -1360,7 +1351,7 @@ async fn upload_by_request(
     .bind(version)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     Ok(Some(Upload {
         document: current,
         version,
@@ -1373,11 +1364,11 @@ async fn finish(
     upload: Upload,
     same_request: bool,
     status: StatusCode,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     if !same_request {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((
         status,
         Json(DocumentUpload {

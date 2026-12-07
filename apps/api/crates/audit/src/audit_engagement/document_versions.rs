@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
@@ -10,16 +10,16 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, EngagementActor, MAX_SELECTIONS, engagement_in_scope, invalid, not_found,
+    AuditEngagement, EngagementActor, MAX_SELECTIONS, engagement_in_scope,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::positive_id,
+    errors::{self, invalid, not_found},
     evidence_documents,
+    validation::positive_id,
 };
 
 /// Frozen columns of a selected version with the document's current title. Alias `s` is the selection.
@@ -51,7 +51,7 @@ impl DocumentVersionSelection {
         self.ids().is_ok()
     }
 
-    fn ids(&self) -> Result<(i64, i64), ApiFailure> {
+    fn ids(&self) -> Result<(i64, i64), AppError> {
         Ok((positive_id(&self.control_id)?, positive_id(&self.pin_id)?))
     }
 }
@@ -97,7 +97,7 @@ impl SelectedDocumentVersion {
         self.digest.trim_start_matches("sha256:")
     }
 
-    pub(super) fn document_id(&self) -> Result<i64, ApiFailure> {
+    pub(super) fn document_id(&self) -> Result<i64, AppError> {
         positive_id(&self.document_id)
     }
 
@@ -142,7 +142,7 @@ pub async fn download(
     State(state): State<AppState>,
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -158,7 +158,7 @@ pub async fn download(
     .bind(version)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     if selected.version != version || selected.withdrawn() {
         let requested = evidence_documents::version_exists(&mut tx, &member, document, version)
@@ -169,7 +169,7 @@ pub async fn download(
     let store = evidence_documents::storage(&state)?;
     let bytes = store.read(selected.stored_digest()).await.map_err(|_| {
         tracing::error!("Selected evidence document bytes are missing or changed");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+        AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
     evidence_documents::record_engagement_download(
         &mut tx,
@@ -179,7 +179,7 @@ pub async fn download(
         version,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(evidence_documents::attachment(
         &selected.content_type,
         &selected.file_name,
@@ -210,7 +210,7 @@ pub async fn withdraw(
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Json<WithdrawnDocumentVersion>, ApiFailure> {
+) -> Result<Json<WithdrawnDocumentVersion>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
@@ -231,7 +231,7 @@ pub async fn withdraw(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let selection = sqlx::query_as::<_, SelectedDocumentVersion>(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = ($1, $2, $3, $4)"
@@ -242,9 +242,9 @@ pub async fn withdraw(
     .bind(version)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(WithdrawnDocumentVersion {
         access: member,
         selection,
@@ -254,7 +254,7 @@ pub async fn withdraw(
 pub(super) async fn selections(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<SelectedDocumentVersion>, ApiFailure> {
+) -> Result<Vec<SelectedDocumentVersion>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE s.workspace_id = $1 AND s.engagement_id = $2
@@ -265,7 +265,7 @@ pub(super) async fn selections(
     .bind((MAX_SELECTIONS + 1) as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Governing date of a pinned document version: the date the evidence is about.
@@ -274,7 +274,7 @@ pub(super) async fn governing(
     workspace_id: &str,
     control_id: &str,
     pin_id: &str,
-) -> Result<Option<Governing>, ApiFailure> {
+) -> Result<Option<Governing>, AppError> {
     let (Ok(control), Ok(pin)) = (positive_id(control_id), positive_id(pin_id)) else {
         return Ok(None);
     };
@@ -286,7 +286,7 @@ pub(super) async fn governing(
     .bind(pin)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .map(|date| Governing {
         date,
         kind: GoverningDateKind::EvidenceDated,
@@ -298,7 +298,7 @@ pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &DocumentVersionSelection,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (control, pin) = selection.ids()?;
     let evidence_on: NaiveDate = sqlx::query_scalar(
         "SELECT evidence_on FROM control_document_pins
@@ -309,7 +309,7 @@ pub(super) async fn attach(
     .bind(pin)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let governing = Governing {
         date: evidence_on,
@@ -332,7 +332,7 @@ pub(super) async fn attach(
     .bind(pin)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if inserted.rows_affected() != 1 {
         return Err(invalid());
     }

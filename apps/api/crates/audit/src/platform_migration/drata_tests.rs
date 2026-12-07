@@ -102,10 +102,10 @@ fn test_member() -> Member {
     Member::new("ws-northwind", "priya", Role::Operator, &[])
 }
 
-fn unwrap_plan(result: Result<MigrationPlan, crate::ApiFailure>) -> MigrationPlan {
+fn unwrap_plan(result: Result<MigrationPlan, crate::AppError>) -> MigrationPlan {
     match result {
         Ok(plan) => plan,
-        Err((status, _)) => panic!("expected migration plan, got HTTP {status}"),
+        Err(error) => panic!("expected migration plan, got HTTP {}", error.status()),
     }
 }
 

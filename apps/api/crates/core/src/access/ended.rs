@@ -1,17 +1,13 @@
 //! What a reviewer whose audit access has ended is told at sign-in, and the end of their
 //! remaining sessions.
 
-use axum::{
-    Json,
-    http::{HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
-};
+use axum::http::{HeaderValue, StatusCode, header};
 use chrono::NaiveDate;
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use crate::{ApiFailure, access};
+use crate::{AppError, ErrorCode, access};
 
 /// A reviewer's access has ended when they were on at least one audit team, none of those
 /// engagements is still current for them, and they hold no other review grant. An engagement
@@ -80,46 +76,26 @@ pub struct AccessEnded {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccessEndedRefusal {
     /// Always `access_ended`.
-    error: &'static str,
+    error: ErrorCode,
     access_ended: AccessEnded,
 }
 
-/// A session check or sign-in refusal: an ordinary API error, ended audit access, or sign-in
-/// throttling (`429 Too Many Requests` with `Retry-After`).
-pub enum SessionRefusal {
-    Api(ApiFailure),
-    AccessEnded(AccessEnded),
-    RateLimited { retry_after: u64 },
+/// Builds the `401 access_ended` response carrying the ended-access explanation.
+pub(crate) fn access_ended_error(access_ended: AccessEnded) -> AppError {
+    AppError::with_payload(
+        StatusCode::UNAUTHORIZED,
+        ErrorCode::AccessEnded,
+        AccessEndedRefusal {
+            error: ErrorCode::AccessEnded,
+            access_ended,
+        },
+    )
 }
 
-impl From<ApiFailure> for SessionRefusal {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for SessionRefusal {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::AccessEnded(access_ended) => (
-                StatusCode::UNAUTHORIZED,
-                Json(AccessEndedRefusal {
-                    error: "access_ended",
-                    access_ended,
-                }),
-            )
-                .into_response(),
-            Self::RateLimited { retry_after } => {
-                let mut response =
-                    crate::api_error(StatusCode::TOO_MANY_REQUESTS, "rate_limited").into_response();
-                response
-                    .headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from(retry_after));
-                response
-            }
-        }
-    }
+/// Builds the `429 rate_limited` response with a `Retry-After` header.
+pub(crate) fn rate_limited_error(retry_after: u64) -> AppError {
+    AppError::too_many_requests(ErrorCode::RateLimited)
+        .with_header(header::RETRY_AFTER, HeaderValue::from(retry_after))
 }
 
 pub async fn has_ended(

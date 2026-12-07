@@ -13,7 +13,7 @@ use super::parser::{
     LooseMap, LooseResources, RawOcsfElement, valid_account_id, valid_aws_region, valid_check_id,
     valid_service_name,
 };
-use crate::control_register::TEXT_MAX;
+use crate::limits::TEXT_MAX;
 
 /// Contiguous verified Prowler v5 release range accepted by the full scan importer.
 pub const SUPPORTED_VERSION_RANGE: &str = "5.51.0..=5.54.0";

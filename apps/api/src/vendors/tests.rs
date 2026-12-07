@@ -1068,7 +1068,7 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
         Role::Operator,
         &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
     );
-    let digest = my_work::due_work(&mut connection, &owner, None)
+    let digest = my_work::due_work(&mut connection, &owner, None, None)
         .await
         .unwrap();
     let lines: Vec<(&str, NaiveDate, bool)> = digest

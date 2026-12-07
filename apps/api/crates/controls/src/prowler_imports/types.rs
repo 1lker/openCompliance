@@ -1,10 +1,6 @@
 //! Request, response, and error types for full Prowler AWS scan imports.
 
-use axum::{
-    Json,
-    http::StatusCode,
-    response::{IntoResponse, Response},
-};
+use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
@@ -14,13 +10,13 @@ use super::{
     parser::{ParseError, ReportedVerdict},
     versions,
 };
-use crate::{ApiFailure, access::Member, framework_packs::Origin};
+use crate::{AppError, ErrorCode, access::Member, framework_packs::Origin};
 
 /// Structured error body returned by full Prowler scan import routes.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProwlerImportErrorBody {
-    pub error: &'static str,
+    pub error: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -39,135 +35,85 @@ pub struct ProwlerImportErrorBody {
     pub detail: Option<String>,
 }
 
-/// HTTP failure carrying a status code and a [`ProwlerImportErrorBody`].
-#[derive(Debug)]
-pub struct ProwlerImportFailure(pub StatusCode, pub Box<ProwlerImportErrorBody>);
-
-impl ProwlerImportFailure {
-    pub fn simple(status: StatusCode, error: &'static str) -> Self {
-        Self(
-            status,
-            Box::new(ProwlerImportErrorBody {
-                error,
-                max_bytes: None,
-                report_version: None,
-                supported_range: None,
-                supported_versions: None,
-                report_provider: None,
-                report_account_id: None,
-                expected_account_id: None,
-                detail: None,
-            }),
-        )
+impl ProwlerImportErrorBody {
+    fn empty(error: ErrorCode) -> Self {
+        Self {
+            error,
+            max_bytes: None,
+            report_version: None,
+            supported_range: None,
+            supported_versions: None,
+            report_provider: None,
+            report_account_id: None,
+            expected_account_id: None,
+            detail: None,
+        }
     }
 
-    pub fn oversized(max_bytes: usize) -> Self {
-        Self(
+    pub fn oversized(max_bytes: usize) -> AppError {
+        AppError::with_payload(
             StatusCode::PAYLOAD_TOO_LARGE,
-            Box::new(ProwlerImportErrorBody {
-                error: "prowler_report_too_large",
+            ErrorCode::ProwlerReportTooLarge,
+            Self {
                 max_bytes: Some(max_bytes),
-                report_version: None,
-                supported_range: None,
-                supported_versions: None,
-                report_provider: None,
-                report_account_id: None,
-                expected_account_id: None,
-                detail: None,
-            }),
+                ..Self::empty(ErrorCode::ProwlerReportTooLarge)
+            },
         )
     }
 
-    pub fn account_mismatch(report_account_id: String, expected_account_id: String) -> Self {
-        Self(
+    pub fn account_mismatch(report_account_id: String, expected_account_id: String) -> AppError {
+        AppError::with_payload(
             StatusCode::UNPROCESSABLE_ENTITY,
-            Box::new(ProwlerImportErrorBody {
-                error: "prowler_account_mismatch",
-                max_bytes: None,
-                report_version: None,
-                supported_range: None,
-                supported_versions: None,
-                report_provider: None,
+            ErrorCode::ProwlerAccountMismatch,
+            Self {
                 report_account_id: Some(report_account_id),
                 expected_account_id: Some(expected_account_id),
-                detail: None,
-            }),
+                ..Self::empty(ErrorCode::ProwlerAccountMismatch)
+            },
         )
     }
 
-    pub fn from_parse_error(error: ParseError) -> Self {
+    pub fn from_parse_error(error: ParseError) -> AppError {
         match error {
             ParseError::Oversized { max_bytes } => Self::oversized(max_bytes),
-            ParseError::Truncated => {
-                Self::simple(StatusCode::BAD_REQUEST, "prowler_report_truncated")
-            }
-            ParseError::Malformed => {
-                Self::simple(StatusCode::BAD_REQUEST, "prowler_report_malformed")
-            }
-            ParseError::Empty => Self::simple(StatusCode::BAD_REQUEST, "prowler_report_empty"),
+            ParseError::Truncated => AppError::invalid_code(ErrorCode::ProwlerReportTruncated),
+            ParseError::Malformed => AppError::invalid_code(ErrorCode::ProwlerReportMalformed),
+            ParseError::Empty => AppError::invalid_code(ErrorCode::ProwlerReportEmpty),
             ParseError::UnsupportedVersion {
                 report_version,
                 supported_range,
                 supported_versions,
-            } => Self(
+            } => AppError::with_payload(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Box::new(ProwlerImportErrorBody {
-                    error: "unsupported_prowler_version",
-                    max_bytes: None,
+                ErrorCode::UnsupportedProwlerVersion,
+                Self {
                     report_version: Some(report_version),
                     supported_range: Some(supported_range),
                     supported_versions: Some(supported_versions),
-                    report_provider: None,
-                    report_account_id: None,
-                    expected_account_id: None,
-                    detail: None,
-                }),
+                    ..Self::empty(ErrorCode::UnsupportedProwlerVersion)
+                },
             ),
-            ParseError::UnsupportedProvider { report_provider } => Self(
+            ParseError::UnsupportedProvider { report_provider } => AppError::with_payload(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Box::new(ProwlerImportErrorBody {
-                    error: "unsupported_prowler_provider",
-                    max_bytes: None,
-                    report_version: None,
-                    supported_range: None,
-                    supported_versions: None,
+                ErrorCode::UnsupportedProwlerProvider,
+                Self {
                     report_provider: Some(report_provider),
-                    report_account_id: None,
-                    expected_account_id: None,
-                    detail: None,
-                }),
+                    ..Self::empty(ErrorCode::UnsupportedProwlerProvider)
+                },
             ),
             ParseError::AccountMismatch {
                 report_account,
                 expected_account,
             } => Self::account_mismatch(report_account, expected_account),
-            ParseError::SchemaMismatch { detail } => Self(
+            ParseError::SchemaMismatch { detail } => AppError::with_payload(
                 StatusCode::BAD_REQUEST,
-                Box::new(ProwlerImportErrorBody {
-                    error: "prowler_schema_mismatch",
-                    max_bytes: None,
-                    report_version: None,
-                    supported_range: None,
-                    supported_versions: None,
-                    report_provider: None,
-                    report_account_id: None,
-                    expected_account_id: None,
+                ErrorCode::ProwlerSchemaMismatch,
+                Self {
                     detail: Some(detail),
-                }),
+                    ..Self::empty(ErrorCode::ProwlerSchemaMismatch)
+                },
             ),
         }
-    }
-}
-
-impl From<ApiFailure> for ProwlerImportFailure {
-    fn from((status, Json(error)): ApiFailure) -> Self {
-        Self::simple(status, error.error)
-    }
-}
-
-impl IntoResponse for ProwlerImportFailure {
-    fn into_response(self) -> Response {
-        (self.0, Json(*self.1)).into_response()
     }
 }
 

@@ -23,20 +23,21 @@ use super::{
         DecideProwlerFrameworkSuggestionResponse, ImportUploadQuery, ListFindingsQuery,
         ListScansQuery, ListSuggestionsQuery, ProwlerCatalogCheckView, ProwlerCatalogResponse,
         ProwlerControlFindingsResponse, ProwlerFindingsPage, ProwlerFrameworkSuggestionsPage,
-        ProwlerImportErrorBody, ProwlerImportFailure, ProwlerImportSettingsResponse,
-        ProwlerScanImportDetailResponse, ProwlerScanImportPage, ProwlerScanImportResponse,
-        SuggestionStatus, UpdateProwlerImportSettingsRequest, supported_releases_view,
+        ProwlerImportErrorBody, ProwlerImportSettingsResponse, ProwlerScanImportDetailResponse,
+        ProwlerScanImportPage, ProwlerScanImportResponse, SuggestionStatus,
+        UpdateProwlerImportSettingsRequest, supported_releases_view,
     },
     versions,
 };
 use crate::{
-    ApiError, AppState, access, aws_connector,
-    control_register::{invalid, positive_id},
+    ApiError, AppError, AppState, ErrorCode, access, aws_connector,
+    errors::{self, invalid},
     evidence_documents::{
         FILE_NAME_LIMIT, attachment, discard_unreferenced_object, lock_evidence_object_shared,
         unsafe_file_name_char,
     },
     evidence_store,
+    validation::positive_id,
 };
 
 const DEFAULT_REPORT_FILE_NAME: &str = "prowler-report.ocsf.json";
@@ -55,11 +56,11 @@ pub async fn get_settings(
     State(state): State<AppState>,
     aws: Option<Extension<Arc<aws_connector::Config>>>,
     headers: HeaderMap,
-) -> Result<Json<ProwlerImportSettingsResponse>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerImportSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let aws_config = aws.as_ref().map(|Extension(config)| config.as_ref());
     let settings = store::read_settings(&mut tx, &member.workspace_id, aws_config).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerImportSettingsResponse {
         access: member,
         settings,
@@ -86,12 +87,12 @@ pub async fn update_settings(
     aws: Option<Extension<Arc<aws_connector::Config>>>,
     headers: HeaderMap,
     payload: Result<Json<UpdateProwlerImportSettingsRequest>, JsonRejection>,
-) -> Result<Json<ProwlerImportSettingsResponse>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerImportSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let aws_config = aws.as_ref().map(|Extension(config)| config.as_ref());
     let settings = store::update_settings(&mut tx, &member, aws_config, input).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerImportSettingsResponse {
         access: member,
         settings,
@@ -118,7 +119,7 @@ pub async fn list_catalog(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<CatalogQuery>, QueryRejection>,
-) -> Result<Json<ProwlerCatalogResponse>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerCatalogResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let version = match query.version.as_deref() {
@@ -132,7 +133,7 @@ pub async fn list_catalog(
     };
     let controls_by_rule =
         store::workspace_controls_by_catalog_rule(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let checks = catalog::checks_for_version(version)
         .into_iter()
@@ -178,12 +179,12 @@ pub async fn list_imports(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListScansQuery>, QueryRejection>,
-) -> Result<Json<ProwlerScanImportPage>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerScanImportPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let (imports, next_after) =
         store::list_scans(&mut tx, &member.workspace_id, query.after.as_deref()).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerScanImportPage {
         access: member,
         imports,
@@ -222,18 +223,16 @@ pub async fn import_scan(
     headers: HeaderMap,
     query: Result<Query<ImportUploadQuery>, QueryRejection>,
     mut body: Body,
-) -> Result<(StatusCode, Json<ProwlerScanImportResponse>), ProwlerImportFailure> {
+) -> Result<(StatusCode, Json<ProwlerScanImportResponse>), AppError> {
     let member = access::current_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let file_name = normalize_file_name(query.file_name.as_deref())?;
     validate_json_content_type(&headers)?;
 
-    let evidence_store = state.evidence_store.as_ref().ok_or_else(|| {
-        ProwlerImportFailure::simple(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "prowler_storage_unavailable",
-        )
-    })?;
+    let evidence_store = state
+        .evidence_store
+        .as_ref()
+        .ok_or_else(|| AppError::service_unavailable(ErrorCode::ProwlerStorageUnavailable))?;
 
     if let Some(content_length) = headers
         .get(header::CONTENT_LENGTH)
@@ -241,7 +240,7 @@ pub async fn import_scan(
         .and_then(|text| text.trim().parse::<u64>().ok())
         && content_length > evidence_store::MAX_OBJECT_BYTES as u64
     {
-        return Err(ProwlerImportFailure::oversized(
+        return Err(ProwlerImportErrorBody::oversized(
             evidence_store::MAX_OBJECT_BYTES,
         ));
     }
@@ -249,9 +248,7 @@ pub async fn import_scan(
     let mut raw_bytes = Vec::new();
     while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
         let Ok(data) = frame
-            .map_err(|_| {
-                ProwlerImportFailure::simple(StatusCode::BAD_REQUEST, "prowler_report_truncated")
-            })?
+            .map_err(|_| AppError::invalid_code(ErrorCode::ProwlerReportTruncated))?
             .into_data()
         else {
             continue;
@@ -261,7 +258,7 @@ pub async fn import_scan(
             .checked_add(data.len())
             .is_none_or(|total| total > evidence_store::MAX_OBJECT_BYTES)
         {
-            return Err(ProwlerImportFailure::oversized(
+            return Err(ProwlerImportErrorBody::oversized(
                 evidence_store::MAX_OBJECT_BYTES,
             ));
         }
@@ -279,13 +276,15 @@ pub async fn import_scan(
         )
     })
     .await
-    .map_err(|_| {
-        ProwlerImportFailure::simple(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
-    })?
-    .map_err(ProwlerImportFailure::from_parse_error)?;
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
+    .map_err(ProwlerImportErrorBody::from_parse_error)?;
 
     let aws_config = aws.as_ref().map(|Extension(config)| config.as_ref());
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     store::lock_workspace_import(&mut tx, &member.workspace_id).await?;
     lock_evidence_object_shared(&mut tx, &parsed.source_sha256).await?;
@@ -295,7 +294,7 @@ pub async fn import_scan(
     {
         PreparedScanImport::Duplicate(existing_id) => {
             let detail = store::read_scan_detail(&mut tx, &member.workspace_id, existing_id).await?;
-            tx.commit().await.map_err(access::unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Ok((
                 StatusCode::OK,
                 Json(ProwlerScanImportResponse {
@@ -312,19 +311,20 @@ pub async fn import_scan(
 
     let bytes_to_write = Arc::try_unwrap(raw_bytes).unwrap_or_else(|shared| (*shared).clone());
     let stored_digest = evidence_store.write(bytes_to_write).await.map_err(|_| {
-        tracing::error!("Prowler scan report bytes could not be stored");
-        ProwlerImportFailure::simple(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "prowler_storage_unavailable",
-        )
+        tracing::error!(
+            code = ErrorCode::ProwlerStorageUnavailable.as_str(),
+            "Prowler scan report bytes could not be stored"
+        );
+        AppError::internal(ErrorCode::ProwlerStorageUnavailable)
     })?;
     if stored_digest != parsed.source_sha256 {
         let _ = tx.rollback().await;
         discard_unreferenced_object(&state.pool, evidence_store, &stored_digest).await;
-        return Err(ProwlerImportFailure::simple(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "prowler_storage_unavailable",
-        ));
+        tracing::error!(
+            code = ErrorCode::ProwlerStorageUnavailable.as_str(),
+            "Stored Prowler scan report digest did not match parsed digest"
+        );
+        return Err(AppError::internal(ErrorCode::ProwlerStorageUnavailable));
     }
 
     let persisted = async {
@@ -345,7 +345,7 @@ pub async fn import_scan(
 
     if let Err(error) = tx.commit().await {
         discard_unreferenced_object(&state.pool, evidence_store, &parsed.source_sha256).await;
-        return Err(access::unavailable(error).into());
+        return Err(errors::database_unavailable(error));
     }
 
     Ok((
@@ -379,11 +379,11 @@ pub async fn read_import(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<ProwlerScanImportDetailResponse>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerScanImportDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let detail = store::read_scan_detail(&mut tx, &member.workspace_id, scan_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerScanImportDetailResponse {
         access: member,
         import: detail.import,
@@ -419,12 +419,12 @@ pub async fn list_findings(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ListFindingsQuery>, QueryRejection>,
-) -> Result<Json<ProwlerFindingsPage>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerFindingsPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let (findings, next_after) = store::list_scan_findings(&mut tx, &member, scan_id, query).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerFindingsPage {
         access: member,
         findings,
@@ -452,14 +452,14 @@ pub async fn get_finding_verification(
     State(state): State<AppState>,
     Path((id, finding_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<FindingVerificationReceipt>, ProwlerImportFailure> {
+) -> Result<Json<FindingVerificationReceipt>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let finding_id = positive_id(&finding_id)?;
     let receipt =
         store::read_finding_verification(&mut tx, &member.workspace_id, scan_id, finding_id)
             .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(receipt))
 }
 
@@ -483,25 +483,23 @@ pub async fn download_source(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Response, ProwlerImportFailure> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let (source_sha256, file_name) =
         store::read_scan_source_meta(&mut tx, &member.workspace_id, scan_id).await?;
-    let evidence_store = state.evidence_store.as_ref().ok_or_else(|| {
-        ProwlerImportFailure::simple(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "prowler_storage_unavailable",
-        )
-    })?;
+    let evidence_store = state
+        .evidence_store
+        .as_ref()
+        .ok_or_else(|| AppError::service_unavailable(ErrorCode::ProwlerStorageUnavailable))?;
     let bytes = evidence_store.read(&source_sha256).await.map_err(|_| {
-        tracing::error!("Stored Prowler scan report bytes are missing or changed");
-        ProwlerImportFailure::simple(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "prowler_source_unavailable",
-        )
+        tracing::error!(
+            code = ErrorCode::ProwlerSourceUnavailable.as_str(),
+            "Stored Prowler scan report bytes are missing or changed"
+        );
+        AppError::internal(ErrorCode::ProwlerSourceUnavailable)
     })?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut response = attachment("application/json", &file_name, bytes);
     if let Ok(digest_header) = HeaderValue::from_str(&format!("sha256:{source_sha256}")) {
@@ -535,13 +533,13 @@ pub async fn list_framework_suggestions(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ListSuggestionsQuery>, QueryRejection>,
-) -> Result<Json<ProwlerFrameworkSuggestionsPage>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerFrameworkSuggestionsPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let (suggestions, next_after) =
         store::list_framework_suggestions(&mut tx, &member.workspace_id, scan_id, query).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerFrameworkSuggestionsPage {
         access: member,
         suggestions,
@@ -574,14 +572,14 @@ pub async fn decide_framework_suggestion(
     Path((id, suggestion_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<DecideProwlerFrameworkSuggestionRequest>, JsonRejection>,
-) -> Result<Json<DecideProwlerFrameworkSuggestionResponse>, ProwlerImportFailure> {
+) -> Result<Json<DecideProwlerFrameworkSuggestionResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let suggestion_id = positive_id(&suggestion_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let suggestion =
         store::decide_framework_suggestion(&mut tx, &member, scan_id, suggestion_id, input).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DecideProwlerFrameworkSuggestionResponse {
         access: member,
         suggestion,
@@ -610,12 +608,12 @@ pub async fn list_control_findings(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlProwlerFindingsQuery>, QueryRejection>,
-) -> Result<Json<ProwlerControlFindingsResponse>, ProwlerImportFailure> {
+) -> Result<Json<ProwlerControlFindingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let data = store::read_control_prowler_findings(&mut tx, &member, control_id, query).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerControlFindingsResponse {
         access: member,
         control_id: control_id.to_string(),
@@ -627,7 +625,7 @@ pub async fn list_control_findings(
     }))
 }
 
-fn normalize_file_name(raw: Option<&str>) -> Result<String, ProwlerImportFailure> {
+fn normalize_file_name(raw: Option<&str>) -> Result<String, AppError> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_REPORT_FILE_NAME.to_owned());
     };
@@ -638,12 +636,12 @@ fn normalize_file_name(raw: Option<&str>) -> Result<String, ProwlerImportFailure
         || trimmed.contains('\\')
         || trimmed.chars().any(unsafe_file_name_char)
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     Ok(trimmed.to_owned())
 }
 
-fn validate_json_content_type(headers: &HeaderMap) -> Result<(), ProwlerImportFailure> {
+fn validate_json_content_type(headers: &HeaderMap) -> Result<(), AppError> {
     let media_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -652,9 +650,9 @@ fn validate_json_content_type(headers: &HeaderMap) -> Result<(), ProwlerImportFa
     if media_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
         Ok(())
     } else {
-        Err(ProwlerImportFailure::simple(
+        Err(AppError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "unsupported_media_type",
+            ErrorCode::UnsupportedMediaType,
         ))
     }
 }
