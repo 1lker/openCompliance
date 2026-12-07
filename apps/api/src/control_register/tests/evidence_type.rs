@@ -1,5 +1,7 @@
 use std::{borrow::Cow, collections::BTreeSet};
 
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 use crate::control_register::{
     PAGE_SIZE,
@@ -524,323 +526,303 @@ async fn every_revision_keeps_its_own_evidence_type_schedule_and_test() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn controls_adopted_before_the_change_take_their_type_from_the_snapshot_without_gaps() {
-    let base = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    let name: String = format!(
-        "oc_evidence_type_{}",
-        access::random_token().unwrap().to_lowercase()
-    )
-    .chars()
-    .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-    .take(48)
-    .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let options = base.connect_options().as_ref().clone().database(&name);
-    let pool = PgPool::connect_with(options).await.unwrap();
-    let full = &open_compliance_migrations::MIGRATOR;
-    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-    earlier.migrations = Cow::Owned(
-        full.migrations
-            .iter()
-            .filter(|migration| migration.version < 74)
-            .cloned()
-            .collect(),
-    );
-    earlier.run(&pool).await.unwrap();
-    let snapshot = |evidence_type: &str, rule: Option<&str>| {
-        let mut entry = json!({
-            "id": "snapshot", "title": "Snapshot", "objective": "Objective", "scope": "Scope",
-            "evidenceType": evidence_type, "reviewInterval": "quarterly", "mappings": []
-        });
-        if let Some(rule) = rule {
-            entry["automatedRule"] = json!(rule);
-        }
-        entry
-    };
-    // Controls from before the change, adopted on 15 January 2025: five that nobody typed
-    // (one recurring control revised in June 2025, the other evidenced this quarter), two an
-    // operator typed under the evidence schedule, one imported and two written by hand.
-    sqlx::raw_sql(
-        "INSERT INTO workspaces (id) VALUES ('legacy');
-         INSERT INTO program_controls
-             (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
-              created_by_member_id,request_id,created_at,evidence_cadence,evidence_interval)
-         VALUES ('legacy','Adopted automated','o','s','operator','applicable','2027-03-01','operator','c1','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Adopted recurring','o','s','operator','applicable','2027-03-01','operator','c2','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Adopted policy','o','s','operator','applicable','2027-03-01','operator','c3','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Adopted record','o','s','operator','applicable','2027-03-01','operator','c4','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Adopted, made automated','o','s','operator','applicable','2027-03-01','operator','c5','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Adopted, made design','o','s','operator','applicable','2027-03-01','operator','c6','2025-01-15 09:00Z','one_time_design',NULL),
-                ('legacy','Imported','o','s','operator','applicable','2027-03-01','operator','c7','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Written by hand','o','s','operator','applicable','2027-03-01','operator','c8','2025-01-15 09:00Z',NULL,NULL),
-                ('legacy','Written monthly, then cleared','o','s','operator','applicable','2027-03-01','operator','c9','2025-01-15 09:00Z','periodic_manual','monthly'),
-                ('legacy','Adopted recurring, evidenced','o','s','operator','applicable','2027-03-01','operator','c10','2025-01-15 09:00Z',NULL,NULL);
-         INSERT INTO control_adoptions
-             (workspace_id,source,library_version,owner_member_id,request_digest,recorded_by_member_id,request_id)
-         VALUES ('legacy','starter_library',1,'operator',repeat('a',64),'operator','a1'),
-                ('legacy','import',NULL,'operator',repeat('b',64),'operator','a2');",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    for (position, (control, entry)) in [
-        ("c1", snapshot("automated_rule", Some(GOOGLE_RULE))),
-        ("c2", snapshot("recurring_manual_evidence", None)),
-        ("c3", snapshot("policy", None)),
-        ("c4", snapshot("record", None)),
-        ("c5", snapshot("automated_rule", Some(GITHUB_RULE))),
-        ("c6", snapshot("recurring_manual_evidence", None)),
-        ("c10", snapshot("recurring_manual_evidence", None)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        sqlx::query(
-            "INSERT INTO control_adoption_entries
-                 (workspace_id,adoption_id,position,library_entry_id,library_entry,control_id)
-             SELECT 'legacy',adoption.id,$1,'entry-' || $2,$3,control.id
-             FROM control_adoptions adoption, program_controls control
-             WHERE adoption.request_id='a1' AND control.request_id=$2",
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_evidence_type", |pool| async move {
+        let full = &open_compliance_migrations::MIGRATOR;
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version < 74)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        let snapshot = |evidence_type: &str, rule: Option<&str>| {
+            let mut entry = json!({
+                "id": "snapshot", "title": "Snapshot", "objective": "Objective", "scope": "Scope",
+                "evidenceType": evidence_type, "reviewInterval": "quarterly", "mappings": []
+            });
+            if let Some(rule) = rule {
+                entry["automatedRule"] = json!(rule);
+            }
+            entry
+        };
+        // Controls from before the change, adopted on 15 January 2025: five that nobody typed
+        // (one recurring control revised in June 2025, the other evidenced this quarter), two an
+        // operator typed under the evidence schedule, one imported and two written by hand.
+        sqlx::raw_sql(
+            "INSERT INTO workspaces (id) VALUES ('legacy');
+             INSERT INTO program_controls
+                 (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                  created_by_member_id,request_id,created_at,evidence_cadence,evidence_interval)
+             VALUES ('legacy','Adopted automated','o','s','operator','applicable','2027-03-01','operator','c1','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Adopted recurring','o','s','operator','applicable','2027-03-01','operator','c2','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Adopted policy','o','s','operator','applicable','2027-03-01','operator','c3','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Adopted record','o','s','operator','applicable','2027-03-01','operator','c4','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Adopted, made automated','o','s','operator','applicable','2027-03-01','operator','c5','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Adopted, made design','o','s','operator','applicable','2027-03-01','operator','c6','2025-01-15 09:00Z','one_time_design',NULL),
+                    ('legacy','Imported','o','s','operator','applicable','2027-03-01','operator','c7','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Written by hand','o','s','operator','applicable','2027-03-01','operator','c8','2025-01-15 09:00Z',NULL,NULL),
+                    ('legacy','Written monthly, then cleared','o','s','operator','applicable','2027-03-01','operator','c9','2025-01-15 09:00Z','periodic_manual','monthly'),
+                    ('legacy','Adopted recurring, evidenced','o','s','operator','applicable','2027-03-01','operator','c10','2025-01-15 09:00Z',NULL,NULL);
+             INSERT INTO control_adoptions
+                 (workspace_id,source,library_version,owner_member_id,request_digest,recorded_by_member_id,request_id)
+             VALUES ('legacy','starter_library',1,'operator',repeat('a',64),'operator','a1'),
+                    ('legacy','import',NULL,'operator',repeat('b',64),'operator','a2');",
         )
-        .bind(position as i32)
-        .bind(control)
-        .bind(entry)
         .execute(&pool)
         .await
         .unwrap();
-    }
-    sqlx::raw_sql(
-        "INSERT INTO control_adoption_entries (workspace_id,adoption_id,position,control_id)
-         SELECT 'legacy',adoption.id,0,control.id
-         FROM control_adoptions adoption, program_controls control
-         WHERE adoption.request_id='a2' AND control.request_id='c7';
-         INSERT INTO program_control_revisions
-             (workspace_id,control_id,revision,definition,revised_by_member_id,request_id,revised_at)
-         SELECT 'legacy',id,2,jsonb_build_object('title',title || ', edited','objective','o','scope','s',
-                'ownerMemberId','operator','applicability','applicable','nextReviewOn','2027-04-01',
-                'evidenceCadence',revised.cadence,'evidenceInterval',NULL,
-                'evidenceGraceDays',NULL,'evidenceAssigneeMemberId',NULL),
-                'operator','r-' || request_id,'2025-06-01 09:00Z'
-         FROM program_controls
-         JOIN (VALUES ('c2',NULL),('c5','continuous_automated'),('c9',NULL)) revised(request,cadence)
-           ON revised.request=program_controls.request_id
-         WHERE workspace_id='legacy';
-         -- Evidence recorded before the change: the evidenced control's on the first day of the
-         -- quarter under way, the revised one's on the last day of the quarter before it.
-         INSERT INTO control_manual_evidence
-             (workspace_id,control_id,control_revision,title,document_reference,document_digest,
-              evidence_on,submitted_by_member_id,request_id)
-         SELECT 'legacy',control.id,1,'Access review','access-review','sha256:' || repeat('b',64),
-                lower(quarter.range) - CASE control.request_id WHEN 'c2' THEN 1 ELSE 0 END,
-                'operator','e-' || control.request_id
-         FROM program_controls control,
-              control_evidence_period('quarterly',(statement_timestamp() AT TIME ZONE 'UTC')::date) quarter(range)
-         WHERE control.workspace_id='legacy' AND control.request_id IN ('c2','c10');",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    full.run(&pool).await.unwrap();
-
-    // Each definition says how the control is evidenced, with no manual step: the original
-    // definition in the columns and every later revision.
-    type Definition = (String, Value, Value, Value);
-    let definitions: Vec<Definition> = sqlx::query_as(
-        "SELECT request_id || '@1',
-                COALESCE(to_jsonb(evidence_cadence), 'null'),
-                COALESCE(to_jsonb(evidence_interval), 'null'),
-                COALESCE(to_jsonb(automated_rule), 'null')
-         FROM program_controls
-         WHERE workspace_id = 'legacy'
-         UNION ALL
-         SELECT c.request_id || '@' || r.revision,
-                COALESCE(r.definition->'evidenceCadence', 'null'),
-                COALESCE(r.definition->'evidenceInterval', 'null'),
-                COALESCE(r.definition->'automatedRule', 'null')
-         FROM program_control_revisions r
-         JOIN program_controls c ON (c.workspace_id, c.id) = (r.workspace_id, r.control_id)
-         WHERE r.workspace_id = 'legacy'
-         ORDER BY 1",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    let null = || Value::Null;
-    let row = |key: &str, cadence: Value, interval: Value, rule: Value| -> Definition {
-        (key.to_owned(), cadence, interval, rule)
-    };
-    assert_eq!(
-        definitions,
-        vec![
-            row(
-                "c10@1",
-                json!("periodic_manual"),
-                json!("quarterly"),
-                null()
-            ),
-            row("c1@1", json!(AUTOMATED), null(), json!(GOOGLE_RULE)),
-            row("c2@1", json!("periodic_manual"), json!("quarterly"), null()),
-            row("c2@2", json!("periodic_manual"), json!("quarterly"), null()),
-            row("c3@1", json!("policy"), null(), null()),
-            row("c4@1", json!("event_driven"), null(), null()),
-            // An operator chose the automated type on a later revision: only that one names
-            // the test.
-            row("c5@1", null(), null(), null()),
-            row("c5@2", json!(AUTOMATED), null(), json!(GITHUB_RULE)),
-            // An operator's own type is kept.
-            row("c6@1", json!("one_time_design"), null(), null()),
-            row("c7@1", null(), null(), null()),
-            row("c8@1", null(), null(), null()),
-            // A schedule an operator cleared stays cleared.
-            row("c9@1", json!("periodic_manual"), json!("monthly"), null()),
-            row("c9@2", null(), null(), null()),
+        for (position, (control, entry)) in [
+            ("c1", snapshot("automated_rule", Some(GOOGLE_RULE))),
+            ("c2", snapshot("recurring_manual_evidence", None)),
+            ("c3", snapshot("policy", None)),
+            ("c4", snapshot("record", None)),
+            ("c5", snapshot("automated_rule", Some(GITHUB_RULE))),
+            ("c6", snapshot("recurring_manual_evidence", None)),
+            ("c10", snapshot("recurring_manual_evidence", None)),
         ]
-    );
-    let app = app(&pool);
-    let operator = sign_in(&pool, &app, "legacy", "operator", Role::Operator).await;
-    let (controls, _) = register(&app, &operator, None).await;
-    let shown: Vec<(String, Value, Value)> = controls
-        .iter()
-        .map(|control| {
-            (
-                control["title"].as_str().unwrap().to_owned(),
-                control["evidenceCadence"].clone(),
-                control["automatedRule"].clone(),
+        .into_iter()
+        .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO control_adoption_entries
+                     (workspace_id,adoption_id,position,library_entry_id,library_entry,control_id)
+                 SELECT 'legacy',adoption.id,$1,'entry-' || $2,$3,control.id
+                 FROM control_adoptions adoption, program_controls control
+                 WHERE adoption.request_id='a1' AND control.request_id=$2",
             )
-        })
-        .collect();
-    assert_eq!(
-        shown,
-        vec![
-            (
-                "Adopted recurring, evidenced".into(),
-                json!("periodic_manual"),
-                null()
-            ),
-            (
-                "Written monthly, then cleared, edited".into(),
-                null(),
-                null()
-            ),
-            ("Written by hand".into(), null(), null()),
-            ("Imported".into(), null(), null()),
-            (
-                "Adopted, made design".into(),
-                json!("one_time_design"),
-                null()
-            ),
-            (
-                "Adopted, made automated, edited".into(),
-                json!(AUTOMATED),
-                json!(GITHUB_RULE)
-            ),
-            ("Adopted record".into(), json!("event_driven"), null()),
-            ("Adopted policy".into(), json!("policy"), null()),
-            (
-                "Adopted recurring, edited".into(),
-                json!("periodic_manual"),
-                null()
-            ),
-            (
-                "Adopted automated".into(),
-                json!(AUTOMATED),
-                json!(GOOGLE_RULE)
-            ),
-        ]
-    );
-
-    // The recurring control was adopted almost two years ago but got its schedule today: its
-    // first period is the quarter under way, with no gaps before it, and it is asked once.
-    let recurring_id = controls
-        .iter()
-        .find(|control| control["title"] == "Adopted recurring, edited")
-        .and_then(|control| control["id"].as_str())
-        .unwrap();
-    let (current_start, current_end): (NaiveDate, NaiveDate) = sqlx::query_as(
-        "SELECT lower(range), upper(range) - 1
-         FROM control_evidence_period('quarterly', (statement_timestamp() AT TIME ZONE 'UTC')::date) range",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let (status, periods) = call(
-        &app,
-        &format!("{CONTROLS}/{recurring_id}/evidence-periods"),
-        Some(&operator),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{periods}");
-    assert_eq!(
-        periods["periods"],
-        json!([{
-            "start": current_start, "end": current_end, "state": "open", "revision": 2,
-            "evidenceCount": 0, "otherRevisionEvidence": [], "request": null
-        }])
-    );
-    // The first run asks only for the period no evidence counts for yet, and the request is not
-    // due on the day it is made. The control evidenced this quarter is not asked again.
-    assert_eq!(job::run_for(&pool, None, Some("legacy")).await.unwrap(), 1);
-    let (_, periods) = call(
-        &app,
-        &format!("{CONTROLS}/{recurring_id}/evidence-periods"),
-        Some(&operator),
-        None,
-    )
-    .await;
-    assert_eq!(periods["periods"].as_array().unwrap().len(), 1);
-    assert_eq!(periods["periods"][0]["state"], "open");
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
+            .bind(position as i32)
+            .bind(control)
+            .bind(entry)
+            .execute(&pool)
             .await
             .unwrap();
-    let request = &periods["periods"][0]["request"];
-    assert_eq!(
-        request["dueOn"],
-        json!(today.succ_opt().unwrap()),
-        "{request}"
-    );
-    assert_eq!(request["overdue"], false);
-    let evidenced_id = controls
-        .iter()
-        .find(|control| control["title"] == "Adopted recurring, evidenced")
-        .and_then(|control| control["id"].as_str())
-        .unwrap();
-    let (_, periods) = call(
-        &app,
-        &format!("{CONTROLS}/{evidenced_id}/evidence-periods"),
-        Some(&operator),
-        None,
-    )
-    .await;
-    assert_eq!(
-        periods["periods"],
-        json!([{
-            "start": current_start, "end": current_end, "state": "covered", "revision": 1,
-            "evidenceCount": 1, "otherRevisionEvidence": [], "request": null
-        }])
-    );
-    assert_eq!(job::run_for(&pool, None, Some("legacy")).await.unwrap(), 0);
-    // The operator-set monthly schedule from before the change keeps its own history.
-    let monthly: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM control_evidence_schedule_periods('legacy',
-             (SELECT id FROM program_controls WHERE request_id = 'c9'),
-             (statement_timestamp() AT TIME ZONE 'UTC')::date)",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(monthly, 6);
-    pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name}"))
-        .execute(&base)
+        }
+        sqlx::raw_sql(
+            "INSERT INTO control_adoption_entries (workspace_id,adoption_id,position,control_id)
+             SELECT 'legacy',adoption.id,0,control.id
+             FROM control_adoptions adoption, program_controls control
+             WHERE adoption.request_id='a2' AND control.request_id='c7';
+             INSERT INTO program_control_revisions
+                 (workspace_id,control_id,revision,definition,revised_by_member_id,request_id,revised_at)
+             SELECT 'legacy',id,2,jsonb_build_object('title',title || ', edited','objective','o','scope','s',
+                    'ownerMemberId','operator','applicability','applicable','nextReviewOn','2027-04-01',
+                    'evidenceCadence',revised.cadence,'evidenceInterval',NULL,
+                    'evidenceGraceDays',NULL,'evidenceAssigneeMemberId',NULL),
+                    'operator','r-' || request_id,'2025-06-01 09:00Z'
+             FROM program_controls
+             JOIN (VALUES ('c2',NULL),('c5','continuous_automated'),('c9',NULL)) revised(request,cadence)
+               ON revised.request=program_controls.request_id
+             WHERE workspace_id='legacy';
+             -- Evidence recorded before the change: the evidenced control's on the first day of the
+             -- quarter under way, the revised one's on the last day of the quarter before it.
+             INSERT INTO control_manual_evidence
+                 (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                  evidence_on,submitted_by_member_id,request_id)
+             SELECT 'legacy',control.id,1,'Access review','access-review','sha256:' || repeat('b',64),
+                    lower(quarter.range) - CASE control.request_id WHEN 'c2' THEN 1 ELSE 0 END,
+                    'operator','e-' || control.request_id
+             FROM program_controls control,
+                  control_evidence_period('quarterly',(statement_timestamp() AT TIME ZONE 'UTC')::date) quarter(range)
+             WHERE control.workspace_id='legacy' AND control.request_id IN ('c2','c10');",
+        )
+        .execute(&pool)
         .await
         .unwrap();
+        full.run(&pool).await.unwrap();
+
+        // Each definition says how the control is evidenced, with no manual step: the original
+        // definition in the columns and every later revision.
+        type Definition = (String, Value, Value, Value);
+        let definitions: Vec<Definition> = sqlx::query_as(
+            "SELECT request_id || '@1',
+                    COALESCE(to_jsonb(evidence_cadence), 'null'),
+                    COALESCE(to_jsonb(evidence_interval), 'null'),
+                    COALESCE(to_jsonb(automated_rule), 'null')
+             FROM program_controls
+             WHERE workspace_id = 'legacy'
+             UNION ALL
+             SELECT c.request_id || '@' || r.revision,
+                    COALESCE(r.definition->'evidenceCadence', 'null'),
+                    COALESCE(r.definition->'evidenceInterval', 'null'),
+                    COALESCE(r.definition->'automatedRule', 'null')
+             FROM program_control_revisions r
+             JOIN program_controls c ON (c.workspace_id, c.id) = (r.workspace_id, r.control_id)
+             WHERE r.workspace_id = 'legacy'
+             ORDER BY 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let null = || Value::Null;
+        let row = |key: &str, cadence: Value, interval: Value, rule: Value| -> Definition {
+            (key.to_owned(), cadence, interval, rule)
+        };
+        assert_eq!(
+            definitions,
+            vec![
+                row(
+                    "c10@1",
+                    json!("periodic_manual"),
+                    json!("quarterly"),
+                    null()
+                ),
+                row("c1@1", json!(AUTOMATED), null(), json!(GOOGLE_RULE)),
+                row("c2@1", json!("periodic_manual"), json!("quarterly"), null()),
+                row("c2@2", json!("periodic_manual"), json!("quarterly"), null()),
+                row("c3@1", json!("policy"), null(), null()),
+                row("c4@1", json!("event_driven"), null(), null()),
+                // An operator chose the automated type on a later revision: only that one names
+                // the test.
+                row("c5@1", null(), null(), null()),
+                row("c5@2", json!(AUTOMATED), null(), json!(GITHUB_RULE)),
+                // An operator's own type is kept.
+                row("c6@1", json!("one_time_design"), null(), null()),
+                row("c7@1", null(), null(), null()),
+                row("c8@1", null(), null(), null()),
+                // A schedule an operator cleared stays cleared.
+                row("c9@1", json!("periodic_manual"), json!("monthly"), null()),
+                row("c9@2", null(), null(), null()),
+            ]
+        );
+        let app = app(&pool);
+        let operator = sign_in(&pool, &app, "legacy", "operator", Role::Operator).await;
+        let (controls, _) = register(&app, &operator, None).await;
+        let shown: Vec<(String, Value, Value)> = controls
+            .iter()
+            .map(|control| {
+                (
+                    control["title"].as_str().unwrap().to_owned(),
+                    control["evidenceCadence"].clone(),
+                    control["automatedRule"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                (
+                    "Adopted recurring, evidenced".into(),
+                    json!("periodic_manual"),
+                    null()
+                ),
+                (
+                    "Written monthly, then cleared, edited".into(),
+                    null(),
+                    null()
+                ),
+                ("Written by hand".into(), null(), null()),
+                ("Imported".into(), null(), null()),
+                (
+                    "Adopted, made design".into(),
+                    json!("one_time_design"),
+                    null()
+                ),
+                (
+                    "Adopted, made automated, edited".into(),
+                    json!(AUTOMATED),
+                    json!(GITHUB_RULE)
+                ),
+                ("Adopted record".into(), json!("event_driven"), null()),
+                ("Adopted policy".into(), json!("policy"), null()),
+                (
+                    "Adopted recurring, edited".into(),
+                    json!("periodic_manual"),
+                    null()
+                ),
+                (
+                    "Adopted automated".into(),
+                    json!(AUTOMATED),
+                    json!(GOOGLE_RULE)
+                ),
+            ]
+        );
+
+        // The recurring control was adopted almost two years ago but got its schedule today: its
+        // first period is the quarter under way, with no gaps before it, and it is asked once.
+        let recurring_id = controls
+            .iter()
+            .find(|control| control["title"] == "Adopted recurring, edited")
+            .and_then(|control| control["id"].as_str())
+            .unwrap();
+        let (current_start, current_end): (NaiveDate, NaiveDate) = sqlx::query_as(
+            "SELECT lower(range), upper(range) - 1
+             FROM control_evidence_period('quarterly', (statement_timestamp() AT TIME ZONE 'UTC')::date) range",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let (status, periods) = call(
+            &app,
+            &format!("{CONTROLS}/{recurring_id}/evidence-periods"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{periods}");
+        assert_eq!(
+            periods["periods"],
+            json!([{
+                "start": current_start, "end": current_end, "state": "open", "revision": 2,
+                "evidenceCount": 0, "otherRevisionEvidence": [], "request": null
+            }])
+        );
+        // The first run asks only for the period no evidence counts for yet, and the request is not
+        // due on the day it is made. The control evidenced this quarter is not asked again.
+        assert_eq!(job::run_for(&pool, None, Some("legacy")).await.unwrap(), 1);
+        let (_, periods) = call(
+            &app,
+            &format!("{CONTROLS}/{recurring_id}/evidence-periods"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(periods["periods"].as_array().unwrap().len(), 1);
+        assert_eq!(periods["periods"][0]["state"], "open");
+        let today: NaiveDate =
+            sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let request = &periods["periods"][0]["request"];
+        assert_eq!(
+            request["dueOn"],
+            json!(today.succ_opt().unwrap()),
+            "{request}"
+        );
+        assert_eq!(request["overdue"], false);
+        let evidenced_id = controls
+            .iter()
+            .find(|control| control["title"] == "Adopted recurring, evidenced")
+            .and_then(|control| control["id"].as_str())
+            .unwrap();
+        let (_, periods) = call(
+            &app,
+            &format!("{CONTROLS}/{evidenced_id}/evidence-periods"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(
+            periods["periods"],
+            json!([{
+                "start": current_start, "end": current_end, "state": "covered", "revision": 1,
+                "evidenceCount": 1, "otherRevisionEvidence": [], "request": null
+            }])
+        );
+        assert_eq!(job::run_for(&pool, None, Some("legacy")).await.unwrap(), 0);
+        // The operator-set monthly schedule from before the change keeps its own history.
+        let monthly: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM control_evidence_schedule_periods('legacy',
+                 (SELECT id FROM program_controls WHERE request_id = 'c9'),
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(monthly, 6);
+    })
+    .await;
 }

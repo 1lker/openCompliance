@@ -731,7 +731,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 75);
+        assert_eq!(count, 77);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
         // backup checks meet the ART-32 backup, protection and recovery rule.
@@ -760,6 +760,7 @@ mod tests {
             "aws-config-recorder-enabled",
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
+            "slack.leavers-deactivated",
             "google-cloud.no-default-network",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
@@ -821,6 +822,7 @@ mod tests {
             rule_set(&[
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         assert_eq!(
@@ -937,6 +939,7 @@ mod tests {
             rule_set(&[
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
+                "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
@@ -1040,6 +1043,7 @@ mod tests {
             rule_set(&[
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         assert_eq!(
@@ -1262,6 +1266,7 @@ mod tests {
             rule_set(&[
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
