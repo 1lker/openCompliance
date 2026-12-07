@@ -132,6 +132,7 @@ html, body {
 }
 
 .oc-row-trigger {
+  --button-focus-offset: 1px;
   height: auto;
   min-height: 0;
   justify-content: flex-start;
