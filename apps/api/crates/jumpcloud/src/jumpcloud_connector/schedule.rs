@@ -221,7 +221,9 @@ pub async fn observe(
                 .probe_directory_insights(&key, org_header, Utc::now(), deadline)
                 .await;
             if probe.error == Some(SourceError::ScopeDenied) {
-                inputs.missing_scopes.push(DIRECTORY_INSIGHTS_SCOPE.to_owned());
+                inputs
+                    .missing_scopes
+                    .push(DIRECTORY_INSIGHTS_SCOPE.to_owned());
             }
             inputs.insights_event_count = probe.event_count;
             inputs.insights_error = probe.error;

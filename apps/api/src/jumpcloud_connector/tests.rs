@@ -13,7 +13,9 @@ use tower::ServiceExt;
 
 use super::{
     Config,
-    rules::{ADMIN_MFA, DIRECTORY_INSIGHTS_ENABLED, LEAVERS_SUSPENDED, Receipt, USERS_MFA_CONFIGURED},
+    rules::{
+        ADMIN_MFA, DIRECTORY_INSIGHTS_ENABLED, LEAVERS_SUSPENDED, Receipt, USERS_MFA_CONFIGURED,
+    },
     schedule,
     test_support::{
         FakeJumpCloud, ORG_ID, ORG_NAME, PROVIDER_ID, Reply, SYNTHETIC_API_KEY, write_key_file,
@@ -159,7 +161,12 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     let fake = FakeJumpCloud::start().await;
     fake.require_org_header(ORG_ID);
     let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
-    let config = Config::fixture(&workspace, fake.origin.clone(), fake.origin.clone(), key_file);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        key_file,
+    );
     let router = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
@@ -210,7 +217,8 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     assert!(!String::from_utf8_lossy(&sealed).contains(SYNTHETIC_API_KEY));
 
     // Verify endpoint returns 200 Verified.
-    let (status, verified) = post(&router, "/api/connectors/jumpcloud/verify", &operator, None).await;
+    let (status, verified) =
+        post(&router, "/api/connectors/jumpcloud/verify", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["health"], "verified");
 
@@ -221,7 +229,10 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     assert_eq!(ran["latestRun"]["complete"], true);
     assert_eq!(ran["latestRun"]["failure"], Value::Null);
     for scope in ran["scopes"].as_array().unwrap() {
-        assert_eq!(scope["granted"], true, "all four scopes should be granted: {scope}");
+        assert_eq!(
+            scope["granted"], true,
+            "all four scopes should be granted: {scope}"
+        );
     }
     assert!(
         fake.seen_org_headers()
@@ -275,7 +286,10 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{review}");
-    let evidence_digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let evidence_digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, control) = post(
         &router,
@@ -346,7 +360,12 @@ async fn single_org_connect_and_run_never_passes_admin_mfa_on_flag_alone() {
     let workspace = access::random_token().unwrap();
     let fake = FakeJumpCloud::start().await;
     let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
-    let config = Config::fixture(&workspace, fake.origin.clone(), fake.origin.clone(), key_file);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        key_file,
+    );
     let router = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
@@ -432,7 +451,12 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
     let workspace = access::random_token().unwrap();
     let fake = FakeJumpCloud::start().await;
     let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
-    let config = Config::fixture(&workspace, fake.origin.clone(), fake.origin.clone(), key_file);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        key_file,
+    );
     let router = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
@@ -469,7 +493,10 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
     let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{ran}");
     let scopes = ran["scopes"].as_array().unwrap();
-    let users_scope = scopes.iter().find(|s| s["scope"] == "users.readonly").unwrap();
+    let users_scope = scopes
+        .iter()
+        .find(|s| s["scope"] == "users.readonly")
+        .unwrap();
     let di_scope = scopes
         .iter()
         .find(|s| s["scope"] == "directoryinsights.readonly")
@@ -524,7 +551,12 @@ async fn schedule_is_off_until_enabled_runs_once_and_disconnect_stops_collection
     let workspace = access::random_token().unwrap();
     let fake = FakeJumpCloud::start().await;
     let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
-    let config = Config::fixture(&workspace, fake.origin.clone(), fake.origin.clone(), key_file);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        key_file,
+    );
     let router = app(&pool, None).layer(Extension(config.clone()));
     let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
@@ -623,8 +655,13 @@ async fn schedule_is_off_until_enabled_runs_once_and_disconnect_stops_collection
     }
 
     // Disconnect JumpCloud -> removes sealed key & stops future runs while keeping earlier runs.
-    let (status, disconnected) =
-        post(&router, "/api/connectors/jumpcloud/disconnect", &operator, None).await;
+    let (status, disconnected) = post(
+        &router,
+        "/api/connectors/jumpcloud/disconnect",
+        &operator,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{disconnected}");
     assert_eq!(disconnected["connection"], Value::Null);
     assert_eq!(disconnected["health"], "not_configured");
@@ -719,7 +756,10 @@ async fn permission_boundaries_and_cross_workspace_isolation() {
                 StatusCode::FORBIDDEN,
                 "{role:?} {method} {path}: {body}"
             );
-            assert_eq!(body["error"], "role_not_allowed", "{role:?} {method} {path}");
+            assert_eq!(
+                body["error"], "role_not_allowed",
+                "{role:?} {method} {path}"
+            );
         }
     }
 
@@ -733,10 +773,22 @@ async fn permission_boundaries_and_cross_workspace_isolation() {
     assert_eq!(seen["latestRun"], Value::Null);
 
     for (method, path, body) in &routes[1..] {
-        let resp_configured =
-            send_raw(&with_jc, method.clone(), path, Some(&other_op), body.clone()).await;
-        let resp_unconfigured =
-            send_raw(&without_jc, method.clone(), path, Some(&other_op), body.clone()).await;
+        let resp_configured = send_raw(
+            &with_jc,
+            method.clone(),
+            path,
+            Some(&other_op),
+            body.clone(),
+        )
+        .await;
+        let resp_unconfigured = send_raw(
+            &without_jc,
+            method.clone(),
+            path,
+            Some(&other_op),
+            body.clone(),
+        )
+        .await;
         assert_eq!(
             resp_configured.0,
             StatusCode::NOT_FOUND,

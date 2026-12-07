@@ -63,7 +63,8 @@ pub const COLLECTOR_VERSION: &str = "jumpcloud-collector@1";
 pub const RECEIPT_VERSION: &str = "jumpcloud-receipt@1";
 
 const ORG_SOURCE: &str = "JumpCloud API v1 /api/organizations";
-const PROVIDER_ADMINS_SOURCE: &str = "JumpCloud API v2 /api/v2/providers/{provider_id}/administrators";
+const PROVIDER_ADMINS_SOURCE: &str =
+    "JumpCloud API v2 /api/v2/providers/{provider_id}/administrators";
 const USERS_SOURCE: &str = "JumpCloud API v1 /api/systemusers";
 const INSIGHTS_SOURCE: &str = "JumpCloud Directory Insights API /insights/directory/v1/events";
 
@@ -574,7 +575,11 @@ pub fn scope_grants(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
         (_, Some(SourceError::ScopeDenied)) => Some(false),
         _ => None,
     };
-    let providers_granted = match (&inputs.provider_id, &inputs.administrators, inputs.administrators_error) {
+    let providers_granted = match (
+        &inputs.provider_id,
+        &inputs.administrators,
+        inputs.administrators_error,
+    ) {
         (None, _, _) => None,
         (Some(_), Some(_), None) => Some(true),
         (Some(_), _, Some(SourceError::ScopeDenied)) => Some(false),
@@ -884,9 +889,11 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                             label: "Suspended administrator".to_owned(),
                             detail: format!(
                                 "{email} ({role}) is suspended; enableMultiFactor is {}.",
-                                admin
-                                    .enable_multi_factor
-                                    .map_or("absent", |v| if v { "true" } else { "false" })
+                                admin.enable_multi_factor.map_or("absent", |v| if v {
+                                    "true"
+                                } else {
+                                    "false"
+                                })
                             ),
                             source: format!("{PROVIDER_ADMINS_SOURCE}, administrator {}", admin.id),
                             observed_at,
@@ -1225,8 +1232,7 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                         mfa.configured == Some(true) || user.totp_enabled == Some(true);
                     if has_exclusion
                         || (!is_configured
-                            && (mfa.configured == Some(false)
-                                || user.totp_enabled == Some(false)))
+                            && (mfa.configured == Some(false) || user.totp_enabled == Some(false)))
                     {
                         failing_ids.push(user.id.clone());
                     } else if !is_configured {
@@ -1256,8 +1262,7 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             }
             Some(mfa) => {
                 let exclusion = mfa.exclusion == Some(true);
-                let configured =
-                    mfa.configured == Some(true) || user.totp_enabled == Some(true);
+                let configured = mfa.configured == Some(true) || user.totp_enabled == Some(true);
                 if exclusion {
                     failing_ids.push(user.id.clone());
                     let until = mfa
@@ -1334,8 +1339,9 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         facts.push(Observation {
             key: "evidence-gap-empty-users".to_owned(),
             label: "Evidence gap".to_owned(),
-            detail: "JumpCloud returned no system users, so user MFA enrolment could not be judged."
-                .to_owned(),
+            detail:
+                "JumpCloud returned no system users, so user MFA enrolment could not be judged."
+                    .to_owned(),
             source: USERS_SOURCE.to_owned(),
             observed_at,
         });
@@ -1624,7 +1630,13 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         return leavers_not_judged(
             inputs,
             Coverage::interrupted(!inputs.users.is_empty(), coverage_reason(error)),
-            error_observation("evidence-gap-users", USERS_SCOPE, USERS_SOURCE, error, observed_at),
+            error_observation(
+                "evidence-gap-users",
+                USERS_SCOPE,
+                USERS_SOURCE,
+                error,
+                observed_at,
+            ),
             inputs.hr_roster.as_ref(),
             &settings,
             not_judged_description,
@@ -1691,7 +1703,12 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
 
     let mut by_email: BTreeMap<String, Vec<&SystemUser>> = BTreeMap::new();
     for user in &inputs.users {
-        if let Some(email) = user.email.as_deref().map(normalized_email).filter(|e| !e.is_empty()) {
+        if let Some(email) = user
+            .email
+            .as_deref()
+            .map(normalized_email)
+            .filter(|e| !e.is_empty())
+        {
             by_email.entry(email).or_default().push(user);
         }
     }
@@ -1732,7 +1749,11 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 None => LeaverStanding::NoAccount,
                 Some(account) if account.suspended => LeaverStanding::Suspended,
                 Some(account)
-                    if holders.get(account.id.as_str()).copied().unwrap_or_default() > 1 =>
+                    if holders
+                        .get(account.id.as_str())
+                        .copied()
+                        .unwrap_or_default()
+                        > 1 =>
                 {
                     LeaverStanding::Ambiguous
                 }

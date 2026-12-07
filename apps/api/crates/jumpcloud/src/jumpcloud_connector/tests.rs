@@ -62,7 +62,12 @@ fn day(year: i32, month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(year, month, day).unwrap()
 }
 
-fn active_user(id: &str, email: &str, mfa: Option<UserMfa>, totp_enabled: Option<bool>) -> SystemUser {
+fn active_user(
+    id: &str,
+    email: &str,
+    mfa: Option<UserMfa>,
+    totp_enabled: Option<bool>,
+) -> SystemUser {
     SystemUser {
         id: id.to_owned(),
         username: Some(id.to_owned()),
@@ -186,7 +191,12 @@ fn passing_provider_inputs() -> Inputs {
         administrators_error: None,
         users: vec![
             active_user("usr-priya", "priya@northwind.example", mfa_ok(), Some(true)),
-            active_user("usr-marcus", "marcus@northwind.example", mfa_ok(), Some(false)),
+            active_user(
+                "usr-marcus",
+                "marcus@northwind.example",
+                mfa_ok(),
+                Some(false),
+            ),
             SystemUser {
                 id: "usr-leaver-suspended".to_owned(),
                 username: Some("former".to_owned()),
@@ -260,11 +270,11 @@ fn assert_offline_replay_matches(inputs: &Inputs) {
 
 #[test]
 fn config_loading_enforces_private_oidc_encryption_and_valid_regions() {
-    let empty: HashMap<&str, &str> = HashMap::new();
-    let lookup_of = |map: &HashMap<&str, &str>| {
+    let empty: HashMap<&'static str, &'static str> = HashMap::new();
+    fn lookup_of(map: &HashMap<&'static str, &'static str>) -> impl Fn(&str) -> Option<String> {
         let map = map.clone();
         move |key: &str| map.get(key).map(|v| (*v).to_owned())
-    };
+    }
     let secret_ok = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
     let secret_none = || Ok(None);
 
@@ -300,7 +310,13 @@ fn config_loading_enforces_private_oidc_encryption_and_valid_regions() {
 
     let missing_file = HashMap::from([("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", WORKSPACE)]);
     assert!(
-        Config::load_with(&private_policy(), true, &lookup_of(&missing_file), secret_ok).is_err()
+        Config::load_with(
+            &private_policy(),
+            true,
+            &lookup_of(&missing_file),
+            secret_ok
+        )
+        .is_err()
     );
 
     let bad_region = HashMap::from([
@@ -394,8 +410,14 @@ async fn client_paginates_users_and_administrators_with_limit_ten_and_guards_gap
     let page2: Vec<_> = (DEFAULT_PAGE_LIMIT..DEFAULT_PAGE_LIMIT + 3)
         .map(make_user)
         .collect();
-    fake.set("/api/systemusers?limit=10&skip=0", Reply::ok(json!({ "results": page1 })));
-    fake.set("/api/systemusers?limit=10&skip=10", Reply::ok(json!({ "results": page2 })));
+    fake.set(
+        "/api/systemusers?limit=10&skip=0",
+        Reply::ok(json!({ "results": page1 })),
+    );
+    fake.set(
+        "/api/systemusers?limit=10&skip=10",
+        Reply::ok(json!({ "results": page2 })),
+    );
 
     let listing = client.list_system_users(&key, Some(ORG_ID), deadline).await;
     assert_eq!(listing.error, None);
@@ -408,7 +430,10 @@ async fn client_paginates_users_and_administrators_with_limit_ten_and_guards_gap
     );
 
     // Exact multiple of 10 terminates cleanly on empty second page.
-    fake.set("/api/systemusers?limit=10&skip=10", Reply::ok(json!({ "results": [] })));
+    fake.set(
+        "/api/systemusers?limit=10&skip=10",
+        Reply::ok(json!({ "results": [] })),
+    );
     let exact = client.list_system_users(&key, Some(ORG_ID), deadline).await;
     assert_eq!(exact.error, None);
     assert_eq!(exact.items.len(), DEFAULT_PAGE_LIMIT);
@@ -550,7 +575,10 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     let passing = passing_provider_inputs();
     let res_pass = &rules::evaluate_all(WORKSPACE, &passing)[0];
     assert_eq!(res_pass.outcome(), ContractOutcome::Passed);
-    assert_eq!(res_pass.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(
+        res_pass.collection().coverage.state(),
+        CoverageState::Complete
+    );
     assert_offline_replay_matches(&passing);
 
     // Provider tenant with one active admin missing MFA -> Failed.
@@ -645,9 +673,12 @@ fn users_mfa_checks_active_users_exclusions_service_accounts_missing_mfa_and_exp
 
     // Active user without MFA -> Failed.
     let mut no_mfa = passing_provider_inputs();
-    no_mfa
-        .users
-        .push(active_user("usr-nomfa", "nomfa@northwind.example", mfa_off(), Some(false)));
+    no_mfa.users.push(active_user(
+        "usr-nomfa",
+        "nomfa@northwind.example",
+        mfa_off(),
+        Some(false),
+    ));
     assert_eq!(
         rules::evaluate_all(WORKSPACE, &no_mfa)[1].outcome(),
         ContractOutcome::Failed
@@ -685,9 +716,12 @@ fn users_mfa_checks_active_users_exclusions_service_accounts_missing_mfa_and_exp
 
     // Active user with mfa object absent -> InsufficientEvidence.
     let mut missing_mfa = passing_provider_inputs();
-    missing_mfa
-        .users
-        .push(active_user("usr-missing", "missing@northwind.example", None, None));
+    missing_mfa.users.push(active_user(
+        "usr-missing",
+        "missing@northwind.example",
+        None,
+        None,
+    ));
     assert_eq!(
         rules::evaluate_all(WORKSPACE, &missing_mfa)[1].outcome(),
         ContractOutcome::InsufficientEvidence
@@ -743,7 +777,10 @@ fn leavers_suspended_handles_roster_gaps_grace_days_matching_and_outcomes() {
     let mut no_roster = passing_provider_inputs();
     no_roster.hr_roster = None;
     let no_roster_res = &rules::evaluate_all(WORKSPACE, &no_roster)[2];
-    assert_eq!(no_roster_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        no_roster_res.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
     let doc = record_json(no_roster_res);
     assert!(doc.contains("people roster"));
     assert_offline_replay_matches(&no_roster);
@@ -830,7 +867,12 @@ fn leavers_suspended_handles_roster_gaps_grace_days_matching_and_outcomes() {
     let mut no_email = passing_provider_inputs();
     no_email.hr_roster = Some(roster(
         true,
-        vec![person("hr-noemail", Status::Leaver, None, Some(day(2026, 12, 1)))],
+        vec![person(
+            "hr-noemail",
+            Status::Leaver,
+            None,
+            Some(day(2026, 12, 1)),
+        )],
     ));
     assert_eq!(
         rules::evaluate_all(WORKSPACE, &no_email)[2].outcome(),
@@ -840,12 +882,18 @@ fn leavers_suspended_handles_roster_gaps_grace_days_matching_and_outcomes() {
 
     // Ambiguous match (two JumpCloud users sharing the same email) -> InsufficientEvidence.
     let mut ambiguous = passing_provider_inputs();
-    ambiguous
-        .users
-        .push(active_user("usr-dup-1", "dup@northwind.example", mfa_ok(), Some(true)));
-    ambiguous
-        .users
-        .push(active_user("usr-dup-2", "DUP@northwind.example", mfa_ok(), Some(true)));
+    ambiguous.users.push(active_user(
+        "usr-dup-1",
+        "dup@northwind.example",
+        mfa_ok(),
+        Some(true),
+    ));
+    ambiguous.users.push(active_user(
+        "usr-dup-2",
+        "DUP@northwind.example",
+        mfa_ok(),
+        Some(true),
+    ));
     ambiguous.hr_roster = Some(roster(
         true,
         vec![person(
@@ -881,11 +929,7 @@ fn directory_insights_distinguishes_on_off_402_403_and_records_90_day_retention(
 
     // Off + probe HTTP 402 -> Failed, OutOfLicence (NOT MissingPermission), scope not marked false.
     let mut off_402 = passing_provider_inputs();
-    off_402
-        .organization
-        .as_mut()
-        .unwrap()
-        .directory_insights = Some(DirectoryInsightsStatus {
+    off_402.organization.as_mut().unwrap().directory_insights = Some(DirectoryInsightsStatus {
         enabled: Some(false),
     });
     off_402.insights_event_count = None;
@@ -1056,7 +1100,12 @@ impl<'a> MakeWriter<'a> for LogBuffer {
 async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receipts() {
     let fake = FakeJumpCloud::start().await;
     let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
-    let config = Config::fixture(WORKSPACE, fake.origin.clone(), fake.origin.clone(), key_file);
+    let config = Config::fixture(
+        WORKSPACE,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        key_file,
+    );
     let api_key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
 

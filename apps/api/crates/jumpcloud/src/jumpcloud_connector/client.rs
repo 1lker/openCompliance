@@ -93,8 +93,8 @@ impl ApiKey {
     }
 
     fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
-        let mut value = header::HeaderValue::from_str(&self.0)
-            .map_err(|_| SourceError::Authentication)?;
+        let mut value =
+            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
         value.set_sensitive(true);
         Ok(value)
     }
@@ -348,8 +348,7 @@ fn classify_status(status: StatusCode, headers: &header::HeaderMap) -> Refusal {
 
 impl JumpCloud {
     pub fn new(api_origin: Url, insights_origin: Url) -> Result<Self, SourceError> {
-        let https_only =
-            api_origin.scheme() == "https" && insights_origin.scheme() == "https";
+        let https_only = api_origin.scheme() == "https" && insights_origin.scheme() == "https";
         let http = Client::builder()
             .https_only(https_only)
             .redirect(Policy::none())
@@ -378,8 +377,8 @@ impl JumpCloud {
             .header(header::ACCEPT, "application/json")
             .header(API_KEY_HEADER, api_key.header_value()?);
         if let Some(org_id) = org_header {
-            let value = header::HeaderValue::from_str(org_id)
-                .map_err(|_| SourceError::InvalidResponse)?;
+            let value =
+                header::HeaderValue::from_str(org_id).map_err(|_| SourceError::InvalidResponse)?;
             request = request.header(ORG_ID_HEADER, value);
         }
         if let Some(payload) = body {
@@ -458,7 +457,9 @@ impl JumpCloud {
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await
                 .map_err(|err| {
-                    if skip > 0 && !matches!(err, SourceError::Authentication | SourceError::ScopeDenied) {
+                    if skip > 0
+                        && !matches!(err, SourceError::Authentication | SourceError::ScopeDenied)
+                    {
                         SourceError::PaginationGap
                     } else {
                         err
@@ -487,9 +488,7 @@ impl JumpCloud {
             if added == 0 {
                 return Err(SourceError::PaginationGap);
             }
-            skip = skip
-                .checked_add(count)
-                .ok_or(SourceError::PaginationGap)?;
+            skip = skip.checked_add(count).ok_or(SourceError::PaginationGap)?;
         }
     }
 
@@ -604,7 +603,9 @@ impl JumpCloud {
                     let error = if skip > 0
                         && !matches!(
                             error,
-                            SourceError::Authentication | SourceError::ScopeDenied | SourceError::RateLimited
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::RateLimited
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -712,7 +713,9 @@ impl JumpCloud {
                     let error = if skip > 0
                         && !matches!(
                             error,
-                            SourceError::Authentication | SourceError::ScopeDenied | SourceError::RateLimited
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::RateLimited
                         ) {
                         SourceError::PaginationGap
                     } else {

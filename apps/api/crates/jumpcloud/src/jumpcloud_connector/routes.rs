@@ -24,8 +24,8 @@ use super::{
     CONNECTED, Config, DISCONNECTED, Failure, Region, SCHEDULE_CONFIGURED, Trigger,
     client::{ApiKey, valid_jumpcloud_id},
     rules::{
-        self, DIRECTORY_INSIGHTS_SCOPE, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
-        SourceError, USERS_SCOPE,
+        self, DIRECTORY_INSIGHTS_SCOPE, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt, SourceError,
+        USERS_SCOPE,
     },
     schedule::{self, RunError},
     store::{self, NewConnection, TestResult},
@@ -408,10 +408,7 @@ pub async fn connect(
                     },
                 ),
                 Err(SourceError::Authentication) => {
-                    return Err(api_error(
-                        StatusCode::CONFLICT,
-                        "jumpcloud_api_key_refused",
-                    ));
+                    return Err(api_error(StatusCode::CONFLICT, "jumpcloud_api_key_refused"));
                 }
                 Err(SourceError::ScopeDenied) => (
                     id.clone(),
@@ -428,10 +425,7 @@ pub async fn connect(
                     ));
                 }
                 Err(_) => {
-                    return Err(api_error(
-                        StatusCode::BAD_GATEWAY,
-                        "jumpcloud_unavailable",
-                    ));
+                    return Err(api_error(StatusCode::BAD_GATEWAY, "jumpcloud_unavailable"));
                 }
             }
         }
@@ -466,10 +460,7 @@ pub async fn connect(
                 }
                 _ => {
                     // Multi-tenant (MSP) administrator must specify x-org-id (`orgId`).
-                    return Err(api_error(
-                        StatusCode::CONFLICT,
-                        "jumpcloud_org_id_required",
-                    ));
+                    return Err(api_error(StatusCode::CONFLICT, "jumpcloud_org_id_required"));
                 }
             }
         }
@@ -478,7 +469,12 @@ pub async fn connect(
     let sealed = config
         .seal()
         .seal(&member.workspace_id, &org_id, &raw_key)
-        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "jumpcloud_seal_unavailable"))?;
+        .ok_or_else(|| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "jumpcloud_seal_unavailable",
+            )
+        })?;
     drop(raw_key);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
@@ -651,10 +647,7 @@ pub async fn verify(
                 "jumpcloud_organization_not_found",
             ))
         }
-        Err(_) => Err(api_error(
-            StatusCode::BAD_GATEWAY,
-            "jumpcloud_unavailable",
-        )),
+        Err(_) => Err(api_error(StatusCode::BAD_GATEWAY, "jumpcloud_unavailable")),
     }
 }
 

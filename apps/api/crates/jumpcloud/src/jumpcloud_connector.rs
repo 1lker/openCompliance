@@ -238,9 +238,8 @@ impl Config {
             })?;
         let region = match lookup(REGION) {
             None => Region::Us,
-            Some(value) => Region::parse(&value).ok_or_else(|| {
-                invalid("OPEN_COMPLIANCE_JUMPCLOUD_REGION must be us, eu, or in")
-            })?,
+            Some(value) => Region::parse(&value)
+                .ok_or_else(|| invalid("OPEN_COMPLIANCE_JUMPCLOUD_REGION must be us, eu, or in"))?,
         };
         let Some(secret) = secret()? else {
             return Err(invalid(
