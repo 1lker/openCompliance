@@ -907,23 +907,24 @@ fn rbac_no_disabled_accounts(snapshot: &Snapshot) -> Evaluation {
     );
 
     let role_names = role_name_map(&snapshot.role_definitions.items);
-    let any_graph_read = snapshot
-        .all_subscription_role_assignments
-        .items
-        .iter()
-        .any(|assignment| {
-            let props = properties(assignment);
-            let is_user = props["principalType"]
-                .as_str()
-                .map(str::trim)
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("User"));
-            is_user
-                && props["principalId"]
+    let any_graph_read =
+        snapshot
+            .all_subscription_role_assignments
+            .items
+            .iter()
+            .any(|assignment| {
+                let props = properties(assignment);
+                let is_user = props["principalType"]
                     .as_str()
-                    .map(normalize)
-                    .filter(|id| !id.is_empty())
-                    .is_some_and(|id| snapshot.graph_users.get(&id).is_some_and(Result::is_ok))
-        });
+                    .map(str::trim)
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("User"));
+                is_user
+                    && props["principalId"]
+                        .as_str()
+                        .map(normalize)
+                        .filter(|id| !id.is_empty())
+                        .is_some_and(|id| snapshot.graph_users.get(&id).is_some_and(Result::is_ok))
+            });
 
     let mut checked_user_assignments: usize = 0;
     let mut enabled_user_assignments: usize = 0;
@@ -1713,7 +1714,10 @@ mod b219c_tests {
 
         let rg_check = eval_rule(&rg_snap, &params, RBAC_NO_DISABLED_ACCOUNTS);
         assert_eq!(rg_check.outcome(), Outcome::Failed);
-        assert_eq!(rg_check.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            rg_check.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert!(rg_check.observations().iter().any(|obs| {
             obs.detail.contains(USER_2)
                 && obs.detail.contains("Contributor")
@@ -1741,7 +1745,10 @@ mod b219c_tests {
 
         let res_check = eval_rule(&res_snap, &params, RBAC_NO_DISABLED_ACCOUNTS);
         assert_eq!(res_check.outcome(), Outcome::Failed);
-        assert_eq!(res_check.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            res_check.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert!(res_check.observations().iter().any(|obs| {
             obs.detail.contains(USER_3)
                 && obs.detail.contains("Reader")
@@ -1786,7 +1793,10 @@ mod b219c_tests {
 
         let pass_check = eval_rule(&internal_snap, &params, RBAC_NO_GUEST_OWNERS);
         assert_eq!(pass_check.outcome(), Outcome::Passed);
-        assert_eq!(pass_check.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            pass_check.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert_portable_fits_and_replays(&pass_check);
 
         // External B2B accounts with userType Member fail, explaining why each counts as external.
@@ -1816,7 +1826,11 @@ mod b219c_tests {
             ("externalUserState Member", ext_state, "externalUserState"),
             ("Invitation Member", ext_invitation, "Invitation"),
             ("SelfServiceSignUp Member", ext_sssu, "SelfServiceSignUp"),
-            ("ExternalAzureAD issuer Member", ext_issuer, "ExternalAzureAD"),
+            (
+                "ExternalAzureAD issuer Member",
+                ext_issuer,
+                "ExternalAzureAD",
+            ),
         ] {
             let mut snap = base_snapshot();
             let assign = role_assignment("ext-own", USER_2, "User", OWNER_GUID, &sub_scope);
@@ -1994,7 +2008,12 @@ mod b219c_tests {
         }
         for rule in [RBAC_NO_GUEST_OWNERS, RBAC_NO_DISABLED_ACCOUNTS] {
             let check = eval_rule(&not_found_snap, &params, rule);
-            assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+            assert_eq!(
+                check.outcome(),
+                Outcome::InsufficientEvidence,
+                "{}",
+                rule.id
+            );
             assert_eq!(check.collection().coverage.state(), CoverageState::Unknown);
             let reasons = check.collection().coverage.reasons();
             assert_eq!(reasons, [CoverageReason::SourceUnavailable]);
@@ -2131,7 +2150,12 @@ mod b219c_tests {
         }
         for rule in [RBAC_NO_GUEST_OWNERS, RBAC_NO_DISABLED_ACCOUNTS] {
             let check = eval_rule(&snap, &params, rule);
-            assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+            assert_eq!(
+                check.outcome(),
+                Outcome::InsufficientEvidence,
+                "{}",
+                rule.id
+            );
             assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
             let reasons = check.collection().coverage.reasons();
             assert_eq!(reasons, [CoverageReason::MissingPermission]);
@@ -2171,7 +2195,10 @@ mod b219c_tests {
         fail_snap.sql.database_tde = vec![vec![Some(Ok(tde_disabled))], Vec::new()];
         let fail_check = eval_rule(&fail_snap, &params, SQL_TDE_ENABLED);
         assert_eq!(fail_check.outcome(), Outcome::Failed);
-        assert_eq!(fail_check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            fail_check.collection().coverage.state(),
+            CoverageState::Partial
+        );
         let reasons = fail_check.collection().coverage.reasons();
         assert_eq!(reasons, [CoverageReason::MissingPermission]);
         assert_portable_fits_and_replays(&fail_check);
@@ -2182,8 +2209,14 @@ mod b219c_tests {
         ie_snap.sql.database_tde[0] = vec![Some(Ok(tde_enabled))];
         let ie_check = eval_rule(&ie_snap, &params, SQL_TDE_ENABLED);
         assert_eq!(ie_check.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(ie_check.collection().coverage.state(), CoverageState::Partial);
-        assert_eq!(ie_check.collection().coverage.reasons(), [CoverageReason::RateLimit]);
+        assert_eq!(
+            ie_check.collection().coverage.state(),
+            CoverageState::Partial
+        );
+        assert_eq!(
+            ie_check.collection().coverage.reasons(),
+            [CoverageReason::RateLimit]
+        );
         assert_portable_fits_and_replays(&ie_check);
 
         // (c) srv-a observed + srv-b missing from databases vec -> InsufficientEvidence + Partial.
@@ -2192,7 +2225,10 @@ mod b219c_tests {
         missing_vec_snap.sql.database_tde.pop();
         let missing_check = eval_rule(&missing_vec_snap, &params, SQL_TDE_ENABLED);
         assert_eq!(missing_check.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(missing_check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            missing_check.collection().coverage.state(),
+            CoverageState::Partial
+        );
 
         // (d) Nothing observed (single server /databases 403) -> stays Unknown.
         let mut unknown_snap = base_snapshot();
@@ -2204,18 +2240,32 @@ mod b219c_tests {
         unknown_snap.sql.database_tde = vec![Vec::new()];
         let unknown_check = eval_rule(&unknown_snap, &params, SQL_TDE_ENABLED);
         assert_eq!(unknown_check.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(unknown_check.collection().coverage.state(), CoverageState::Unknown);
+        assert_eq!(
+            unknown_check.collection().coverage.state(),
+            CoverageState::Unknown
+        );
     }
 
     #[test]
     fn graph_rules_how_to_fix_clarifies_verify_and_setup_check_scope() {
-        for catalog in [CATALOG_RBAC_NO_GUEST_OWNERS, CATALOG_RBAC_NO_DISABLED_ACCOUNTS] {
+        for catalog in [
+            CATALOG_RBAC_NO_GUEST_OWNERS,
+            CATALOG_RBAC_NO_DISABLED_ACCOUNTS,
+        ] {
             let text = catalog.how_to_fix;
             assert!(text.contains("Verify connection"), "{}", catalog.rule.id);
             assert!(text.contains("Setup check"), "{}", catalog.rule.id);
-            assert!(text.contains("Azure Resource Manager"), "{}", catalog.rule.id);
+            assert!(
+                text.contains("Azure Resource Manager"),
+                "{}",
+                catalog.rule.id
+            );
             assert!(text.contains(GRAPH_USER_READ_ALL), "{}", catalog.rule.id);
-            assert!(text.contains("GroupMember.ReadBasic.All"), "{}", catalog.rule.id);
+            assert!(
+                text.contains("GroupMember.ReadBasic.All"),
+                "{}",
+                catalog.rule.id
+            );
         }
     }
 
@@ -2232,7 +2282,10 @@ mod b219c_tests {
         };
         let unread_check = eval_rule(&unread_snap, &params, RBAC_OWNER_COUNT_MAX);
         assert_eq!(unread_check.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(unread_check.collection().coverage.state(), CoverageState::Unknown);
+        assert_eq!(
+            unread_check.collection().coverage.state(),
+            CoverageState::Unknown
+        );
         assert!(
             !unread_check
                 .observations()
@@ -2252,7 +2305,10 @@ mod b219c_tests {
         };
         let partial_check = eval_rule(&partial_snap, &params, RBAC_OWNER_COUNT_MAX);
         assert_eq!(partial_check.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(partial_check.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            partial_check.collection().coverage.state(),
+            CoverageState::Partial
+        );
         let summary = partial_check
             .observations()
             .iter()

@@ -487,7 +487,9 @@ mod tests {
         );
 
         // `cli_token` continues requesting ARM_SCOPE.
-        let arm_val = cli_token(ok_cli.to_str().unwrap(), TEST_TENANT).await.unwrap();
+        let arm_val = cli_token(ok_cli.to_str().unwrap(), TEST_TENANT)
+            .await
+            .unwrap();
         assert_eq!(arm_val, "cli-graph-tok");
         let arm_args: Vec<String> = std::fs::read_to_string(&args_file)
             .unwrap()
@@ -540,9 +542,18 @@ mod tests {
             .unwrap();
         assert_eq!(got, "secret-graph-tok");
         let form = parse_form(&server.join().unwrap());
-        assert_eq!(form.get("grant_type").map(String::as_str), Some("client_credentials"));
-        assert_eq!(form.get("client_id").map(String::as_str), Some(TEST_CLIENT_ID));
-        assert_eq!(form.get("client_secret").map(String::as_str), Some("fixture-client-secret"));
+        assert_eq!(
+            form.get("grant_type").map(String::as_str),
+            Some("client_credentials")
+        );
+        assert_eq!(
+            form.get("client_id").map(String::as_str),
+            Some(TEST_CLIENT_ID)
+        );
+        assert_eq!(
+            form.get("client_secret").map(String::as_str),
+            Some("fixture-client-secret")
+        );
         assert_eq!(form.get("scope").map(String::as_str), Some(GRAPH_SCOPE));
 
         let (arm_endpoint, arm_server) =
@@ -557,18 +568,33 @@ mod tests {
 
         // Token endpoint error classification on `graph_token`.
         for (status_line, body, expected) in [
-            ("400 Bad Request", r#"{"error":"invalid_client"}"#, AuthError::Refused),
-            ("401 Unauthorized", r#"{"error":"invalid_grant"}"#, AuthError::Refused),
+            (
+                "400 Bad Request",
+                r#"{"error":"invalid_client"}"#,
+                AuthError::Refused,
+            ),
+            (
+                "401 Unauthorized",
+                r#"{"error":"invalid_grant"}"#,
+                AuthError::Refused,
+            ),
             (
                 "429 Too Many Requests",
                 r#"{"error":"temporarily_unavailable"}"#,
                 AuthError::Unavailable,
             ),
-            ("503 Service Unavailable", r#"{"error":"server_error"}"#, AuthError::Unavailable),
+            (
+                "503 Service Unavailable",
+                r#"{"error":"server_error"}"#,
+                AuthError::Unavailable,
+            ),
         ] {
             let (err_endpoint, err_server) = spawn_token_server(status_line, body);
             let err = TEST_TOKEN_ENDPOINT
-                .scope(err_endpoint, graph_token(&client, TEST_TENANT, &secret_creds))
+                .scope(
+                    err_endpoint,
+                    graph_token(&client, TEST_TENANT, &secret_creds),
+                )
                 .await;
             let _ = err_server.join().unwrap();
             assert_eq!(err, Err(expected), "status {status_line}");
@@ -608,12 +634,18 @@ mod tests {
         let (cert_endpoint, cert_server) =
             spawn_token_server("200 OK", r#"{"access_token":"cert-graph-tok"}"#);
         let cert_got = TEST_TOKEN_ENDPOINT
-            .scope(cert_endpoint, graph_token(&client, TEST_TENANT, &cert_creds))
+            .scope(
+                cert_endpoint,
+                graph_token(&client, TEST_TENANT, &cert_creds),
+            )
             .await
             .unwrap();
         assert_eq!(cert_got, "cert-graph-tok");
         let cert_form = parse_form(&cert_server.join().unwrap());
-        assert_eq!(cert_form.get("scope").map(String::as_str), Some(GRAPH_SCOPE));
+        assert_eq!(
+            cert_form.get("scope").map(String::as_str),
+            Some(GRAPH_SCOPE)
+        );
         assert_eq!(
             cert_form.get("client_assertion_type").map(String::as_str),
             Some(ASSERTION_TYPE)

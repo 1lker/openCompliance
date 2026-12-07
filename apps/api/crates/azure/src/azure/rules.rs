@@ -1195,7 +1195,10 @@ pub(crate) fn results(
                 },
                 coverage: eval.coverage,
             };
-            let summary = format!("{} in Azure subscription {}.", rule.title, subscription.name);
+            let summary = format!(
+                "{} in Azure subscription {}.",
+                rule.title, subscription.name
+            );
             let outcome = eval.outcome;
             fit_observations(
                 workspace,

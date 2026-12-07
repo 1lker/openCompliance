@@ -1784,7 +1784,10 @@ mod token_origin {
             );
         }
         let default_arm = Arm::new(schedule::client().unwrap(), "local-arm-token".into());
-        assert_eq!(default_arm.get_graph(url).await, Err(SourceError::PermissionDenied));
+        assert_eq!(
+            default_arm.get_graph(url).await,
+            Err(SourceError::PermissionDenied)
+        );
     }
 }
 

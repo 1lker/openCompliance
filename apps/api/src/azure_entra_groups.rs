@@ -390,10 +390,7 @@ mod tests {
                 EntraSourceError::Unauthorized,
                 AzureSourceError::CredentialExpired,
             ),
-            (
-                EntraSourceError::RateLimited,
-                AzureSourceError::RateLimited,
-            ),
+            (EntraSourceError::RateLimited, AzureSourceError::RateLimited),
         ] {
             let mut fetch = CountingEntraFetch::new();
             fetch.set(entra_collect::members_url(GROUP_A), Err(entra_error));

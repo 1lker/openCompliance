@@ -515,7 +515,10 @@ async fn list_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Listing {
         Some(resource_id) => {
             list_all(
                 fetch,
-                format!("{RESOURCE_MANAGER}{}{suffix}", encode_resource_id(resource_id)),
+                format!(
+                    "{RESOURCE_MANAGER}{}{suffix}",
+                    encode_resource_id(resource_id)
+                ),
             )
             .await
         }
@@ -530,7 +533,10 @@ async fn get_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Result<Val
     match valid_resource_id(item) {
         Some(resource_id) => {
             fetch
-                .get(format!("{RESOURCE_MANAGER}{}{suffix}", encode_resource_id(resource_id)))
+                .get(format!(
+                    "{RESOURCE_MANAGER}{}{suffix}",
+                    encode_resource_id(resource_id)
+                ))
                 .await
         }
         None => Err(SourceError::Unavailable),
@@ -1273,14 +1279,20 @@ mod tests {
                 "/subscriptions/{SUB_1}/resourceGroups/rg-prod/providers/Microsoft.Sql/servers/nw-sql-01/databases/orders%231/transparentDataEncryption/current"
             )
         );
-        assert_eq!(parsed.query(), Some(format!("api-version={SQL_API}").as_str()));
+        assert_eq!(
+            parsed.query(),
+            Some(format!("api-version={SQL_API}").as_str())
+        );
 
         // Segments containing `?` or `%` are encoded per segment without encoding `/`.
         let tricky_id = format!("{server_id}/databases/a?b%23c#d");
         let tricky_url = sql_tde_url(&tricky_id);
         let tricky_parsed = Url::parse(&tricky_url).unwrap();
         assert_eq!(tricky_parsed.fragment(), None);
-        assert_eq!(tricky_parsed.query(), Some(format!("api-version={SQL_API}").as_str()));
+        assert_eq!(
+            tricky_parsed.query(),
+            Some(format!("api-version={SQL_API}").as_str())
+        );
         assert!(
             tricky_parsed
                 .path()
@@ -1368,11 +1380,20 @@ mod tests {
             external_member.user_principal_name.as_deref(),
             Some("pat_partner.example#EXT#@northwind.onmicrosoft.com")
         );
-        assert_eq!(external_member.external_user_state.as_deref(), Some("Accepted"));
+        assert_eq!(
+            external_member.external_user_state.as_deref(),
+            Some("Accepted")
+        );
         assert_eq!(external_member.creation_type.as_deref(), Some("Invitation"));
         assert_eq!(external_member.identities.len(), 1);
-        assert_eq!(external_member.identities[0].sign_in_type.as_deref(), Some("federated"));
-        assert_eq!(external_member.identities[0].issuer.as_deref(), Some("ExternalAzureAD"));
+        assert_eq!(
+            external_member.identities[0].sign_in_type.as_deref(),
+            Some("federated")
+        );
+        assert_eq!(
+            external_member.identities[0].issuer.as_deref(),
+            Some("ExternalAzureAD")
+        );
 
         let minimal_internal = GraphUser::from_value(&member_profile(USER_2, true));
         assert_eq!(minimal_internal.external_user_state, None);
@@ -1428,7 +1449,11 @@ mod tests {
         );
         let mut fetch = MockFetch::new().with_subscription(SUB_1);
         fetch.set_arm(
-            provider_url(SUB_1, "Microsoft.RecoveryServices/vaults", RECOVERY_SERVICES_API),
+            provider_url(
+                SUB_1,
+                "Microsoft.RecoveryServices/vaults",
+                RECOVERY_SERVICES_API,
+            ),
             Ok(json!({ "value": [{ "id": rsv_id, "name": "nw-rsv" }] })),
         );
         fetch.set_arm(
@@ -1520,7 +1545,10 @@ mod tests {
 
         let snap = snapshot(&fetch, SUB_1, TENANT, &Parameters::default(), Utc::now()).await;
         assert_eq!(fetch.graph_requests().len(), 3);
-        assert_eq!(snap.graph_users.get(USER_1), Some(&Err(SourceError::NotFound)));
+        assert_eq!(
+            snap.graph_users.get(USER_1),
+            Some(&Err(SourceError::NotFound))
+        );
         assert!(snap.graph_users.get(USER_2).is_some_and(Result::is_ok));
         assert!(snap.graph_users.get(USER_3).is_some_and(Result::is_ok));
     }
@@ -1528,7 +1556,9 @@ mod tests {
     #[tokio::test]
     async fn graph_user_cache_reuses_results_and_abort_across_two_subscriptions() {
         // Part 1: resolved users and per-object 404s are reused on subscription 2.
-        let mut fetch = MockFetch::new().with_subscription(SUB_1).with_subscription(SUB_2);
+        let mut fetch = MockFetch::new()
+            .with_subscription(SUB_1)
+            .with_subscription(SUB_2);
         let scope_1 = format!("/subscriptions/{SUB_1}");
         let scope_2 = format!("/subscriptions/{SUB_2}");
         fetch.set_arm(
@@ -1589,8 +1619,14 @@ mod tests {
                 graph_user_url(USER_3)
             ]
         );
-        assert_eq!(snap_1.graph_users.get(USER_1), snap_2.graph_users.get(USER_1));
-        assert_eq!(snap_2.graph_users.get(USER_2), Some(&Err(SourceError::NotFound)));
+        assert_eq!(
+            snap_1.graph_users.get(USER_1),
+            snap_2.graph_users.get(USER_1)
+        );
+        assert_eq!(
+            snap_2.graph_users.get(USER_2),
+            Some(&Err(SourceError::NotFound))
+        );
         assert_eq!(
             snap_2
                 .graph_users
@@ -1601,7 +1637,9 @@ mod tests {
         );
 
         // Part 2: a tenant-wide 403 abort on subscription 1 prevents Graph calls on subscription 2.
-        let mut abort_fetch = MockFetch::new().with_subscription(SUB_1).with_subscription(SUB_2);
+        let mut abort_fetch = MockFetch::new()
+            .with_subscription(SUB_1)
+            .with_subscription(SUB_2);
         abort_fetch.set_arm(
             subscription_all_role_assignments_url(SUB_1),
             Ok(json!({
@@ -1649,7 +1687,15 @@ mod tests {
         )
         .await;
         assert_eq!(abort_fetch.graph_requests().len(), 2);
-        assert!(abort_snap_2.graph_users.get(USER_1).is_some_and(Result::is_ok));
-        assert_eq!(abort_snap_2.graph_users.get(USER_4), Some(&Err(SourceError::PermissionDenied)));
+        assert!(
+            abort_snap_2
+                .graph_users
+                .get(USER_1)
+                .is_some_and(Result::is_ok)
+        );
+        assert_eq!(
+            abort_snap_2.graph_users.get(USER_4),
+            Some(&Err(SourceError::PermissionDenied))
+        );
     }
 }
