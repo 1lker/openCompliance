@@ -183,7 +183,8 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
 
     let expected_limits = serde_json::to_value(limits::ApiLimits::current()).unwrap();
     assert_eq!(
-        contract[limits::API_LIMITS_EXTENSION], expected_limits,
+        contract[limits::API_LIMITS_EXTENSION],
+        expected_limits,
         "top-level x-api-limits extension must match limits::ApiLimits::current()"
     );
     let limit_props = schemas["ApiLimits"]["properties"]

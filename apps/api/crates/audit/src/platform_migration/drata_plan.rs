@@ -236,9 +236,8 @@ pub(crate) fn plan_drata_with_snapshot(
     let mut outside_period_evidence = Vec::new();
     let mut provenance_only_items = Vec::new();
 
-    let overflow = || {
-        errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()))
-    };
+    let overflow =
+        || errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()));
 
     // 1. Index Drata users (`id -> lowercased email`) for owner resolution.
     let mut user_emails: BTreeMap<u64, String> = BTreeMap::new();

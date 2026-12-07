@@ -74,14 +74,13 @@ struct ImportSummaryRow {
 
 impl ImportSummaryRow {
     fn into_summary(self) -> Result<MigrationImportSummary, AppError> {
-        let source_platform = MigrationSourcePlatform::parse(&self.source_platform)
-            .ok_or_else(|| {
+        let source_platform =
+            MigrationSourcePlatform::parse(&self.source_platform).ok_or_else(|| {
                 errors::database_unavailable(sqlx::Error::Protocol("unknown platform".into()))
             })?;
-        let status = MigrationImportStatus::parse(&self.status)
-            .ok_or_else(|| {
-                errors::database_unavailable(sqlx::Error::Protocol("unknown status".into()))
-            })?;
+        let status = MigrationImportStatus::parse(&self.status).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("unknown status".into()))
+        })?;
         Ok(MigrationImportSummary {
             id: self.id,
             source_platform,
@@ -238,10 +237,9 @@ pub(crate) async fn read_report(
 
     let mut source_links = Vec::with_capacity(link_rows.len());
     for row in link_rows {
-        let disposition = MigrationLinkDisposition::parse(&row.disposition)
-            .ok_or_else(|| {
-                errors::database_unavailable(sqlx::Error::Protocol("bad disposition".into()))
-            })?;
+        let disposition = MigrationLinkDisposition::parse(&row.disposition).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("bad disposition".into()))
+        })?;
         source_links.push(MigrationSourceLink {
             id: row.id.to_string(),
             source_entity_type: row.source_entity_type,
@@ -283,10 +281,9 @@ pub(crate) async fn read_report(
 
     let mut unresolved_items = Vec::with_capacity(unresolved_rows.len());
     for row in unresolved_rows {
-        let category = MigrationFindingCategory::parse(&row.category)
-            .ok_or_else(|| {
-                errors::database_unavailable(sqlx::Error::Protocol("bad category".into()))
-            })?;
+        let category = MigrationFindingCategory::parse(&row.category).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("bad category".into()))
+        })?;
         unresolved_items.push(MigrationUnresolvedItem {
             id: row.id.to_string(),
             source_entity_type: row.source_entity_type,
@@ -548,9 +545,8 @@ async fn persist_plan_tx(
     options: &MigrationOptions,
     request_id: &str,
 ) -> Result<i64, AppError> {
-    let overflow = || {
-        errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()))
-    };
+    let overflow =
+        || errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()));
     let (period_from, period_until, as_of_on) = options
         .observation_period
         .map(MigrationObservationPeriod::to_columns)

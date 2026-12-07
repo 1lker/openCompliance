@@ -266,7 +266,8 @@ pub async fn add_domain(
     payload: Result<Json<AddEmailDomain>, JsonRejection>,
 ) -> Result<Json<EmailDomains>, AppError> {
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
-    let domain = validated(payload).ok_or_else(|| errors::invalid_code(ErrorCode::InvalidDomain))?;
+    let domain =
+        validated(payload).ok_or_else(|| errors::invalid_code(ErrorCode::InvalidDomain))?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     if !store::add(&mut tx, &member.workspace_id, &member.member_id, &domain)

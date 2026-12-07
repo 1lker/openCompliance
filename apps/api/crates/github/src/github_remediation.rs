@@ -228,8 +228,6 @@ fn store_error(error: store::Error) -> AppError {
         store::Error::InvalidOwner => errors::invalid_code(ErrorCode::InvalidRemediationOwner),
         store::Error::InvalidProof => errors::conflict(ErrorCode::InvalidRemediationProof),
         store::Error::Conflict => errors::conflict(ErrorCode::RemediationConflict),
-        store::Error::Storage(error) => {
-            errors::database_write(error, ErrorCode::AccessUnavailable)
-        }
+        store::Error::Storage(error) => errors::database_write(error, ErrorCode::AccessUnavailable),
     }
 }

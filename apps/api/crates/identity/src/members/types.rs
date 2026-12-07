@@ -261,10 +261,7 @@ pub struct ChangeRole {
 
 /// The presets named for `role`, each once and in matrix order. Only an internal member holds
 /// presets.
-pub(crate) fn valid_presets(
-    role: Role,
-    mut presets: Vec<Preset>,
-) -> Result<Vec<Preset>, AppError> {
+pub(crate) fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<Preset>, AppError> {
     if role != Role::Operator && !presets.is_empty() {
         return Err(errors::invalid());
     }

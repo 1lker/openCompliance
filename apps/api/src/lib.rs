@@ -483,9 +483,9 @@ use open_compliance_views::{
 };
 
 use access::{AccessPolicy, Role};
-use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
 #[cfg(test)]
 use api_core::ApiFailure;
+use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
 use checks::{
     Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
     export::{ExportRequest, finish_export, scoped_export},

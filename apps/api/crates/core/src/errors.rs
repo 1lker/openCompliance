@@ -321,7 +321,9 @@ mod tests {
             assert_eq!(err.status(), StatusCode::CONFLICT, "{code}");
             assert_eq!(err.code(), ErrorCode::Conflict, "{code}");
         }
-        for code in ["23514", "23502", "22001", "22003", "22007", "22008", "22P02"] {
+        for code in [
+            "23514", "23502", "22001", "22003", "22007", "22008", "22P02",
+        ] {
             let err = map_input_sqlstate(code).expect(code);
             assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{code}");
             assert_eq!(err.code(), ErrorCode::InvalidRequest, "{code}");

@@ -653,8 +653,8 @@ pub async fn publish_document(
         return Err(conflict(ErrorCode::DocumentAlreadyPublished));
     }
 
-    let token = access::random_token()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let publication_id = &token[..PUBLICATION_ID_LEN];
 
     let inserted: Option<String> = sqlx::query_scalar(

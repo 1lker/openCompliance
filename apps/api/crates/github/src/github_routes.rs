@@ -704,10 +704,9 @@ fn source_error_code(error: SourceError) -> (StatusCode, ErrorCode) {
             StatusCode::BAD_GATEWAY,
             ErrorCode::SourceAuthenticationFailed,
         ),
-        SourceError::InvalidResponse => (
-            StatusCode::BAD_GATEWAY,
-            ErrorCode::SourceCoverageIncomplete,
-        ),
+        SourceError::InvalidResponse => {
+            (StatusCode::BAD_GATEWAY, ErrorCode::SourceCoverageIncomplete)
+        }
         SourceError::PageLimit => (StatusCode::BAD_GATEWAY, ErrorCode::SourcePageLimit),
         SourceError::WindowLimit => (StatusCode::BAD_GATEWAY, ErrorCode::SourceWindowLimit),
         _ => (StatusCode::BAD_GATEWAY, ErrorCode::SourceUnavailable),

@@ -240,8 +240,8 @@ pub async fn send_test(
     let Some(Extension(config)) = config else {
         return Err(errors::conflict(ErrorCode::NotificationsNotConfigured));
     };
-    let key = access::random_token()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let key =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     worker::queue_test(&mut tx, &config, &member, &key)
         .await
         .map_err(errors::database_input)?;

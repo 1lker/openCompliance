@@ -288,11 +288,7 @@ async fn same_operator(
     Ok(tx)
 }
 
-async fn event(
-    connection: &mut PgConnection,
-    member: &Member,
-    kind: &str,
-) -> Result<(), AppError> {
+async fn event(connection: &mut PgConnection, member: &Member, kind: &str) -> Result<(), AppError> {
     access::event(
         connection,
         &member.workspace_id,

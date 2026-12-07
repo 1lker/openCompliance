@@ -72,10 +72,7 @@ pub fn normalize_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
 
 /// Trims, validates, deduplicates (case-preserving after trim, sorted), and bounds string tags
 /// such as categories or phased update references.
-pub fn normalize_string_list(
-    raw: &[String],
-    max_item_len: usize,
-) -> Result<Vec<String>, AppError> {
+pub fn normalize_string_list(raw: &[String], max_item_len: usize) -> Result<Vec<String>, AppError> {
     if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
@@ -223,8 +220,8 @@ mod tests {
 
     #[test]
     fn normalize_ids_sorts_deduplicates_enforces_max_selections_and_rejects_malformed() {
-        let ids = normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()])
-            .expect("valid ids");
+        let ids =
+            normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()]).expect("valid ids");
         assert_eq!(ids, vec![2, 5, 10]);
         let at_limit: Vec<String> = (1..=MAX_SELECTIONS).map(|i| i.to_string()).collect();
         assert_eq!(

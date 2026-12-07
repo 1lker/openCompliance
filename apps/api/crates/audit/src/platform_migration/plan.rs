@@ -658,9 +658,8 @@ pub(crate) async fn build_plan(
     let mut outside_period_evidence = Vec::new();
     let mut provenance_only_items = Vec::new();
 
-    let overflow = || {
-        errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()))
-    };
+    let overflow =
+        || errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()));
 
     // 1. Index source objects by Django model. Only the first object per `(model, pk)` is
     //    imported; every later duplicate becomes a `duplicate_source_record` unresolved item.

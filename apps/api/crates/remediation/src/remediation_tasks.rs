@@ -587,8 +587,6 @@ fn store_error(error: store::Error) -> AppError {
         store::Error::NotAssignee => errors::conflict(ErrorCode::RemediationNotAssignee),
         store::Error::FixRecorded => errors::conflict(ErrorCode::RemediationFixRecorded),
         store::Error::SelfVerification => errors::conflict(ErrorCode::RemediationSelfVerification),
-        store::Error::Storage(error) => {
-            errors::database_write(error, ErrorCode::AccessUnavailable)
-        }
+        store::Error::Storage(error) => errors::database_write(error, ErrorCode::AccessUnavailable),
     }
 }
