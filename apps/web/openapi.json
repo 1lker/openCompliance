@@ -7948,7 +7948,7 @@
         },
         "responses": {
           "200": {
-            "description": "DigitalOcean PAT verified via GET /v2/account, sealed, and connected",
+            "description": "DigitalOcean PAT read from OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE, verified via GET /v2/account, sealed, and connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -7958,7 +7958,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or non-PAT token",
+            "description": "Invalid request or out-of-range check parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -7998,7 +7998,17 @@
             }
           },
           "409": {
-            "description": "DigitalOcean refused the token or lacks account:read",
+            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Connection could not be saved or sealed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8130,11 +8140,11 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, run already in progress, or connection changed during run",
+            "description": "Connector disconnected, run already in progress, connection changed during run, or token target changed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/DigitaloceanConflictError"
                 }
               }
             }
@@ -8292,7 +8302,17 @@
             }
           },
           "409": {
-            "description": "DigitalOcean refused the sealed token or lacks account:read",
+            "description": "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigitaloceanConflictError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Verification state could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -10445,6 +10465,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Heroku connection state could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10478,7 +10508,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or missing token",
+            "description": "Invalid request or out-of-range parameter",
             "content": {
               "application/json": {
                 "schema": {
@@ -10519,6 +10549,16 @@
           },
           "409": {
             "description": "Heroku refused the token or token file is unreadable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Heroku connection could not be sealed or saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -10580,6 +10620,16 @@
           },
           "404": {
             "description": "No Heroku connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Heroku connection could not be disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -10691,7 +10741,7 @@
             }
           },
           "400": {
-            "description": "Invalid schedule interval or request",
+            "description": "Invalid schedule interval, parameter, or request",
             "content": {
               "application/json": {
                 "schema": {
@@ -10732,6 +10782,16 @@
           },
           "409": {
             "description": "Connector disconnected in inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Heroku schedule could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -10792,7 +10852,17 @@
             }
           },
           "409": {
-            "description": "Heroku refused the token or required scope",
+            "description": "Connector disconnected, or Heroku refused the token or required scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Heroku verification could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -10885,7 +10955,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is also deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -11404,6 +11474,16 @@
               }
             }
           },
+          "500": {
+            "description": "Connection could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "502": {
             "description": "MongoDB Atlas was unavailable or rate-limited",
             "content": {
@@ -11689,7 +11769,17 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the stored credentials or permissions",
+            "description": "Connector is disconnected or MongoDB Atlas refused the stored credentials or permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Verification state could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -12136,7 +12226,7 @@
             }
           },
           "400": {
-            "description": "Invalid token, org audit key pair, or parameters",
+            "description": "Invalid parameters, org ID, or unreadable server token file",
             "content": {
               "application/json": {
                 "schema": {
@@ -12177,6 +12267,26 @@
           },
           "409": {
             "description": "Render refused the API key or required scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Render API rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not save Render connection",
             "content": {
               "application/json": {
                 "schema": {
@@ -12470,7 +12580,27 @@
             }
           },
           "409": {
-            "description": "Render refused the stored API key or required scope",
+            "description": "Render refused the stored API key, required scope, or connector was disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Render API rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not verify Render connection",
             "content": {
               "application/json": {
                 "schema": {
@@ -54351,9 +54481,39 @@
         },
         "additionalProperties": false
       },
+      "DigitaloceanConflictError": {
+        "type": "object",
+        "description": "Conflict error payload returned by `verify` and `run_now`, naming both targets when a sealed\ncredential resolves to a different DigitalOcean account/team than stored.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "observedTargetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "storedTargetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "DigitaloceanConnectRequest": {
         "type": "object",
-        "description": "Request body to connect or update the DigitalOcean custom-scoped read-only PAT and parameters.\n`Debug` redacts `token` so the secret never prints.",
+        "description": "Request body to connect or update the DigitalOcean connector parameters.\nCredentials are NEVER accepted in the request body; the server reads the PAT strictly from\n`OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.",
         "properties": {
           "parameters": {
             "oneOf": [
@@ -54376,13 +54536,6 @@
                 "description": "Optional plan tier hint (`standard`, `cspm_basic`, `unknown`). Defaults to `standard`."
               }
             ]
-          },
-          "token": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Custom-scoped read-only DigitalOcean Personal Access Token (`dop_v1_...`).\nOmit when using `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`."
           }
         },
         "additionalProperties": false
@@ -54390,6 +54543,7 @@
       "DigitaloceanConnection": {
         "type": "object",
         "required": [
+          "access",
           "configured",
           "hasTokenFile",
           "secretReference",
@@ -54403,6 +54557,9 @@
           "latestRun"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "configured": {
             "type": "boolean"
           },
@@ -54582,6 +54739,11 @@
           "suppressionsCount"
         ],
         "properties": {
+          "basicCoveredTags": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
           "basicCoveredWorkloads": {
             "type": "integer",
             "format": "int64",
@@ -55252,6 +55414,7 @@
           "targetId",
           "targetName",
           "observedAt",
+          "accountError",
           "spacesKeysError",
           "sshKeysError",
           "firewallsError",
@@ -55281,10 +55444,21 @@
           "cspmPriorCompletedScan",
           "cspmSettings",
           "cspmScanError",
+          "cspmScansError",
           "cspmFindingsError",
           "cspmSettingsError"
         ],
         "properties": {
+          "accountError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DigitaloceanSourceError"
+              }
+            ]
+          },
           "apps": {
             "type": "array",
             "items": {
@@ -55379,6 +55553,16 @@
               }
             ]
           },
+          "cspmScansError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DigitaloceanSourceError"
+              }
+            ]
+          },
           "cspmSettings": {
             "oneOf": [
               {
@@ -55414,6 +55598,19 @@
                 "$ref": "#/components/schemas/DigitaloceanSourceError"
               }
             ]
+          },
+          "databaseSupportedVersions": {
+            "type": "object",
+            "description": "Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).\nSource: https://docs.digitalocean.com/reference/api/reference/openapi.json",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "databases": {
             "type": "array",
@@ -55701,6 +55898,16 @@
           "targetId": {
             "type": "string"
           },
+          "targetMismatch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DigitaloceanTargetMismatch"
+              }
+            ]
+          },
           "targetName": {
             "type": "string"
           },
@@ -55793,6 +56000,12 @@
           },
           "status": {
             "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "uuid": {
             "type": "string"
@@ -56746,6 +56959,23 @@
             "type": "string"
           },
           "publicKey": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DigitaloceanTargetMismatch": {
+        "type": "object",
+        "description": "Recorded when DigitalOcean's `/v2/account` identity no longer matches the stored connection\ntarget under a sealed credential.",
+        "required": [
+          "storedTargetId",
+          "observedTargetId"
+        ],
+        "properties": {
+          "observedTargetId": {
+            "type": "string"
+          },
+          "storedTargetId": {
             "type": "string"
           }
         },
@@ -64790,7 +65020,7 @@
       },
       "HerokuConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/heroku/connect`. Debug redacts `token`.",
+        "description": "Request body for `POST /api/connectors/heroku/connect`. Credentials are loaded exclusively from\nthe server-side `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and never accepted in HTTP payloads.",
         "properties": {
           "parameters": {
             "oneOf": [
@@ -64813,13 +65043,6 @@
                 "description": "Optional Heroku plan tier override; inferred automatically when omitted."
               }
             ]
-          },
-          "token": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Optional read-only OAuth Bearer token (`identity` + `read`). When omitted, the server reads\n`OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`."
           }
         },
         "additionalProperties": false
@@ -64827,6 +65050,7 @@
       "HerokuConnection": {
         "type": "object",
         "required": [
+          "access",
           "configured",
           "hasTokenFile",
           "disconnected",
@@ -64839,6 +65063,9 @@
           "latestRun"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "configured": {
             "type": "boolean"
           },
@@ -70544,7 +70771,7 @@
       },
       "MongodbAtlasConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nIntentionally omits `Debug` so `client_secret` can never print.",
+        "description": "Request body for `POST /api/connectors/mongodb-atlas/connect`.\nCredentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on\nthe server and never accepted in HTTP request bodies.",
         "properties": {
           "clientId": {
             "type": [
@@ -70552,13 +70779,6 @@
               "null"
             ],
             "description": "OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`."
-          },
-          "clientSecret": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "OAuth 2.0 Service Account Client Secret; optional when `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is set."
           },
           "orgId": {
             "type": [
@@ -71612,6 +71832,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "violatedPolicyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -72348,7 +72574,7 @@
             }
           },
           "outcome": {
-            "type": "string"
+            "$ref": "#/components/schemas/MongodbAtlasRuleOutcome"
           },
           "ruleId": {
             "type": "string"
@@ -72357,6 +72583,16 @@
             "type": "string"
           }
         }
+      },
+      "MongodbAtlasRuleOutcome": {
+        "type": "string",
+        "description": "Outcome of one MongoDB Atlas compliance rule evaluation.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
       },
       "MongodbAtlasRun": {
         "type": "object",
@@ -72495,12 +72731,6 @@
             ],
             "format": "date-time"
           },
-          "groupIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "name": {
             "type": "string"
           },
@@ -72610,7 +72840,7 @@
             "type": "string"
           },
           "outcome": {
-            "type": "string"
+            "$ref": "#/components/schemas/MongodbAtlasRuleOutcome"
           },
           "ruleId": {
             "type": "string"
@@ -76648,6 +76878,14 @@
           "okta_workspace",
           "rippling_connection",
           "rippling_workspace",
+          "heroku_connection",
+          "heroku_workspace",
+          "render_connection",
+          "render_workspace",
+          "digitalocean_connection",
+          "digitalocean_workspace",
+          "mongodb_atlas_connection",
+          "mongodb_atlas_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -79977,6 +80215,10 @@
               "$ref": "#/components/schemas/RenderAuditLogEntry"
             }
           },
+          "sampled": {
+            "type": "boolean",
+            "description": "True when the single-page audit log sample hit the page limit (at least `events.len()`\nevents exist inside `[start_time, end_time]`)."
+          },
           "startTime": {
             "type": "string",
             "format": "date-time"
@@ -80004,28 +80246,21 @@
       },
       "RenderConnectRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/render/connect`. Raw secrets are redacted in Debug.",
+        "description": "Request body for `POST /api/connectors/render/connect`.\n\nCredentials are never accepted in HTTP request bodies; workspace and optional organization\naudit API keys are read strictly from server-configured secret files\n(`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).",
         "properties": {
-          "orgAuditToken": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Optional read-only Organization Audit log API key (paired with `orgId`)."
-          },
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Optional Scale/Enterprise Render organization ID (paired with `orgAuditToken`)."
+            "description": "Optional Scale/Enterprise Render organization ID (requires\n`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server)."
           },
           "ownerId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Optional Render owner ID to select if a legacy key sees more than one workspace."
+            "description": "Optional Render owner ID to select if a key sees more than one workspace."
           },
           "parameters": {
             "oneOf": [
@@ -80048,13 +80283,6 @@
                 "description": "Optional operator-declared workspace plan (`hobby`, `pro`, `scale`, `enterprise`, `unknown`)."
               }
             ]
-          },
-          "token": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Fine-grained non-secret Render workspace-scoped API key. Optional when\n`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` is configured on the server."
           }
         },
         "additionalProperties": false
@@ -80066,6 +80294,7 @@
           "access",
           "configured",
           "hasTokenFile",
+          "secretReference",
           "health",
           "disconnected",
           "connection",
@@ -80296,13 +80525,12 @@
       },
       "RenderDiskSnapshot": {
         "type": "object",
-        "required": [
-          "snapshotKey",
-          "createdAt"
-        ],
         "properties": {
           "createdAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "instanceId": {
@@ -80312,7 +80540,10 @@
             ]
           },
           "snapshotKey": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -80585,6 +80816,13 @@
               }
             ]
           },
+          "expectedOwnerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stored Render owner ID expected by this connection (never substituted with another owner)."
+          },
           "hrRoster": {
             "oneOf": [
               {
@@ -80692,6 +80930,10 @@
           },
           "ownerLogStream": {
             "$ref": "#/components/schemas/RenderOwnerLogStream"
+          },
+          "ownerNotFound": {
+            "type": "boolean",
+            "description": "True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped."
           },
           "parameters": {
             "$ref": "#/components/schemas/RenderParameters"

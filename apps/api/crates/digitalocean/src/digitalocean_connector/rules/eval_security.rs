@@ -593,7 +593,9 @@ pub(super) fn droplet_backups_enabled(
             evaluated_count: 0,
             failing_count: 0,
             observations,
-            description: format!("maxDropletBackupAgeDays={max_days} is out of representable range."),
+            description: format!(
+                "maxDropletBackupAgeDays={max_days} is out of representable range."
+            ),
         };
     };
     let mut evaluated_count = 0_usize;
@@ -757,9 +759,7 @@ pub(super) fn volume_snapshots_recent(
         observations.push(obs(
             "param-max-vol-snap-age-days",
             "Out-of-range parameter: maxVolumeSnapshotAgeDays",
-            format!(
-                "maxVolumeSnapshotAgeDays={max_days} exceeds representable calendar duration."
-            ),
+            format!("maxVolumeSnapshotAgeDays={max_days} exceeds representable calendar duration."),
             "Open Compliance DigitalOcean parameters",
             observed_at,
         ));
@@ -1476,7 +1476,9 @@ pub(super) fn cspm_recent_scan_completed(
             evaluated_count: 0,
             failing_count: 0,
             observations,
-            description: format!("maxScanAgeDays={max_scan_age_days} is out of representable range."),
+            description: format!(
+                "maxScanAgeDays={max_scan_age_days} is out of representable range."
+            ),
         };
     };
     let status = latest.status.trim().to_ascii_uppercase();
@@ -1765,7 +1767,9 @@ pub(super) fn cspm_no_critical_high_findings(
             evaluated_count: 0,
             failing_count: 0,
             observations,
-            description: format!("maxScanAgeDays={max_scan_age_days} is out of representable range."),
+            description: format!(
+                "maxScanAgeDays={max_scan_age_days} is out of representable range."
+            ),
         };
     };
     let scan_fresh = latest.status.eq_ignore_ascii_case("COMPLETED")

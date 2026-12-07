@@ -347,9 +347,7 @@ async fn compliant_org_caches_org_settings_once_uses_versioned_accept_and_replay
     }
     let org_event_queries = fake.queries(&format!("/api/atlas/v2/orgs/{ORG_ID}/events"));
     assert!(
-        org_event_queries
-            .iter()
-            .all(|q| q.contains("eventType=")),
+        org_event_queries.iter().all(|q| q.contains("eventType=")),
         "expected filtered eventType queries on /orgs/{{orgId}}/events: {org_event_queries:?}"
     );
     // Verify `mongoDBVersions` decoded MdbAvailableVersion objects and deduplicated `"8.0"`.
@@ -1670,7 +1668,8 @@ async fn fail_closed_3vl_for_rules_13_17_23_and_25() {
         .process_args
         .as_mut()
         .unwrap()
-        .custom_openssl_cipher_config_tls12 = vec!["TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384".to_owned()];
+        .custom_openssl_cipher_config_tls12 =
+        vec!["TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384".to_owned()];
     assert_eq!(
         eval_single(&r13_inferred, rules::TLS_MIN_VERSION_AND_CIPHERS.id).outcome(),
         Outcome::Failed
@@ -1900,7 +1899,10 @@ async fn tier_gated_plan_not_included_and_missing_hr_roster_preserve_complete_ve
     );
 
     let collected = collect_with(&fake, compliant_parameters(), None).await;
-    assert!(collected.complete, "tier-gated errors and missing HR roster must not fail complete");
+    assert!(
+        collected.complete,
+        "tier-gated errors and missing HR roster must not fail complete"
+    );
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
 
@@ -2242,7 +2244,10 @@ async fn error_code_classification_mid_page_auth_deadline_timeout_and_missing_ev
     );
     fake.set(
         &format!("/api/atlas/v2/orgs/{ORG_ID}/users?pageNum=2"),
-        vec![Page::status(StatusCode::UNAUTHORIZED, json!({ "error": 401 }))],
+        vec![Page::status(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": 401 }),
+        )],
     );
     let p2_401 = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
     assert_eq!(
@@ -2293,7 +2298,10 @@ async fn error_code_classification_mid_page_auth_deadline_timeout_and_missing_ev
     let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
     let tight = Instant::now() + StdDuration::from_millis(40);
     assert_eq!(
-        atlas.exchange_token(CLIENT_ID, &secret, tight).await.unwrap_err(),
+        atlas
+            .exchange_token(CLIENT_ID, &secret, tight)
+            .await
+            .unwrap_err(),
         SourceError::Unavailable
     );
 
@@ -2311,7 +2319,10 @@ async fn error_code_classification_mid_page_auth_deadline_timeout_and_missing_ev
     );
     let tight_get = Instant::now() + StdDuration::from_millis(40);
     assert_eq!(
-        atlas.verify_org(&token, ORG_ID, tight_get).await.unwrap_err(),
+        atlas
+            .verify_org(&token, ORG_ID, tight_get)
+            .await
+            .unwrap_err(),
         SourceError::Unavailable
     );
 }
@@ -2322,10 +2333,10 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
     let fake = FakeMongodbAtlas::start().await;
     fake.set(
         &format!("/api/atlas/v2/orgs/{ORG_ID}/resourcePolicies"),
-        vec![
-            Page::status(StatusCode::FOUND, json!({}))
-                .header("Location", &format!("{}/api/atlas/v2/redirected", fake.origin)),
-        ],
+        vec![Page::status(StatusCode::FOUND, json!({})).header(
+            "Location",
+            &format!("{}/api/atlas/v2/redirected", fake.origin),
+        )],
     );
     let redir = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
     assert_eq!(
@@ -2417,10 +2428,16 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
         None,
         secret_path.clone(),
     );
-    assert_eq!(cfg_file_only.probe_live().await, LiveProbeOutcome::Configured);
+    assert_eq!(
+        cfg_file_only.probe_live().await,
+        LiveProbeOutcome::Configured
+    );
 
     probe_fake.set_token_status(Some(StatusCode::UNAUTHORIZED));
-    assert_eq!(cfg_full.probe_live().await, LiveProbeOutcome::CredentialRefused);
+    assert_eq!(
+        cfg_full.probe_live().await,
+        LiveProbeOutcome::CredentialRefused
+    );
 
     probe_fake.set_token_status(Some(StatusCode::SERVICE_UNAVAILABLE));
     assert_eq!(cfg_full.probe_live().await, LiveProbeOutcome::Unreachable);
@@ -2437,7 +2454,12 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
         &format!("/api/atlas/v2/groups/{GROUP_ID}/mongoDBVersions"),
         paged_without_count(vec![json!("8.0")]),
     );
-    let bad_ver = collect_with(&bad_ver_fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    let bad_ver = collect_with(
+        &bad_ver_fake,
+        compliant_parameters(),
+        Some(compliant_hr_roster()),
+    )
+    .await;
     assert_eq!(
         bad_ver.receipt.inputs.groups[0].supported_mongodb_versions_error,
         Some(SourceError::InvalidResponse)

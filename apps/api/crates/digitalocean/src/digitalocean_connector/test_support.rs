@@ -676,14 +676,7 @@ impl FakeDigitalocean {
             StatusCode::FORBIDDEN,
             json!({ "id": "forbidden", "message": "Token does not have required read scope." }),
         );
-        let keys: Vec<String> = self
-            .inner
-            .lock()
-            .unwrap()
-            .pages
-            .keys()
-            .cloned()
-            .collect();
+        let keys: Vec<String> = self.inner.lock().unwrap().pages.keys().cloned().collect();
         for key in keys {
             if key == "/v2/account" {
                 continue;

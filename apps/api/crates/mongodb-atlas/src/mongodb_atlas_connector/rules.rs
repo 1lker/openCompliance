@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub(crate) use self::access_rules::TRACKED_WEAKENING_PAIRS;
-pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT};
 #[allow(unused_imports)]
 pub(crate) use self::catalog::{
     BACKUP_PITR_AND_RETENTION, BACKUP_RESTORE_TESTED, CLOUD_BACKUPS_ENABLED,
@@ -21,13 +20,14 @@ pub(crate) use self::catalog::{
     DATABASE_USERS_AUTH_METHOD, DATABASE_USERS_LEAST_PRIVILEGE,
     DEFAULT_ABSOLUTE_SESSION_TIMEOUT_SECONDS, DEFAULT_MIN_ALLOWED_CIDR_PREFIX_LENGTH,
     DEFAULT_MINIMUM_TLS_PROTOCOL, GROUP_BACKUP_MANAGER, GROUP_BACKUP_MANAGER_LABEL,
-    GROUP_READ_ONLY, INACTIVE_USERS_AND_STALE_INVITES, IP_ACCESS_LIST_NO_WILDCARD,
-    LEAVERS_REMOVED, ORG_API_ACCESS_LIST_REQUIRED, ORG_MEMBER, ORG_MFA_REQUIRED,
-    ORG_OWNERS_BOUNDED, ORG_READ_ONLY, ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
-    ORG_USERS_ALLOWED_DOMAINS, PRIVATE_CONNECTIVITY, PROJECT_AI_AND_DATA_EXPLORER_SETTINGS,
-    RESOURCE_POLICY_COMPLIANCE, SCOPE_PURPOSES, SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED,
-    SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE, SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
+    GROUP_READ_ONLY, INACTIVE_USERS_AND_STALE_INVITES, IP_ACCESS_LIST_NO_WILDCARD, LEAVERS_REMOVED,
+    ORG_API_ACCESS_LIST_REQUIRED, ORG_MEMBER, ORG_MFA_REQUIRED, ORG_OWNERS_BOUNDED, ORG_READ_ONLY,
+    ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS, ORG_USERS_ALLOWED_DOMAINS, PRIVATE_CONNECTIVITY,
+    PROJECT_AI_AND_DATA_EXPLORER_SETTINGS, RESOURCE_POLICY_COMPLIANCE, SCOPE_PURPOSES,
+    SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED, SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE,
+    SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
 };
+pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -976,8 +976,7 @@ fn is_dedicated_instance_size(raw: &str) -> bool {
     let Some(base) = segments.next() else {
         return false;
     };
-    if !segments
-        .all(|seg| !seg.is_empty() && seg.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    if !segments.all(|seg| !seg.is_empty() && seg.bytes().all(|byte| byte.is_ascii_alphanumeric()))
     {
         return false;
     }
@@ -1558,7 +1557,8 @@ impl EvalCtx<'_> {
     ) -> CheckResult {
         let mut collection = self.collection(rule, scope, window_from, coverage);
         let items = facts.into_items();
-        let full_observations: Vec<Observation> = items.iter().map(|(_, obs)| obs.clone()).collect();
+        let full_observations: Vec<Observation> =
+            items.iter().map(|(_, obs)| obs.clone()).collect();
         let full = CheckResult::new(
             collection.clone(),
             outcome,
@@ -1726,12 +1726,8 @@ impl EvalCtx<'_> {
                         observed_at: self.finished_at,
                     });
                 }
-                let with_note = CheckResult::new(
-                    collection.clone(),
-                    outcome,
-                    obs,
-                    description.clone(),
-                );
+                let with_note =
+                    CheckResult::new(collection.clone(), outcome, obs, description.clone());
                 if portable::fits(EXPORT_BOUND_WORKSPACE, &with_note) {
                     return with_note;
                 }
@@ -1788,7 +1784,14 @@ impl Facts {
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
-        self.push_kind_at(FactKind::Pinned, key, label, detail, source, self.finished_at);
+        self.push_kind_at(
+            FactKind::Pinned,
+            key,
+            label,
+            detail,
+            source,
+            self.finished_at,
+        );
     }
 
     pub(crate) fn push_failure(
@@ -1798,7 +1801,14 @@ impl Facts {
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
-        self.push_kind_at(FactKind::Failure, key, label, detail, source, self.finished_at);
+        self.push_kind_at(
+            FactKind::Failure,
+            key,
+            label,
+            detail,
+            source,
+            self.finished_at,
+        );
     }
 
     pub(crate) fn push_failure_at(

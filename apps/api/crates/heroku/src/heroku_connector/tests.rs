@@ -235,7 +235,10 @@ fn config_loading_enforces_private_mode_oidc_encryption_secret_and_token_file() 
         .unwrap()
         .unwrap();
     assert_eq!(cfg.workspace(), "northwind");
-    assert_eq!(cfg.secret_reference(), SecretReference::file(valid_path_str));
+    assert_eq!(
+        cfg.secret_reference(),
+        SecretReference::file(valid_path_str)
+    );
 }
 
 #[test]
@@ -1992,13 +1995,25 @@ async fn vendor_schema_allowed_addon_services_archives_and_nullable_arrays_decod
     assert_eq!(archives.items.len(), 4);
     assert_eq!(
         archives.items[0].id,
-        format!("{:04}-{:02}", archives.items[0].year, archives.items[0].month)
+        format!(
+            "{:04}-{:02}",
+            archives.items[0].year, archives.items[0].month
+        )
     );
 
-    let snis = heroku.app_sni_endpoints("app-prod-1", &token, deadline).await;
+    let snis = heroku
+        .app_sni_endpoints("app-prod-1", &token, deadline)
+        .await;
     assert_eq!(snis.error, None);
     assert!(snis.items[0].domains.is_empty());
-    assert!(snis.items[0].ssl_cert.as_ref().unwrap().cert_domains.is_empty());
+    assert!(
+        snis.items[0]
+            .ssl_cert
+            .as_ref()
+            .unwrap()
+            .cert_domains
+            .is_empty()
+    );
 
     let addons = heroku.app_addons("app-prod-1", &token, deadline).await;
     assert_eq!(addons.error, None);
@@ -2180,7 +2195,10 @@ async fn absent_hr_roster_stays_complete_while_core_403_degrades_health() {
     .await;
     assert!(!core_403.complete);
     assert_eq!(core_403.health.state, HealthState::Degraded);
-    assert_eq!(core_403.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        core_403.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
 }
 
 #[tokio::test]
@@ -2226,11 +2244,20 @@ async fn collection_union_enriched_fir_enterprise_teams_error_and_plan_inference
             }
         ]))],
     );
-    fake.set("/teams/apps/app-fir-only/collaborators", vec![Page::ok(json!([]))]);
+    fake.set(
+        "/teams/apps/app-fir-only/collaborators",
+        vec![Page::ok(json!([]))],
+    );
     fake.set("/apps/app-fir-only/addons", vec![Page::ok(json!([]))]);
     fake.set("/apps/app-fir-only/domains", vec![Page::ok(json!([]))]);
-    fake.set("/apps/app-fir-only/sni-endpoints", vec![Page::ok(json!([]))]);
-    fake.set("/apps/app-fir-only/telemetry-drains", vec![Page::ok(json!([]))]);
+    fake.set(
+        "/apps/app-fir-only/sni-endpoints",
+        vec![Page::ok(json!([]))],
+    );
+    fake.set(
+        "/apps/app-fir-only/telemetry-drains",
+        vec![Page::ok(json!([]))],
+    );
 
     let heroku = Heroku::new(fake.origin.clone())
         .unwrap()
@@ -2248,10 +2275,20 @@ async fn collection_union_enriched_fir_enterprise_teams_error_and_plan_inference
         deadline,
     )
     .await;
-    assert!(collected.receipt.inputs.app_telemetry_drains.contains_key("app-fir-only"));
+    assert!(
+        collected
+            .receipt
+            .inputs
+            .app_telemetry_drains
+            .contains_key("app-fir-only")
+    );
     assert_eq!(fake.hits("/apps/app-fir-only/log-drains"), 0);
     assert_eq!(
-        find_rule(&collected.results, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id).outcome(),
+        find_rule(
+            &collected.results,
+            APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id
+        )
+        .outcome(),
         Outcome::Passed
     );
 
@@ -2274,7 +2311,13 @@ async fn collection_union_enriched_fir_enterprise_teams_error_and_plan_inference
         deadline,
     )
     .await;
-    assert!(ent_err.receipt.inputs.enterprise_teams_errors.contains_key("ent-nw-1"));
+    assert!(
+        ent_err
+            .receipt
+            .inputs
+            .enterprise_teams_errors
+            .contains_key("ent-nw-1")
+    );
     for rule_id in [
         ADMINS_MFA_OR_SSO.id,
         ADMIN_COUNT_BOUNDED.id,
@@ -2554,7 +2597,11 @@ fn fail_closed_3vl_and_not_before_enforcement_across_all_affected_rules() {
         .app_log_drains
         .insert("app-prod-1".to_owned(), vec![]);
     assert_eq!(
-        eval_one(&drain_shield_none, APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id).outcome(),
+        eval_one(
+            &drain_shield_none,
+            APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED.id
+        )
+        .outcome(),
         Outcome::InsufficientEvidence
     );
 

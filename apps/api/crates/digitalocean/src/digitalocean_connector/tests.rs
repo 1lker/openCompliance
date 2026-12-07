@@ -2197,7 +2197,10 @@ async fn minimal_starting_scope_with_zero_firewalls_observes_any_and_stays_verif
         eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &inputs).outcome(),
         Outcome::Passed
     );
-    assert_missing_scope_names(&eval(SPACES_KEYS_LEAST_PRIVILEGE, &inputs), "spaces_key:read");
+    assert_missing_scope_names(
+        &eval(SPACES_KEYS_LEAST_PRIVILEGE, &inputs),
+        "spaces_key:read",
+    );
 }
 
 #[tokio::test]
@@ -2531,5 +2534,7 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
     bundle.record["outcome"] = json!("failed");
     let tampered = serde_json::to_vec(&bundle).expect("serialize tampered");
     let tampered_digest = sha256_digest(&tampered);
-    assert!(portable::verify(tampered.as_slice(), &tampered_digest, RULES.iter().copied()).is_err());
+    assert!(
+        portable::verify(tampered.as_slice(), &tampered_digest, RULES.iter().copied()).is_err()
+    );
 }

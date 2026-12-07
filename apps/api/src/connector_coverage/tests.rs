@@ -3067,8 +3067,7 @@ async fn platform_connectors_are_gated_by_deployment_config_across_views() {
             assert_eq!(test["covers"], false, "{test}");
         }
 
-        let (status, checklist) =
-            get(&router, "/api/workspace/setup-checklist", &operator).await;
+        let (status, checklist) = get(&router, "/api/workspace/setup-checklist", &operator).await;
         assert_eq!(status, StatusCode::OK);
         let systems_step = checklist["stages"]
             .as_array()

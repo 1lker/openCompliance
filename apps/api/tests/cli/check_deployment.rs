@@ -1186,10 +1186,7 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
         ),
         ("OPEN_COMPLIANCE_RENDER_ORG_ID", "org-without-token"),
         ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
-        (
-            "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
-            "bad:client-id",
-        ),
+        ("OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID", "bad:client-id"),
         (
             "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
             atlas_file.to_str().unwrap(),

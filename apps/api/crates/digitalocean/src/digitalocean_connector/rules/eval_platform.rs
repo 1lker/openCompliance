@@ -290,7 +290,9 @@ pub(super) fn database_supported_version(
     // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
     for db in &inputs.databases {
         let engine_lower = db.engine.trim().to_ascii_lowercase();
-        let base_engine = engine_lower.strip_prefix("advanced_").unwrap_or(&engine_lower);
+        let base_engine = engine_lower
+            .strip_prefix("advanced_")
+            .unwrap_or(&engine_lower);
         let supported_versions = inputs
             .database_supported_versions
             .get(&engine_lower)

@@ -137,7 +137,11 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
         json!({ "token": TOKEN }),
     )
     .await;
-    assert_eq!(raw_token_status, StatusCode::BAD_REQUEST, "{raw_token_body}");
+    assert_eq!(
+        raw_token_status,
+        StatusCode::BAD_REQUEST,
+        "{raw_token_body}"
+    );
     let count_after_refusal: i64 =
         sqlx::query_scalar("SELECT count(*) FROM digitalocean_connections WHERE workspace_id = $1")
             .bind(&workspace)
@@ -156,7 +160,11 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
         }),
     )
     .await;
-    assert_eq!(bad_param_status, StatusCode::BAD_REQUEST, "{bad_param_body}");
+    assert_eq!(
+        bad_param_status,
+        StatusCode::BAD_REQUEST,
+        "{bad_param_body}"
+    );
     assert_eq!(bad_param_body["error"], "invalid_eolWarningDays");
 
     // 1. Connect using server-side secret file (no raw token in body)
@@ -174,10 +182,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert!(!connected.to_string().contains(TOKEN));
     assert_eq!(connected["access"]["workspaceId"], workspace);
     assert_eq!(connected["hasTokenFile"], true);
-    assert_eq!(
-        connected["secretReference"],
-        pat_path.display().to_string()
-    );
+    assert_eq!(connected["secretReference"], pat_path.display().to_string());
 
     let sealed: Vec<u8> = sqlx::query_scalar(
         "SELECT sealed_token FROM digitalocean_connections WHERE workspace_id = $1",
@@ -223,8 +228,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     .await
     .unwrap();
     assert_eq!(
-        health_rows_after_first_verify,
-        health_rows_after_second_verify,
+        health_rows_after_first_verify, health_rows_after_second_verify,
         "repeated verify with unchanged state must not duplicate health history rows"
     );
 
@@ -381,8 +385,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert_eq!(inv_disc, StatusCode::OK, "{inv_disc_body}");
     assert_eq!(inv_disc_body["connector"]["collection"], "disconnected");
 
-    let (inv_get_status, inv_get_body) =
-        get(&router, "/api/connectors/inventory", &operator).await;
+    let (inv_get_status, inv_get_body) = get(&router, "/api/connectors/inventory", &operator).await;
     assert_eq!(inv_get_status, StatusCode::OK, "{inv_get_body}");
     let do_entry = inv_get_body["connectors"]
         .as_array()
@@ -658,7 +661,13 @@ async fn digitalocean_concurrent_run_409_disconnect_race_and_scheduled_claim_due
     let r1 = router.clone();
     let o1 = operator.clone();
     let run1 = tokio::spawn(async move {
-        post(&r1, "/api/connectors/digitalocean/runs", Some(&o1), json!({})).await
+        post(
+            &r1,
+            "/api/connectors/digitalocean/runs",
+            Some(&o1),
+            json!({}),
+        )
+        .await
     });
     arrived.notified().await;
 
@@ -681,7 +690,13 @@ async fn digitalocean_concurrent_run_409_disconnect_race_and_scheduled_claim_due
     let r2 = router.clone();
     let o2 = operator.clone();
     let run2 = tokio::spawn(async move {
-        post(&r2, "/api/connectors/digitalocean/runs", Some(&o2), json!({})).await
+        post(
+            &r2,
+            "/api/connectors/digitalocean/runs",
+            Some(&o2),
+            json!({}),
+        )
+        .await
     });
     arrived2.notified().await;
 

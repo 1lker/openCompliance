@@ -221,11 +221,8 @@ impl FakeRender {
     pub fn pause_once_on(&self, path_or_prefix: &str) -> (Arc<Notify>, Arc<Notify>) {
         let entered = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
-        self.inner.lock().unwrap().pause = Some((
-            path_or_prefix.to_owned(),
-            entered.clone(),
-            release.clone(),
-        ));
+        self.inner.lock().unwrap().pause =
+            Some((path_or_prefix.to_owned(), entered.clone(), release.clone()));
         (entered, release)
     }
 

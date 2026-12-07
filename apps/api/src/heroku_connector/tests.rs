@@ -528,13 +528,12 @@ async fn heroku_connect_verify_run_replay_export_and_both_disconnects() {
             .await
             .unwrap();
     assert_eq!(remaining_after_inv, 0);
-    let sched_enabled: bool = sqlx::query_scalar(
-        "SELECT enabled FROM heroku_check_schedules WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let sched_enabled: bool =
+        sqlx::query_scalar("SELECT enabled FROM heroku_check_schedules WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(!sched_enabled);
 
     // Force schedule enabled + past-due to prove store::claim_due SQL guard refuses disconnected

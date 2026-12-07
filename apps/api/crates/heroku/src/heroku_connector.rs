@@ -165,10 +165,9 @@ impl Config {
             })?;
         let raw_token = read_path_blocking(&token_file).map_err(|err| match err {
             ReferenceError::Unreadable => invalid_setting(TOKEN_FILE, "could not be read"),
-            ReferenceError::Refused => invalid_setting(
-                TOKEN_FILE,
-                "must name a regular file within the size limit",
-            ),
+            ReferenceError::Refused => {
+                invalid_setting(TOKEN_FILE, "must name a regular file within the size limit")
+            }
         })?;
         if AccessToken::parse_and_wipe(raw_token).is_none() {
             return Err(invalid_setting(
@@ -784,8 +783,8 @@ pub(crate) async fn collect_with_token(
     // `PlanNotIncluded`, avoiding downgrading an established plan on transient errors.
     let ent_clean = inputs.enterprise_accounts_error.is_none()
         || inputs.enterprise_accounts_error == Some(SourceError::PlanNotIncluded);
-    let teams_clean = inputs.teams_error.is_none()
-        || inputs.teams_error == Some(SourceError::PlanNotIncluded);
+    let teams_clean =
+        inputs.teams_error.is_none() || inputs.teams_error == Some(SourceError::PlanNotIncluded);
     let inferred_plan = if !inputs.enterprise_accounts.is_empty() {
         Some(Plan::Enterprise)
     } else if !inputs.teams.is_empty() {
@@ -820,7 +819,10 @@ fn finalize_collection(
             }
             // Absent or incomplete external HR roster is outside Heroku collection itself.
             if res.collection().rule.id == rules::LEAVERS_REMOVED.id
-                && inputs.hr_roster.as_ref().is_none_or(|roster| !roster.complete)
+                && inputs
+                    .hr_roster
+                    .as_ref()
+                    .is_none_or(|roster| !roster.complete)
             {
                 return true;
             }

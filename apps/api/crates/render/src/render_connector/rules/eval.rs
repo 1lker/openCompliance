@@ -2748,10 +2748,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 let window_ok = required
                     .is_some_and(|delta| elapsed_at_least(starts_at, ctx.finished_at, delta));
                 if !window_ok {
-                    let window_hours = ctx
-                        .finished_at
-                        .signed_duration_since(starts_at)
-                        .num_hours();
+                    let window_hours = ctx.finished_at.signed_duration_since(starts_at).num_hours();
                     match pg.created_at {
                         None => {
                             undecided = undecided.saturating_add(1);
@@ -4131,9 +4128,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             max_age.is_none_or(|delta| elapsed_less_than(created, ctx.finished_at, delta))
         });
         match newest {
-            Some(at)
-                if max_age.is_none_or(|delta| elapsed_within(at, ctx.finished_at, delta)) =>
-            {
+            Some(at) if max_age.is_none_or(|delta| elapsed_within(at, ctx.finished_at, delta)) => {
                 facts.push_pass(
                     format!("disk-{}", disk.id),
                     "Recent disk snapshot",
@@ -5593,7 +5588,8 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
             .finished_at
             .signed_duration_since(default_created)
             .num_days();
-        if max_age.is_some_and(|delta| elapsed_greater_than(default_created, ctx.finished_at, delta))
+        if max_age
+            .is_some_and(|delta| elapsed_greater_than(default_created, ctx.finished_at, delta))
         {
             failed = failed.saturating_add(1);
             facts.push_fail(

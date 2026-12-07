@@ -9491,19 +9491,26 @@ export interface components {
             state: string;
         };
         /**
-         * @description Request body to connect or update the DigitalOcean custom-scoped read-only PAT and parameters.
-         *     `Debug` redacts `token` so the secret never prints.
+         * @description Conflict error payload returned by `verify` and `run_now`, naming both targets when a sealed
+         *     credential resolves to a different DigitalOcean account/team than stored.
+         */
+        DigitaloceanConflictError: {
+            detail?: string | null;
+            error: string;
+            observedTargetId?: string | null;
+            storedTargetId?: string | null;
+        };
+        /**
+         * @description Request body to connect or update the DigitalOcean connector parameters.
+         *     Credentials are NEVER accepted in the request body; the server reads the PAT strictly from
+         *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
          */
         DigitaloceanConnectRequest: {
             parameters?: null | components["schemas"]["DigitaloceanParameters"];
             plan?: null | components["schemas"]["DigitaloceanPlan"];
-            /**
-             * @description Custom-scoped read-only DigitalOcean Personal Access Token (`dop_v1_...`).
-             *     Omit when using `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
-             */
-            token?: string | null;
         };
         DigitaloceanConnection: {
+            access: components["schemas"]["Member"];
             configured: boolean;
             connection: null | components["schemas"]["DigitaloceanConnectionDetails"];
             disconnected: boolean;
@@ -9545,6 +9552,8 @@ export interface components {
             status: string;
         };
         DigitaloceanCspmSettings: {
+            /** Format: int64 */
+            basicCoveredTags?: number;
             /** Format: int64 */
             basicCoveredWorkloads: number;
             hasBasicTierCoverage: boolean;
@@ -9683,6 +9692,7 @@ export interface components {
          *     Contains ZERO tokens, ZERO passwords, ZERO App Platform env var values, and ZERO secret values.
          */
         DigitaloceanInputs: {
+            accountError: null | components["schemas"]["DigitaloceanSourceError"];
             apps?: components["schemas"]["DigitaloceanAppPlatformApp"][];
             appsError: null | components["schemas"]["DigitaloceanSourceError"];
             cdnEndpoints?: components["schemas"]["DigitaloceanCdnEndpoint"][];
@@ -9694,10 +9704,18 @@ export interface components {
             cspmLatestScan: null | components["schemas"]["DigitaloceanCspmScan"];
             cspmPriorCompletedScan: null | components["schemas"]["DigitaloceanCspmScan"];
             cspmScanError: null | components["schemas"]["DigitaloceanSourceError"];
+            cspmScansError: null | components["schemas"]["DigitaloceanSourceError"];
             cspmSettings: null | components["schemas"]["DigitaloceanCspmSettings"];
             cspmSettingsError: null | components["schemas"]["DigitaloceanSourceError"];
             databaseOptions?: components["schemas"]["DigitaloceanDatabaseVersionOption"][];
             databaseOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
+            /**
+             * @description Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).
+             *     Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+             */
+            databaseSupportedVersions?: {
+                [key: string]: string[];
+            };
             databases?: components["schemas"]["DigitaloceanDatabaseCluster"][];
             databasesError: null | components["schemas"]["DigitaloceanSourceError"];
             doksClusters?: components["schemas"]["DigitaloceanDoksCluster"][];
@@ -9738,6 +9756,7 @@ export interface components {
             sshKeys?: components["schemas"]["DigitaloceanSshKey"][];
             sshKeysError: null | components["schemas"]["DigitaloceanSourceError"];
             targetId: string;
+            targetMismatch?: null | components["schemas"]["DigitaloceanTargetMismatch"];
             targetName: string;
             volumeSnapshots?: components["schemas"]["DigitaloceanVolumeSnapshot"][];
             volumeSnapshotsError: null | components["schemas"]["DigitaloceanSourceError"];
@@ -9753,6 +9772,7 @@ export interface components {
             name: string;
             resourceUrns: string[];
             status: string;
+            tags?: string[];
             uuid: string;
         };
         DigitaloceanInsightsLogDestination: {
@@ -9985,6 +10005,14 @@ export interface components {
             id: number;
             name: string;
             publicKey: string;
+        };
+        /**
+         * @description Recorded when DigitalOcean's `/v2/account` identity no longer matches the stored connection
+         *     target under a sealed credential.
+         */
+        DigitaloceanTargetMismatch: {
+            observedTargetId: string;
+            storedTargetId: string;
         };
         DigitaloceanVolume: {
             dropletIds: number[];
@@ -12338,17 +12366,16 @@ export interface components {
         HealthResponse: {
             status: components["schemas"]["Health"];
         };
-        /** @description Request body for `POST /api/connectors/heroku/connect`. Debug redacts `token`. */
+        /**
+         * @description Request body for `POST /api/connectors/heroku/connect`. Credentials are loaded exclusively from
+         *     the server-side `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and never accepted in HTTP payloads.
+         */
         HerokuConnectRequest: {
             parameters?: null | components["schemas"]["HerokuParameters"];
             plan?: null | components["schemas"]["HerokuPlan"];
-            /**
-             * @description Optional read-only OAuth Bearer token (`identity` + `read`). When omitted, the server reads
-             *     `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`.
-             */
-            token?: string | null;
         };
         HerokuConnection: {
+            access: components["schemas"]["Member"];
             configured: boolean;
             connection: null | components["schemas"]["HerokuConnectionDetails"];
             disconnected: boolean;
@@ -13857,13 +13884,12 @@ export interface components {
         };
         /**
          * @description Request body for `POST /api/connectors/mongodb-atlas/connect`.
-         *     Intentionally omits `Debug` so `client_secret` can never print.
+         *     Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
+         *     the server and never accepted in HTTP request bodies.
          */
         MongodbAtlasConnectRequest: {
             /** @description OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`. */
             clientId?: string | null;
-            /** @description OAuth 2.0 Service Account Client Secret; optional when `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is set. */
-            clientSecret?: string | null;
             /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
             orgId?: string | null;
             parameters?: null | components["schemas"]["MongodbAtlasParameters"];
@@ -14056,6 +14082,7 @@ export interface components {
             resourceName?: string;
             resourceType?: string;
             violatedPolicyIds?: string[];
+            violatedPolicyNames?: string[];
         };
         MongodbAtlasOrgSettings: {
             apiAccessListRequired?: boolean | null;
@@ -14213,10 +14240,15 @@ export interface components {
         MongodbAtlasRuleAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            outcome: string;
+            outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
             ruleId: string;
             summary: string;
         };
+        /**
+         * @description Outcome of one MongoDB Atlas compliance rule evaluation.
+         * @enum {string}
+         */
+        MongodbAtlasRuleOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         /** @description A recorded MongoDB Atlas collection run as returned by the API. */
         MongodbAtlasRun: {
             checks: components["schemas"]["MongodbAtlasTestResult"][];
@@ -14256,7 +14288,6 @@ export interface components {
             clientId: string;
             /** Format: date-time */
             createdAt?: string | null;
-            groupIds?: string[];
             name?: string;
             secrets?: components["schemas"]["MongodbAtlasServiceAccountSecret"][];
         };
@@ -14289,7 +14320,7 @@ export interface components {
         MongodbAtlasTestResult: {
             checkId: string;
             description: string;
-            outcome: string;
+            outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
             ruleId: string;
         };
         MongodbAtlasX509Cert: {
@@ -15456,7 +15487,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -16368,6 +16399,11 @@ export interface components {
             /** Format: date-time */
             endTime: string;
             events: components["schemas"]["RenderAuditLogEntry"][];
+            /**
+             * @description True when the single-page audit log sample hit the page limit (at least `events.len()`
+             *     events exist inside `[start_time, end_time]`).
+             */
+            sampled?: boolean;
             /** Format: date-time */
             startTime: string;
         };
@@ -16375,21 +16411,23 @@ export interface components {
             cidrBlock: string;
             description?: string | null;
         };
-        /** @description Request body for `POST /api/connectors/render/connect`. Raw secrets are redacted in Debug. */
+        /**
+         * @description Request body for `POST /api/connectors/render/connect`.
+         *
+         *     Credentials are never accepted in HTTP request bodies; workspace and optional organization
+         *     audit API keys are read strictly from server-configured secret files
+         *     (`OPEN_COMPLIANCE_RENDER_TOKEN_FILE` and `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`).
+         */
         RenderConnectRequest: {
-            /** @description Optional read-only Organization Audit log API key (paired with `orgId`). */
-            orgAuditToken?: string | null;
-            /** @description Optional Scale/Enterprise Render organization ID (paired with `orgAuditToken`). */
+            /**
+             * @description Optional Scale/Enterprise Render organization ID (requires
+             *     `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` on the server).
+             */
             orgId?: string | null;
-            /** @description Optional Render owner ID to select if a legacy key sees more than one workspace. */
+            /** @description Optional Render owner ID to select if a key sees more than one workspace. */
             ownerId?: string | null;
             parameters?: null | components["schemas"]["RenderParameters"];
             plan?: null | components["schemas"]["RenderPlan"];
-            /**
-             * @description Fine-grained non-secret Render workspace-scoped API key. Optional when
-             *     `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` is configured on the server.
-             */
-            token?: string | null;
         };
         /** @description Render connector state as returned by operator endpoints. */
         RenderConnection: {
@@ -16405,7 +16443,7 @@ export interface components {
             running: boolean;
             schedule: null | components["schemas"]["RenderSchedule"];
             scopes: components["schemas"]["RenderScope"][];
-            secretReference?: string | null;
+            secretReference: string | null;
         };
         /** @description Active connection details shown to workspace operators (never contains secrets). */
         RenderConnectionDetails: {
@@ -16444,9 +16482,9 @@ export interface components {
         };
         RenderDiskSnapshot: {
             /** Format: date-time */
-            createdAt: string;
+            createdAt?: string | null;
             instanceId?: string | null;
-            snapshotKey: string;
+            snapshotKey?: string | null;
         };
         RenderDiskSnapshotsRead: {
             error?: null | components["schemas"]["RenderSourceError"];
@@ -16507,6 +16545,8 @@ export interface components {
             envGroupsError?: null | components["schemas"]["RenderSourceError"];
             environments?: components["schemas"]["RenderEnvironment"][];
             environmentsError?: null | components["schemas"]["RenderSourceError"];
+            /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
+            expectedOwnerId?: string | null;
             hrRoster?: null | components["schemas"]["HrRoster"];
             hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
             keyValue?: components["schemas"]["RenderKeyValueInstance"][];
@@ -16522,6 +16562,8 @@ export interface components {
             owner?: null | components["schemas"]["RenderOwner"];
             ownerError?: null | components["schemas"]["RenderSourceError"];
             ownerLogStream?: components["schemas"]["RenderOwnerLogStream"];
+            /** @description True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped. */
+            ownerNotFound?: boolean;
             parameters?: components["schemas"]["RenderParameters"];
             plan?: components["schemas"]["RenderPlan"];
             postgres?: components["schemas"]["RenderPostgresInstance"][];
@@ -26273,7 +26315,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description DigitalOcean PAT verified via GET /v2/account, sealed, and connected */
+            /** @description DigitalOcean PAT read from OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE, verified via GET /v2/account, sealed, and connected */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26282,7 +26324,7 @@ export interface operations {
                     "application/json": components["schemas"]["DigitaloceanConnection"];
                 };
             };
-            /** @description Invalid request or non-PAT token */
+            /** @description Invalid request or out-of-range check parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26318,8 +26360,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description DigitalOcean refused the token or lacks account:read */
+            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Connection could not be saved or sealed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26439,13 +26490,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector disconnected, run already in progress, or connection changed during run */
+            /** @description Connector disconnected, run already in progress, connection changed during run, or token target changed */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["DigitaloceanConflictError"];
                 };
             };
             /** @description Run could not be recorded */
@@ -26582,8 +26633,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description DigitalOcean refused the sealed token or lacks account:read */
+            /** @description Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigitaloceanConflictError"];
+                };
+            };
+            /** @description Verification state could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28535,6 +28595,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Heroku connection state could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     connectHeroku: {
@@ -28559,7 +28628,7 @@ export interface operations {
                     "application/json": components["schemas"]["HerokuConnection"];
                 };
             };
-            /** @description Invalid request or missing token */
+            /** @description Invalid request or out-of-range parameter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28597,6 +28666,15 @@ export interface operations {
             };
             /** @description Heroku refused the token or token file is unreadable */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Heroku connection could not be sealed or saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28653,6 +28731,15 @@ export interface operations {
             };
             /** @description No Heroku connection in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Heroku connection could not be disconnected */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28749,7 +28836,7 @@ export interface operations {
                     "application/json": components["schemas"]["HerokuConnection"];
                 };
             };
-            /** @description Invalid schedule interval or request */
+            /** @description Invalid schedule interval, parameter, or request */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28787,6 +28874,15 @@ export interface operations {
             };
             /** @description Connector disconnected in inventory */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Heroku schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28841,8 +28937,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Heroku refused the token or required scope */
+            /** @description Connector disconnected, or Heroku refused the token or required scope */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Heroku verification could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28920,7 +29025,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace, Heroku, Render, DigitalOcean and MongoDB Atlas the stored sealed credential is also deleted and the schedule disabled. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29352,6 +29457,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Connection could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description MongoDB Atlas was unavailable or rate-limited */
             502: {
                 headers: {
@@ -29607,8 +29721,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the stored credentials or permissions */
+            /** @description Connector is disconnected or MongoDB Atlas refused the stored credentials or permissions */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Verification state could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29989,7 +30112,7 @@ export interface operations {
                     "application/json": components["schemas"]["RenderConnection"];
                 };
             };
-            /** @description Invalid token, org audit key pair, or parameters */
+            /** @description Invalid parameters, org ID, or unreadable server token file */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -30027,6 +30150,24 @@ export interface operations {
             };
             /** @description Render refused the API key or required scope */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Render API rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not save Render connection */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30289,8 +30430,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the stored API key or required scope */
+            /** @description Render refused the stored API key, required scope, or connector was disconnected */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Render API rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not verify Render connection */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

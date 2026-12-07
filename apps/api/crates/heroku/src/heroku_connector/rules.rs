@@ -38,8 +38,7 @@ pub(crate) const SOURCE: &str = "Heroku Platform API v3";
 
 /// Conservative 64-byte workspace ID (the maximum `valid_id` allows), guaranteeing any result
 /// passing `portable::fits(MAX_WORKSPACE_ID, &result)` fits for every valid workspace ID.
-const MAX_WORKSPACE_ID: &str =
-    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+const MAX_WORKSPACE_ID: &str = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
 /// Strictly read-only OAuth scopes requested by this connector.
 /// Reference: https://devcenter.heroku.com/articles/oauth
@@ -78,10 +77,12 @@ pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
 pub(crate) const OPAQUE_IMAGE_STACKS: &[&str] = &["cnb", "container"];
 /// Deprecated Cedar Private Space TLS cipher features (EOL April 2023).
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub(crate) const DEPRECATED_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-legacy", "spaces-strict-tls"];
+pub(crate) const DEPRECATED_SPACE_TLS_FEATURES: &[&str] =
+    &["spaces-tls-legacy", "spaces-strict-tls"];
 /// Approved modern Cedar Private Space TLS cipher features.
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-modern", "spaces-tls-salesforce"];
+pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] =
+    &["spaces-tls-modern", "spaces-tls-salesforce"];
 
 // ============================================================================
 // All 28 RuleIdentity constants
@@ -513,7 +514,10 @@ impl Parameters {
         // IPv4 CIDR prefix length is 0..=32 per RFC 4632 section 3.1
         // (https://datatracker.ietf.org/doc/html/rfc4632#section-3.1) and Heroku Trusted IP Ranges
         // (https://devcenter.heroku.com/articles/private-spaces#trusted-ip-ranges).
-        if self.min_ipv4_prefix_length.is_some_and(|prefix| prefix > 32) {
+        if self
+            .min_ipv4_prefix_length
+            .is_some_and(|prefix| prefix > 32)
+        {
             return Err("invalid_min_ipv4_prefix_length");
         }
         if self

@@ -1593,7 +1593,7 @@ async fn rotation_is_offered_only_with_a_secret_directory() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn platform_connectors_report_file_secret_references_stored_targets_and_google_style_disconnect()
-{
+ {
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
 
@@ -1728,8 +1728,14 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
 
     // Before /connect (319-19): collection must NOT be "connected", resources must be [],
     // and secretReference must report source = "file" with the configured path.
-    let (status, before) =
-        json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
+    let (status, before) = json_call(
+        &router,
+        &operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     for (provider, _, _, _, path, _) in &cases {
         let item = find_item(&before, provider);
@@ -1765,8 +1771,14 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         .await;
         assert_eq!(status, StatusCode::OK, "schedule {provider}");
 
-        let (_, after_connect) =
-            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
+        let (_, after_connect) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
         let item = find_item(&after_connect, provider);
         assert_eq!(item["collection"], "connected", "{provider}: {item}");
         assert_eq!(
@@ -1831,8 +1843,14 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             "{provider}: inventory disconnect must record not_configured health"
         );
 
-        let (_, after_inv_disc) =
-            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
+        let (_, after_inv_disc) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
         let item = find_item(&after_inv_disc, provider);
         assert_eq!(item["collection"], "disconnected", "{provider}: {item}");
         assert_eq!(item["health"], "disconnected", "{provider}: {item}");
@@ -1887,8 +1905,14 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         .await
         .unwrap();
         assert!(!sched_enabled);
-        let (_, after_own_disc) =
-            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
+        let (_, after_own_disc) = json_call(
+            &router,
+            &operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
         assert_eq!(
             find_item(&after_own_disc, provider)["collection"],
             "disconnected"

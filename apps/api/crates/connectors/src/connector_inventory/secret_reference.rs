@@ -173,8 +173,7 @@ pub fn read_path_blocking(path: &Path) -> Result<String, ReferenceError> {
         bytes.fill(0);
         return Err(ReferenceError::Unreadable);
     }
-    if u64::try_from(bytes.len()).map_or(true, |size| size > MAX_SECRET_BYTES)
-        || bytes.contains(&0)
+    if u64::try_from(bytes.len()).map_or(true, |size| size > MAX_SECRET_BYTES) || bytes.contains(&0)
     {
         bytes.fill(0);
         return Err(ReferenceError::Refused);
@@ -369,7 +368,10 @@ mod tests {
         fs::write(&token, "tok-value\r\n").unwrap();
         assert_eq!(read_path_blocking(&token).unwrap(), "tok-value");
 
-        assert_eq!(read_path_blocking(Path::new("")), Err(ReferenceError::Refused));
+        assert_eq!(
+            read_path_blocking(Path::new("")),
+            Err(ReferenceError::Refused)
+        );
         assert_eq!(
             read_path_blocking(Path::new("bad\0path")),
             Err(ReferenceError::Refused)

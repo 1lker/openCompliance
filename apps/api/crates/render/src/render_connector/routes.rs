@@ -357,7 +357,9 @@ pub async fn connect(
             let org_tok = config
                 .read_bootstrap_org_audit_token()
                 .await
-                .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required"))?
+                .ok_or_else(|| {
+                    api_error(StatusCode::BAD_REQUEST, "render_org_audit_pair_required")
+                })?
                 .map_err(|_| {
                     api_error(
                         StatusCode::BAD_REQUEST,
@@ -666,9 +668,10 @@ pub async fn verify(
         stored.org_id.as_deref(),
         stored.sealed_org_audit_token.as_deref(),
     ) {
-        let Some(org_tok) = config
-            .seal()
-            .open_org_audit_token(&member.workspace_id, oid, sealed_org)
+        let Some(org_tok) =
+            config
+                .seal()
+                .open_org_audit_token(&member.workspace_id, oid, sealed_org)
         else {
             record_verify_failure(
                 &state,

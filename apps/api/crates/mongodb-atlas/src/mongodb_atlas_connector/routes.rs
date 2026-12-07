@@ -506,13 +506,9 @@ pub async fn verify(
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    if connector_inventory::disconnected_held(
-        &mut tx,
-        &member.workspace_id,
-        Provider::MongodbAtlas,
-    )
-    .await
-    .map_err(access::unavailable)?
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::MongodbAtlas)
+        .await
+        .map_err(access::unavailable)?
     {
         return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
     }
@@ -780,13 +776,10 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&ext, &member.workspace_id).ok_or_else(not_found)?;
-    if let Some(existing) = connector_inventory::store::read(
-        &mut tx,
-        &member.workspace_id,
-        Provider::MongodbAtlas,
-    )
-    .await
-    .map_err(access::unavailable)?
+    if let Some(existing) =
+        connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::MongodbAtlas)
+            .await
+            .map_err(access::unavailable)?
     {
         connector_inventory::store::lock(
             &mut tx,

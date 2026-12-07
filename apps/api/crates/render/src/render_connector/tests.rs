@@ -602,7 +602,9 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
             {"cursor": "c3", "service": {"id": "srv-3", "name": "c", "type": "private_service", "suspended": "not_suspended"}}
         ]))],
     );
-    let listing = render.services(&ws_token, OWNER_ID, false, deadline()).await;
+    let listing = render
+        .services(&ws_token, OWNER_ID, false, deadline())
+        .await;
     assert_eq!(listing.error, None);
     assert_eq!(listing.items.len(), 3);
 
@@ -611,7 +613,9 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
         &format!("/v1/services?ownerId={OWNER_ID}&includePreviews=false&limit=2&cursor=c2"),
         vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR, json!({}))],
     );
-    let partial = render.services(&ws_token, OWNER_ID, false, deadline()).await;
+    let partial = render
+        .services(&ws_token, OWNER_ID, false, deadline())
+        .await;
     assert_eq!(partial.items.len(), 2);
     assert_eq!(partial.error, Some(SourceError::PaginationGap));
 
@@ -623,7 +627,9 @@ async fn multi_page_cursor_pagination_and_partial_page_gap_and_rate_limit_and_40
             {"cursor": "c2", "service": {"id": "srv-y", "name": "y", "type": "web_service"}}
         ]))],
     );
-    let looped = render.services(&ws_token, OWNER_ID, false, deadline()).await;
+    let looped = render
+        .services(&ws_token, OWNER_ID, false, deadline())
+        .await;
     assert_eq!(looped.error, Some(SourceError::InvalidResponse));
 
     // HTTP 429 with Retry-After: 0 retries and succeeds.
@@ -768,7 +774,10 @@ fn config_load_and_token_seal_enforce_security_invariants() {
     let missing_err = Config::load_with(&private_policy, true, &map(&no_token_file), secret)
         .unwrap_err()
         .to_string();
-    assert!(missing_err.contains("OPEN_COMPLIANCE_RENDER_TOKEN_FILE"), "{missing_err}");
+    assert!(
+        missing_err.contains("OPEN_COMPLIANCE_RENDER_TOKEN_FILE"),
+        "{missing_err}"
+    );
 
     let base = [
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", WORKSPACE),
@@ -883,7 +892,12 @@ fn config_load_and_token_seal_enforce_security_invariants() {
         .unwrap();
     assert!(cfg_full.has_token_file());
     assert!(cfg_full.has_org_audit_token_file());
-    assert!(!cfg_full.secret_reference().reference().contains(WORKSPACE_TOKEN));
+    assert!(
+        !cfg_full
+            .secret_reference()
+            .reference()
+            .contains(WORKSPACE_TOKEN)
+    );
 
     // TokenSeal round-trip and AAD domain separation.
     let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[77; 32]));
@@ -1889,7 +1903,8 @@ fn numeric_parameters_validate_upper_bounds_and_u32_max_never_panics_on_replay()
 }
 
 #[tokio::test]
-async fn missing_expected_owner_stops_without_fallback_and_multi_owner_filters_all_list_endpoints() {
+async fn missing_expected_owner_stops_without_fallback_and_multi_owner_filters_all_list_endpoints()
+{
     let fake = FakeRender::start().await;
     let render = Render::new(fake.origin.clone()).unwrap();
     let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
@@ -2071,7 +2086,12 @@ async fn environments_batches_project_ids_skips_empty_projects_and_fake_enforces
         ]))],
     );
     let batched = render
-        .environments(&ws_token, OWNER_ID, &["prj-1", "prj-2", "prj-3"], deadline())
+        .environments(
+            &ws_token,
+            OWNER_ID,
+            &["prj-1", "prj-2", "prj-3"],
+            deadline(),
+        )
         .await;
     assert_eq!(batched.error, None);
     assert_eq!(batched.items.len(), 3);
@@ -2163,7 +2183,9 @@ async fn nullable_arrays_and_partial_disk_snapshots_deserialize_and_required_wra
 
     // Non-array JSON for a required list wrapper still fails with InvalidResponse.
     fake.set("/v1/services", vec![Page::ok(json!({"unexpected": true}))]);
-    let bad_list = render.services(&ws_token, OWNER_ID, false, deadline()).await;
+    let bad_list = render
+        .services(&ws_token, OWNER_ID, false, deadline())
+        .await;
     assert_eq!(bad_list.error, Some(SourceError::InvalidResponse));
 }
 
@@ -2217,7 +2239,8 @@ fn large_population_trims_to_portable_fits_keeping_failures_first_and_detects_ta
     }
     assert!(keys.contains(&"summary"));
     assert!(
-        keys.iter().any(|k| k.starts_with("observations-not-listed")),
+        keys.iter()
+            .any(|k| k.starts_with("observations-not-listed")),
         "expected omitted-count observation when trimming large population"
     );
 
@@ -2260,7 +2283,13 @@ async fn audit_logs_fetch_single_sample_page_without_exhausting_pagination() {
     fake.clear_called_paths();
 
     let ws_window = render
-        .workspace_audit_logs(&ws_token, OWNER_ID, now - Duration::days(30), now, deadline())
+        .workspace_audit_logs(
+            &ws_token,
+            OWNER_ID,
+            now - Duration::days(30),
+            now,
+            deadline(),
+        )
         .await
         .unwrap();
     assert_eq!(ws_window.events.len(), 20);
@@ -2268,7 +2297,13 @@ async fn audit_logs_fetch_single_sample_page_without_exhausting_pagination() {
     assert_eq!(fake.hits(&ws_path), 1);
 
     let org_window = render
-        .org_audit_logs(&org_token, ORG_ID, now - Duration::days(30), now, deadline())
+        .org_audit_logs(
+            &org_token,
+            ORG_ID,
+            now - Duration::days(30),
+            now,
+            deadline(),
+        )
         .await
         .unwrap();
     assert_eq!(org_window.events.len(), 20);
@@ -2284,7 +2319,10 @@ async fn audit_logs_fetch_single_sample_page_without_exhausting_pagination() {
 async fn rate_limit_reset_backoff_and_3xx_redirect_refusal() {
     let now = Utc::now();
     assert_eq!(rate_limit_reset("0", now), Some(StdDuration::ZERO));
-    assert_eq!(rate_limit_reset("15", now), Some(StdDuration::from_secs(15)));
+    assert_eq!(
+        rate_limit_reset("15", now),
+        Some(StdDuration::from_secs(15))
+    );
     let future_epoch = (now.timestamp() + 12).to_string();
     let parsed = rate_limit_reset(&future_epoch, now).unwrap();
     assert!(parsed.as_secs() <= 13);
@@ -2610,7 +2648,10 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
 async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards() {
     // Dot segments and slashes are refused in valid_org_id and client URL builder.
     for bad in ["", " ", ".", "..", "org/1", "a/b"] {
-        assert!(!valid_org_id(bad), "expected valid_org_id({bad:?}) == false");
+        assert!(
+            !valid_org_id(bad),
+            "expected valid_org_id({bad:?}) == false"
+        );
     }
     assert!(valid_org_id(ORG_ID));
 
@@ -2635,7 +2676,9 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
 
     // redact_log_endpoint strips credentials, path tokens, query strings, and fragments.
     assert_eq!(
-        redact_log_endpoint("https://user:supersecret@logs.example.com:6514/ingest/tok?token=abc#frag"),
+        redact_log_endpoint(
+            "https://user:supersecret@logs.example.com:6514/ingest/tok?token=abc#frag"
+        ),
         "https://logs.example.com:6514"
     );
     assert_eq!(
@@ -2669,16 +2712,20 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
     susp_kv.id = "red-suspended".to_owned();
     susp_kv.status = Some("suspended".to_owned());
     suspended_drops.key_value.push(susp_kv);
-    suspended_drops.resource_log_streams.push(ResourceLogStream {
-        resource_id: "dpg-suspended".to_owned(),
-        setting: "drop".to_owned(),
-        endpoint: None,
-    });
-    suspended_drops.resource_log_streams.push(ResourceLogStream {
-        resource_id: "red-suspended".to_owned(),
-        setting: "drop".to_owned(),
-        endpoint: None,
-    });
+    suspended_drops
+        .resource_log_streams
+        .push(ResourceLogStream {
+            resource_id: "dpg-suspended".to_owned(),
+            setting: "drop".to_owned(),
+            endpoint: None,
+        });
+    suspended_drops
+        .resource_log_streams
+        .push(ResourceLogStream {
+            resource_id: "red-suspended".to_owned(),
+            setting: "drop".to_owned(),
+            endpoint: None,
+        });
     assert_eq!(
         check_of(&suspended_drops, "render-log-stream-configured").outcome(),
         Outcome::Passed

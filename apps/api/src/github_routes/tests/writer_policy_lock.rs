@@ -965,9 +965,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             }
         }
 
-        async fn start_mock(
-            handler: axum::Router,
-        ) -> (url::Url, tokio::task::JoinHandle<()>) {
+        async fn start_mock(handler: axum::Router) -> (url::Url, tokio::task::JoinHandle<()>) {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let task = tokio::spawn(async move { axum::serve(listener, handler).await.unwrap() });
@@ -987,8 +985,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         let heroku_gate = Gate::new();
         let (heroku_origin, heroku_srv) = {
             let gate = heroku_gate.clone();
-            start_mock(axum::Router::new().fallback(
-                move |req: axum::extract::Request| {
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
                     let gate = gate.clone();
                     async move {
                         gate.maybe_pause().await;
@@ -1002,16 +1000,16 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                             _ => axum::Json(json!([])).into_response(),
                         }
                     }
-                },
-            ))
+                }),
+            )
             .await
         };
 
         let render_gate = Gate::new();
         let (render_origin, render_srv) = {
             let gate = render_gate.clone();
-            start_mock(axum::Router::new().fallback(
-                move |req: axum::extract::Request| {
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
                     let gate = gate.clone();
                     async move {
                         gate.maybe_pause().await;
@@ -1034,16 +1032,16 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                             _ => axum::Json(json!([])).into_response(),
                         }
                     }
-                },
-            ))
+                }),
+            )
             .await
         };
 
         let do_gate = Gate::new();
         let (do_origin, do_srv) = {
             let gate = do_gate.clone();
-            start_mock(axum::Router::new().fallback(
-                move |req: axum::extract::Request| {
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
                     let gate = gate.clone();
                     async move {
                         gate.maybe_pause().await;
@@ -1057,24 +1055,28 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                                 }
                             }))
                             .into_response(),
-                            "/v2/firewalls" => axum::Json(json!({ "firewalls": [] })).into_response(),
+                            "/v2/firewalls" => {
+                                axum::Json(json!({ "firewalls": [] })).into_response()
+                            }
                             _ => (
                                 StatusCode::FORBIDDEN,
-                                axum::Json(json!({ "id": "forbidden", "message": "scope missing" })),
+                                axum::Json(
+                                    json!({ "id": "forbidden", "message": "scope missing" }),
+                                ),
                             )
                                 .into_response(),
                         }
                     }
-                },
-            ))
+                }),
+            )
             .await
         };
 
         let atlas_gate = Gate::new();
         let (atlas_origin, atlas_srv) = {
             let gate = atlas_gate.clone();
-            start_mock(axum::Router::new().fallback(
-                move |req: axum::extract::Request| {
+            start_mock(
+                axum::Router::new().fallback(move |req: axum::extract::Request| {
                     let gate = gate.clone();
                     async move {
                         gate.maybe_pause().await;
@@ -1097,24 +1099,96 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                                 .into_response(),
                         }
                     }
-                },
-            ))
+                }),
+            )
             .await
         };
 
         let platform_cases = [
-            ("heroku", "/api/connectors/heroku/connect", false, Some("heroku_connected"), &heroku_gate),
-            ("heroku", "/api/connectors/heroku/verify", true, None, &heroku_gate),
-            ("heroku", "/api/connectors/heroku/runs", true, Some("heroku_collected"), &heroku_gate),
-            ("render", "/api/connectors/render/connect", false, Some("render_connected"), &render_gate),
-            ("render", "/api/connectors/render/verify", true, None, &render_gate),
-            ("render", "/api/connectors/render/runs", true, Some("render_collected"), &render_gate),
-            ("digitalocean", "/api/connectors/digitalocean/connect", false, Some("digitalocean_connected"), &do_gate),
-            ("digitalocean", "/api/connectors/digitalocean/verify", true, None, &do_gate),
-            ("digitalocean", "/api/connectors/digitalocean/runs", true, Some("digitalocean_collected"), &do_gate),
-            ("mongodb_atlas", "/api/connectors/mongodb-atlas/connect", false, Some("mongodb_atlas_connected"), &atlas_gate),
-            ("mongodb_atlas", "/api/connectors/mongodb-atlas/verify", true, None, &atlas_gate),
-            ("mongodb_atlas", "/api/connectors/mongodb-atlas/runs", true, Some("mongodb_atlas_collected"), &atlas_gate),
+            (
+                "heroku",
+                "/api/connectors/heroku/connect",
+                false,
+                Some("heroku_connected"),
+                &heroku_gate,
+            ),
+            (
+                "heroku",
+                "/api/connectors/heroku/verify",
+                true,
+                None,
+                &heroku_gate,
+            ),
+            (
+                "heroku",
+                "/api/connectors/heroku/runs",
+                true,
+                Some("heroku_collected"),
+                &heroku_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/connect",
+                false,
+                Some("render_connected"),
+                &render_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/verify",
+                true,
+                None,
+                &render_gate,
+            ),
+            (
+                "render",
+                "/api/connectors/render/runs",
+                true,
+                Some("render_collected"),
+                &render_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/connect",
+                false,
+                Some("digitalocean_connected"),
+                &do_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/verify",
+                true,
+                None,
+                &do_gate,
+            ),
+            (
+                "digitalocean",
+                "/api/connectors/digitalocean/runs",
+                true,
+                Some("digitalocean_collected"),
+                &do_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/connect",
+                false,
+                Some("mongodb_atlas_connected"),
+                &atlas_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/verify",
+                true,
+                None,
+                &atlas_gate,
+            ),
+            (
+                "mongodb_atlas",
+                "/api/connectors/mongodb-atlas/runs",
+                true,
+                Some("mongodb_atlas_collected"),
+                &atlas_gate,
+            ),
         ];
 
         for (provider, path, pre_connect, event, gate) in platform_cases {
@@ -1156,15 +1230,10 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                     "mongodb_atlas" => "/api/connectors/mongodb-atlas/connect",
                     _ => unreachable!(),
                 };
-                let status = request_fixture_response(
-                    &app,
-                    &cookie,
-                    Method::POST,
-                    connect_path,
-                    json!({}),
-                )
-                .await
-                .status();
+                let status =
+                    request_fixture_response(&app, &cookie, Method::POST, connect_path, json!({}))
+                        .await
+                        .status();
                 assert_eq!(status, StatusCode::OK, "pre-connect {provider}");
             }
 

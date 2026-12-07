@@ -1395,10 +1395,7 @@ impl DigitaloceanClient {
                 name: d.name,
                 endpoint_host: sanitize_endpoint_host(&d.endpoint),
                 enabled: d.enabled,
-                status: d
-                    .status
-                    .map(|s| s.delivery_status)
-                    .unwrap_or_default(),
+                status: d.status.map(|s| s.delivery_status).unwrap_or_default(),
             })
             .collect();
         inputs.insights_log_policies = raw_ins_pols
@@ -1592,8 +1589,9 @@ impl DigitaloceanClient {
                 let mut basic_tags = 0_u64;
                 for (tier, entry) in env.tier_coverage {
                     if tier.trim().eq_ignore_ascii_case("basic") {
-                        basic_workloads = basic_workloads
-                            .saturating_add(u64::try_from(entry.resources.len()).unwrap_or(u64::MAX));
+                        basic_workloads = basic_workloads.saturating_add(
+                            u64::try_from(entry.resources.len()).unwrap_or(u64::MAX),
+                        );
                         basic_tags = basic_tags
                             .saturating_add(u64::try_from(entry.tags.len()).unwrap_or(u64::MAX));
                     }

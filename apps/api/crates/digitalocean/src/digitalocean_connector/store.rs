@@ -177,7 +177,10 @@ pub(crate) async fn refresh_target_name(
     Ok(())
 }
 
-pub(crate) async fn disconnect(conn: &mut PgConnection, workspace: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn disconnect(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
     let deleted = sqlx::query("DELETE FROM digitalocean_connections WHERE workspace_id = $1")
         .bind(workspace)
         .execute(&mut *conn)
@@ -264,7 +267,10 @@ const TAKE_LEASE: &str = "claim_fence = digitalocean_check_schedules.claim_fence
 
 /// Claims a due scheduled run when enabled, unleased, connected, and not disconnected in
 /// `connector_inventory`, advancing `next_due_at` by one interval.
-pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE digitalocean_check_schedules
          SET {TAKE_LEASE},
@@ -319,7 +325,10 @@ pub(crate) async fn claim_now(
 }
 
 /// Locks the schedule row and confirms `claim` is still the newest fence.
-pub(crate) async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+pub(crate) async fn lock_claim(
+    conn: &mut PgConnection,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM digitalocean_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2

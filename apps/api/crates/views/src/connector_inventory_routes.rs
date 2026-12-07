@@ -946,10 +946,7 @@ async fn set_connected(
     if !connected
         && matches!(
             provider,
-            Provider::Heroku
-                | Provider::Render
-                | Provider::Digitalocean
-                | Provider::MongodbAtlas
+            Provider::Heroku | Provider::Render | Provider::Digitalocean | Provider::MongodbAtlas
         )
     {
         match provider {
@@ -997,10 +994,7 @@ async fn set_connected(
     } else if connected
         && matches!(
             provider,
-            Provider::Heroku
-                | Provider::Render
-                | Provider::Digitalocean
-                | Provider::MongodbAtlas
+            Provider::Heroku | Provider::Render | Provider::Digitalocean | Provider::MongodbAtlas
         )
     {
         if let Some(existing) = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
@@ -1045,14 +1039,9 @@ async fn set_connected(
         .await
         .map_err(access::unavailable)?;
         if let Some((_, ending)) = &ending {
-            google_routes::screen::forget(
-                &mut tx,
-                &member.workspace_id,
-                &member.member_id,
-                ending,
-            )
-            .await
-            .map_err(access::unavailable)?;
+            google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+                .await
+                .map_err(access::unavailable)?;
         } else if row.disconnected_at.is_none() != connected {
             store::set_connected(
                 &mut tx,

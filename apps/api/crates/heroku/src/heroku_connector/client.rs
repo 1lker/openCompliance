@@ -1409,7 +1409,11 @@ impl Heroku {
 
     /// Safely constructs a URL by percent-encoding each path segment and refusing empty or
     /// dot-traversal (`"."`, `".."`) segments.
-    pub(crate) fn endpoint(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, SourceError> {
+    pub(crate) fn endpoint(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         url.set_query(None);
         url.set_fragment(None);
@@ -2445,7 +2449,11 @@ impl Heroku {
         }
     }
 
-    pub(crate) async fn account_keys(&self, token: &AccessToken, deadline: Instant) -> Listing<SshKey> {
+    pub(crate) async fn account_keys(
+        &self,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Listing<SshKey> {
         let raw = self
             .list::<RawSshKey>(&["account", "keys"], &[], token, deadline, false)
             .await;

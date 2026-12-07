@@ -403,7 +403,10 @@ const TAKE_LEASE: &str = "claim_fence = heroku_check_schedules.claim_fence + 1,
 
 /// Claims a due scheduled run when enabled, connected, not disconnected in inventory, and no
 /// lease is active. Never advances `next_due_at` while disconnected.
-pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE heroku_check_schedules
          SET {TAKE_LEASE},
@@ -457,7 +460,10 @@ pub(crate) async fn claim_now(
     }))
 }
 
-pub(crate) async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+pub(crate) async fn lock_claim(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM heroku_check_schedules
          WHERE workspace_id = $1 AND claim_fence = $2
@@ -470,7 +476,10 @@ pub(crate) async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> 
     .is_some())
 }
 
-pub(crate) async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn release(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE heroku_check_schedules SET lease_until = NULL
          WHERE workspace_id = $1 AND claim_fence = $2",

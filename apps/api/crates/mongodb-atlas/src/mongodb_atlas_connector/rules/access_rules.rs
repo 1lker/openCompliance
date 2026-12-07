@@ -419,9 +419,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
                 facts.push_failure(
                     "org-owner-bounds",
                     "ORG_OWNER count below minimum",
-                    format!(
-                        "Active human ORG_OWNER count is {owner_count}, below [{min}, {max}]."
-                    ),
+                    format!("Active human ORG_OWNER count is {owner_count}, below [{min}, {max}]."),
                     catalog::SOURCE,
                 );
             } else {
@@ -708,9 +706,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
                 not_due_count = not_due_count.saturating_add(1);
                 facts.push(key, label, detail, catalog::SOURCE);
             }
-            LeaverStanding::NoEndDate
-            | LeaverStanding::NoWorkEmail
-            | LeaverStanding::Ambiguous => {
+            LeaverStanding::NoEndDate | LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous => {
                 undecided_count = undecided_count.saturating_add(1);
                 facts.push_gap(key, label, detail, catalog::SOURCE);
             }

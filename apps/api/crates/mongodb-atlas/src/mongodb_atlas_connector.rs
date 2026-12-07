@@ -218,16 +218,15 @@ impl Config {
                     "{CLIENT_SECRET_FILE} is required when the MongoDB Atlas connector is enabled"
                 ))
             })?;
-        let raw_secret = secret_reference::read_path_blocking(&secret_file).map_err(|error| {
-            match error {
+        let raw_secret =
+            secret_reference::read_path_blocking(&secret_file).map_err(|error| match error {
                 ReferenceError::Unreadable => {
                     io::Error::other(format!("{CLIENT_SECRET_FILE} could not be read"))
                 }
                 ReferenceError::Refused => io::Error::other(format!(
                     "{CLIENT_SECRET_FILE} must name a regular file within the size limit"
                 )),
-            }
-        })?;
+            })?;
         let parsed = ClientSecret::parse(&raw_secret);
         let mut raw_bytes = raw_secret.into_bytes();
         raw_bytes.fill(0);

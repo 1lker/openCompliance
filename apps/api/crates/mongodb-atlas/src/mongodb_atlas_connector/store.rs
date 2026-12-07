@@ -239,7 +239,10 @@ const TAKE_LEASE: &str = "claim_fence = mongodb_atlas_check_schedules.claim_fenc
 
 /// Claims a due scheduled run when enabled, connected, not disconnected in `connector_inventory`,
 /// and unleased, advancing `next_due_at` only when a claim is taken.
-pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE mongodb_atlas_check_schedules
          SET {TAKE_LEASE},

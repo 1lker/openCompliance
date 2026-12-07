@@ -12,13 +12,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+pub use super::store::{Failure, Plan, Run, Schedule, TestResult, Trigger};
 use super::{
     Config, EVENT_CONNECTED, EVENT_SCHEDULE_CONFIGURED, StoreRunError,
     client::{AccessToken, SourceError},
     rules::{Parameters, SCOPE_PURPOSES},
     store::{self, NewConnection},
 };
-pub use super::store::{Failure, Plan, Run, Schedule, TestResult, Trigger};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -410,9 +410,13 @@ pub async fn verify(
                 .filter(|name| !name.is_empty())
                 .unwrap_or(&account.email);
             let mut tx = write_tx(&state, &headers, &member).await?;
-            if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Heroku)
-                .await
-                .map_err(access::unavailable)?
+            if connector_inventory::disconnected_held(
+                &mut tx,
+                &member.workspace_id,
+                Provider::Heroku,
+            )
+            .await
+            .map_err(access::unavailable)?
             {
                 return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
             }
@@ -448,9 +452,13 @@ pub async fn verify(
         }
         Err(SourceError::Authentication) => {
             let mut tx = write_tx(&state, &headers, &member).await?;
-            if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Heroku)
-                .await
-                .map_err(access::unavailable)?
+            if connector_inventory::disconnected_held(
+                &mut tx,
+                &member.workspace_id,
+                Provider::Heroku,
+            )
+            .await
+            .map_err(access::unavailable)?
             {
                 return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
             }
@@ -475,9 +483,13 @@ pub async fn verify(
         }
         Err(SourceError::PermissionDenied) => {
             let mut tx = write_tx(&state, &headers, &member).await?;
-            if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Heroku)
-                .await
-                .map_err(access::unavailable)?
+            if connector_inventory::disconnected_held(
+                &mut tx,
+                &member.workspace_id,
+                Provider::Heroku,
+            )
+            .await
+            .map_err(access::unavailable)?
             {
                 return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
             }

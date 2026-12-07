@@ -557,7 +557,12 @@ pub(super) fn log_export_configured(
         let active_dests: BTreeSet<&str> = inputs
             .insights_log_destinations
             .iter()
-            .filter(|d| d.enabled && d.status.trim().eq_ignore_ascii_case("DELIVERY_STATUS_ACTIVE"))
+            .filter(|d| {
+                d.enabled
+                    && d.status
+                        .trim()
+                        .eq_ignore_ascii_case("DELIVERY_STATUS_ACTIVE")
+            })
             .map(|d| d.uuid.as_str())
             .collect();
         let pending_dests: BTreeSet<&str> = inputs
@@ -1439,13 +1444,7 @@ pub(super) fn vpc_custom_isolation(
         ] {
             if needed && let Some(err) = err {
                 coverage = coverage.and(observed_any, err.coverage_reason());
-                observations.push(obs(
-                    key,
-                    label,
-                    err.describe(scopes),
-                    source,
-                    observed_at,
-                ));
+                observations.push(obs(key, label, err.describe(scopes), source, observed_at));
             }
         }
     }

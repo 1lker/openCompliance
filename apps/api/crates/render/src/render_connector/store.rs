@@ -245,7 +245,10 @@ const TAKE_LEASE: &str = "claim_fence = render_check_schedules.claim_fence + 1,
 
 /// Claims a due scheduled run for `workspace`, advancing `next_due_at` by one interval only while
 /// an active connection exists and the connector is not marked disconnected in inventory.
-pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE render_check_schedules
          SET {TAKE_LEASE},

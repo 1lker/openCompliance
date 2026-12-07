@@ -132,7 +132,7 @@ async fn mongodb_atlas_routes_refuse_unauthenticated_and_non_operator_roles() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn mongodb_atlas_connect_refuses_raw_secret_colon_client_id_unreadable_file_and_invalid_bounds()
-{
+ {
     let pool = database().await;
     let fake = FakeMongodbAtlas::start().await;
     let workspace = unique_workspace("ws-atlas-validate");
@@ -168,7 +168,10 @@ async fn mongodb_atlas_connect_refuses_raw_secret_colon_client_id_unreadable_fil
 
     // 319-3: u32::MAX on bounded numeric parameters returns HTTP 400 naming the parameter.
     for (field, expected_error) in [
-        ("maxSecretValidityHours", "invalid_max_secret_validity_hours"),
+        (
+            "maxSecretValidityHours",
+            "invalid_max_secret_validity_hours",
+        ),
         ("leaverGraceDays", "invalid_leaver_grace_days"),
         ("lookbackDays", "invalid_lookback_days"),
         ("minRestoreWindowDays", "invalid_min_restore_window_days"),

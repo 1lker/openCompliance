@@ -16,7 +16,6 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub use self::catalog::{CATALOG, RULES};
 pub(crate) use self::catalog::{
     APP_PLATFORM_SECRETS_ENCRYPTED, APP_PLATFORM_TLS_AND_THREAT_CONTROL, CDN_CUSTOM_DOMAIN_TLS,
     CERTIFICATES_VALID_AND_NOT_EXPIRING, CSPM_NO_CRITICAL_HIGH_FINDINGS,
@@ -36,6 +35,7 @@ pub(crate) use self::catalog::{
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, VOLUME_SNAPSHOTS_RECENT,
     VPC_CUSTOM_ISOLATION,
 };
+pub use self::catalog::{CATALOG, RULES};
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
     Outcome, RuleIdentity, Target,
@@ -1821,7 +1821,12 @@ fn within_export(
         }
     }
     if trimmable.is_empty() {
-        return CheckResult::new(collection.clone(), evaluated, pinned, description.to_owned());
+        return CheckResult::new(
+            collection.clone(),
+            evaluated,
+            pinned,
+            description.to_owned(),
+        );
     }
     trimmable.sort_by_key(observation_priority);
 

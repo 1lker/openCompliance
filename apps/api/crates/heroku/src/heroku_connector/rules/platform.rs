@@ -83,10 +83,8 @@ fn classify_postgres_plan(tier: &str) -> PostgresPlanClass {
         "essential-0" | "essential-1" | "essential-2" | "mini" | "basic" | "hobby-dev"
         | "hobby-basic" => PostgresPlanClass::Essential,
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#standard-tier
-        "standard-0" | "standard-2" | "standard-3" | "standard-4" | "standard-5"
-        | "standard-6" | "standard-7" | "standard-8" | "standard-9" | "standard-10" => {
-            PostgresPlanClass::Standard
-        }
+        "standard-0" | "standard-2" | "standard-3" | "standard-4" | "standard-5" | "standard-6"
+        | "standard-7" | "standard-8" | "standard-9" | "standard-10" => PostgresPlanClass::Standard,
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#premium-tier
         "premium-0" | "premium-2" | "premium-3" | "premium-4" | "premium-5" | "premium-6"
         | "premium-7" | "premium-8" | "premium-9" | "premium-10" | "premium-l-6"
@@ -99,8 +97,8 @@ fn classify_postgres_plan(tier: &str) -> PostgresPlanClass {
         // https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#shield-tier
         "shield-0" | "shield-2" | "shield-3" | "shield-4" | "shield-5" | "shield-6"
-        | "shield-7" | "shield-8" | "shield-9" | "shield-10" | "shield-l-6"
-        | "shield-xl-6" | "shield-l-9" | "shield-xl-9" => PostgresPlanClass::Shield,
+        | "shield-7" | "shield-8" | "shield-9" | "shield-10" | "shield-l-6" | "shield-xl-6"
+        | "shield-l-9" | "shield-xl-9" => PostgresPlanClass::Shield,
         _ => PostgresPlanClass::Unknown,
     }
 }
@@ -388,10 +386,7 @@ pub(crate) fn eval_production_apps_in_private_space(ctx: &EvalContext<'_>) -> Ch
     }
 
     let require_shield = ctx.params.require_shield_space == Some(true);
-    let has_shield_space = inputs
-        .spaces
-        .iter()
-        .any(|space| space.shield == Some(true));
+    let has_shield_space = inputs.spaces.iter().any(|space| space.shield == Some(true));
     let any_unknown_shield = inputs.spaces.iter().any(|space| space.shield.is_none());
     if require_shield && !has_shield_space {
         if any_unknown_shield {
@@ -809,7 +804,10 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
             facts.push(ctx.obs(
                 format!("missing-addons-{}", app.id),
                 "App add-ons unread",
-                format!("Add-ons were not returned for Private Space app {}.", app.name),
+                format!(
+                    "Add-ons were not returned for Private Space app {}.",
+                    app.name
+                ),
                 format!("{SOURCE}, app {}", app.name),
             ));
         }
@@ -1258,7 +1256,10 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
             facts.push(ctx.obs(
                 format!("missing-sni-{}", app.id),
                 "SNI endpoints unread",
-                format!("SNI endpoints were not returned for active app {}.", app.name),
+                format!(
+                    "SNI endpoints were not returned for active app {}.",
+                    app.name
+                ),
                 format!("{SOURCE}, app {}", app.name),
             ));
             continue;
@@ -2500,7 +2501,10 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
                 facts.push(ctx.obs(
                     format!("missing-telemetry-app-{}", app.id),
                     "App telemetry drains unread",
-                    format!("Telemetry drains were not returned for Fir app {}.", app.name),
+                    format!(
+                        "Telemetry drains were not returned for Fir app {}.",
+                        app.name
+                    ),
                     format!("{SOURCE}, app {}", app.name),
                 ));
             }

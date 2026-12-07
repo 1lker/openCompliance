@@ -525,8 +525,14 @@ async fn render_connect_verify_run_with_hr_roster_portable_export_and_health_exe
     let replayed = receipt.replay();
     for (_, rule_id, status_str, record_json) in &records {
         let s = record_json.to_string();
-        assert!(!s.contains(WORKSPACE_TOKEN), "workspace token leaked in {rule_id}");
-        assert!(!s.contains(ORG_AUDIT_TOKEN), "org audit token leaked in {rule_id}");
+        assert!(
+            !s.contains(WORKSPACE_TOKEN),
+            "workspace token leaked in {rule_id}"
+        );
+        assert!(
+            !s.contains(ORG_AUDIT_TOKEN),
+            "org audit token leaked in {rule_id}"
+        );
         let assessment = replayed
             .assessments
             .iter()
@@ -578,8 +584,7 @@ async fn render_connect_verify_run_with_hr_roster_portable_export_and_health_exe
     //    while preserving exact per-check coverage gaps.
     let ws_no_hr = unique_workspace("ws-render-no-hr");
     let fake_clean = FakeRender::start().await;
-    let (router_no_hr, _) =
-        router_with_render(&pool, &ws_no_hr, &fake_clean, ws_file, None, None);
+    let (router_no_hr, _) = router_with_render(&pool, &ws_no_hr, &fake_clean, ws_file, None, None);
     let op_no_hr = sign_in(&pool, &router_no_hr, &ws_no_hr, "op-no-hr", Role::Operator).await;
     let (c_status, _) = post(
         &router_no_hr,
@@ -717,12 +722,11 @@ async fn render_verify_health_disconnect_races_concurrency_and_claim_due_schedul
         .await
         .expect("scheduled run succeeds")
         .expect("due schedule should be claimed");
-    let (trigger,): (String,) =
-        sqlx::query_as("SELECT trigger FROM render_runs WHERE id = $1")
-            .bind(sched_run_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let (trigger,): (String,) = sqlx::query_as("SELECT trigger FROM render_runs WHERE id = $1")
+        .bind(sched_run_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(trigger, "scheduled");
     let (next_due_after,): (DateTime<Utc>,) =
         sqlx::query_as("SELECT next_due_at FROM render_check_schedules WHERE workspace_id = $1")
@@ -737,7 +741,13 @@ async fn render_verify_health_disconnect_races_concurrency_and_claim_due_schedul
     let router_bg = router.clone();
     let op_bg = operator.clone();
     let first_run = tokio::spawn(async move {
-        post(&router_bg, "/api/connectors/render/runs", Some(&op_bg), json!({})).await
+        post(
+            &router_bg,
+            "/api/connectors/render/runs",
+            Some(&op_bg),
+            json!({}),
+        )
+        .await
     });
     entered_run.notified().await;
     let (dup_status, dup_body) = post(
@@ -759,7 +769,13 @@ async fn render_verify_health_disconnect_races_concurrency_and_claim_due_schedul
     let router_v = router.clone();
     let op_v = operator.clone();
     let verify_task = tokio::spawn(async move {
-        post(&router_v, "/api/connectors/render/verify", Some(&op_v), json!({})).await
+        post(
+            &router_v,
+            "/api/connectors/render/verify",
+            Some(&op_v),
+            json!({}),
+        )
+        .await
     });
     entered_verify.notified().await;
 
@@ -820,7 +836,13 @@ async fn render_verify_health_disconnect_races_concurrency_and_claim_due_schedul
     let router_r2 = router.clone();
     let op_r2 = operator.clone();
     let run_task = tokio::spawn(async move {
-        post(&router_r2, "/api/connectors/render/runs", Some(&op_r2), json!({})).await
+        post(
+            &router_r2,
+            "/api/connectors/render/runs",
+            Some(&op_r2),
+            json!({}),
+        )
+        .await
     });
     entered_run2.notified().await;
     let (own_disc, _) = post(

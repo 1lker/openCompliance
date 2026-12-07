@@ -236,7 +236,11 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             let Some(args) = &cluster.process_args else {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                 facts.push_gap(
-                    format!("missing-procargs-{}-{}", slug(&group.id), slug(&cluster.name)),
+                    format!(
+                        "missing-procargs-{}-{}",
+                        slug(&group.id),
+                        slug(&cluster.name)
+                    ),
                     "Cluster processArgs missing",
                     format!(
                         "Cluster {} in project {} did not return processArgs.",
@@ -332,7 +336,11 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 None => {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                     facts.push_gap(
-                        format!("tls-cipher-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        format!(
+                            "tls-cipher-missing-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
                         "TLS cipher mode omitted",
                         format!(
                             "Cluster {} in project {} omitted tlsCipherConfigMode in processArgs.",
@@ -1309,10 +1317,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                 continue;
             }
             let kms_state = match provider.as_str() {
-                "AWS" => ear
-                    .aws_kms
-                    .as_ref()
-                    .map(|kms| (kms.enabled, kms.valid)),
+                "AWS" => ear.aws_kms.as_ref().map(|kms| (kms.enabled, kms.valid)),
                 "AZURE" => ear
                     .azure_key_vault
                     .as_ref()
@@ -1537,7 +1542,11 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
                 None => {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                     facts.push_gap(
-                        format!("pitr-backup-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
+                        format!(
+                            "pitr-backup-missing-{}-{}",
+                            slug(&group.id),
+                            slug(&cluster.name)
+                        ),
                         "Cluster backupEnabled omitted",
                         format!(
                             "Dedicated cluster {} in project {} omitted backupEnabled.",
@@ -1597,7 +1606,11 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
             let Some(schedule) = &cluster.backup_schedule else {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                 facts.push_gap(
-                    format!("missing-schedule-{}-{}", slug(&group.id), slug(&cluster.name)),
+                    format!(
+                        "missing-schedule-{}-{}",
+                        slug(&group.id),
+                        slug(&cluster.name)
+                    ),
                     "Backup schedule missing",
                     format!(
                         "Cluster {} in project {} did not return a backup schedule.",
@@ -2663,7 +2676,11 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
             let Some(args) = &cluster.process_args else {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                 facts.push_gap(
-                    format!("missing-procargs-{}-{}", slug(&group.id), slug(&cluster.name)),
+                    format!(
+                        "missing-procargs-{}-{}",
+                        slug(&group.id),
+                        slug(&cluster.name)
+                    ),
                     "Cluster processArgs missing",
                     format!(
                         "Cluster {} in project {} did not return processArgs.",
@@ -3261,9 +3278,7 @@ fn record_cluster_listing_gaps(
             || !group.flex_clusters.is_empty()
     });
     if let Some(error) = ctx.inputs.groups_error {
-        *coverage = coverage
-            .clone()
-            .and(observed_any, coverage_reason(error));
+        *coverage = coverage.clone().and(observed_any, coverage_reason(error));
         facts.push_gap(
             "gap-groups",
             "Organization projects unreadable",
@@ -3277,9 +3292,7 @@ fn record_cluster_listing_gaps(
     }
     for group in &ctx.inputs.groups {
         if let Some(error) = group.clusters_error {
-            *coverage = coverage
-                .clone()
-                .and(observed_any, coverage_reason(error));
+            *coverage = coverage.clone().and(observed_any, coverage_reason(error));
             facts.push_gap(
                 format!("gap-clusters-{}", slug(&group.id)),
                 "Project dedicated clusters unreadable",
@@ -3292,9 +3305,7 @@ fn record_cluster_listing_gaps(
             );
         }
         if let Some(error) = group.flex_clusters_error {
-            *coverage = coverage
-                .clone()
-                .and(observed_any, coverage_reason(error));
+            *coverage = coverage.clone().and(observed_any, coverage_reason(error));
             facts.push_gap(
                 format!("gap-flex-{}", slug(&group.id)),
                 "Project Flex clusters unreadable",
