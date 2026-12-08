@@ -1548,40 +1548,9 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         assert_eq!(st, StatusCode::BAD_REQUEST, "path={bad_path} {body}");
     }
 
-    // 5. Revoking the engagement ends the reviewer's session and returns 404 byte-identical to
-    // missing on all 3 policy/roster endpoints for an active reviewer session.
-    let (status, revoked) = call(
-        &f.app,
-        &format!("{ENGAGEMENTS}/{eng_id}/revoke"),
-        &f.operator,
-        Some(json!({
-            "workspaceId": f.workspace,
-            "memberId": "operator",
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{revoked}");
-    let auditor_after_revoke = sign_in(
-        &f.app,
-        &f.pool,
-        &f.workspace,
-        "auditor",
-        Role::Reviewer,
-        None,
-    )
-    .await;
-    for path in [
-        format!("{ENGAGEMENTS}/{eng_id}/policies/{policy_id}/revisions/1"),
-        format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}"),
-        format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}/export?format=json"),
-    ] {
-        let (st, body) = call(&f.app, &path, &auditor_after_revoke, None).await;
-        assert_eq!(st, StatusCode::NOT_FOUND, "path={path} {body}");
-        assert_eq!(body, json!({"error": "not_found"}));
-    }
-
-    // 6. Deduplication between policyIds and policyVersionSelections (1 policy, 1 review item,
-    // 1 policy.md in ZIP).
+    // 5. Deduplication between policyIds and policyVersionSelections (1 policy, 1 review item,
+    // 1 policy.md in ZIP). Creating this second active engagement for `auditor` also keeps
+    // `auditor`'s workspace session valid when `eng_id` is revoked below.
     let dedup_eng = f
         .create_and_release(json!({
             "workspaceId": f.workspace,
@@ -1602,13 +1571,8 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         }))
         .await;
     let dedup_id = dedup_eng["id"].as_str().unwrap().to_owned();
-    let (status, dedup_detail) = call(
-        &f.app,
-        &format!("{ENGAGEMENTS}/{dedup_id}"),
-        &auditor_after_revoke,
-        None,
-    )
-    .await;
+    let (status, dedup_detail) =
+        call(&f.app, &format!("{ENGAGEMENTS}/{dedup_id}"), &f.auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{dedup_detail}");
     let dedup_policies = dedup_detail["policies"].as_array().unwrap();
     assert_eq!(dedup_policies.len(), 2, "{dedup_detail}");
@@ -1619,7 +1583,7 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     let (status, _, dedup_zip) = post_raw(
         &f.app,
         &format!("{ENGAGEMENTS}/{dedup_id}/export"),
-        &auditor_after_revoke,
+        &f.auditor,
         json!({
             "workspaceId": f.workspace,
             "memberId": "auditor",
@@ -1633,6 +1597,29 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         .filter(|(name, _)| *name == format!("policies/{policy_id}/r1/policy.md"))
         .count();
     assert_eq!(r1_md_count, 1);
+
+    // 6. Revoking `eng_id` returns 404 byte-identical to missing on all 3 policy/roster endpoints
+    // for an active reviewer session.
+    let (status, revoked) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/revoke"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    for path in [
+        format!("{ENGAGEMENTS}/{eng_id}/policies/{policy_id}/revisions/1"),
+        format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}"),
+        format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{roster_id}/export?format=json"),
+    ] {
+        let (st, body) = call(&f.app, &path, &f.auditor, None).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "path={path} {body}");
+        assert_eq!(body, json!({"error": "not_found"}));
+    }
 
     // 7. Zero-day revision (effective_from == superseded_on) refused for versions & rosters.
     let zero_policy = f

@@ -2517,7 +2517,8 @@ async fn superseded_rounds_close_refuse_mutations_and_minor_revisions_preserve_r
     .await;
     sqlx::query(
         "UPDATE policy_distribution_rounds
-         SET next_renewal_on = $3
+         SET issued_at = statement_timestamp() - interval '200 days',
+             next_renewal_on = $3
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&f.workspace)
