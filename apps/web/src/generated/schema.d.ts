@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/evidence-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditEngagementEvidenceCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/github-windows": {
         parameters: {
             query?: never;
@@ -12894,6 +12910,189 @@ export interface components {
         };
         /** @enum {string} */
         EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
+        EvidenceCandidate: {
+            /** @description Discriminated metadata and identifiers required to pin the record and run period preview. */
+            detail: components["schemas"]["EvidenceCandidateDetail"];
+            /** @description Stable unique key within (workspace, kind); matches cursor `key`. */
+            key: string;
+            /**
+             * Format: date-time
+             * @description Ordering timestamp used by server pagination (newest first).
+             */
+            sortAt: string;
+            /** @description Primary display title for the row. */
+            title: string;
+        };
+        EvidenceCandidateCursor: {
+            key: string;
+            kind: components["schemas"]["EvidenceCandidateItemKind"];
+            /** Format: date-time */
+            sortAt: string;
+        };
+        EvidenceCandidateDetail: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            /** @enum {string} */
+            kind: "check";
+            provider?: null | components["schemas"]["ConnectorProvider"];
+            repository: string;
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            status: components["schemas"]["CheckStatus"];
+        } | {
+            /** Format: date */
+            assessedOn: string;
+            documentReference?: string;
+            fileName?: string;
+            findingId: string;
+            findingTitle: string;
+            /** @enum {string} */
+            kind: "report";
+            outcome: string;
+            reportId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            /** @enum {string} */
+            kind: "manual_evidence";
+            manualEvidenceId: string;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            documentId: string;
+            /** Format: date */
+            evidenceOn: string;
+            fileName: string;
+            /** @enum {string} */
+            kind: "document_version";
+            newerVersionExists: boolean;
+            pinId: string;
+            uploadedThrough?: string;
+            /** Format: int32 */
+            version: number;
+        } | {
+            checkId: string;
+            effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"];
+            exceptionActive: boolean;
+            findingId: string;
+            /** @enum {string} */
+            kind: "prowler_finding";
+            /** Format: date-time */
+            observedAt: string;
+            prowlerCheckId: string;
+            rawStatusCode: string;
+            region: string;
+            reportedVerdict: string;
+            resourceId: string;
+            scanId: string;
+            scannerSuppressed: boolean;
+            service: string;
+            status: components["schemas"]["CheckStatus"];
+            superseded: boolean;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            freshnessAtImport: string;
+            /** @enum {string} */
+            kind: "prowler_evidence";
+            /** Format: date-time */
+            observedAt: string;
+            prowlerCheckId: string;
+            prowlerEvidenceId: string;
+            reportedCoverage: string;
+            reportedVerdict: string;
+            resourceId: string;
+        } | {
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** @enum {string} */
+            kind: "policy";
+            /** Format: date-time */
+            lastPublishedAt: string;
+            /** Format: int32 */
+            latestPublishedRevision: number;
+            policyId: string;
+            /** Format: date-time */
+            retiredAt: string | null;
+        } | {
+            impact: null | components["schemas"]["RiskLevel"];
+            /** @enum {string} */
+            kind: "risk";
+            likelihood: null | components["schemas"]["RiskLevel"];
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            riskId: string;
+            treatmentStrategy: null | components["schemas"]["RiskTreatmentStrategy"];
+        } | {
+            /** Format: date */
+            auditDate: string | null;
+            auditId: string;
+            /** @enum {string} */
+            kind: "internal_audit";
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            status: string;
+        } | {
+            /** @enum {string} */
+            kind: "management_review";
+            /** Format: date */
+            reviewDate: string;
+            reviewId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            status: string;
+        } | {
+            /** Format: date */
+            discoveredOn: string;
+            /** Format: date */
+            dueOn: string;
+            /** @enum {string} */
+            kind: "nonconformity";
+            nonconformityId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            severity: string;
+            status: string;
+        } | {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            entryCount: number;
+            /** @enum {string} */
+            kind: "applicability_statement";
+            statementId: string;
+        };
+        /**
+         * @description Concrete item kind discriminator returned on each candidate and cursor.
+         * @enum {string}
+         */
+        EvidenceCandidateItemKind: "check" | "report" | "manual_evidence" | "document_version" | "prowler_finding" | "prowler_evidence" | "policy" | "risk" | "internal_audit" | "management_review" | "nonconformity" | "applicability_statement";
+        EvidenceCandidatePage: {
+            access: components["schemas"]["Member"];
+            items: components["schemas"]["EvidenceCandidate"][];
+            nextCursor: null | components["schemas"]["EvidenceCandidateCursor"];
+        };
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
          *     record covers its evidence date only; with one, the evidence date falls within it.
@@ -24316,6 +24515,84 @@ export interface operations {
                 };
             };
             /** @description Engagement could not be recorded, or selected evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditEngagementEvidenceCandidates: {
+        parameters: {
+            query?: {
+                /** @description Page size from 1 to 100. Defaults to 25. */
+                limit?: number;
+                /** @description Text matched case-insensitively across candidate titles, references and identifiers. */
+                search?: string;
+                /**
+                 * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
+                 *     prowler, policy, risk, internal_audit, management_review, nonconformity,
+                 *     applicability_statement. Absent keeps every kind.
+                 */
+                kind?: string;
+                /**
+                 * @description Comma-separated check results to keep: passed, failed, insufficient_evidence,
+                 *     not_applicable. Restricts results to check-backed kinds while active.
+                 */
+                result?: string;
+                /** @description Copy sortAt verbatim from nextCursor. Requires afterKind and afterKey. */
+                afterSortAt?: string;
+                /** @description Copy kind from nextCursor. Requires afterSortAt and afterKey. */
+                afterKind?: string;
+                /** @description Copy key from nextCursor. Requires afterSortAt and afterKind. */
+                afterKey?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Searchable, filterable page of evidence candidates across all engagement evidence kinds, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceCandidatePage"];
+                };
+            };
+            /** @description Invalid page size, search, kind, result or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence candidates could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -54863,6 +55140,10 @@ export interface operations {
                 periodFrom?: string;
                 /** @description The first UTC day after the period. */
                 periodUntil?: string;
+                /** @description Case-insensitive substring matched against entry name or description (trimmed; empty ignored). */
+                search?: string;
+                /** @description Comma-separated scope kinds to keep: system, entity, environment. Absent keeps every kind. */
+                kind?: string;
             };
             header?: never;
             path?: never;
@@ -54879,7 +55160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScopeEntryPage"];
                 };
             };
-            /** @description Invalid page cursor, status filter or period */
+            /** @description Invalid page cursor, status filter, period, search or kind */
             400: {
                 headers: {
                     [name: string]: unknown;
