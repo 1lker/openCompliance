@@ -133,8 +133,41 @@ async fn owner_count_and_owner_roster_handle_unset_pass_fail_and_single_owner_pl
     let map = by_rule(&results);
     assert_eq!(map[OWNER_COUNT.id].outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
+        map[OWNER_COUNT.id].collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !map[OWNER_COUNT.id]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        map[OWNER_COUNT.id].blocking_settings(),
+        &[OWNER_COUNT_RANGE.key]
+    );
+    assert_eq!(
         map[OWNER_ROSTER_APPROVED.id].outcome(),
         Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        map[OWNER_ROSTER_APPROVED.id]
+            .collection()
+            .coverage
+            .reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !map[OWNER_ROSTER_APPROVED.id]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        map[OWNER_ROSTER_APPROVED.id].blocking_settings(),
+        &[APPROVED_OWNER_EMAILS.key]
     );
 
     // Owner count exceeds max (2 Owners, range 1..=1) and unapproved Owner -> both fail.
@@ -229,16 +262,27 @@ async fn leavers_removed_fails_past_grace_waits_when_unset_and_needs_complete_ro
             member_json("mem-cleo", "Cleo Wu", "CLEO@northwind.example", "Developer")
         ]))],
     );
-    // With grace unset -> InsufficientEvidence.
+    // With grace unset -> InsufficientEvidence with SettingNotSet (never UnconfirmedRoster).
     let mut unset_grace = settings.clone();
     unset_grace.remove(LEAVERS_REMOVED.id);
     let collected = run_fixture(&fake, &unset_grace, Some(sample_hr_roster())).await;
     let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
     verify_all_portable(&results);
+    let map = by_rule(&results);
+    let leaver_unset = map[LEAVERS_REMOVED.id];
+    assert_eq!(leaver_unset.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
-        by_rule(&results)[LEAVERS_REMOVED.id].outcome(),
-        Outcome::InsufficientEvidence
+        leaver_unset.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
     );
+    assert!(
+        !leaver_unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(leaver_unset.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
 
     // With grace = 1 day -> Failed.
     let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;

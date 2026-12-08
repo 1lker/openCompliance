@@ -98,6 +98,7 @@ const VALID_COVERAGE_REASONS = new Set<string>([
   "source_unavailable",
   "out_of_licence",
   "unconfirmed_roster",
+  "setting_not_set",
 ]);
 const VALID_DIFFERENCE_KINDS = new Set<string>(["new", "removed", "unexpected"]);
 const VALID_HEALTH = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);

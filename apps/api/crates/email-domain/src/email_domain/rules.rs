@@ -10,7 +10,9 @@ use super::{
     resolver::{Dnssec, Reason},
     walk::{self, Authorisation, DmarcLookup, Entry, Reads, SpfAll, SpfCount, Step, spf_records},
 };
-use crate::connector_contract::{Coverage, CoverageReason, Observation, Outcome, RuleIdentity};
+use crate::connector_contract::{
+    Coverage, CoverageReason, CoverageState, Observation, Outcome, RuleIdentity,
+};
 
 /// One domain an operator listed, as the rules read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +77,7 @@ pub(crate) struct Evaluation {
     pub(crate) coverage: Coverage,
     pub(crate) observations: Vec<Observation>,
     pub(crate) summary: String,
+    pub(crate) blocking_settings: Vec<String>,
 }
 
 /// What a run knows when it decides: the reads, the resolver's name, the moment the run
@@ -91,6 +94,7 @@ pub(crate) struct Context<'a> {
 struct Tally<'a> {
     context: &'a Context<'a>,
     observations: Vec<Observation>,
+    blocking_settings: Vec<String>,
     succeeded: bool,
     failed: bool,
 }
@@ -100,6 +104,7 @@ impl<'a> Tally<'a> {
         Self {
             context,
             observations: Vec::new(),
+            blocking_settings: Vec::new(),
             succeeded: false,
             failed: false,
         }
@@ -177,16 +182,21 @@ impl<'a> Tally<'a> {
     }
 
     fn finish(self, outcome: Outcome, summary: String) -> Evaluation {
-        let coverage = if self.failed {
+        let mut coverage = if self.failed {
             Coverage::interrupted(self.succeeded, CoverageReason::SourceUnavailable)
         } else {
             Coverage::complete()
         };
+        if !self.blocking_settings.is_empty() && outcome == Outcome::InsufficientEvidence {
+            let observed = coverage.state() != CoverageState::Unknown;
+            coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        }
         Evaluation {
             outcome,
             coverage,
             observations: self.observations,
             summary,
+            blocking_settings: self.blocking_settings,
         }
     }
 }
@@ -442,6 +452,7 @@ fn read_selectors(tally: &mut Tally<'_>, domain: &Domain) {
 }
 
 fn no_selector(tally: &mut Tally<'_>, domain: &str) {
+    tally.blocking_settings.push("DKIM selectors".to_owned());
     tally.note(
         "selectors",
         "DKIM selectors",

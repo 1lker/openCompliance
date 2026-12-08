@@ -233,11 +233,24 @@ async fn team_owner_count_checks_unset_below_min_above_max_and_in_range() {
             &collected.settings,
             collected.started_at,
         );
-        assert_eq!(
-            result_for(&results, TEAM_OWNER_COUNT.id).outcome(),
-            expected.contract(),
-            "{range:?}"
-        );
+        let owner_check = result_for(&results, TEAM_OWNER_COUNT.id);
+        assert_eq!(owner_check.outcome(), expected.contract(), "{range:?}");
+        if range.is_none() {
+            assert_eq!(
+                owner_check.collection().coverage.reasons(),
+                &[CoverageReason::SettingNotSet]
+            );
+            assert!(
+                !owner_check
+                    .collection()
+                    .coverage
+                    .reasons()
+                    .contains(&CoverageReason::UnconfirmedRoster)
+            );
+            assert_eq!(owner_check.blocking_settings(), &[OWNER_COUNT_RANGE.key]);
+        } else {
+            assert!(owner_check.blocking_settings().is_empty());
+        }
         verify_all_portable(&results);
     }
 }
@@ -288,10 +301,23 @@ async fn leavers_removed_handles_active_leaver_pending_invite_missing_roster_and
         &collected.settings,
         collected.started_at,
     );
+    let leaver_unset = result_for(&results, LEAVERS_REMOVED.id);
     assert_eq!(
-        result_for(&results, LEAVERS_REMOVED.id).outcome(),
+        leaver_unset.outcome(),
         Outcome::InsufficientEvidence.contract()
     );
+    assert_eq!(
+        leaver_unset.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !leaver_unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(leaver_unset.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     verify_all_portable(&results);
 
     // Unexpired email invite for a leaver -> Failed.
@@ -505,9 +531,25 @@ async fn waf_preview_protection_and_git_fork_protection_detect_failures_and_403_
             .iter()
             .any(|obs| obs.detail.contains(IP_BLOCKING_READ))
     );
+    let preview_unset = result_for(&results, PREVIEW_DEPLOYMENT_PROTECTION.id);
     assert_eq!(
-        result_for(&results, PREVIEW_DEPLOYMENT_PROTECTION.id).outcome(),
+        preview_unset.outcome(),
         Outcome::InsufficientEvidence.contract()
+    );
+    assert_eq!(
+        preview_unset.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !preview_unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(
+        preview_unset.blocking_settings(),
+        &[PUBLIC_PREVIEW_PROJECTS.key]
     );
     assert_eq!(
         result_for(&results, GIT_FORK_PROTECTION.id).outcome(),

@@ -1891,6 +1891,8 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         ));
     }
     if excluded.is_none() && !judged_inputs.disabled.is_empty() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-excluded-member-emails".to_owned(),
             label: "Setting not set".to_owned(),
@@ -1975,6 +1977,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
                 members.len()
             ),
         )
+        .with_blocking_settings([EXCLUDED_MEMBER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2033,7 +2036,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
         format!("account:{}:members", inputs.account_id),
         format!("account:{}:iam/user_groups", inputs.account_id),
     ];
-    let (admins, coverage) = resolve_admins(inputs);
+    let (admins, mut coverage) = resolve_admins(inputs);
     let super_admins: Vec<&AdminMatch<'_>> =
         admins.iter().filter(|admin| admin.is_super_admin).collect();
     let listed =
@@ -2062,6 +2065,8 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
         observed_at,
     }];
     if settings.range(SUPER_ADMIN_COUNT_RANGE.key).is_none() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-super-admin-range".to_owned(),
             label: "Setting not set".to_owned(),
@@ -2144,6 +2149,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
             observations,
             format!("{count} active Cloudflare Super Administrators (allowed: {range_text})."),
         )
+        .with_blocking_settings([SUPER_ADMIN_COUNT_RANGE.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2549,7 +2555,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let waiting = count(LeaverStanding::GraceNotSet);
     let mut coverage = Coverage::complete();
     if waiting > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !members_without_email.is_empty() {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
@@ -2756,6 +2762,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 "Cloudflare account memberships of the {total} people who left from the {source} roster."
             ),
         )
+        .with_blocking_settings([LEAVER_GRACE_DAYS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -3228,6 +3235,8 @@ fn check_zone_setting(
         ));
     }
     if exempt.is_none() && !judged_inputs.non_compliant.is_empty() {
+        let observed_any = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
         facts.push(Observation {
             key: "missing-setting-exempt-zones".to_owned(),
             label: "Setting not set".to_owned(),
@@ -3334,6 +3343,7 @@ fn check_zone_setting(
             observations,
             format!("{setting_label} across {active_zones} active Cloudflare zones."),
         )
+        .with_blocking_settings([EXEMPT_ZONES.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })

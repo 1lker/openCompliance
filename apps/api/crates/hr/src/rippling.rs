@@ -28,7 +28,7 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CoverageReason, Provider,
+        CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
@@ -303,6 +303,12 @@ pub struct Claim {
     fence: i64,
 }
 
+/// Whether a run finished without a connection or provider gap. A check left undecided only by
+/// an unset test setting does not mark the run incomplete.
+pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
+    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
+}
+
 /// Stores a run in the caller's transaction: its checks through the connector contract, health,
 /// the receipt, the people and device rosters the tests of other connectors read and, for an
 /// operator's run, its Activity event. Refused when the connector was disconnected while the run
@@ -356,9 +362,7 @@ pub async fn store_run(
     .bind(collected.started_at)
     .bind(receipt.inputs.observed_at)
     .bind(result.outcome().as_str())
-    .bind(
-        result.collection().coverage.state() == crate::connector_contract::CoverageState::Complete,
-    )
+    .bind(run_complete(&collected, &result))
     .bind(rules::roster(&receipt.inputs).complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&check_id)
