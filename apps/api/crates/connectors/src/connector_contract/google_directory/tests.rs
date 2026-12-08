@@ -1291,6 +1291,7 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
     });
     for result in [&enrollment, &enforcement] {
         assert_eq!(result.outcome(), Outcome::Passed);
+        assert!(result.blocking_settings().is_empty());
         assert_eq!(
             replayed_as(result, result.collection().rule),
             Outcome::Passed
@@ -1306,6 +1307,11 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
     });
     for result in [&enrollment, &enforcement] {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert_eq!(result.blocking_settings(), [EXCLUDED_ACCOUNTS.key]);
         assert!(
             result
                 .observations()
@@ -1323,6 +1329,7 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
         policies: Ok(vec![policy("root", None)]),
     });
     assert_eq!(enforcement.outcome(), Outcome::Failed);
+    assert!(enforcement.blocking_settings().is_empty());
     assert_eq!(
         replayed_as(&enforcement, ENFORCEMENT_POLICY),
         Outcome::Failed
@@ -1343,6 +1350,15 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
             policies: Ok(Vec::new()),
         });
         assert_eq!(count.outcome(), outcome, "{admins} super admins");
+        if outcome == Outcome::InsufficientEvidence {
+            assert_eq!(
+                count.collection().coverage.reasons(),
+                [CoverageReason::SettingNotSet]
+            );
+            assert_eq!(count.blocking_settings(), [BREAK_GLASS_ACCOUNTS.key]);
+        } else {
+            assert!(count.blocking_settings().is_empty());
+        }
         assert_eq!(
             replayed_as(&count, SUPER_ADMIN_COUNT),
             outcome,
@@ -2353,6 +2369,29 @@ fn smallest_record_that_cannot_fit_returns_insufficient_evidence_and_replays() {
         .expect("super-admin-count names export size gap");
     assert!(gap.detail.contains("portable export"), "{}", gap.detail);
     assert_eq!(super_admins.settings().len(), settings_count(&super_admins));
+
+    // When the oversized super-admin-count run was also undecided on unset break-glass accounts,
+    // export_too_large propagates blockingSettings so the fallback still fits and replays cleanly.
+    let [_, super_admins_unset, _] = user_list_results(
+        &run(&granted),
+        &super_admins_reading,
+        &UserTestSettings::defaults(),
+    );
+    assert_exports_and_replays(&super_admins_unset, Outcome::InsufficientEvidence);
+    assert_eq!(
+        super_admins_unset.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        super_admins_unset.blocking_settings(),
+        [BREAK_GLASS_ACCOUNTS.key]
+    );
+    assert!(
+        super_admins_unset
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "evidence-gap-export-size")
+    );
 
     // 2. Oversized excluded_accounts beyond BODY_LIMIT passed to user_list_results: even at
     //    keeping(0) settings + setting-excluded_accounts + judged exceed MAX_BYTES, so both 2SV

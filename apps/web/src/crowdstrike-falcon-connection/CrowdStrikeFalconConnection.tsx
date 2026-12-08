@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
@@ -40,7 +41,10 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import CrowdStrikeFalconAccessRegion, { falconCloudLabel } from "./CrowdStrikeFalconAccessRegion";
 import CrowdStrikeFalconComputersRegion from "./CrowdStrikeFalconComputersRegion";
-import CrowdStrikeFalconNotice, { type DataFailure } from "./CrowdStrikeFalconNotice";
+import CrowdStrikeFalconNotice, {
+  PARAMETER_LABELS,
+  type DataFailure,
+} from "./CrowdStrikeFalconNotice";
 import {
   crowdStrikeFalconConnectionKeys,
   crowdStrikeFalconConnectionQuery,
@@ -80,6 +84,7 @@ type FalconTestRow = {
   result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -121,12 +126,16 @@ function buildTestRows(
     const summary = isSensorCoverage
       && run
       && run.failure === null
-      && run.assessment.coverage === "complete"
+      && hasCompleteCollection(run.assessment)
       && run.assessment.inScope > 0
       ? `${run.assessment.covered} of ${run.assessment.inScope} covered`
       : null;
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (isSensorCoverage && run && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
+    if (isSensorCoverage && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && ((run.checkId !== "" && scope.checkId === run.checkId)
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -135,6 +144,13 @@ function buildTestRows(
         result: run.assessment.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
         coverageReasons: run.assessment.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          run.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          run.assessment.missingParameters,
+          (name) => PARAMETER_LABELS[name] ?? name,
+        ),
         checkedAt: run.finishedAt,
         checkId: run.checkId || null,
       };
@@ -149,6 +165,7 @@ function buildTestRows(
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -204,7 +221,7 @@ function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; r
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
           />
         )}
       </TightStack>

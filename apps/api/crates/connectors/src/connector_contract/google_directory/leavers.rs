@@ -386,9 +386,14 @@ pub fn leavers_result(
     let waiting = count(shared::Standing::GraceNotSet);
     // A person left undecided for want of the grace days was not judged: coverage is partial.
     let coverage = if waiting > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
+        Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else {
         Coverage::complete()
+    };
+    let blocking_settings: &[&str] = if waiting > 0 {
+        &[LEAVER_GRACE_DAYS.key]
+    } else {
+        &[]
     };
     let mut facts = vec![
         shared::roster_fact(recorded, run.finished_at),
@@ -446,6 +451,7 @@ pub fn leavers_result(
             observations,
             description.clone(),
         )
+        .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(inputs.clone())
         .with_settings(settings.clone())
     })

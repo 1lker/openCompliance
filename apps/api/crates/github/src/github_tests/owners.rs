@@ -587,17 +587,20 @@ pub fn result(
             finished_at,
         );
         if decided == Outcome::InsufficientEvidence && waiting_for_setting {
-            result = result.undecided(vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: format!(
-                    "{} is not set, and the verdict depends on it: {listed_total} organization {} listed. Set it on this test's page.",
-                    APPROVED_OWNERS.label,
-                    owner_noun(listed_total)
-                ),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: finished_at,
-            }]);
+            result = result.undecided_for(
+                [APPROVED_OWNERS.key],
+                vec![Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "{} is not set, and the verdict depends on it: {listed_total} organization {} listed. Set it on this test's page.",
+                        APPROVED_OWNERS.label,
+                        owner_noun(listed_total)
+                    ),
+                    source: "Open Compliance test settings".to_owned(),
+                    observed_at: finished_at,
+                }],
+            );
         }
         let judged = serde_json::to_value(inputs_source.keeping(kept)).unwrap_or_default();
         result.with_judged(judged).with_settings(settings.clone())

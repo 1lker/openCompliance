@@ -14,7 +14,7 @@ use super::{
     store::{self, NewRun, TestResult},
 };
 use crate::{
-    AppState, access,
+    AppState, ErrorCode, access,
     connector_contract::{
         Provider, health,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
@@ -31,7 +31,7 @@ pub enum RunError {
     Database,
     /// The operator who asked for the run no longer holds the session or the role: the status
     /// and error code to answer with.
-    Refused(axum::http::StatusCode, &'static str),
+    Refused(axum::http::StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
@@ -185,7 +185,7 @@ pub(crate) async fn run_tests(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
             Some(member.member_id.as_str())
         }
     };
