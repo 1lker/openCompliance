@@ -361,14 +361,14 @@ test(
     await expect(timelineTable).toContainText("Revision 2");
     await expect(timelineTable).toContainText("Revision 3");
 
-    await page.getByRole("radio", { name: "On a date", exact: true }).click();
+    await page.getByRole("radio", { name: "On date", exact: true }).click();
     await page.getByLabel("As of date (UTC)").fill("2026-03-15");
     await page.getByLabel("As of date (UTC)").press("Enter");
     await expect.poll(() => timelineQueries.some((q) => q.includes("asOf=2026-03-15"))).toBe(true);
     await expect(timelineTable).toContainText("Revision 1");
     await expect(timelineTable).not.toContainText("Revision 2");
 
-    await page.getByRole("radio", { name: "During a period", exact: true }).click();
+    await page.getByRole("radio", { name: "Period", exact: true }).click();
     await page.getByLabel("From (UTC)").fill("2026-01-01");
     await page.getByLabel("From (UTC)").press("Enter");
     await page.getByLabel("To (UTC)").fill("2026-06-30");

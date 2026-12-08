@@ -180,9 +180,9 @@ export default function PolicyTimeline({
         lead={<DateText value={version.effectiveFrom} />}
         supporting={
           version.supersededOn ? (
-            <>
+            <Text type="supporting" color="secondary">
               Superseded <DateText value={version.supersededOn} />
-            </>
+            </Text>
           ) : version.state === "in_force" ? (
             "Current"
           ) : undefined
@@ -238,7 +238,7 @@ export default function PolicyTimeline({
     {
       key: "actions",
       header: "Roster",
-      width: pixel(120),
+      width: pixel(156),
       renderCell: renderRosterAction,
     },
   ];
@@ -308,9 +308,9 @@ export default function PolicyTimeline({
             value={mode}
             onChange={(value) => setMode(value as LookupMode)}
           >
-            <SegmentedControlItem value="all" label="All versions" />
-            <SegmentedControlItem value="as_of" label="On a date" />
-            <SegmentedControlItem value="period" label="During a period" />
+            <SegmentedControlItem value="all" label="All" />
+            <SegmentedControlItem value="as_of" label="On date" />
+            <SegmentedControlItem value="period" label="Period" />
           </SegmentedControl>
           {mode === "as_of" && (
             <DateField
@@ -374,7 +374,7 @@ export default function PolicyTimeline({
               description={
                 mode === "all"
                   ? "Save and approve a policy revision to build its timeline."
-                  : "Choose another date or switch to All versions to inspect the complete history."
+                  : "Choose another date or switch to All to inspect the complete history."
               }
               actions={
                 mode !== "all" ? (

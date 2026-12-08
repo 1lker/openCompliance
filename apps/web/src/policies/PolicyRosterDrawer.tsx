@@ -194,15 +194,15 @@ export default function PolicyRosterDrawer({
           }
           supporting={
             row.state === "acknowledged" && row.acknowledgedAt ? (
-              <>
+              <Text type="supporting" color="secondary">
                 Acknowledged <DateText value={row.acknowledgedAt} withTime />
-              </>
+              </Text>
             ) : row.reason ? (
               row.reason
             ) : row.dueOn ? (
-              <>
+              <Text type="supporting" color="secondary">
                 Due <DateText value={row.dueOn} />
-              </>
+              </Text>
             ) : undefined
           }
         />

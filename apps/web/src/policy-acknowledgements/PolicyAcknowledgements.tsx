@@ -148,7 +148,13 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
     return (
       <ItemLines
         lead={<Text color="secondary">{recipient.closedReason ?? "Closed"}</Text>}
-        supporting={recipient.closedAt ? <DateText value={recipient.closedAt} /> : undefined}
+        supporting={
+          recipient.closedAt ? (
+            <Text type="supporting" color="secondary">
+              <DateText value={recipient.closedAt} />
+            </Text>
+          ) : undefined
+        }
       />
     );
   }
@@ -161,13 +167,13 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
       }
       supporting={
         recipient.lastRemindedAt ? (
-          <>
+          <Text type="supporting" color="secondary">
             Reminded {recipient.reminderCount}× · <DateText value={recipient.lastRemindedAt} />
-          </>
+          </Text>
         ) : (
-          <>
+          <Text type="supporting" color="secondary">
             Added <DateText value={recipient.addedAt} />
-          </>
+          </Text>
         )
       }
     />
@@ -895,9 +901,9 @@ export default function PolicyAcknowledgements({
           }
           supporting={
             item.acknowledgedAt ? (
-              <>
+              <Text type="supporting" color="secondary">
                 Assigned <DateText value={item.assignedAt} />
-              </>
+              </Text>
             ) : undefined
           }
         />
