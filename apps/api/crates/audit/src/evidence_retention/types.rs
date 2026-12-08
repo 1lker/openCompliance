@@ -1,0 +1,551 @@
+//! Shared enums, limits, request/response DTOs, and canonical digest helpers for evidence
+//! retention, legal holds, redaction, and restricted export (IAN-75).
+
+use std::fmt::Write as _;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+
+use crate::{
+    AppError, ErrorCode,
+    access::Member,
+    errors,
+    people::PersonRef,
+    validation::parse_positive_id,
+};
+
+/// Minimum retention period an operator may configure (reuses `data_subject_requests::types`).
+pub const MIN_RETENTION_DAYS: i32 = 1;
+/// Maximum retention period an operator may configure (reuses `data_subject_requests::types`).
+pub const MAX_RETENTION_DAYS: i32 = 65_535;
+/// Standard cursor page size matching `workspace_activity` and `control_register::PAGE_SIZE`.
+pub const PAGE_SIZE: usize = 30;
+/// Default number of preview rows returned per bucket.
+pub const DEFAULT_PREVIEW_LIMIT: usize = 30;
+/// Maximum preview rows per bucket (matching `checks::MAX_PAGE_SIZE`).
+pub const MAX_PREVIEW_LIMIT: usize = 100;
+/// Maximum character length of a retention `record_id` matching migration `0164`.
+pub const MAX_RECORD_ID_LEN: usize = 256;
+/// Actor identifier recorded on scheduled retention runs (no FK to `workspace_members`).
+pub const SYSTEM_RETENTION_ACTOR: &str = "system:retention-scheduler";
+
+/// Evidence classes governed by per-workspace retention rules and legal holds.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    ToSchema,
+    sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "evidence_retention_class", rename_all = "snake_case")]
+pub enum EvidenceRetentionClass {
+    ConnectorReceipts,
+    UploadedDocuments,
+    PeopleRecords,
+    ActivityLog,
+}
+
+impl EvidenceRetentionClass {
+    pub const ALL: [Self; 4] = [
+        Self::ConnectorReceipts,
+        Self::UploadedDocuments,
+        Self::PeopleRecords,
+        Self::ActivityLog,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ConnectorReceipts => "connector_receipts",
+            Self::UploadedDocuments => "uploaded_documents",
+            Self::PeopleRecords => "people_records",
+            Self::ActivityLog => "activity_log",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "connector_receipts" => Some(Self::ConnectorReceipts),
+            "uploaded_documents" => Some(Self::UploadedDocuments),
+            "people_records" => Some(Self::PeopleRecords),
+            "activity_log" => Some(Self::ActivityLog),
+            _ => None,
+        }
+    }
+}
+
+/// Kind of active holder preventing retention or DSR erasure from deleting a record.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockerKind {
+    ControlPin,
+    OpenEngagement,
+    TrustCenterPublication,
+    LegalHold,
+    ActiveMember,
+}
+
+/// One active holder blocking deletion of an evidence record.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionBlocker {
+    pub kind: BlockerKind,
+    pub id: String,
+    pub label: String,
+    #[schema(required = true)]
+    pub reason: Option<String>,
+}
+
+/// What triggered a deletion tombstone or retention run.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeletionTrigger {
+    Schedule,
+    Manual,
+    DsrErasure,
+}
+
+impl DeletionTrigger {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Schedule => "schedule",
+            Self::Manual => "manual",
+            Self::DsrErasure => "dsr_erasure",
+        }
+    }
+}
+
+impl TryFrom<String> for DeletionTrigger {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "schedule" => Ok(Self::Schedule),
+            "manual" => Ok(Self::Manual),
+            "dsr_erasure" => Ok(Self::DsrErasure),
+            _ => Err("unknown deletion trigger"),
+        }
+    }
+}
+
+/// Record types that an audit engagement can restrict to redacted derivatives only.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RestrictedExportClass {
+    DocumentVersions,
+    CheckReceipts,
+}
+
+impl RestrictedExportClass {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DocumentVersions => "document_versions",
+            Self::CheckReceipts => "check_receipts",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "document_versions" => Some(Self::DocumentVersions),
+            "check_receipts" => Some(Self::CheckReceipts),
+            _ => None,
+        }
+    }
+}
+
+/// Filter for listing legal holds by lifecycle state.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LegalHoldStatusFilter {
+    #[default]
+    Active,
+    Released,
+    All,
+}
+
+/// Parsed people-record identifier (`member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PeopleRecordRef<'a> {
+    Member(&'a str),
+    GoogleAdmin(&'a str),
+    HrRoster(&'a str),
+}
+
+/// Parses `<document_id>:v<version>` into canonical positive `(document_id, version)`.
+pub fn parse_document_version_record_id(record_id: &str) -> Option<(i64, i32)> {
+    let (doc_part, ver_part) = record_id.split_once(":v")?;
+    let document_id = parse_positive_id(doc_part)?;
+    let version_i64 = parse_positive_id(ver_part)?;
+    let version = i32::try_from(version_i64).ok()?;
+    Some((document_id, version))
+}
+
+/// Parses a `people_records` record identifier into its underlying table and key.
+pub fn parse_people_record_id(record_id: &str) -> Option<PeopleRecordRef<'_>> {
+    if let Some(member_id) = record_id.strip_prefix("member:") {
+        (!member_id.is_empty() && !member_id.contains('\0'))
+            .then_some(PeopleRecordRef::Member(member_id))
+    } else if let Some(user_id) = record_id.strip_prefix("google_admin:") {
+        (!user_id.is_empty() && !user_id.contains('\0'))
+            .then_some(PeopleRecordRef::GoogleAdmin(user_id))
+    } else if let Some(provider) = record_id.strip_prefix("hr_roster:") {
+        (!provider.is_empty() && !provider.contains('\0'))
+            .then_some(PeopleRecordRef::HrRoster(provider))
+    } else {
+        None
+    }
+}
+
+/// Validates that a mutation request's workspace and member match the signed-in session.
+pub fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
+    if workspace_id != member.workspace_id {
+        return Err(errors::not_found());
+    }
+    if member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    Ok(())
+}
+
+/// Computes `sha256:<64-lowercase-hex>` over canonical key-sorted JSON bytes.
+pub fn canonical_sha256_prefixed(value: &serde_json::Value) -> String {
+    let mut sorted = value.clone();
+    sorted.sort_all_objects();
+    let bytes = serde_json::to_vec(&sorted).expect("JSON value serializes deterministically");
+    sha256_prefixed(&bytes)
+}
+
+/// Computes `sha256:<64-lowercase-hex>` over raw bytes.
+pub fn sha256_prefixed(bytes: &[u8]) -> String {
+    format!("sha256:{}", sha256_hex(bytes))
+}
+
+/// Computes lowercase 64-char hex SHA-256 over raw bytes.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// Configured retention schedule and summary metrics for one evidence class.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionRuleSummary {
+    pub evidence_class: EvidenceRetentionClass,
+    /// Configured retention period in days, or `null` when not set (no default period).
+    #[schema(required = true)]
+    pub retention_days: Option<i32>,
+    /// Number of non-tombstoned records currently tracked in this class.
+    pub record_count: i64,
+    /// Earliest scheduled deletion date among non-tombstoned records, or `null`.
+    #[schema(required = true)]
+    pub next_due_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub updated_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// Summary of a completed manual or scheduled retention run (counts only; no deleted content).
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionRunSummary {
+    pub id: String,
+    pub trigger: DeletionTrigger,
+    pub actor: PersonRef,
+    #[schema(required = true)]
+    pub reason: Option<String>,
+    pub started_at: DateTime<Utc>,
+    pub completed_at: DateTime<Utc>,
+    pub deleted_count: i32,
+    pub held_count: i32,
+    pub summary: serde_json::Value,
+}
+
+/// Response for `GET /api/retention/overview`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionOverviewResponse {
+    pub access: Member,
+    pub can_configure_retention: bool,
+    pub can_manage_legal_holds: bool,
+    pub rules: Vec<RetentionRuleSummary>,
+    pub active_hold_count: i64,
+    pub tombstone_count: i64,
+    #[schema(required = true)]
+    pub last_run: Option<RetentionRunSummary>,
+}
+
+/// Request body for `PUT /api/retention/rules/{evidence_class}`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateRetentionRuleRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// Retention period in days (`1..=65535`), or `null` to clear the rule and keep indefinitely.
+    #[schema(minimum = 1, maximum = 65535)]
+    pub retention_days: Option<i32>,
+    #[serde(default)]
+    #[schema(max_length = 2000)]
+    pub reason: Option<String>,
+}
+
+/// Response for `PUT /api/retention/rules/{evidence_class}`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionRuleResponse {
+    pub access: Member,
+    pub rule: RetentionRuleSummary,
+    pub updated_record_count: i64,
+}
+
+/// Query string for `GET /api/retention/preview`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetentionPreviewQuery {
+    pub evidence_class: Option<EvidenceRetentionClass>,
+    pub limit: Option<u16>,
+}
+
+/// One record past its retention date with no active holder blocking deletion.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionPreviewItem {
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    pub label: String,
+    pub original_digest: String,
+    pub recorded_at: DateTime<Utc>,
+    pub retention_due_at: DateTime<Utc>,
+}
+
+/// One record past its retention date that will be skipped because at least one holder blocks it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionHeldItem {
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    pub label: String,
+    pub recorded_at: DateTime<Utc>,
+    pub retention_due_at: DateTime<Utc>,
+    pub blockers: Vec<RetentionBlocker>,
+}
+
+/// Response for `GET /api/retention/preview` (zero database writes).
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionPreviewResponse {
+    pub access: Member,
+    pub evaluated_at: DateTime<Utc>,
+    pub eligible_count: i64,
+    pub held_count: i64,
+    pub eligible: Vec<RetentionPreviewItem>,
+    pub held: Vec<RetentionHeldItem>,
+}
+
+/// Response for `GET /api/retention/records/{evidence_class}/{record_id}/status`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordRetentionStatusResponse {
+    pub access: Member,
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    #[schema(required = true)]
+    pub retention_due_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub tombstoned_at: Option<DateTime<Utc>>,
+    pub blockers: Vec<RetentionBlocker>,
+}
+
+/// Request body for `POST /api/retention/run`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunRetentionRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[serde(default)]
+    pub evidence_class: Option<EvidenceRetentionClass>,
+    #[serde(default)]
+    #[schema(max_length = 2000)]
+    pub reason: Option<String>,
+}
+
+/// Immutable verifiable digest tombstone written when a record is deleted under retention or DSR erasure.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionTombstone {
+    pub id: String,
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    pub original_digest: String,
+    pub recorded_at: DateTime<Utc>,
+    #[schema(required = true)]
+    pub retention_due_at: Option<DateTime<Utc>>,
+    pub deleted_at: DateTime<Utc>,
+    pub deleted_by: PersonRef,
+    pub deletion_trigger: DeletionTrigger,
+    pub deletion_reason: String,
+    #[schema(required = true)]
+    pub dsr_request_id: Option<String>,
+}
+
+/// Response for `POST /api/retention/run`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionRunResponse {
+    pub access: Member,
+    pub run: RetentionRunSummary,
+    pub deleted_count: i32,
+    pub held_count: i32,
+    pub tombstones: Vec<RetentionTombstone>,
+}
+
+/// Query string for `GET /api/retention/tombstones`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TombstoneQuery {
+    pub evidence_class: Option<EvidenceRetentionClass>,
+    pub before: Option<String>,
+}
+
+/// Response for `GET /api/retention/tombstones`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionTombstonePage {
+    pub access: Member,
+    pub tombstones: Vec<RetentionTombstone>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
+}
+
+/// One legal hold (active or released) overriding retention until explicitly released.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LegalHold {
+    pub id: String,
+    pub evidence_class: EvidenceRetentionClass,
+    /// Target record ID, or `null` for a class-wide legal hold.
+    #[schema(required = true)]
+    pub record_id: Option<String>,
+    pub title: String,
+    pub reason: String,
+    pub placed_by: PersonRef,
+    pub placed_at: DateTime<Utc>,
+    #[schema(required = true)]
+    pub released_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub released_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub release_reason: Option<String>,
+}
+
+/// Query string for `GET /api/retention/legal-holds`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LegalHoldQuery {
+    pub status: Option<LegalHoldStatusFilter>,
+    pub evidence_class: Option<EvidenceRetentionClass>,
+    pub before: Option<String>,
+}
+
+/// Response for `GET /api/retention/legal-holds`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LegalHoldPage {
+    pub access: Member,
+    pub can_manage_legal_holds: bool,
+    pub holds: Vec<LegalHold>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
+}
+
+/// Request body for `POST /api/retention/legal-holds`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaceLegalHoldRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub evidence_class: EvidenceRetentionClass,
+    #[serde(default)]
+    #[schema(min_length = 1, max_length = 256)]
+    pub record_id: Option<String>,
+    #[schema(min_length = 1, max_length = 160)]
+    pub title: String,
+    #[schema(min_length = 1, max_length = 2000)]
+    pub reason: String,
+}
+
+/// Request body for `POST /api/retention/legal-holds/{id}/release`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReleaseLegalHoldRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 2000)]
+    pub reason: String,
+}
+
+/// Response for `POST /api/retention/legal-holds` and `POST /api/retention/legal-holds/{id}/release`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LegalHoldResponse {
+    pub access: Member,
+    pub hold: LegalHold,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn parses_document_version_and_people_record_ids_strictly() {
+        assert_eq!(parse_document_version_record_id("42:v3"), Some((42, 3)));
+        assert_eq!(parse_document_version_record_id("0:v1"), None);
+        assert_eq!(parse_document_version_record_id("01:v1"), None);
+        assert_eq!(parse_document_version_record_id("42:v0"), None);
+        assert_eq!(parse_document_version_record_id("42:v01"), None);
+        assert_eq!(parse_document_version_record_id("42"), None);
+
+        assert_eq!(
+            parse_people_record_id("member:alice"),
+            Some(PeopleRecordRef::Member("alice"))
+        );
+        assert_eq!(
+            parse_people_record_id("google_admin:u123"),
+            Some(PeopleRecordRef::GoogleAdmin("u123"))
+        );
+        assert_eq!(
+            parse_people_record_id("hr_roster:rippling"),
+            Some(PeopleRecordRef::HrRoster("rippling"))
+        );
+        assert_eq!(parse_people_record_id("member:"), None);
+        assert_eq!(parse_people_record_id("unknown:foo"), None);
+    }
+
+    #[test]
+    fn canonical_sha256_is_independent_of_object_key_order() {
+        let a = json!({ "b": 1, "a": { "z": true, "y": "ok" } });
+        let b = json!({ "a": { "y": "ok", "z": true }, "b": 1 });
+        let da = canonical_sha256_prefixed(&a);
+        let db = canonical_sha256_prefixed(&b);
+        assert_eq!(da, db);
+        assert!(da.starts_with("sha256:"));
+        assert_eq!(da.len(), 7 + 64);
+    }
+}

@@ -1,0 +1,31 @@
+//! Evidence retention rules, hold evaluation, deletion-to-tombstone engine, capability-gated
+//! legal holds, scheduled retention job, and Activity lifecycle logging (IAN-75).
+
+pub mod activity;
+pub mod engine;
+pub mod holders;
+pub mod job;
+pub mod legal_holds;
+pub mod rules;
+pub mod types;
+
+pub use engine::{
+    DeleteRecordParams, DeletedRecordOutcome, ExecuteRunParams, RunTxOutcome,
+    cleanup_unreferenced_blobs, compute_original_digest, delete_record_to_tombstone,
+    execute_retention_run, execute_retention_run_in_tx, list_tombstones, preview, run_manual,
+};
+pub use holders::{RecordMeta, evaluate_blockers, lookup_record, record_status};
+pub use legal_holds::{list_holds, place_hold, release_hold};
+pub use rules::{overview, update_rule};
+pub use types::{
+    BlockerKind, DEFAULT_PREVIEW_LIMIT, DeletionTrigger, EvidenceRetentionClass, LegalHold,
+    LegalHoldPage, LegalHoldQuery, LegalHoldResponse, LegalHoldStatusFilter, MAX_PREVIEW_LIMIT,
+    MAX_RECORD_ID_LEN, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, PAGE_SIZE, PeopleRecordRef,
+    PlaceLegalHoldRequest, RecordRetentionStatusResponse, ReleaseLegalHoldRequest,
+    RestrictedExportClass, RetentionBlocker, RetentionHeldItem, RetentionOverviewResponse,
+    RetentionPreviewItem, RetentionPreviewQuery, RetentionPreviewResponse, RetentionRuleResponse,
+    RetentionRuleSummary, RetentionRunResponse, RetentionRunSummary, RetentionTombstone,
+    RetentionTombstonePage, RunRetentionRequest, SYSTEM_RETENTION_ACTOR, TombstoneQuery,
+    UpdateRetentionRuleRequest, bind_actor, canonical_sha256_prefixed,
+    parse_document_version_record_id, parse_people_record_id, sha256_hex, sha256_prefixed,
+};

@@ -5018,15 +5018,22 @@ async fn check_detail(
     if id.contains('\0') {
         return Err(errors::not_found());
     }
+    if let Some(ref member) = member {
+        tx = checks::reviewer_guard::enforce_reviewer_check_access(tx, member, &id).await?;
+    }
     let check = checks::read(&mut tx, member.as_ref(), &id)
         .await
         .map_err(errors::database_unavailable)?
         .pop()
         .ok_or_else(errors::not_found)?;
+    let retention_due_at = checks::read_retention_due_at(&mut tx, member.as_ref(), &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
     Ok(Json(CheckDetail {
         check,
         access: member,
+        retention_due_at,
     }))
 }
 

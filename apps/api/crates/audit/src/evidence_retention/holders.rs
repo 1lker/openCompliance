@@ -1,0 +1,496 @@
+//! Unified transactional blocker evaluation and per-record retention status endpoint.
+//!
+//! Evaluates all 5 holder categories for any record (whether expired or not):
+//! 1. Control pins, evidence links, and evidence request submissions (`ControlPin`)
+//! 2. Open audit engagements (`completed_at IS NULL AND revoked_at IS NULL`) (`OpenEngagement`)
+//! 3. Active Trust Center publications (`withdrawn_at IS NULL`) (`TrustCenterPublication`)
+//! 4. Active legal holds (`released_at IS NULL`) (`LegalHold`)
+//! 5. Active workspace memberships / expected Google Workspace admin roster entries (`ActiveMember`)
+
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::HeaderMap,
+};
+use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
+
+use super::types::{
+    BlockerKind, EvidenceRetentionClass, MAX_RECORD_ID_LEN, PeopleRecordRef,
+    RecordRetentionStatusResponse, RetentionBlocker, parse_document_version_record_id,
+    parse_people_record_id,
+};
+use crate::{
+    ApiError, AppError, AppState, access,
+    errors::{database_unavailable, invalid, not_found},
+    validation::parse_positive_id,
+};
+
+/// Metadata about an existing record in one of the 4 evidence classes.
+#[derive(Clone, Debug)]
+pub struct RecordMeta {
+    pub record_id: String,
+    pub label: String,
+    pub recorded_at: DateTime<Utc>,
+    pub retention_due_at: Option<DateTime<Utc>>,
+    pub tombstoned_at: Option<DateTime<Utc>>,
+}
+
+#[derive(sqlx::FromRow)]
+struct IdLabelRow {
+    id: String,
+    label: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct LegalHoldBlockerRow {
+    id: String,
+    title: String,
+    reason: String,
+}
+
+/// Evaluates every active holder currently preventing deletion of `(evidence_class, record_id)`
+/// within `workspace_id`.
+pub async fn evaluate_blockers(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+    record_id: &str,
+) -> Result<Vec<RetentionBlocker>, sqlx::Error> {
+    let mut blockers = Vec::new();
+
+    match evidence_class {
+        EvidenceRetentionClass::UploadedDocuments => {
+            if let Some((document_id, version)) = parse_document_version_record_id(record_id) {
+                let controls: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT c.id::text AS id,
+                            COALESCE(latest.definition->>'title', c.title) AS label
+                     FROM program_controls c
+                     LEFT JOIN LATERAL (
+                         SELECT definition FROM program_control_revisions r
+                         WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
+                         ORDER BY r.revision DESC LIMIT 1
+                     ) latest ON TRUE
+                     WHERE c.workspace_id = $1 AND (
+                         EXISTS (
+                             SELECT 1 FROM control_document_pins p
+                             WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version)
+                                 = (c.workspace_id, c.id, $2, $3)
+                         ) OR EXISTS (
+                             SELECT 1 FROM control_evidence_request_submissions s
+                             WHERE (s.workspace_id, s.control_id, s.document_id, s.document_version)
+                                 = (c.workspace_id, c.id, $2, $3)
+                         )
+                     )
+                     ORDER BY c.id",
+                )
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in controls {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::ControlPin,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Pinned to a control's current evidence".to_owned()),
+                    });
+                }
+
+                let engagements: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT e.id, e.title AS label
+                     FROM audit_engagements e
+                     WHERE e.workspace_id = $1
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND EXISTS (
+                           SELECT 1 FROM audit_engagement_document_versions s
+                           WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
+                               = (e.workspace_id, e.id, $2, $3)
+                       )
+                     ORDER BY e.id",
+                )
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in engagements {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::OpenEngagement,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Selected in an open audit engagement".to_owned()),
+                    });
+                }
+
+                let publications: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT t.id, t.public_title AS label
+                     FROM trust_center_documents t
+                     WHERE t.workspace_id = $1
+                       AND t.document_id = $2
+                       AND t.document_version = $3
+                       AND t.withdrawn_at IS NULL
+                     ORDER BY t.id",
+                )
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in publications {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::TrustCenterPublication,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Published on the active Trust Center".to_owned()),
+                    });
+                }
+            }
+        }
+        EvidenceRetentionClass::ConnectorReceipts => {
+            let controls: Vec<IdLabelRow> = sqlx::query_as(
+                "SELECT c.id::text AS id,
+                        COALESCE(latest.definition->>'title', c.title) AS label
+                 FROM program_controls c
+                 LEFT JOIN LATERAL (
+                     SELECT definition FROM program_control_revisions r
+                     WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
+                     ORDER BY r.revision DESC LIMIT 1
+                 ) latest ON TRUE
+                 WHERE c.workspace_id = $1 AND EXISTS (
+                     SELECT 1 FROM control_evidence_links l
+                     WHERE (l.workspace_id, l.control_id, l.check_id)
+                         = (c.workspace_id, c.id, $2)
+                 )
+                 ORDER BY c.id",
+            )
+            .bind(workspace_id)
+            .bind(record_id)
+            .fetch_all(&mut *connection)
+            .await?;
+            for row in controls {
+                blockers.push(RetentionBlocker {
+                    kind: BlockerKind::ControlPin,
+                    id: row.id,
+                    label: row.label,
+                    reason: Some("Linked to a control's current evidence".to_owned()),
+                });
+            }
+
+            let engagements: Vec<IdLabelRow> = sqlx::query_as(
+                "SELECT e.id, e.title AS label
+                 FROM audit_engagements e
+                 WHERE e.workspace_id = $1
+                   AND e.completed_at IS NULL
+                   AND e.revoked_at IS NULL
+                   AND (
+                       EXISTS (
+                           SELECT 1 FROM audit_engagement_checks c
+                           WHERE (c.workspace_id, c.engagement_id, c.check_id)
+                               = (e.workspace_id, e.id, $2)
+                       ) OR EXISTS (
+                           SELECT 1 FROM audit_engagement_github_samples s
+                           WHERE (s.workspace_id, s.engagement_id, s.check_id)
+                               = (e.workspace_id, e.id, $2)
+                       ) OR EXISTS (
+                           SELECT 1 FROM audit_engagement_github_population p
+                           WHERE (p.workspace_id, p.engagement_id, p.check_id)
+                               = (e.workspace_id, e.id, $2)
+                       )
+                   )
+                 ORDER BY e.id",
+            )
+            .bind(workspace_id)
+            .bind(record_id)
+            .fetch_all(&mut *connection)
+            .await?;
+            for row in engagements {
+                blockers.push(RetentionBlocker {
+                    kind: BlockerKind::OpenEngagement,
+                    id: row.id,
+                    label: row.label,
+                    reason: Some("Selected in an open audit engagement".to_owned()),
+                });
+            }
+        }
+        EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
+            Some(PeopleRecordRef::Member(member_id)) => {
+                let active: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM workspace_members
+                         WHERE workspace_id = $1 AND member_id = $2
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                if active {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::ActiveMember,
+                        id: member_id.to_owned(),
+                        label: "Active workspace member".to_owned(),
+                        reason: Some("Member currently belongs to the workspace".to_owned()),
+                    });
+                }
+
+                let engagements: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT e.id, e.title AS label
+                     FROM audit_engagements e
+                     JOIN audit_engagement_reviewers r
+                       ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                     WHERE e.workspace_id = $1
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND r.member_id = $2
+                       AND r.removed_at IS NULL
+                     ORDER BY e.id",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in engagements {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::OpenEngagement,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Assigned reviewer on an open audit engagement".to_owned()),
+                    });
+                }
+            }
+            Some(PeopleRecordRef::GoogleAdmin(user_id)) => {
+                let expected: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM google_admin_roster
+                         WHERE workspace_id = $1 AND user_id = $2 AND decision = 'expected'
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(user_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                if expected {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::ActiveMember,
+                        id: user_id.to_owned(),
+                        label: "Expected Google Workspace administrator".to_owned(),
+                        reason: Some(
+                            "Account is listed as expected in the administrator roster".to_owned(),
+                        ),
+                    });
+                }
+            }
+            Some(PeopleRecordRef::HrRoster(_)) | None => {}
+        },
+        EvidenceRetentionClass::ActivityLog => {}
+    }
+
+    let holds: Vec<LegalHoldBlockerRow> = sqlx::query_as(
+        "SELECT id::text AS id, title, reason
+         FROM evidence_legal_holds
+         WHERE workspace_id = $1
+           AND released_at IS NULL
+           AND evidence_class = $2
+           AND (record_id IS NULL OR record_id = $3)
+         ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(evidence_class)
+    .bind(record_id)
+    .fetch_all(&mut *connection)
+    .await?;
+    for row in holds {
+        blockers.push(RetentionBlocker {
+            kind: BlockerKind::LegalHold,
+            id: row.id,
+            label: row.title,
+            reason: Some(row.reason),
+        });
+    }
+
+    Ok(blockers)
+}
+
+#[derive(sqlx::FromRow)]
+struct LookupRow {
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: Option<DateTime<Utc>>,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
+/// Looks up one record in `workspace_id` across the 4 evidence classes. Returns `Ok(None)` when
+/// the record does not exist in this workspace (including cross-workspace IDs).
+pub async fn lookup_record(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+    record_id: &str,
+) -> Result<Option<RecordMeta>, sqlx::Error> {
+    if record_id.is_empty()
+        || record_id.contains('\0')
+        || record_id.chars().count() > MAX_RECORD_ID_LEN
+    {
+        return Ok(None);
+    }
+
+    let row: Option<LookupRow> = match evidence_class {
+        EvidenceRetentionClass::ConnectorReceipts => {
+            sqlx::query_as(
+                "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
+                 FROM checks
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(record_id)
+            .fetch_optional(connection)
+            .await?
+        }
+        EvidenceRetentionClass::UploadedDocuments => {
+            let Some((document_id, version)) = parse_document_version_record_id(record_id) else {
+                return Ok(None);
+            };
+            sqlx::query_as(
+                "SELECT (d.title || ' v' || v.version::text) AS label,
+                        v.uploaded_at AS recorded_at,
+                        v.retention_due_at,
+                        v.tombstoned_at
+                 FROM evidence_document_versions v
+                 JOIN evidence_documents d
+                   ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)
+                 WHERE v.workspace_id = $1 AND v.document_id = $2 AND v.version = $3",
+            )
+            .bind(workspace_id)
+            .bind(document_id)
+            .bind(version)
+            .fetch_optional(connection)
+            .await?
+        }
+        EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
+            Some(PeopleRecordRef::Member(member_id)) => {
+                sqlx::query_as(
+                    "SELECT COALESCE(p.display_name, m.member_id, p.member_id) AS label,
+                            COALESCE(p.deactivated_at, p.created_at, statement_timestamp()) AS recorded_at,
+                            CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
+                            CASE WHEN m.member_id IS NULL THEN p.tombstoned_at END AS tombstoned_at
+                     FROM (SELECT * FROM workspace_members WHERE workspace_id = $1 AND member_id = $2) m
+                     FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1 AND member_id = $2) p
+                         USING (member_id)",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_optional(connection)
+                .await?
+            }
+            Some(PeopleRecordRef::GoogleAdmin(user_id)) => {
+                sqlx::query_as(
+                    "SELECT COALESCE(full_name, primary_email, user_id) AS label,
+                            read_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM google_admin_accounts
+                     WHERE workspace_id = $1 AND user_id = $2",
+                )
+                .bind(workspace_id)
+                .bind(user_id)
+                .fetch_optional(connection)
+                .await?
+            }
+            Some(PeopleRecordRef::HrRoster(provider)) => {
+                sqlx::query_as(
+                    "SELECT ('HR roster (' || provider || ')') AS label,
+                            as_of AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM hr_rosters
+                     WHERE workspace_id = $1 AND provider = $2",
+                )
+                .bind(workspace_id)
+                .bind(provider)
+                .fetch_optional(connection)
+                .await?
+            }
+            None => return Ok(None),
+        },
+        EvidenceRetentionClass::ActivityLog => {
+            let Some(event_id) = parse_positive_id(record_id) else {
+                return Ok(None);
+            };
+            sqlx::query_as(
+                "SELECT (kind || ' #' || id::text) AS label,
+                        occurred_at AS recorded_at,
+                        retention_due_at,
+                        NULL::timestamptz AS tombstoned_at
+                 FROM access_events
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(event_id)
+            .fetch_optional(connection)
+            .await?
+        }
+    };
+
+    Ok(row.map(|row| RecordMeta {
+        record_id: record_id.to_owned(),
+        label: row.label,
+        recorded_at: row.recorded_at,
+        retention_due_at: row.retention_due_at,
+        tombstoned_at: row.tombstoned_at,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/retention/records/{evidence_class}/{record_id}/status",
+    operation_id = "getRecordRetentionStatus",
+    params(
+        ("evidence_class" = EvidenceRetentionClass, Path, description = "Evidence retention class"),
+        ("record_id" = String, Path, description = "Record identifier within the evidence class")
+    ),
+    responses(
+        (status = 200, description = "Scheduled retention date, tombstone timestamp, and active holders for the record", body = RecordRetentionStatusResponse),
+        (status = 400, description = "Invalid evidence class or record identifier", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role cannot read retention status", body = ApiError),
+        (status = 404, description = "Record not found in this workspace", body = ApiError),
+        (status = 500, description = "Retention status could not be read", body = ApiError)
+    )
+)]
+pub async fn record_status(
+    State(state): State<AppState>,
+    Path((evidence_class, record_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<RecordRetentionStatusResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let evidence_class = EvidenceRetentionClass::parse(&evidence_class).ok_or_else(invalid)?;
+    let trimmed = record_id.trim();
+    if trimmed.is_empty()
+        || trimmed != record_id
+        || trimmed.contains('\0')
+        || trimmed.chars().count() > MAX_RECORD_ID_LEN
+    {
+        return Err(invalid());
+    }
+
+    let meta = lookup_record(&mut tx, &member.workspace_id, evidence_class, trimmed)
+        .await
+        .map_err(database_unavailable)?
+        .ok_or_else(not_found)?;
+    let blockers = evaluate_blockers(&mut tx, &member.workspace_id, evidence_class, trimmed)
+        .await
+        .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
+
+    Ok(Json(RecordRetentionStatusResponse {
+        access: member,
+        evidence_class,
+        record_id: meta.record_id,
+        retention_due_at: meta.retention_due_at,
+        tombstoned_at: meta.tombstoned_at,
+        blockers,
+    }))
+}
