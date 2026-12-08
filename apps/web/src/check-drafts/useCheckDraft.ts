@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import {
-  CheckDraftError,
-  createRequestId,
   decideCheckDraft,
   generateCheckDraft,
   loadCheckDraft,
@@ -18,7 +18,7 @@ export type DraftLoad =
 export type DraftFailure = "unavailable" | "timed_out" | "changed" | "unverified" | "failed";
 
 function failureOf(error: unknown): DraftFailure {
-  if (!(error instanceof CheckDraftError)) return "failed";
+  if (!(error instanceof ApiError)) return "failed";
   if (error.status === 502 || error.status === 503) return "unavailable";
   if (error.status === 504) return "timed_out";
   if (error.code === "draft_citations_unverified") return "unverified";
@@ -26,7 +26,7 @@ function failureOf(error: unknown): DraftFailure {
   return "failed";
 }
 
-export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccessChange: (error?: CheckDraftError) => void) {
+export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccessChange: (error?: ApiError) => void) {
   const [load, setLoad] = useState<DraftLoad>({ kind: "loading" });
   const [busy, setBusy] = useState<"generate" | DraftDecision | null>(null);
   const [failure, setFailure] = useState<DraftFailure | null>(null);
@@ -42,7 +42,7 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
       if (!controller.signal.aborted) setLoad({ kind: "ready", state });
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof CheckDraftError && (error.status === 401 || error.status === 403)) onAccessChange(error);
+      if (isAuthError(error)) onAccessChange(error);
       setLoad((current) => ({ kind: "failed", last: current.kind === "ready" ? current.state : current.kind === "failed" ? current.last : undefined }));
     }
   }, [checkId, onAccessChange]);
@@ -68,9 +68,9 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;
-      if (error instanceof CheckDraftError && (error.status === 401 || error.status === 403)) onAccessChange(error);
+      if (isAuthError(error)) onAccessChange(error);
       setFailure(failureOf(error));
-      if (error instanceof CheckDraftError && error.status === 409) void refresh();
+      if (error instanceof ApiError && error.status === 409) void refresh();
       return false;
     } finally {
       if (!controller.signal.aborted) setBusy(null);

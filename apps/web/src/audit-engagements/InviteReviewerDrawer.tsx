@@ -8,9 +8,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { validateDraft } from "../members/validation";
 import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
+import { createRequestId } from "../shared/requestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
-import { createRequestId } from "./helpers";
 import type { EngagementReviewer, InvitedPerson } from "./types";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 

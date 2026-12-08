@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { SEVERITY_LABEL, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import type { Classification } from "../evidence-documents/transport";
@@ -17,12 +17,14 @@ import {
   loadFindingDueDates,
   loadFindingRemediationTasks,
   recordRemediationFix,
-  RemediationApiError,
   sendBackRemediationFix,
   verifyRemediationFix,
   type RemediationTaskRecord,
 } from "../remediation/remediationTransport";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
@@ -32,7 +34,6 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { createRequestId } from "./helpers";
 import { RecordFixDrawer } from "./RecordFixDrawer";
 
 type LoadState =
@@ -88,14 +89,14 @@ export function FindingRemediationSection({
     if (!options?.preserveActionError) {
       setActionError("");
     }
-    void loadFindingRemediationTasks(findingId, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
+    void loadFindingRemediationTasks(findingId, withRequestTimeout(controller.signal)).then(
       (tasks) => {
         if (controller.signal.aborted) return;
         setState({ kind: "ready", tasks: tasks ?? [] });
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           onAccessChange(failure);
           return;
         }
@@ -160,7 +161,7 @@ export function FindingRemediationSection({
     try {
       return await loadFindingDueDates(findingId, signal);
     } catch (failure) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
       }
       return null;
@@ -172,7 +173,7 @@ export function FindingRemediationSection({
     if (!mountedSignal || mountedSignal.aborted) return "failed";
     const key = JSON.stringify([findingId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (assignRequestRef.current?.key !== key) {
-      assignRequestRef.current = { key, id: createRequestId() };
+      assignRequestRef.current = { key, id: createRequestId("req") };
     }
     try {
       const saved = await assignFindingRemediation(
@@ -182,7 +183,7 @@ export function FindingRemediationSection({
           findingId,
           ...choice,
         },
-        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(mountedSignal),
       );
       if (mountedSignal.aborted) return null;
       assignRequestRef.current = null;
@@ -191,7 +192,7 @@ export function FindingRemediationSection({
       return null;
     } catch (failure) {
       if (mountedSignal.aborted) return null;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return "failed";
       }
@@ -208,18 +209,18 @@ export function FindingRemediationSection({
       const updated = await verifyRemediationFix(
         access,
         task.id,
-        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(mountedSignal),
       );
       if (mountedSignal.aborted) return;
       updateTask(updated);
       toast.done("Fix verified.");
     } catch (failure) {
       if (mountedSignal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof RemediationApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "remediation_self_verification") {
           setActionError("You recorded this fix, so another member with program management must verify it.");
         } else {
@@ -246,7 +247,7 @@ export function FindingRemediationSection({
         access,
         task.id,
         reason,
-        AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(mountedSignal),
       );
       if (mountedSignal.aborted) return;
       setSendBackOpen(false);
@@ -254,12 +255,12 @@ export function FindingRemediationSection({
       toast.done("Fix sent back to the assignee.");
     } catch (failure) {
       if (mountedSignal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         setSendBackOpen(false);
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof RemediationApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         setSendBackOpen(false);
         setSendBackError("");
         setActionError("The remediation task changed and can no longer be sent back. Refreshed the current state.");
@@ -292,12 +293,12 @@ export function FindingRemediationSection({
       toast.done(isFixed ? "Fix document replaced. Waiting for verification." : "Fix recorded. Waiting for verification.");
     } catch (failure) {
       if (mountedSignal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         setFixOpen(false);
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof RemediationApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         setFixOpen(false);
         setFixError("");
         setActionError("This task no longer accepts a fix document. Refreshed the current state.");

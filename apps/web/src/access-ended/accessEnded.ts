@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { components } from "../generated/schema";
+import { isRecord } from "../shared/decoders";
 
 export type AccessEnded = components["schemas"]["AccessEnded"];
 
@@ -43,13 +44,12 @@ function publish(next: AccessEndedNotice | undefined) {
 }
 
 function isAccessEnded(value: unknown): value is AccessEnded {
-  if (typeof value !== "object" || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return (record.engagementTitle === null
-    || (typeof record.engagementTitle === "string" && record.engagementTitle.trim() !== ""))
-    && typeof record.endedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.endedOn)
-    && REASONS.has(record.reason)
-    && (record.invitedByDisplayName === null || typeof record.invitedByDisplayName === "string");
+  if (!isRecord(value)) return false;
+  return (value.engagementTitle === null
+    || (typeof value.engagementTitle === "string" && value.engagementTitle.trim() !== ""))
+    && typeof value.endedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.endedOn)
+    && REASONS.has(value.reason)
+    && (value.invitedByDisplayName === null || typeof value.invitedByDisplayName === "string");
 }
 
 /**
@@ -60,8 +60,8 @@ export async function noteSessionRefusal(response: Response): Promise<void> {
   if (response.status !== 401) return;
   try {
     const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null || (body as Record<string, unknown>).error !== ACCESS_ENDED) return;
-    const details = (body as Record<string, unknown>).accessEnded;
+    if (!isRecord(body) || body.error !== ACCESS_ENDED) return;
+    const details = body.accessEnded;
     publish({ accessEnded: isAccessEnded(details) ? details : null });
   } catch {
     // A refusal without a JSON body carries no explanation.

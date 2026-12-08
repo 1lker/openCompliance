@@ -1,10 +1,11 @@
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 
 /**
  * Shipped tests per page, matching the API's standard register page size
  * (`apps/api/crates/controls/src/control_register.rs`, `PAGE_SIZE = 30`) and DESIGN.md 4.3.
  */
-export const CATALOG_PAGE_SIZE = 30;
+export const CATALOG_PAGE_SIZE = REGISTER_PAGE_SIZE;
 
 export const TEST_TABS = ["runs", "details", "settings", "mappings", "versions"] as const;
 export type TestTab = (typeof TEST_TABS)[number];

@@ -13,6 +13,8 @@ import type { WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { isValidText } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
@@ -106,7 +108,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = title.trim();
-    if (!name || name.includes("\0") || [...name].length > 160) next.title = "Enter a title of up to 160 characters.";
+    if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)

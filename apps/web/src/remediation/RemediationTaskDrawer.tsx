@@ -10,11 +10,13 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -139,7 +141,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     setSendBackOpen(false);
     setSendBackError("");
     setLoaded({ kind: "loading" });
-    readRemediationTask(taskId, bounded(current.signal)).then((task) => {
+    readRemediationTask(taskId, withRequestTimeout(current.signal)).then((task) => {
       if (!current.signal.aborted) setLoaded({ kind: "ready", task });
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
@@ -191,7 +193,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   function submitFix() {
     if (busy || !file || !name) return;
-    requestId.current ??= crypto.randomUUID();
+    requestId.current ??= createRequestId();
     const current = new AbortController();
     controller.current = current;
     setBusy(true);
@@ -220,7 +222,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     controller.current = current;
     setBusy(true);
     setError("");
-    verifyRemediationFix(access, task.id, bounded(current.signal)).then(() => {
+    verifyRemediationFix(access, task.id, withRequestTimeout(current.signal)).then(() => {
       onFixed("Fix verified. The task is closed.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
@@ -255,7 +257,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     controller.current = current;
     setSendingBack(true);
     setSendBackError("");
-    sendBackRemediationFix(access, task.id, reason, bounded(current.signal)).then(() => {
+    sendBackRemediationFix(access, task.id, reason, withRequestTimeout(current.signal)).then(() => {
       setSendingBack(false);
       setSendBackOpen(false);
       onFixed("Fix sent back. The task returned to its assignee.");

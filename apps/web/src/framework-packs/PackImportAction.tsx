@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import ImportPackDrawer from "./ImportPackDrawer";
 import { packSearch } from "./pack-display";

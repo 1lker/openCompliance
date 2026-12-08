@@ -6,15 +6,19 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import { prowlerScanRecordHref } from "../routes/paths";
+import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  formatByteSize,
   formatVersionRange,
   prowlerRegisterErrorMessage,
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
+
+const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
 type ImportField = "file";
 
@@ -108,7 +112,7 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title="Import Prowler scan"
-      subtitle="Upload a Prowler AWS JSON-OCSF report up to 8 MiB."
+      subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}.`}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -145,7 +149,7 @@ export function ProwlerImportDrawer({
           {supportedVersionsText}
         </MetadataListItem>
         <MetadataListItem label="Maximum size">
-          8 MiB
+          {MAX_IMPORT_SIZE_LABEL}
         </MetadataListItem>
       </Facts>
 

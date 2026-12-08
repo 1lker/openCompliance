@@ -436,7 +436,7 @@ async fn plan_gating_missing_permissions_failures_and_token_refused_record_truth
         vec![Page::status(StatusCode::FORBIDDEN)],
     );
     fake.set(
-        &format!("/v10/projects/{PROJECT_WEB}/env?decrypt=false&teamId={TEAM_ID}"),
+        &format!("/v10/projects/{PROJECT_WEB}/env?teamId={TEAM_ID}"),
         vec![Page::status(StatusCode::FORBIDDEN)],
     );
     fake.set(

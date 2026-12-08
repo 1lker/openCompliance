@@ -6,7 +6,8 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
@@ -190,7 +191,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     connectMutation.mutate(input, {
       onSuccess: () => setConnecting(false),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setConnectError(connectErrorMessage(error));
       },
     });
@@ -201,7 +202,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     disconnectMutation.mutate(undefined, {
       onSuccess: () => setConfirmingDisconnect(false),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError(disconnectErrorMessage(error));
         refreshConnection();
       },
@@ -218,7 +219,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           toast.done("Schedule saved");
         },
         onError: (error) => {
-          if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+          if (isAuthError(error)) return;
           setScheduleError(scheduleErrorMessage(error));
           refreshConnection();
         },
@@ -236,7 +237,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           toast.done(input.decision === "selected" ? "Repository selected" : "Repository marked out of scope");
         },
         onError: (error) => {
-          if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+          if (isAuthError(error)) return;
           setDecideError(repositoryDecisionErrorMessage(error));
           refreshConnection();
         },
@@ -250,7 +251,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     retrospectiveApprovalMutation.mutate(input, {
       onSuccess: () => setRecordingRetro(false),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         const parsed = retrospectiveApprovalError(error);
         if (parsed.field === "approver") {
           setRetroApproverError(parsed.message);
@@ -266,7 +267,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     manualEvidenceMutation.mutate(input, {
       onSuccess: () => setRecordingManual(false),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setManualError(manualEvidenceErrorMessage(error));
       },
     });
@@ -283,7 +284,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       toast.done(doneMessage);
       return null;
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      if (isAuthError(error)) {
         return null;
       }
       const message = error instanceof ApiError && error.status === 400

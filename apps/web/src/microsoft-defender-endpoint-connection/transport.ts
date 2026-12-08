@@ -1,13 +1,21 @@
 import {
   isConnectorHealth,
   isCoverageReasons,
-  isNonNegativeSafeInteger,
-  isRecord,
   type WorkspaceAccess,
 } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isInterval } from "../github-schedule/ScheduleDrawer";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 type Schemas = components["schemas"];
 
@@ -30,16 +38,22 @@ export type DeviceRosterPlatform = Schemas["DeviceRosterPlatform"];
 
 export const MICROSOFT_DEFENDER_ENDPOINT_PATH = "/api/connectors/microsoft-defender-endpoint";
 
-function oneOf<T extends string>(values: readonly T[]) {
-  const allowed: ReadonlySet<string> = new Set(values);
-  return (value: unknown): value is T => typeof value === "string" && allowed.has(value);
-}
-
-const isOutcome = oneOf<MicrosoftDefenderEndpointOutcome>(["passed", "failed", "insufficient_evidence"]);
-const isCoverage = oneOf<MicrosoftDefenderEndpointAssessment["coverage"]>(["complete", "partial", "unknown"]);
-const isCredentialSource = oneOf<MicrosoftDefenderEndpointCredentialSource>(["client_secret", "client_certificate"]);
-const isRunTrigger = oneOf<MicrosoftDefenderEndpointRunTrigger>(["scheduled", "manual"]);
-const isRunFailure = oneOf<MicrosoftDefenderEndpointRunFailure>([
+const OUTCOMES: ReadonlySet<MicrosoftDefenderEndpointOutcome> = new Set([
+  "passed",
+  "failed",
+  "insufficient_evidence",
+]);
+const COVERAGES: ReadonlySet<MicrosoftDefenderEndpointAssessment["coverage"]> = new Set([
+  "complete",
+  "partial",
+  "unknown",
+]);
+const CREDENTIAL_SOURCES: ReadonlySet<MicrosoftDefenderEndpointCredentialSource> = new Set([
+  "client_secret",
+  "client_certificate",
+]);
+const RUN_TRIGGERS: ReadonlySet<MicrosoftDefenderEndpointRunTrigger> = new Set(["scheduled", "manual"]);
+const RUN_FAILURES: ReadonlySet<MicrosoftDefenderEndpointRunFailure> = new Set([
   "credential_unreadable",
   "not_rsa_key",
   "consent_missing",
@@ -47,7 +61,7 @@ const isRunFailure = oneOf<MicrosoftDefenderEndpointRunFailure>([
   "rate_limited",
   "token_unavailable",
 ]);
-const isPlatform = oneOf<DeviceRosterPlatform>([
+const PLATFORMS: ReadonlySet<DeviceRosterPlatform> = new Set([
   "macos",
   "windows",
   "linux",
@@ -57,8 +71,8 @@ const isPlatform = oneOf<DeviceRosterPlatform>([
   "chromeos",
   "other",
 ]);
-const isMatchedBy = oneOf<MicrosoftDefenderEndpointMatchedBy>(["entra_device_id", "hostname"]);
-const isComputerStanding = oneOf<MicrosoftDefenderEndpointComputerStanding>([
+const MATCHED_BY: ReadonlySet<MicrosoftDefenderEndpointMatchedBy> = new Set(["entra_device_id", "hostname"]);
+const COMPUTER_STANDINGS: ReadonlySet<MicrosoftDefenderEndpointComputerStanding> = new Set([
   "onboarded",
   "not_onboarded",
   "stale",
@@ -72,28 +86,8 @@ const isComputerStanding = oneOf<MicrosoftDefenderEndpointComputerStanding>([
   "out_of_scope",
 ]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isNullableBoolean(value: unknown): value is boolean | null {
-  return value === null || typeof value === "boolean";
-}
-
 function isNullableStrings(value: unknown): value is string[] | null {
-  return value === null || isStrings(value);
+  return value === null || isStringArray(value);
 }
 
 function isSchedule(value: unknown): value is MicrosoftDefenderEndpointSchedule | null {
@@ -123,13 +117,13 @@ function isComputerResult(value: unknown): value is MicrosoftDefenderEndpointCom
     && isNullableString(value.name)
     && isNullableString(value.serialNumber)
     && isNullableString(value.entraDeviceId)
-    && isPlatform(value.platform)
+    && isOneOf(PLATFORMS, value.platform)
     && isNullableString(value.matchedMachineId)
-    && (value.matchedBy === null || isMatchedBy(value.matchedBy))
+    && (value.matchedBy === null || isOneOf(MATCHED_BY, value.matchedBy))
     && isNullableString(value.onboardingStatus)
     && isNullableString(value.healthStatus)
-    && isNullableTime(value.lastSeen)
-    && isComputerStanding(value.standing)
+    && isNullableTimestamp(value.lastSeen)
+    && isOneOf(COMPUTER_STANDINGS, value.standing)
     && typeof value.reason === "string";
 }
 
@@ -139,7 +133,7 @@ function isUnmatchedComputer(value: unknown): value is MicrosoftDefenderEndpoint
     && isNullableString(value.name)
     && isNullableString(value.serialNumber)
     && isNullableString(value.entraDeviceId)
-    && isPlatform(value.platform);
+    && isOneOf(PLATFORMS, value.platform);
 }
 
 function isUnmatchedMachine(value: unknown): value is MicrosoftDefenderEndpointUnmatchedMachine {
@@ -150,17 +144,17 @@ function isUnmatchedMachine(value: unknown): value is MicrosoftDefenderEndpointU
     && isNullableString(value.osPlatform)
     && isNullableString(value.onboardingStatus)
     && isNullableString(value.healthStatus)
-    && isNullableTime(value.lastSeen);
+    && isNullableTimestamp(value.lastSeen);
 }
 
 function isAssessment(value: unknown): value is MicrosoftDefenderEndpointAssessment {
   return isRecord(value)
-    && isOutcome(value.outcome)
-    && isCoverage(value.coverage)
+    && isOneOf(OUTCOMES, value.outcome)
+    && isOneOf(COVERAGES, value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
+    && isStringArray(value.missingParameters)
     && isNullableString(value.rosterSource)
-    && isNullableTime(value.rosterAsOf)
+    && isNullableTimestamp(value.rosterAsOf)
     && isNonNegativeSafeInteger(value.inScope)
     && isNonNegativeSafeInteger(value.onboarded)
     && isNonNegativeSafeInteger(value.notOnboarded)
@@ -175,11 +169,11 @@ function isAssessment(value: unknown): value is MicrosoftDefenderEndpointAssessm
 
 function isRun(value: unknown): value is MicrosoftDefenderEndpointRun {
   return isRecord(value)
-    && isRunTrigger(value.trigger)
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
-    && isOutcome(value.outcome)
-    && (value.failure === null || isRunFailure(value.failure))
+    && isOneOf(RUN_TRIGGERS, value.trigger)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
+    && isOneOf(OUTCOMES, value.outcome)
+    && (value.failure === null || isOneOf(RUN_FAILURES, value.failure))
     && typeof value.checkId === "string"
     && isAssessment(value.assessment);
 }
@@ -190,11 +184,11 @@ function decodeConnection(payload: unknown): MicrosoftDefenderEndpointConnection
     || typeof payload.configured !== "boolean"
     || !isNullableString(payload.tenantId)
     || !isNullableString(payload.clientId)
-    || !(payload.credentialSource === null || isCredentialSource(payload.credentialSource))
+    || !(payload.credentialSource === null || isOneOf(CREDENTIAL_SOURCES, payload.credentialSource))
     || !isConnectorHealth(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.permissions) || !payload.permissions.every(isPermission)
     || !isSettings(payload.settings)

@@ -1,5 +1,6 @@
-import { isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
 export type EvidencePeriod = components["schemas"]["EvidencePeriod"];
@@ -9,19 +10,15 @@ export type EvidenceInterval = components["schemas"]["EvidenceInterval"];
 
 const periodStates = new Set<EvidencePeriod["state"]>(["covered", "gap", "open", "not_required"]);
 
-function isRevision(value: unknown): value is number {
-  return isNonNegativeSafeInteger(value) && value >= 1;
-}
-
 function isOtherRevisionEvidence(value: unknown): boolean {
-  return isRecord(value) && isRevision(value.revision) && isNonNegativeSafeInteger(value.evidenceCount)
+  return isRecord(value) && isPositiveSafeInteger(value.revision) && isNonNegativeSafeInteger(value.evidenceCount)
     && typeof value.counted === "boolean";
 }
 
 function isPeriod(value: unknown): value is EvidencePeriod {
   return isRecord(value) && isControlDate(value.start) && isControlDate(value.end)
     && periodStates.has(value.state as EvidencePeriod["state"])
-    && isRevision(value.revision) && isNonNegativeSafeInteger(value.evidenceCount)
+    && isPositiveSafeInteger(value.revision) && isNonNegativeSafeInteger(value.evidenceCount)
     && Array.isArray(value.otherRevisionEvidence) && value.otherRevisionEvidence.every(isOtherRevisionEvidence)
     && (value.request === null || (isRecord(value.request) && isRecord(value.request.assignee)
       && typeof value.request.assigneeActive === "boolean"
@@ -42,7 +39,7 @@ export async function listEvidencePeriods(
     access,
     { signal },
   );
-  if (!isRevision(payload.revision) || !Array.isArray(payload.periods) || !payload.periods.every(isPeriod)
+  if (!isPositiveSafeInteger(payload.revision) || !Array.isArray(payload.periods) || !payload.periods.every(isPeriod)
     || !(payload.nextBefore === null || isControlDate(payload.nextBefore))) {
     throw new ControlScopeError();
   }

@@ -3,6 +3,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useId, useState } from "react";
+import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
@@ -23,9 +24,6 @@ import type {
   GoogleRosterDifferenceView,
   GoogleRosterEntry,
 } from "./types";
-
-/** The reason limit the server applies to roster decisions, as for every follow-up text. */
-export const REASON_LIMIT = 2000;
 
 /** What consent asks Google for and what Open Compliance keeps, before the operator leaves for Google. */
 export function ConsentDrawer({
@@ -223,7 +221,7 @@ export function RosterDecisionDrawer({
           setProblem(null);
         }}
         rows={3}
-        maxLength={REASON_LIMIT}
+        maxLength={TEXT_MAX}
         isDisabled={busy}
         status={fieldStatus(problem, "reason")}
       />

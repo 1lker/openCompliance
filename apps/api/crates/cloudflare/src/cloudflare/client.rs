@@ -12,7 +12,8 @@ use url::Url;
 
 use super::rules::{
     Account, AuditLogsSummary, GroupMember, Member, MemberRole, PermissionGroup, Policy,
-    SourceError, UserGroup, WafRule, WafRuleset, Zone, ZoneEntitlement, ZoneSettingValue,
+    SourceError, UserGroup, WafRule, WafRuleOverride, WafRuleset, Zone, ZoneEntitlement,
+    ZoneSettingValue,
 };
 
 /// The production Cloudflare Client API origin.
@@ -456,11 +457,23 @@ struct RawWafActionParameters {
 }
 
 #[derive(Deserialize)]
+struct RawWafRuleOverride {
+    #[serde(default, deserialize_with = "null_or_default")]
+    id: String,
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    action: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct RawWafOverrides {
     #[serde(default)]
     enabled: Option<bool>,
     #[serde(default)]
     action: Option<String>,
+    #[serde(default, deserialize_with = "null_or_default")]
+    rules: Vec<RawWafRuleOverride>,
 }
 
 fn convert_policies(raw: Vec<RawPolicy>) -> Vec<Policy> {
@@ -489,16 +502,30 @@ fn convert_waf_ruleset(raw: RawWafRuleset) -> WafRuleset {
             .rules
             .into_iter()
             .map(|rule| {
-                let (ruleset_id, override_enabled, override_action) = match rule.action_parameters {
-                    Some(params) => {
-                        let (override_enabled, override_action) = match params.overrides {
-                            Some(overrides) => (overrides.enabled, overrides.action),
-                            None => (None, None),
-                        };
-                        (params.id, override_enabled, override_action)
-                    }
-                    None => (None, None, None),
-                };
+                let (ruleset_id, override_enabled, override_action, override_rules) =
+                    match rule.action_parameters {
+                        Some(params) => {
+                            let (override_enabled, override_action, override_rules) =
+                                match params.overrides {
+                                    Some(overrides) => (
+                                        overrides.enabled,
+                                        overrides.action,
+                                        overrides
+                                            .rules
+                                            .into_iter()
+                                            .map(|entry| WafRuleOverride {
+                                                id: entry.id,
+                                                enabled: entry.enabled,
+                                                action: entry.action,
+                                            })
+                                            .collect(),
+                                    ),
+                                    None => (None, None, Vec::new()),
+                                };
+                            (params.id, override_enabled, override_action, override_rules)
+                        }
+                        None => (None, None, None, Vec::new()),
+                    };
                 WafRule {
                     id: rule.id,
                     action: rule.action,
@@ -507,6 +534,7 @@ fn convert_waf_ruleset(raw: RawWafRuleset) -> WafRuleset {
                     ruleset_id,
                     override_enabled,
                     override_action,
+                    override_rules,
                 }
             })
             .collect(),

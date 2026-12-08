@@ -7,10 +7,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listAssignmentMembers, type AssignmentRole } from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { TightStack } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
@@ -51,7 +52,7 @@ async function loadAllPages<T>(
   const seenCursors = new Set<string>();
   let before: string | null = null;
   for (;;) {
-    const page = await fetchPage(before, bounded(signal));
+    const page = await fetchPage(before, withRequestTimeout(signal));
     all.push(...page.items);
     if (!page.nextBefore || seenCursors.has(page.nextBefore)) break;
     seenCursors.add(page.nextBefore);
@@ -75,13 +76,9 @@ async function loadAllActiveOperators(
         role: "operator",
         ...(after ? { after } : {}),
       },
-      bounded(signal),
+      withRequestTimeout(signal),
     );
-    if (
-      page.access.workspaceId !== access.workspaceId
-      || page.access.memberId !== access.memberId
-      || page.access.role !== access.role
-    ) {
+    if (!sameMemberScope(page.access, access)) {
       throw new ControlScopeError();
     }
     const members = new Map((page.members ?? []).map((member) => [member.memberId, member]));

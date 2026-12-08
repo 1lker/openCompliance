@@ -18,12 +18,13 @@ use super::{
         INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id,
     },
     rules::{
-        self, ADMIN_MFA, Administrator, DIRECTORY_INSIGHTS_ENABLED, DIRECTORY_INSIGHTS_SCOPE,
-        DirectoryInsightsPremium, DirectoryInsightsStatus, EXCLUDED_ACCOUNTS, Inputs, JUDGES,
-        LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, MfaEnrollment,
-        ORGANIZATIONS_SCOPE, Organization, Outcome, PROVIDERS_SCOPE, RULES, Receipt,
-        RecordedRoster, SourceError, SystemUser, USERS_MFA_CONFIGURED, USERS_MFA_PARAMETERS,
-        USERS_SCOPE, UserMfa,
+        self, ADMIN_MFA, Administrator, CATALOG, DIRECTORY_INSIGHTS_ENABLED,
+        DIRECTORY_INSIGHTS_SCOPE, DirectoryInsightsPremium, DirectoryInsightsStatus,
+        EXCLUDED_ACCOUNTS, Inputs, JUDGES, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS,
+        LEAVERS_SUSPENDED, MfaEnrollment, ORGANIZATIONS_SCOPE, Organization, Outcome,
+        PROVIDERS_SCOPE, RULES, Receipt, RecordedRoster, SourceError, SystemUser,
+        USERS_MFA_CONFIGURED, USERS_MFA_CONFIGURED_V1, USERS_MFA_PARAMETERS, USERS_SCOPE, UserMfa,
+        V1_RULES,
     },
     schedule, store,
     test_support::{
@@ -456,11 +457,11 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
         .map(make_user)
         .collect();
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "results": page1 })),
     );
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": page2 })),
     );
 
@@ -473,10 +474,20 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
             .all(|hdr| hdr.as_deref() == Some(ORG_ID)),
         "MSP x-org-id header must be sent on every org-scoped systemusers request"
     );
+    let user_hits = fake.api_hits();
+    for expected in [
+        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
+    ] {
+        assert!(
+            user_hits.contains(&expected),
+            "expected paginated systemusers request {expected} in {user_hits:?}"
+        );
+    }
 
     // Exact multiple of MAX_PAGE_LIMIT terminates cleanly on empty second page.
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": [] })),
     );
     let exact = client.list_system_users(&key, Some(ORG_ID), deadline).await;
@@ -485,7 +496,7 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
 
     // Server error on page 2 -> PaginationGap while keeping page-1 records.
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::status(StatusCode::INTERNAL_SERVER_ERROR),
     );
     let gapped = client.list_system_users(&key, Some(ORG_ID), deadline).await;
@@ -495,7 +506,7 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
     // Repeated full page (loop guard) -> PaginationGap.
     let repeated: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_user).collect();
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": repeated })),
     );
     let looped = client.list_system_users(&key, Some(ORG_ID), deadline).await;
@@ -517,12 +528,14 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
         .map(make_admin)
         .collect();
     fake.set(
-        &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
         Reply::ok(json!({ "results": ap1 })),
     );
     fake.set(
         &format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
         ),
         Reply::ok(json!({ "results": ap2 })),
     );
@@ -531,6 +544,20 @@ async fn client_paginates_users_and_administrators_at_spec_max_and_guards_gaps()
         .await;
     assert_eq!(admins.error, None);
     assert_eq!(admins.items.len(), MAX_PAGE_LIMIT + 2);
+    let admin_hits = fake.api_hits();
+    for expected in [
+        format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
+        format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
+        ),
+    ] {
+        assert!(
+            admin_hits.contains(&expected),
+            "expected paginated administrators request {expected} in {admin_hits:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1087,7 +1114,7 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
 
     // Page 1 missing `results` -> InvalidResponse on all three listings.
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "message": "gateway error" })),
     );
     assert_eq!(
@@ -1099,7 +1126,9 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
     );
 
     fake.set(
-        &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
         Reply::ok(json!({})),
     );
     let admins_p1 = client
@@ -1109,7 +1138,7 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
     assert_eq!(admins_p1.error, Some(SourceError::InvalidResponse));
 
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({})),
     );
     let users_p1 = client.list_system_users(&key, None, deadline).await;
@@ -1130,11 +1159,11 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
         })
         .collect();
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "results": users_page1 })),
     );
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "message": "gateway error" })),
     );
     let users_p2 = client.list_system_users(&key, None, deadline).await;
@@ -1153,12 +1182,14 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
         })
         .collect();
     fake.set(
-        &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
         Reply::ok(json!({ "results": admins_page1 })),
     );
     fake.set(
         &format!(
-            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=id"
         ),
         Reply::ok(json!({})),
     );
@@ -1172,11 +1203,11 @@ async fn client_fails_closed_when_paginated_results_field_is_missing() {
         .map(|i| json!({ "_id": format!("org-{i:03}"), "displayName": format!("Org {i}") }))
         .collect();
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "results": orgs_page1 })),
     );
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({})),
     );
     assert_eq!(
@@ -1197,7 +1228,7 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
 
     // Equal `_id` + `id` succeeds on all four record types, and `roleNames: null` parses as empty.
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({
             "results": [{ "_id": ORG_ID, "id": ORG_ID, "displayName": ORG_NAME }]
         })),
@@ -1225,7 +1256,9 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
     assert_eq!(detail.id, ORG_ID);
 
     fake.set(
-        &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
         Reply::ok(json!({
             "results": [
                 {
@@ -1259,7 +1292,7 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
     assert_eq!(admins.items[1].role_name, None);
 
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({
             "results": [{
                 "_id": "usr-dual",
@@ -1279,7 +1312,7 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
 
     // Conflicting `_id` and `id` fail closed as InvalidResponse on all four record types.
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({
             "results": [{ "_id": ORG_ID, "id": "other-org", "displayName": ORG_NAME }]
         })),
@@ -1305,7 +1338,9 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
     );
 
     fake.set(
-        &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!(
+            "/api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
+        ),
         Reply::ok(json!({
             "results": [{ "_id": "adm-a", "id": "adm-b", "enableMultiFactor": true }]
         })),
@@ -1319,7 +1354,7 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
     );
 
     fake.set(
-        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({
             "results": [{ "_id": "usr-a", "id": "usr-b", "activated": true, "suspended": false }]
         })),
@@ -1422,11 +1457,11 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
     let page1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_org).collect();
     let page2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3).map(make_org).collect();
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "results": page1 })),
     );
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": page2 })),
     );
 
@@ -1442,13 +1477,15 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
     );
     assert!(
         fake.api_hits().iter().any(|hit| hit
-            == &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}")),
-        "list_organizations must request page 2"
+            == &format!(
+                "/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"
+            )),
+        "list_organizations must request page 2 with sort=_id"
     );
 
     // Exact multiple terminates cleanly on empty second page.
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": [] })),
     );
     let exact = client
@@ -1460,7 +1497,7 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
     // Repeated full page fails closed with PaginationGap.
     let repeated: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_org).collect();
     fake.set(
-        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
+        &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
         Reply::ok(json!({ "results": repeated })),
     );
     assert_eq!(
@@ -1615,7 +1652,7 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
         .get(
             fake.origin
                 .join(&format!(
-                    "api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0"
+                    "api/v2/providers/{PROVIDER_ID}/administrators?limit={MAX_PAGE_LIMIT}&skip=0&sort=id"
                 ))
                 .unwrap(),
         )
@@ -3016,8 +3053,9 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     let deadline = Instant::now() + Duration::from_secs(10);
 
     let org_path = format!("/api/organizations/{ORG_ID}");
-    let admins_path = format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0");
-    let users_path = "/api/systemusers?limit=100&skip=0";
+    let admins_path =
+        format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0&sort=id");
+    let users_path = "/api/systemusers?limit=100&skip=0&sort=_id";
     let insights_path = "/insights/directory/v1/events/count";
 
     // 1. Provider tenant where org, users and insights return 503 Unavailable, while provider
@@ -3129,4 +3167,450 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
             reason: Some(CoverageReason::SourceUnavailable),
         }
     );
+}
+
+// ============================================================================
+// Behaviour tests for F-01, F-24, F-25, F-26, F-27, F-28
+// ============================================================================
+
+#[tokio::test]
+async fn client_retries_429_without_retry_after_with_exponential_backoff() {
+    let fake = FakeJumpCloud::start().await;
+    let unit = Duration::from_millis(5);
+    let client = JumpCloud::new(fake.origin.clone(), fake.insights_origin.clone())
+        .unwrap()
+        .with_backoff_unit(unit);
+    let key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
+    let org_path = format!("/api/organizations/{ORG_ID}");
+    let insights_path = "/insights/directory/v1/events/count";
+
+    // 1. Transient HTTP 429 WITHOUT Retry-After recovers on retry for both GET and POST.
+    fake.set_sequence(
+        &org_path,
+        vec![
+            Reply::status(StatusCode::TOO_MANY_REQUESTS),
+            Reply::ok(json!({
+                "_id": ORG_ID,
+                "displayName": ORG_NAME,
+                "settings": { "requireAdminMFA": true }
+            })),
+        ],
+    );
+    let started = std::time::Instant::now();
+    let org = client
+        .get_organization(&key, ORG_ID, None, Instant::now() + Duration::from_secs(10))
+        .await
+        .expect("GET must retry HTTP 429 without Retry-After and succeed");
+    assert_eq!(org.id, ORG_ID);
+    assert!(started.elapsed() >= unit);
+    assert_eq!(
+        fake.api_hits()
+            .iter()
+            .filter(|hit| hit.as_str() == org_path.as_str())
+            .count(),
+        2
+    );
+
+    fake.set_sequence(
+        insights_path,
+        vec![
+            Reply::status(StatusCode::TOO_MANY_REQUESTS),
+            Reply::ok(json!({ "count": 11 })),
+        ],
+    );
+    let started = std::time::Instant::now();
+    let probe = client
+        .probe_directory_insights(
+            &key,
+            None,
+            Utc::now(),
+            Instant::now() + Duration::from_secs(10),
+        )
+        .await;
+    assert_eq!(probe.error, None);
+    assert_eq!(probe.event_count, Some(11));
+    assert!(started.elapsed() >= unit);
+    assert_eq!(fake.insights_hits().len(), 2);
+
+    // 2. Unreadable Retry-After also falls back to exponential backoff and recovers.
+    let api_hits_before = fake.api_hits().len();
+    fake.set_sequence(
+        &org_path,
+        vec![
+            Reply::status(StatusCode::TOO_MANY_REQUESTS).with_header("Retry-After", "not-a-date"),
+            Reply::ok(json!({
+                "_id": ORG_ID,
+                "displayName": ORG_NAME,
+                "settings": { "requireAdminMFA": true }
+            })),
+        ],
+    );
+    let org_unreadable = client
+        .get_organization(&key, ORG_ID, None, Instant::now() + Duration::from_secs(10))
+        .await
+        .expect("GET must retry HTTP 429 with unreadable Retry-After");
+    assert_eq!(org_unreadable.id, ORG_ID);
+    assert_eq!(fake.api_hits().len() - api_hits_before, 2);
+
+    // 3. Persistent HTTP 429 without Retry-After uses doubling backoff and stops at
+    //    BACKOFF_DOUBLINGS + 1 retries (BACKOFF_DOUBLINGS + 2 total hits) on both GET and POST.
+    let steps: u32 = (0..=BACKOFF_DOUBLINGS).map(|step| 2u32.pow(step)).sum();
+    let api_hits_before = fake.api_hits().len();
+    fake.set(&org_path, Reply::status(StatusCode::TOO_MANY_REQUESTS));
+    let started = std::time::Instant::now();
+    let get_err = client
+        .get_organization(&key, ORG_ID, None, Instant::now() + Duration::from_secs(10))
+        .await
+        .unwrap_err();
+    assert_eq!(get_err, SourceError::RateLimited);
+    assert_eq!(
+        fake.api_hits().len() - api_hits_before,
+        BACKOFF_DOUBLINGS as usize + 2
+    );
+    assert!(started.elapsed() >= unit * steps);
+
+    let insights_hits_before = fake.insights_hits().len();
+    fake.set(insights_path, Reply::status(StatusCode::TOO_MANY_REQUESTS));
+    let started = std::time::Instant::now();
+    let post_probe = client
+        .probe_directory_insights(
+            &key,
+            None,
+            Utc::now(),
+            Instant::now() + Duration::from_secs(10),
+        )
+        .await;
+    assert_eq!(post_probe.error, Some(SourceError::RateLimited));
+    assert_eq!(
+        fake.insights_hits().len() - insights_hits_before,
+        BACKOFF_DOUBLINGS as usize + 2
+    );
+    assert!(started.elapsed() >= unit * steps);
+
+    // 4. Tight deadline cuts persistent no-Retry-After 429 retries short and still reports
+    //    RateLimited (never Unavailable).
+    let insights_hits_before = fake.insights_hits().len();
+    let tight_probe = client
+        .probe_directory_insights(
+            &key,
+            None,
+            Utc::now(),
+            Instant::now() + Duration::from_millis(25),
+        )
+        .await;
+    assert_eq!(tight_probe.error, Some(SourceError::RateLimited));
+    assert!(
+        fake.insights_hits().len() - insights_hits_before < BACKOFF_DOUBLINGS as usize + 2,
+        "tight deadline must cut no-Retry-After 429 backoff short"
+    );
+}
+
+#[test]
+fn admin_mfa_observation_describes_global_mfa_requirement_and_google_sign_in_caveat() {
+    let inputs = passing_provider_inputs();
+    let admin = &rules::evaluate_all(WORKSPACE, &inputs)[0];
+    let obs = admin
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "organization-require-admin-mfa")
+        .expect("organization-require-admin-mfa observation must be present");
+
+    assert!(
+        !obs.detail.contains("no description") && !obs.detail.contains("confirm on a live tenant"),
+        "placeholder OpenAPI wording must be removed: {}",
+        obs.detail
+    );
+    assert!(
+        obs.detail.contains("Settings > Security > Admin Accounts")
+            && obs.detail.contains("Global MFA Requirement")
+            && obs.detail.contains("Google"),
+        "observation must describe Global MFA Requirement and disclose Sign in with Google: {}",
+        obs.detail
+    );
+    assert!(
+        ADMIN_MFA.statement.contains("Google")
+            && CATALOG[0].versions[0].checks.contains("Google")
+            && CATALOG[0].how_to_fix.contains("Read Only")
+            && CATALOG[0].how_to_fix.contains("Custom Admin Role"),
+        "admin-mfa catalog metadata must disclose Sign in with Google and documented admin roles"
+    );
+}
+
+#[test]
+fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
+    assert_eq!(
+        USERS_MFA_CONFIGURED.version,
+        "jumpcloud.users-mfa-configured@2"
+    );
+    assert_eq!(
+        USERS_MFA_CONFIGURED_V1.version,
+        "jumpcloud.users-mfa-configured@1"
+    );
+    assert_eq!(V1_RULES, [USERS_MFA_CONFIGURED_V1]);
+
+    // Catalog lists @2 first, retains @1 second, and discloses CAP/SMS/role boundaries.
+    let users_catalog = &CATALOG[1];
+    assert_eq!(users_catalog.rule.version, USERS_MFA_CONFIGURED.version);
+    assert_eq!(users_catalog.versions.len(), 2);
+    assert_eq!(
+        users_catalog.versions[0].version,
+        USERS_MFA_CONFIGURED.version
+    );
+    assert_eq!(
+        users_catalog.versions[1].version,
+        USERS_MFA_CONFIGURED_V1.version
+    );
+    assert!(
+        users_catalog.versions[0]
+            .checks
+            .contains("Conditional Access Policies")
+            && users_catalog.versions[0].checks.contains("SMS")
+            && users_catalog.how_to_fix.contains("Read Only")
+            && users_catalog.how_to_fix.contains("Custom Admin Role")
+    );
+    assert!(
+        CATALOG[3].how_to_fix.contains("package plan")
+            && CATALOG[3].how_to_fix.contains("Read Only")
+            && CATALOG[3].versions[0].checks.contains("package plan")
+    );
+
+    // 1. Active user with mfa.configured=true + enable_user_portal_multifactor=true -> Passed (@2).
+    let passing = passing_provider_inputs();
+    let pass_res = &rules::evaluate_all(WORKSPACE, &passing)[1];
+    assert_eq!(
+        pass_res.collection().rule.version,
+        USERS_MFA_CONFIGURED.version
+    );
+    assert_eq!(pass_res.outcome(), ContractOutcome::Passed);
+    assert_offline_replay_matches(&passing);
+
+    // 2. Active user with mfa.configured=true + enable_user_portal_multifactor=false -> Failed.
+    let mut portal_false = passing_provider_inputs();
+    let mut user_no_portal = active_user(
+        "usr-no-portal-mfa",
+        "noportal@northwind.example",
+        mfa_ok(),
+        Some(true),
+    );
+    user_no_portal.enable_user_portal_multifactor = Some(false);
+    portal_false.users.push(user_no_portal);
+
+    let portal_false_res = &rules::evaluate_all(WORKSPACE, &portal_false)[1];
+    assert_eq!(portal_false_res.outcome(), ContractOutcome::Failed);
+    let portal_false_obs = portal_false_res
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "failing-user-usr-no-portal-mfa")
+        .expect("failing observation must be recorded for enable_user_portal_multifactor=false");
+    assert!(
+        portal_false_obs
+            .detail
+            .contains("enable_user_portal_multifactor=false")
+            && portal_false_obs
+                .detail
+                .contains("Conditional Access Policies"),
+        "portal MFA failure observation must name field and CAP caveat: {}",
+        portal_false_obs.detail
+    );
+    assert_offline_replay_matches(&portal_false);
+
+    // 3. TOTP-only user (mfa absent, totp_enabled=true) with portal MFA false also fails
+    //    without claiming MFA is configured.
+    let mut totp_no_portal = passing_provider_inputs();
+    let mut totp_user = active_user(
+        "usr-totp-no-portal",
+        "totp-noportal@northwind.example",
+        None,
+        Some(true),
+    );
+    totp_user.enable_user_portal_multifactor = Some(false);
+    totp_no_portal.users = vec![totp_user];
+    let totp_no_portal_res = &rules::evaluate_all(WORKSPACE, &totp_no_portal)[1];
+    assert_eq!(totp_no_portal_res.outcome(), ContractOutcome::Failed);
+    let totp_no_portal_obs = totp_no_portal_res
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "failing-user-usr-totp-no-portal")
+        .expect("failing observation must be recorded for TOTP-only portal MFA failure");
+    assert!(
+        totp_no_portal_obs
+            .detail
+            .contains("enable_user_portal_multifactor=false")
+            && !totp_no_portal_obs.detail.contains("with MFA configured"),
+        "absent-mfa portal failure must not claim MFA configured: {}",
+        totp_no_portal_obs.detail
+    );
+    assert_offline_replay_matches(&totp_no_portal);
+
+    // 3b. Active user with enable_user_portal_multifactor=false fails @2 even when `mfa` or
+    //     `mfa.configured` is absent (without claiming MFA configured), while @1 replay stays
+    //     InsufficientEvidence.
+    for (user_id, email, mfa) in [
+        ("usr-no-mfa", "nomfa@northwind.example", None),
+        (
+            "usr-no-configured",
+            "noconf@northwind.example",
+            Some(UserMfa {
+                configured: None,
+                exclusion: Some(false),
+                exclusion_until: None,
+                exclusion_days: None,
+            }),
+        ),
+    ] {
+        let mut absent_mfa_portal_false = passing_provider_inputs();
+        let mut user = active_user(user_id, email, mfa, Some(false));
+        user.enable_user_portal_multifactor = Some(false);
+        absent_mfa_portal_false.users = vec![user];
+
+        let v2_res = &rules::evaluate_all(WORKSPACE, &absent_mfa_portal_false)[1];
+        assert_eq!(v2_res.outcome(), ContractOutcome::Failed, "{user_id}");
+        let failing_key = format!("failing-user-{user_id}");
+        let obs = v2_res
+            .observations()
+            .iter()
+            .find(|fact| fact.key == failing_key)
+            .expect("failing observation must be recorded for portal MFA failure");
+        assert!(
+            obs.detail.contains("enable_user_portal_multifactor=false")
+                && !obs.detail.contains("with MFA configured"),
+            "absent-mfa portal failure must name field without claiming MFA configured: {}",
+            obs.detail
+        );
+        assert_offline_replay_matches(&absent_mfa_portal_false);
+
+        let mut v1_results = rules::evaluate_all(WORKSPACE, &absent_mfa_portal_false);
+        v1_results[1] = rules::users_mfa_result_v1(WORKSPACE, &absent_mfa_portal_false);
+        assert_eq!(
+            v1_results[1].outcome(),
+            ContractOutcome::InsufficientEvidence,
+            "{user_id}"
+        );
+        let v1_receipt = Receipt {
+            receipt_version: rules::RECEIPT_VERSION.to_owned(),
+            inputs: absent_mfa_portal_false,
+            assessment: rules::assessment_from_results(&v1_results),
+        };
+        assert_eq!(
+            v1_receipt.assessment.users_mfa.outcome,
+            Outcome::InsufficientEvidence,
+            "{user_id}"
+        );
+        assert_eq!(
+            v1_receipt.replay(WORKSPACE).as_ref(),
+            Some(&v1_receipt.assessment),
+            "@1 receipt must preserve InsufficientEvidence for {user_id}"
+        );
+    }
+
+    // 4. Listing the portal-MFA-failing user in excluded_accounts -> Passed.
+    let mut portal_false_excluded = portal_false.clone();
+    portal_false_excluded.users_mfa_settings = Settings::defaults(USERS_MFA_PARAMETERS.parameters)
+        .with(
+            EXCLUDED_ACCOUNTS.key,
+            Value::Names {
+                names: vec!["usr-no-portal-mfa".to_owned()],
+            },
+        )
+        .into_vec();
+    assert_eq!(
+        rules::evaluate_all(WORKSPACE, &portal_false_excluded)[1].outcome(),
+        ContractOutcome::Passed
+    );
+    assert_offline_replay_matches(&portal_false_excluded);
+
+    // 5. Active user with mfa.configured=true + enable_user_portal_multifactor=None ->
+    //    InsufficientEvidence (SourceUnavailable), and excludable via excluded_accounts.
+    let mut portal_none = passing_provider_inputs();
+    let mut user_portal_none = active_user(
+        "usr-portal-none",
+        "portalnone@northwind.example",
+        mfa_ok(),
+        Some(true),
+    );
+    user_portal_none.enable_user_portal_multifactor = None;
+    portal_none.users.push(user_portal_none);
+
+    let portal_none_res = &rules::evaluate_all(WORKSPACE, &portal_none)[1];
+    assert_eq!(
+        portal_none_res.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        portal_none_res.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        portal_none_res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert_offline_replay_matches(&portal_none);
+
+    let mut portal_none_excluded = portal_none.clone();
+    portal_none_excluded.users_mfa_settings = Settings::defaults(USERS_MFA_PARAMETERS.parameters)
+        .with(
+            EXCLUDED_ACCOUNTS.key,
+            Value::Names {
+                names: vec!["usr-portal-none".to_owned()],
+            },
+        )
+        .into_vec();
+    let portal_none_excl_res = &rules::evaluate_all(WORKSPACE, &portal_none_excluded)[1];
+    assert_eq!(portal_none_excl_res.outcome(), ContractOutcome::Passed);
+    let portal_none_excl_bundle = portable::export(WORKSPACE, portal_none_excl_res).unwrap();
+    assert_eq!(
+        portal_none_excl_bundle.record["judged"]["missingMfa"],
+        json!(["usr-portal-none"])
+    );
+    assert_offline_replay_matches(&portal_none_excluded);
+
+    // 6. Historical @1 Receipt::replay() preserves @1 outcomes when enable_user_portal_multifactor
+    //    is false or absent, while an unknown users_mfa rule_version returns None.
+    for historical_inputs in [&portal_false, &portal_none] {
+        let mut results = rules::evaluate_all(WORKSPACE, historical_inputs);
+        results[1] = rules::users_mfa_result_v1(WORKSPACE, historical_inputs);
+        assert_eq!(
+            results[1].collection().rule.version,
+            USERS_MFA_CONFIGURED_V1.version
+        );
+        assert_eq!(results[1].outcome(), ContractOutcome::Passed);
+
+        let mut v1_receipt = Receipt {
+            receipt_version: rules::RECEIPT_VERSION.to_owned(),
+            inputs: historical_inputs.clone(),
+            assessment: rules::assessment_from_results(&results),
+        };
+        assert_eq!(
+            v1_receipt.assessment.users_mfa.rule_version,
+            USERS_MFA_CONFIGURED_V1.version
+        );
+        assert_eq!(v1_receipt.assessment.users_mfa.outcome, Outcome::Passed);
+        assert_eq!(
+            v1_receipt.replay(WORKSPACE).as_ref(),
+            Some(&v1_receipt.assessment),
+            "historical @1 receipt must replay with @1 Passed semantics"
+        );
+
+        v1_receipt.assessment.users_mfa.rule_version =
+            "jumpcloud.users-mfa-configured@999".to_owned();
+        assert!(
+            v1_receipt.replay(WORKSPACE).is_none(),
+            "unknown users_mfa rule_version must return None on Receipt::replay()"
+        );
+    }
+
+    // 7. Offline portable bundle replay accepts both @1 and @2 bundles with RULES + V1_RULES + JUDGES.
+    let all_rules: Vec<_> = RULES.into_iter().chain(V1_RULES).collect();
+    let v1_res = rules::users_mfa_result_v1(WORKSPACE, &portal_false);
+    let v1_bundle = portable::export(WORKSPACE, &v1_res).expect("export @1 bundle");
+    let v1_verified = v1_bundle
+        .replay_judged(all_rules.iter().copied(), &JUDGES)
+        .expect("@1 bundle must replay offline");
+    assert_eq!(v1_verified.outcome, ContractOutcome::Passed);
+
+    let v2_bundle = portable::export(WORKSPACE, portal_false_res).expect("export @2 bundle");
+    let v2_verified = v2_bundle
+        .replay_judged(all_rules.iter().copied(), &JUDGES)
+        .expect("@2 bundle must replay offline");
+    assert_eq!(v2_verified.outcome, ContractOutcome::Failed);
 }
