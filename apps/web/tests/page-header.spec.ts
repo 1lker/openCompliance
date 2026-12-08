@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
+import { waitForFiniteAnimations } from "./support/animations";
 import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
 } from "./support/headerViews";
@@ -374,68 +375,97 @@ async function openNavigation(page: Page) {
   return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 
+const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
+
+async function waitForPageSettled(page: Page) {
+  // A loading status is announced by its text; the role has no accessible name to filter by.
+  await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]:not([aria-label="Loading the starter set"])')).toHaveCount(0);
+}
+
 for (const view of operatorViews) {
   test(`${view.name} opens with the shared header, its action in the header, and the same margins`, { tag: "@matrix" }, async ({ page }) => {
     const { unanswered } = await mockOperatorWorkspace(page);
-    await view.mock?.(page);
     const wide = (page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH;
 
+    // Measure baseline Controls margins under the shared operator session before installing per-view mocks
+    // (such as signedInAsTester), and wait for Controls to settle before reading layout boxes.
     await page.goto(viewPaths.controls);
-    await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+    const controlsHeader = pageHeader(page);
+    await expect(controlsHeader.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(controlsHeader.getByRole("button", { name: "New control", exact: true })).toBeVisible();
+    await waitForPageSettled(page);
+    await waitForFiniteAnimations(page);
+    await page.evaluate(() => document.fonts?.ready);
     const margins = await pageMargins(page);
 
+    await view.mock?.(page);
     await page.goto(view.path);
     const header = pageHeader(page);
     const heading = header.getByRole("heading", { level: 1 });
     await expect(heading).toBeVisible();
     if (view.title) await expect(heading).toHaveText(view.title);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    // A loading status is announced by its text; the role has no accessible name to filter by.
-    await expect(page.getByRole("status").filter({ hasText: /^Loading (?!the starter set)/ })).toHaveCount(0);
-    await page.waitForLoadState("networkidle");
+    await waitForPageSettled(page);
+
+    // One primary action, in the header, and no other filled button on the page.
+    // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
+    if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
+    if (view.actions) {
+      await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+    }
+    await waitForPageSettled(page);
+    await expect.poll(() => filledButtonLabels(page.locator("body")), { message: view.name }).toEqual(view.primary ? [view.primary] : []);
+    if (view.actions) {
+      await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+    }
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
 
-    // One primary action, in the header, and no other filled button on the page.
-    if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
-    expect(await filledButtonLabels(page.locator("body")), view.name).toEqual(view.primary ? [view.primary] : []);
-    if (view.actions) expect(await actionLabels(header), `${view.name} header actions`).toEqual(view.actions);
-
-    const headingBox = await box(heading);
-    const headerBox = await box(header);
-    const cappedAtWidth = Boolean(view.capped && (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH);
-    const expectedMargins = cappedAtWidth
-      ? { left: headerBox.x, right: headerBox.x + headerBox.width }
-      : margins;
-    if (cappedAtWidth) {
-      expect(headerBox.width, `${view.name} caps its header to the 960 px column`).toBeLessThanOrEqual(960);
-    }
-
     if (view.described) {
+      await expect.poll(() => headerDescription(header), { message: `${view.name} puts its description under the title` }).not.toBe("");
       const description = await headerDescription(header);
-      expect(description, `${view.name} puts its description under the title`).not.toBe("");
       expect(description, `${view.name} ends its description with a full stop, as every other view does`).toMatch(/\.$/);
       // Without its full stop, so a body line that starts with the same words is a second description.
       await expect(page.getByText(description.replace(/\.$/, "")), `${view.name} says it once`).toHaveCount(1);
     }
 
-    if (!view.primary && !view.actions?.length) return;
-    const actions = await actionsBox(header);
-    if (wide) {
-      expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(expectedMargins.right, 0);
-      expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
-    } else {
-      // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
-      const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
-        .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
-        .some((control) => !control.closest('.oc-action-fixed, [aria-haspopup="menu"]')));
-      if (hasFullWidthAction) {
-        expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(expectedMargins.left, 0);
+    const minTouchTarget = wide ? 0 : await touchTarget(page);
+    await expect(async () => {
+      await waitForFiniteAnimations(page);
+      await page.evaluate(async () => {
+        await document.fonts?.ready;
+        const images = [...document.querySelectorAll<HTMLImageElement>("header img")].filter((img) => getComputedStyle(img).display !== "none");
+        await Promise.all(images.map((img) => img.decode().catch(() => {})));
+      });
+      const headingBox = await box(heading);
+      const headerBox = await box(header);
+      const cappedAtWidth = Boolean(view.capped && (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH);
+      const expectedMargins = cappedAtWidth
+        ? { left: headerBox.x, right: headerBox.x + headerBox.width }
+        : margins;
+      if (cappedAtWidth) {
+        expect(headerBox.width, `${view.name} caps its header to the 960 px column`).toBeLessThanOrEqual(960);
       }
-      expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(expectedMargins.right, 0);
-      expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
-      expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(await touchTarget(page) - 0.5);
-    }
+
+      if (!view.primary && !view.actions?.length) return;
+      const actions = await actionsBox(header);
+      if (wide) {
+        expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(expectedMargins.right, 0);
+        expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
+      } else {
+        // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
+        const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
+          .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
+          .some((control) => !control.closest('.oc-action-fixed, [aria-haspopup="menu"]')));
+        if (hasFullWidthAction) {
+          expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(expectedMargins.left, 0);
+        }
+        expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(expectedMargins.right, 0);
+        expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
+        expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(minTouchTarget - 0.5);
+      }
+    }).toPass();
   });
 }
 

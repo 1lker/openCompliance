@@ -202,13 +202,16 @@ test("cancels old workspace pages on actor changes and hides mismatched response
   let mismatchBetaPageTwo = false;
   let releaseOldPage!: () => void;
   const heldPage = new Promise<void>((resolve) => { releaseOldPage = resolve; });
+  let markOldPageArrived!: () => void;
+  const oldPageArrived = new Promise<void>((resolve) => { markOldPageArrived = resolve; });
   const retained = { ...older, id: "22", title: "Replace service credentials" };
   await mockSession(page, () => access);
   await page.route(controlsPath, async (route) => {
     const pageParam = new URL(route.request().url()).searchParams.get("page");
     if (pageParam === "2" && access.workspaceId === "alpha") {
+      markOldPageArrived();
       await heldPage;
-      return route.fulfill({ json: { access: operator, controls: [older], nextBefore: null, hasMore: false } });
+      return route.fulfill({ json: { access: operator, controls: [older], nextBefore: null, hasMore: false } }).catch(() => undefined);
     }
     if (pageParam === "2" && access.workspaceId === "beta" && mismatchBetaPageTwo) {
       return route.fulfill({ json: { access: operator, controls: [first], nextBefore: null, hasMore: false } });
@@ -225,9 +228,8 @@ test("cancels old workspace pages on actor changes and hides mismatched response
     await page.goto("/?view=controls");
     await expect(page.getByRole("link", { name: first.title })).toBeVisible();
     const pages = page.getByRole("navigation", { name: "Controls pages" });
-    const olderPage = page.waitForRequest((request) => new URL(request.url()).searchParams.get("page") === "2");
     await pages.getByRole("link", { name: /next/i }).click();
-    await olderPage;
+    await oldPageArrived;
     const canceled = page.waitForEvent("requestfailed", (request) => new URL(request.url()).searchParams.get("page") === "2");
     access = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

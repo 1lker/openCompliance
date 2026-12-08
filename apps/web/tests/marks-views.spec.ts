@@ -113,6 +113,8 @@ for (const mode of modes) {
     test("the starter controls drawer and its review mark each framework, and a name stays what the checkbox is called", async ({ page }) => {
       await mockStarterLibrary(page);
       await visit(page, mode, "/?view=frameworks");
+      // Wait past WorkspacePending's skeleton so FrameworksScreen (and useStarterFlow) is mounted before clicking.
+      await expect(page.getByRole("table")).toBeVisible();
       await page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).getByRole("button", { name: "Add starter controls" }).click();
       const drawer = page.getByRole("dialog", { name: "Add starter controls" });
       const frameworks = drawer.getByRole("group", { name: "Frameworks" });
@@ -123,8 +125,11 @@ for (const mode of modes) {
       await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security", exact: true })).toBeChecked();
 
       await drawer.getByRole("button", { name: "Continue" }).click();
+      await expect(drawer.getByRole("heading", { name: "Step 2 of 4: Controls" })).toBeVisible();
       await drawer.getByRole("button", { name: "Continue" }).click();
+      await expect(drawer.getByRole("heading", { name: "Step 3 of 4: Owner" })).toBeVisible();
       await drawer.getByRole("button", { name: "Create 2 controls" }).click();
+      await expect(drawer.getByRole("heading", { name: "Step 4 of 4: Review" })).toBeVisible();
       const review = drawer.getByRole("region", { name: "Requirements with a control" });
       await expectMarked(nameOf(review, "SOC 2 Security"), form.soc2);
       await expectMarked(nameOf(review, "ISO/IEC 27001"), form.iso27001);

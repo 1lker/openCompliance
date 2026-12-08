@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
+import { waitForFiniteAnimations } from "./support/animations";
 import { routeChecks } from "./support/checkRoutes";
 
 function emptyOverview(access: WorkspaceAccess): Overview {
@@ -22,9 +23,11 @@ async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
+    await waitForFiniteAnimations(page);
     await expect(drawer.getByText(role, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
+    await waitForFiniteAnimations(page);
   } else {
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByText(role, { exact: true })).toBeVisible();
@@ -34,7 +37,10 @@ async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
 /** Opens the schedule drawer from the section's action and submits it. */
 async function enableSchedule(page: Page, panel: Locator) {
   await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await drawer.getByRole("button", { name: "Enable schedule" }).click();
 }
 
 const path = "**/api/connectors/github/schedule*";
@@ -526,6 +532,8 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   let sessionGets = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/overview", (route) => {
     overviewGets += 1;
@@ -555,10 +563,13 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
     json: { error: "permission_denied" },
   }));
 
+  const initialOverview = page.waitForResponse("**/api/overview");
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await initialOverview;
   const initialOverviews = overviewGets;
+  expect(initialOverviews).toBeGreaterThanOrEqual(1);
   expect(checksGets).toBe(0);
 
   await enableSchedule(page, panel);
@@ -566,6 +577,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await expect(drawer.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
+  await waitForFiniteAnimations(page);
   await expectAccountRole(page, "Operator");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);
@@ -578,6 +590,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
   await expect(field).toBeFocused();
   await field.fill(cutoff);
+  await expect(form.getByRole("button", { name: "Collect backfill window" })).toBeEnabled();
   await field.press("Enter");
 
   await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
