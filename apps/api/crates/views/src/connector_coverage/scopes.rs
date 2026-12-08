@@ -15,11 +15,11 @@ use crate::{
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, netlify, okta_connector, rippling, supabase,
+    google_routes, jumpcloud_connector, netlify, okta_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, PlatformConfigs,
-        RipplingConfig,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig,
     },
     test_settings, vercel,
 };
@@ -82,6 +82,7 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        jumpcloud: &JumpcloudConfig,
         platforms: &PlatformConfigs,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
@@ -141,6 +142,17 @@ impl Configured {
             }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
+        let jumpcloud_scopes =
+            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+                Some(_) => {
+                    match jumpcloud_connector::store::connected_org(connection, workspace).await? {
+                        Some(org_id) => BTreeSet::from([org_id]),
+                        None => BTreeSet::new(),
+                    }
+                }
+                None => BTreeSet::new(),
+            };
+        listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
         listed.push((
             Provider::Supabase,
             Listed::Only(

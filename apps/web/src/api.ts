@@ -36,7 +36,7 @@ export function isCheckStatus(value: unknown): value is CheckStatus {
 }
 
 const validProviders = new Set<string>([
-  "github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling",
+  "github", "google_workspace", "slack", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
 ]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);

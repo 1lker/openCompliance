@@ -4,21 +4,21 @@ ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_prov
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack',
-        'azure', 'aws', 'entra', 'okta', 'rippling',
+        'azure', 'aws', 'entra', 'okta', 'rippling', 'jumpcloud',
         'supabase', 'vercel', 'cloudflare', 'netlify'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack',
-        'azure', 'aws', 'entra', 'okta', 'rippling',
+        'azure', 'aws', 'entra', 'okta', 'rippling', 'jumpcloud',
         'supabase', 'vercel', 'cloudflare', 'netlify'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
     CHECK (provider IN (
         'github', 'google_workspace', 'google_cloud', 'azure', 'aws',
-        'entra', 'okta', 'rippling',
+        'entra', 'okta', 'rippling', 'jumpcloud',
         'supabase', 'vercel', 'cloudflare', 'netlify'
     ));
 
@@ -219,6 +219,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'nonconformity_revised',
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
+    'jumpcloud_connected', 'jumpcloud_disconnected', 'jumpcloud_collected',
+    'jumpcloud_schedule_configured',
     'supabase_collected', 'supabase_schedule_configured',
     'vercel_collected', 'vercel_schedule_configured',
     'cloudflare_collected', 'cloudflare_schedule_configured',

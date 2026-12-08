@@ -1253,6 +1253,67 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
 6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
 
+## JumpCloud setup
+
+The JumpCloud connector reads one JumpCloud organisation through an administrator API key (`x-api-key`) and records four read-only checks: **JumpCloud administrator MFA** (`jumpcloud.admin-mfa`), **JumpCloud users MFA configured** (`jumpcloud.users-mfa-configured`), **JumpCloud leavers suspended** (`jumpcloud.leavers-suspended`), and **JumpCloud Directory Insights enabled** (`jumpcloud.directory-insights-enabled`). It writes nothing to JumpCloud (`POST /insights/directory/v1/events/count` is a read-only event count query). Like the other identity connectors, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, and refuses to start in public demo mode.
+
+### Required read-only scopes
+
+Create a dedicated read-only administrator account in the JumpCloud Admin Portal and obtain its API key. JumpCloud's OpenAPI specifications do not confirm one exact built-in read-only role name across editions, so verify in your Admin Portal that the administrator role grants only the read-only permissions below and is **not** a Command Runner role (Command Runner roles receive HTTP `403` from Directory Insights).
+
+| Scope | What it lets the connector read | Tests that require it |
+| --- | --- | --- |
+| `organizations.readonly` | Lists accessible organisations (`GET /api/organizations`) and reads organisation settings (`GET /api/organizations/{id}`), including `settings.requireAdminMFA`, `settings.features.directoryInsights.enabled`, and `settings.features.directoryInsightsPremium`. | `jumpcloud.admin-mfa`, `jumpcloud.directory-insights-enabled` |
+| `providers.readonly` | Provider (MSP) tenants only: lists provider administrators (`GET /api/v2/providers/{provider_id}/administrators`) with `suspended`, `roleName`/`roleNames`, and `enableMultiFactor`. | `jumpcloud.admin-mfa` (provider tenants) |
+| `users.readonly` | Pages through system users (`GET /api/systemusers`, `limit=100`, stopping on a short page) with `activated`, `suspended`, `mfa`, `totp_enabled`, `enable_user_portal_multifactor`, and `mfaEnrollment`. | `jumpcloud.users-mfa-configured`, `jumpcloud.leavers-suspended` |
+| `directoryinsights.readonly` | Probes Directory Insights (`POST /insights/directory/v1/events/count`) over the documented 90-day retention window and records only the returned event count. Administrator roles only; Command Runner roles receive HTTP `403`. | `jumpcloud.directory-insights-enabled` |
+
+Whenever a run receives HTTP `403 Forbidden` on an endpoint, the affected check records insufficient evidence with coverage reason `missing_permission` and names the exact missing scope above.
+
+### JumpCloud server settings
+
+Put only the JumpCloud administrator API key in a private file on the server readable by the app container's UID 10001 (mode `0600`). Open Compliance never accepts the API key in a browser or HTTP request body: when an operator connects, the server reads the key from `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE`, verifies it against JumpCloud, and seals it at rest in PostgreSQL with AES-256-GCM under a key derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (`open-compliance/jumpcloud-api-key/v1`, bound to the workspace and organisation ID as associated data). The API key never appears in responses, logs, Activity entries, checks, or receipts.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | The private workspace that owns the JumpCloud connection (`demo` is refused). |
+| `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` | Path to the server-side file containing the JumpCloud administrator API key, read at connect time and sealed at rest. |
+| `OPEN_COMPLIANCE_JUMPCLOUD_REGION` | Optional API region: `us` (default, Console `https://console.jumpcloud.com`, Directory Insights `https://api.jumpcloud.com`), `eu` (Console `https://console.eu.jumpcloud.com`, Directory Insights `https://api.eu.jumpcloud.com`), or `in` (Console `https://console.in.jumpcloud.com`, Directory Insights `https://api.in.jumpcloud.com`). |
+| `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required server encryption secret used to seal the JumpCloud API key at rest. |
+
+`open-compliance-api check-deployment`, `open-compliance-api check-deployment --live`, and **Setup check** (`GET /api/workspace/setup-check`) verify these settings, the server encryption secret, the configured workspace (`jumpcloud_workspace`), and that `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` is readable and holds a valid API key (`jumpcloud_connection`) without printing or logging its contents.
+
+### Connecting single-organisation vs multi-tenant (MSP) tenants
+
+A workspace operator connects via `POST /api/connectors/jumpcloud/connect`:
+
+- **Single-organisation administrator:** omit `orgId` and `providerId`. The server resolves the organisation from `GET /api/organizations` and connects without sending an `x-org-id` header.
+- **Multi-tenant (MSP) administrator:** JumpCloud returns multiple organisations from `GET /api/organizations` and requires the target organisation ID in the `x-org-id` header on org-scoped endpoints (`/api/organizations/{id}`, `/api/systemusers`, `/insights/directory/v1/events/count`). Pass `orgId` (so org-scoped requests send `x-org-id`) and pass `providerId` so `jumpcloud.admin-mfa` can list provider administrators via `GET /api/v2/providers/{provider_id}/administrators` (which omits `x-org-id` because JumpCloud's v2 API documents HTTP `403` when `x-org-id` is sent on unsupported routes). Omitting `orgId` on a multi-organisation key returns HTTP `409` (`jumpcloud_org_id_required`).
+
+### Single-organisation administrator MFA limitation (manual evidence required)
+
+JumpCloud's API exposes no documented endpoint for a single-organisation tenant to list administrators or each administrator's MFA enrolment state. Because of this gap:
+
+- When `settings.requireAdminMFA` is `false`, `jumpcloud.admin-mfa` fails.
+- When `settings.requireAdminMFA` is `true` on a **single-organisation tenant**, `jumpcloud.admin-mfa` **never passes on the flag alone as per-administrator proof**: it records **insufficient evidence**, explains that JumpCloud does not expose a single-organisation administrator listing, and asks an operator to upload a screenshot of the JumpCloud Admin Portal **Administrators** list as manual evidence.
+- On a **provider (MSP) tenant** with `providerId` configured and `providers.readonly` granted, `jumpcloud.admin-mfa` passes only when `settings.requireAdminMFA` is `true` and every active (non-suspended) provider administrator has `enableMultiFactor: true`. Any active administrator with `enableMultiFactor: false` fails the check.
+
+### Directory Insights HTTP 402 and 90-day retention
+
+- **HTTP `402 Payment Required`:** JumpCloud returns HTTP `402` from `POST /insights/directory/v1/events/count` when Directory Insights is not enabled for the organisation. Open Compliance records this as `out_of_licence` — distinct from HTTP `401` (revoked/reset API key) and HTTP `403` (missing `directoryinsights.readonly` scope) — and never marks `directoryinsights.readonly` as missing on a `402`. When `settings.features.directoryInsights.enabled` is `false` or absent, `jumpcloud.directory-insights-enabled` fails.
+- **90-day retention:** JumpCloud Directory Insights retains administrator and sign-in events for 90 days (JumpCloud Directory Insights API 1.0 specification). If your audit period exceeds 90 days, export Directory Insights events to long-term storage (for example, Amazon S3 via JumpCloud's AWS Serverless Application) and attach that export configuration as manual evidence.
+
+### Resetting or rotating the API key
+
+**Warning:** Resetting the API key in the JumpCloud Admin Portal immediately invalidates the old key and breaks the JumpCloud connection. JumpCloud responds with HTTP `401 Unauthorized`, which Open Compliance records as `Revoked` connection health (`reason: null`, never `missing_permission`), `latestRun.failure: "key_refused"` on collection runs, and HTTP `409 Conflict` (`jumpcloud_api_key_refused`) on `POST /api/connectors/jumpcloud/verify` and `POST /api/connectors/jumpcloud/connect`. To rotate or recover after a reset, write the new API key to `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` on the server and call `POST /api/connectors/jumpcloud/connect` again so the new key is verified and sealed. Re-running `connect` replaces the stored connection settings (`orgId`, `providerId`, `intervalHours`, and `enabled`), so re-supply `orgId`, `providerId`, and your schedule settings if your connection uses them.
+
+### Test settings, schedule, disconnect and offline replay
+
+- **User MFA exclusions (`jumpcloud.users-mfa-configured`):** set **Excluded service accounts** (`excluded_accounts`) on the test's page under **Tests** to exclude JumpCloud system user IDs of non-human service accounts. For every other active user (`activated: true` and `suspended: false`), when the `mfa` object is present, `mfa.exclusion: true` fails and `mfa.configured` decides (`true` passes, `false` fails, absent is insufficient evidence); `totp_enabled: false` never fails a user on its own because WebAuthn, Push, and JumpCloud Go users carry it. When the `mfa` object is absent, `totp_enabled: true` passes and anything else is insufficient evidence.
+- **Leavers suspended (`jumpcloud.leavers-suspended`):** reads the latest complete people roster recorded by an HR connector in the same workspace (such as Rippling) and matches leavers by work email (case-insensitively). Set **Leaver grace days** (`leaver_grace_days`, no default) on the test's page under **Tests**. Without a complete HR people roster, or when a leaver is still active after their end date while grace days is unset, the check records insufficient evidence stating why.
+- **Schedule and disconnect:** `POST /api/connectors/jumpcloud/connect` accepts optional `intervalHours` (1 to 168) and `enabled: true` to configure and start scheduled collection immediately; when omitted, scheduled collection starts off until enabled via `POST /api/connectors/jumpcloud/schedule`. Calling either `POST /api/connectors/jumpcloud/disconnect` or `POST /api/connectors/inventory/jumpcloud/disconnect` marks JumpCloud disconnected in the connector inventory, deletes the sealed API key and connection row, records `NotConfigured` connection health, and stops manual and scheduled collection immediately while keeping earlier runs, checks, and receipts readable. After disconnecting, `connect` and `schedule` with `enabled: true` return HTTP `409 Conflict` (`connector_disconnected`), while `verify`, `runs`, and `schedule` with `enabled: false` return HTTP `404 Not Found` (`not_found`) because disconnect deletes the stored connection and sealed API key; call `POST /api/connectors/inventory/jumpcloud/reconnect` and `connect` again to resume collection.
+- **Offline replay:** every run stores a receipt containing the observed inputs and settings snapshot (with zero API key material) and records four connector checks that can be exported (`POST /api/checks/{id}/connector-record`) and replayed offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.
+
 ## Supabase setup
 
 The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 11 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, and **Project Auth MFA enabled**.

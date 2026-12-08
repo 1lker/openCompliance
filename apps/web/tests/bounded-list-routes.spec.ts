@@ -35,6 +35,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/okta": "the scopes are the fixed read-only set the release asks for; the roster holds the operator's decisions for the org's administrators, and the latest run lists the administrators, which every run reads in full",
   "/api/connectors/rippling": "the scopes are the fixed read-only set the release asks for; the roster is the company's workers and the latest run lists its managed devices, both of which every run reads in full",
   "/api/connectors/rippling/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest roster, which every run reads in full",
+  "/api/connectors/jumpcloud": "the scopes are the fixed read-only set the release asks for, and the latest run holds the four shipped JumpCloud tests and receipt inputs, which every run reads in full",
   "/api/connectors/supabase": "the permissions are the fixed read-only set the release asks for and the latest run holds one summary per shipped Supabase test",
   "/api/connectors/vercel": "the permissions are the fixed read-only set the release asks for and the latest run holds one summary per shipped Vercel test",
   "/api/connectors/cloudflare": "the permissions are the fixed read-only set the release asks for and the latest run holds one summary per shipped Cloudflare test",

@@ -7869,239 +7869,6 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/cloudflare": {
-      "get": {
-        "tags": [
-          "cloudflare::routes"
-        ],
-        "operationId": "readCloudflareConnection",
-        "responses": {
-          "200": {
-            "description": "The workspace's Cloudflare connection, read-only permissions, schedule, and latest run",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CloudflareConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The connection could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/cloudflare/runs": {
-      "post": {
-        "tags": [
-          "cloudflare::routes"
-        ],
-        "operationId": "runCloudflareChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CloudflareOperatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its results replace the latest run when it finishes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CloudflareConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Cloudflare account is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A run is already in progress (cloudflare_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run could not be started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/cloudflare/schedule": {
-      "post": {
-        "tags": [
-          "cloudflare::routes"
-        ],
-        "operationId": "scheduleCloudflareChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CloudflareScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The schedule is saved; the connection with it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CloudflareConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Cloudflare account is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The schedule could not be saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
     "/api/connectors/entra": {
       "get": {
         "tags": [
@@ -10267,7 +10034,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10276,7 +10043,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -10339,7 +10106,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10401,7 +10168,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10493,7 +10260,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10595,7 +10362,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, supabase, vercel, cloudflare or netlify",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10667,25 +10434,25 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/netlify": {
+    "/api/connectors/jumpcloud": {
       "get": {
         "tags": [
-          "netlify::routes"
+          "jumpcloud_connector::routes"
         ],
-        "operationId": "readNetlifyConnection",
+        "operationId": "readJumpcloudConnection",
         "responses": {
           "200": {
-            "description": "The workspace's Netlify connection, read-only token warning, observed permissions, schedule, and latest run",
+            "description": "The workspace's JumpCloud connection, required scopes, latest run receipt and health",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NetlifyConnection"
+                  "$ref": "#/components/schemas/JumpcloudConnection"
                 }
               }
             }
           },
           "401": {
-            "description": "A session is required; or a current session is required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10695,7 +10462,17 @@
             }
           },
           "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
             "content": {
               "application/json": {
                 "schema": {
@@ -10718,35 +10495,35 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/netlify/runs": {
+    "/api/connectors/jumpcloud/connect": {
       "post": {
         "tags": [
-          "netlify::routes"
+          "jumpcloud_connector::routes"
         ],
-        "operationId": "runNetlifyChecks",
+        "operationId": "connectJumpcloud",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NetlifyOperatorRequest"
+                "$ref": "#/components/schemas/JumpcloudConnectRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it finishes",
+          "200": {
+            "description": "JumpCloud connected; the API key from the server file was verified and sealed at rest",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NetlifyConnection"
+                  "$ref": "#/components/schemas/JumpcloudConnection"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "Invalid organisation ID, provider ID or schedule",
             "content": {
               "application/json": {
                 "schema": {
@@ -10756,7 +10533,7 @@
             }
           },
           "401": {
-            "description": "A session is required; or a current session is required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10766,7 +10543,7 @@
             }
           },
           "403": {
-            "description": "Role, member, or request origin was refused; or the route does not admit the member's role",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10776,7 +10553,7 @@
             }
           },
           "404": {
-            "description": "No Netlify team is connected to this workspace",
+            "description": "No JumpCloud connector configured for this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -10786,7 +10563,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (netlify_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10796,7 +10573,17 @@
             }
           },
           "500": {
-            "description": "The run could not be started",
+            "description": "The API key could not be sealed or the connection could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "JumpCloud was unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -10809,45 +10596,25 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/netlify/schedule": {
+    "/api/connectors/jumpcloud/disconnect": {
       "post": {
         "tags": [
-          "netlify::routes"
+          "jumpcloud_connector::routes"
         ],
-        "operationId": "scheduleNetlifyChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NetlifyScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
+        "operationId": "disconnectJumpcloud",
         "responses": {
           "200": {
-            "description": "The schedule is saved; returns the updated connection",
+            "description": "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NetlifyConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/JumpcloudConnection"
                 }
               }
             }
           },
           "401": {
-            "description": "A session is required; or a current session is required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10857,7 +10624,7 @@
             }
           },
           "403": {
-            "description": "Role, member, or request origin was refused; or the route does not admit the member's role",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10867,7 +10634,7 @@
             }
           },
           "404": {
-            "description": "No Netlify team is connected to this workspace",
+            "description": "No JumpCloud connection in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -10877,7 +10644,169 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be enabled (connector_disconnected)",
+            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/runs": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "runJumpcloudTests",
+        "responses": {
+          "200": {
+            "description": "All four JumpCloud tests ran and recorded checks and an offline-replayable receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace, or it changed during the run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/schedule": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "scheduleJumpcloudTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JumpcloudScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The JumpCloud schedule was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -10888,6 +10817,87 @@
           },
           "500": {
             "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/verify": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "verifyJumpcloudConnection",
+        "responses": {
+          "200": {
+            "description": "JumpCloud accepted the sealed API key and returned the organisation record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be verified or saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "JumpCloud was unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -11880,472 +11890,6 @@
           },
           "502": {
             "description": "Slack was unavailable"
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/supabase": {
-      "get": {
-        "tags": [
-          "supabase::routes"
-        ],
-        "operationId": "readSupabaseConnection",
-        "responses": {
-          "200": {
-            "description": "The workspace's Supabase connection, its read-only permissions, schedule and latest run",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupabaseConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The connection could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/supabase/runs": {
-      "post": {
-        "tags": [
-          "supabase::routes"
-        ],
-        "operationId": "runSupabaseChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SupabaseOperatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupabaseConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Supabase organization is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A run is already in progress (supabase_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run could not be started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/supabase/schedule": {
-      "post": {
-        "tags": [
-          "supabase::routes"
-        ],
-        "operationId": "scheduleSupabaseChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SupabaseScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The schedule is saved; the connection with it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupabaseConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Supabase organization is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The schedule could not be saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/vercel": {
-      "get": {
-        "tags": [
-          "vercel::routes"
-        ],
-        "operationId": "readVercelConnection",
-        "responses": {
-          "200": {
-            "description": "The workspace's Vercel connection, permission status and latest run",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VercelConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The connection could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/vercel/runs": {
-      "post": {
-        "tags": [
-          "vercel::routes"
-        ],
-        "operationId": "runVercelChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VercelOperatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VercelConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Vercel team is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A run is already in progress (vercel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run could not be started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/vercel/schedule": {
-      "post": {
-        "tags": [
-          "vercel::routes"
-        ],
-        "operationId": "scheduleVercelChecks",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VercelScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The schedule is saved; the connection with it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VercelConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Vercel team is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The schedule could not be saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -48836,270 +48380,6 @@
           "late"
         ]
       },
-      "CloudflareCheckSummary": {
-        "type": "object",
-        "description": "Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by\n`GET /api/connectors/cloudflare`.",
-        "required": [
-          "ruleId",
-          "title",
-          "checkId",
-          "outcome",
-          "coverage",
-          "coverageReasons"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/CloudflareOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CloudflareConnection": {
-        "type": "object",
-        "required": [
-          "access",
-          "configured",
-          "target",
-          "health",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "permissions",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "configured": {
-            "type": "boolean",
-            "description": "Whether this workspace has a Cloudflare account connected in the deployment settings."
-          },
-          "disconnected": {
-            "type": "boolean",
-            "description": "True when the connector was disconnected on the Connectors screen: scheduled runs are\nstopped and Run now is refused until reconnected."
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CloudflareRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Null while the schedule is off or the connector is disconnected."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CloudflarePermission"
-            }
-          },
-          "running": {
-            "type": "boolean",
-            "description": "Whether a run is currently in progress."
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CloudflareSchedule",
-                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
-              }
-            ]
-          },
-          "target": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Configured Cloudflare Account ID; null when not configured."
-          }
-        }
-      },
-      "CloudflareOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CloudflareOutcome": {
-        "type": "string",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
-      "CloudflarePermission": {
-        "type": "object",
-        "required": [
-          "permission",
-          "purpose",
-          "granted"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest run's reads were allowed under this permission; null before the first\nrun, when the token was refused/unreadable, or when no endpoint using it was queried."
-          },
-          "permission": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        }
-      },
-      "CloudflareRun": {
-        "type": "object",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "complete",
-          "failure",
-          "checks"
-        ],
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CloudflareCheckSummary"
-            }
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CloudflareRunFailure",
-                "description": "Why the run read nothing; null when the token was accepted."
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/CloudflareRunTrigger"
-          }
-        }
-      },
-      "CloudflareRunFailure": {
-        "type": "string",
-        "description": "Why a run read nothing from Cloudflare.",
-        "enum": [
-          "token_unreadable",
-          "token_refused"
-        ]
-      },
-      "CloudflareRunTrigger": {
-        "type": "string",
-        "description": "Who started a run.",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "CloudflareSchedule": {
-        "type": "object",
-        "description": "The workspace's schedule as an operator saved it.",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Hours between scheduled runs."
-          }
-        }
-      },
-      "CloudflareScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "CollectionCadence": {
         "type": "object",
         "required": [
@@ -49944,10 +49224,7 @@
           "entra",
           "okta",
           "rippling",
-          "supabase",
-          "vercel",
-          "cloudflare",
-          "netlify"
+          "jumpcloud"
         ]
       },
       "ConnectorResourceCheck": {
@@ -57636,7 +56913,6 @@
           "clock_not_paused",
           "clock_paused",
           "closure_evidence_required",
-          "cloudflare_run_in_progress",
           "collection_paused",
           "collection_unavailable",
           "conflict",
@@ -57783,6 +57059,7 @@
           "invalid_github_population",
           "invalid_github_window_sample",
           "invalid_google_consent",
+          "invalid_jumpcloud_connection",
           "invalid_observation",
           "invalid_pack",
           "invalid_pause_date",
@@ -57807,6 +57084,15 @@
           "invalid_state_transition",
           "invalid_test_setting",
           "invalid_timestamp_order",
+          "jumpcloud_api_key_refused",
+          "jumpcloud_api_key_unreadable",
+          "jumpcloud_missing_scope",
+          "jumpcloud_org_id_required",
+          "jumpcloud_organization_not_found",
+          "jumpcloud_run_in_progress",
+          "jumpcloud_run_unavailable",
+          "jumpcloud_seal_unavailable",
+          "jumpcloud_unavailable",
           "last_operator",
           "lead_reviewer_required",
           "library_changed",
@@ -57821,7 +57107,6 @@
           "metrics_unavailable",
           "migration_failed",
           "missing_required_columns",
-          "netlify_run_in_progress",
           "no_access_window",
           "no_domain_listed",
           "no_library_update",
@@ -57946,7 +57231,6 @@
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
-          "supabase_run_in_progress",
           "text_required",
           "tier_required",
           "token_unavailable",
@@ -57968,7 +57252,6 @@
           "vendor_not_proposed",
           "vendor_review_questions_unavailable",
           "vendor_tiering_unavailable",
-          "vercel_run_in_progress",
           "vulnerability_already_open",
           "vulnerability_not_open"
         ]
@@ -65181,6 +64464,881 @@
           }
         }
       },
+      "JumpcloudAdministrator": {
+        "type": "object",
+        "description": "One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`.",
+        "required": [
+          "id",
+          "email",
+          "roleName",
+          "suspended",
+          "enableMultiFactor"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enableMultiFactor": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudAssessment": {
+        "type": "object",
+        "description": "Combined assessment of all four JumpCloud critical tests from one run's inputs.",
+        "required": [
+          "adminMfa",
+          "usersMfa",
+          "leavers",
+          "directoryInsights"
+        ],
+        "properties": {
+          "adminMfa": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "directoryInsights": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "leavers": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "usersMfa": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudConnectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is\nread from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether scheduled runs start enabled (requires `intervalHours`)."
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional schedule interval in hours (1 to 168)."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional organisation ID sent in the `x-org-id` header for multi-tenant (MSP)\nadministrators. Omit for single-organisation administrators."
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional provider ID for provider (MSP) tenants so `jumpcloud.admin-mfa` can list\nadministrators via `GET /api/v2/providers/{provider_id}/administrators`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudConnection": {
+        "type": "object",
+        "required": [
+          "configured",
+          "region",
+          "health",
+          "disconnected",
+          "scopes",
+          "connection",
+          "latestRun"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudConnectionDetails"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRun"
+              }
+            ]
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRegion"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudScope"
+            }
+          }
+        }
+      },
+      "JumpcloudConnectionDetails": {
+        "type": "object",
+        "required": [
+          "orgId",
+          "orgName",
+          "sendOrgHeader",
+          "providerId",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "connectedAt",
+          "connectedBy"
+        ],
+        "properties": {
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSchedule"
+              }
+            ]
+          },
+          "sendOrgHeader": {
+            "type": "boolean"
+          }
+        }
+      },
+      "JumpcloudDirectoryInsightsPremium": {
+        "type": "object",
+        "description": "Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`.",
+        "required": [
+          "enabled",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudDirectoryInsightsStatus": {
+        "type": "object",
+        "description": "Directory Insights enablement flag from `settings.features.directoryInsights`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudMfaEnrollment": {
+        "type": "object",
+        "description": "Per-factor enrolment status from `systemuserreturn.mfaEnrollment`.",
+        "required": [
+          "totpStatus",
+          "webAuthnStatus",
+          "pushStatus",
+          "smsStatus",
+          "overallStatus",
+          "jcGoStatus"
+        ],
+        "properties": {
+          "jcGoStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overallStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pushStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "smsStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totpStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "webAuthnStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudObservedInputs": {
+        "type": "object",
+        "description": "Everything one run observed and the settings snapshot it judged with: the receipt's inputs.\nContains zero API keys or secret material.",
+        "required": [
+          "orgId",
+          "orgName",
+          "providerId",
+          "startedAt",
+          "observedAt",
+          "missingScopes",
+          "organization",
+          "organizationError",
+          "administrators",
+          "administratorsError",
+          "users",
+          "usersError",
+          "insightsEventCount",
+          "insightsError",
+          "hrRoster",
+          "usersMfaSettings",
+          "leaversSettings"
+        ],
+        "properties": {
+          "administrators": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudAdministrator"
+            },
+            "description": "Provider administrators when `provider_id` is configured; null on single-organisation\ntenants or when the listing did not start."
+          },
+          "administratorsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "hrRoster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudPeopleRoster",
+                "description": "Latest HR roster available when the run started; null when no HR connector recorded one."
+              }
+            ]
+          },
+          "insightsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "insightsEventCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window.",
+            "minimum": 0
+          },
+          "leaversSettings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSetting"
+            },
+            "description": "Snapshot of `jumpcloud.leavers-suspended` operator settings at run start."
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read-only scopes refused with HTTP 403 during this run."
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "organization": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudOrganization"
+              }
+            ]
+          },
+          "organizationError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemUser"
+            }
+          },
+          "usersError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "usersMfaSettings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSetting"
+            },
+            "description": "Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudOrganization": {
+        "type": "object",
+        "description": "Organisation settings observed from `GET /api/organizations/{id}`.",
+        "required": [
+          "id",
+          "displayName",
+          "requireAdminMfa",
+          "directoryInsights",
+          "directoryInsightsPremium"
+        ],
+        "properties": {
+          "directoryInsights": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudDirectoryInsightsStatus"
+              }
+            ]
+          },
+          "directoryInsightsPremium": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudDirectoryInsightsPremium"
+              }
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "requireAdminMfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudOutcome": {
+        "type": "string",
+        "description": "Outcome of one JumpCloud check as stored in receipts and run summaries.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
+      },
+      "JumpcloudPeopleRoster": {
+        "type": "object",
+        "description": "Snapshot of the latest HR roster read at collection time, stored in the receipt for offline\nreplay.",
+        "required": [
+          "provider",
+          "roster"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "roster": {
+            "$ref": "#/components/schemas/HrRoster"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudReceipt": {
+        "type": "object",
+        "description": "The stored record of one JumpCloud run: its inputs and the four rule assessments.",
+        "required": [
+          "receiptVersion",
+          "inputs",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JumpcloudAssessment"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/JumpcloudObservedInputs"
+          },
+          "receiptVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudRegion": {
+        "type": "string",
+        "description": "JumpCloud API region from JumpCloud's OpenAPI specifications:\n- v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)\n- v2 (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `servers`)\n- Directory Insights 1.0 (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,\n  `servers`: `us` -> `https://api.jumpcloud.com/insights/directory/v1`,\n  `eu` -> `https://api.eu.jumpcloud.com/insights/directory/v1`,\n  `in` -> `https://api.in.jumpcloud.com/insights/directory/v1`)",
+        "enum": [
+          "us",
+          "eu",
+          "in"
+        ]
+      },
+      "JumpcloudRuleSummary": {
+        "type": "object",
+        "description": "Summary of one rule inside a JumpCloud run receipt.",
+        "required": [
+          "ruleId",
+          "ruleVersion",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "description"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JumpcloudOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "checks",
+          "receipt"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudTestResult"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/JumpcloudReceipt"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/JumpcloudRunTrigger"
+          }
+        }
+      },
+      "JumpcloudRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing from JumpCloud.",
+        "enum": [
+          "key_unreadable",
+          "key_refused",
+          "unavailable"
+        ]
+      },
+      "JumpcloudRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "JumpcloudSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "JumpcloudScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nscope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key\nwas refused (HTTP 401), or when Directory Insights returned HTTP 402."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "JumpcloudSourceError": {
+        "type": "string",
+        "description": "Why a JumpCloud API read did not finish.",
+        "enum": [
+          "authentication",
+          "scope_denied",
+          "payment_required",
+          "not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
+      },
+      "JumpcloudSystemUser": {
+        "type": "object",
+        "description": "One system user returned by `GET /api/systemusers` (no secret or credential fields).",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "state",
+          "activated",
+          "suspended",
+          "mfa",
+          "totpEnabled",
+          "enableUserPortalMultifactor",
+          "mfaEnrollment"
+        ],
+        "properties": {
+          "activated": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enableUserPortalMultifactor": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mfa": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudUserMfa"
+              }
+            ]
+          },
+          "mfaEnrollment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudMfaEnrollment"
+              }
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "totpEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudTestResult": {
+        "type": "object",
+        "description": "One test's result recorded inside a JumpCloud run.",
+        "required": [
+          "ruleId",
+          "checkId",
+          "outcome",
+          "description"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JumpcloudOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      },
+      "JumpcloudUserMfa": {
+        "type": "object",
+        "description": "User MFA settings from `systemuserreturn.mfa`.",
+        "required": [
+          "configured",
+          "exclusion",
+          "exclusionUntil",
+          "exclusionDays"
+        ],
+        "properties": {
+          "configured": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "exclusion": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "exclusionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "exclusionUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "LibraryEntry": {
         "type": "object",
         "required": [
@@ -67579,276 +67737,6 @@
             "$ref": "#/components/schemas/AttentionGroups"
           }
         }
-      },
-      "NetlifyCheckSummary": {
-        "type": "object",
-        "description": "Summary of one check recorded by a Netlify run, stored in `netlify_runs.checks`.",
-        "required": [
-          "ruleId",
-          "title",
-          "checkId",
-          "outcome",
-          "coverage",
-          "coverageReasons"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/NetlifyOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "NetlifyConnection": {
-        "type": "object",
-        "required": [
-          "access",
-          "configured",
-          "target",
-          "health",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "readOnlyWarning",
-          "permissions",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "configured": {
-            "type": "boolean",
-            "description": "Whether this workspace has a Netlify team configured in deployment settings."
-          },
-          "disconnected": {
-            "type": "boolean",
-            "description": "True when the connector is disconnected in the Connectors inventory."
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NetlifyRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Null while the schedule is disabled or the connector is disconnected."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NetlifyPermission"
-            }
-          },
-          "readOnlyWarning": {
-            "type": "string",
-            "description": "Explicit warning explaining Netlify's lack of read-only tokens and rotation expectations."
-          },
-          "running": {
-            "type": "boolean",
-            "description": "Whether a run currently holds the workspace lease."
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NetlifySchedule",
-                "description": "Null until an operator saves a schedule."
-              }
-            ]
-          },
-          "target": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The configured Netlify team `account_slug`, or null when unconfigured."
-          }
-        }
-      },
-      "NetlifyOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "NetlifyOutcome": {
-        "type": "string",
-        "description": "Outcome of one evaluated Netlify rule, matching the connector contract outcomes.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
-      "NetlifyPermission": {
-        "type": "object",
-        "required": [
-          "permission",
-          "purpose",
-          "granted"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest run's reads succeeded under this permission; null before the first run,\nwhen the token was refused or unreadable, or when the endpoint was skipped (for example\nout of licence or no sites requiring it)."
-          },
-          "permission": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        }
-      },
-      "NetlifyRun": {
-        "type": "object",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "complete",
-          "failure",
-          "checks"
-        ],
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NetlifyCheckSummary"
-            }
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NetlifyRunFailure",
-                "description": "Why the run read nothing; null when the token was accepted."
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/NetlifyRunTrigger"
-          }
-        }
-      },
-      "NetlifyRunFailure": {
-        "type": "string",
-        "description": "Why a run read nothing from Netlify.",
-        "enum": [
-          "token_unreadable",
-          "token_refused"
-        ]
-      },
-      "NetlifyRunTrigger": {
-        "type": "string",
-        "description": "Who started a run.",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "NetlifySchedule": {
-        "type": "object",
-        "description": "The workspace's schedule as saved by an operator.",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Hours between scheduled runs."
-          }
-        }
-      },
-      "NetlifyScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
       },
       "NextStep": {
         "type": "string",
@@ -71772,14 +71660,8 @@
           "okta_workspace",
           "rippling_connection",
           "rippling_workspace",
-          "supabase_connection",
-          "supabase_workspace",
-          "vercel_connection",
-          "vercel_workspace",
-          "cloudflare_connection",
-          "cloudflare_workspace",
-          "netlify_connection",
-          "netlify_workspace",
+          "jumpcloud_connection",
+          "jumpcloud_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -81409,271 +81291,6 @@
         ],
         "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
       },
-      "SupabaseCheckSummary": {
-        "type": "object",
-        "description": "Summary of one recorded check in a Supabase run.",
-        "required": [
-          "ruleId",
-          "title",
-          "checkId",
-          "outcome",
-          "coverage",
-          "coverageReasons"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/SupabaseOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SupabaseConnection": {
-        "type": "object",
-        "required": [
-          "access",
-          "configured",
-          "target",
-          "health",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "permissions",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "configured": {
-            "type": "boolean",
-            "description": "Whether this workspace has a Supabase organization connected in the deployment settings."
-          },
-          "disconnected": {
-            "type": "boolean",
-            "description": "True when the connector was disconnected on the Connectors screen: scheduled runs are\nstopped and Run now is refused until it is reconnected."
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SupabaseRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Null while the schedule is off or the connector is disconnected."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SupabasePermission"
-            }
-          },
-          "running": {
-            "type": "boolean",
-            "description": "Whether a run is in progress; its result replaces the latest run when it ends."
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SupabaseSchedule",
-                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
-              }
-            ]
-          },
-          "target": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The configured Supabase organization slug; null when not configured for this workspace."
-          }
-        }
-      },
-      "SupabaseOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SupabaseOutcome": {
-        "type": "string",
-        "description": "Serializable check outcome matching the connector contract.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
-      "SupabasePermission": {
-        "type": "object",
-        "required": [
-          "permission",
-          "purpose",
-          "granted"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest run's calls under this permission were allowed; null before the first\nrun, when the token was refused or unreadable, or when the permission was not exercised."
-          },
-          "permission": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        }
-      },
-      "SupabaseRun": {
-        "type": "object",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "complete",
-          "failure",
-          "checks"
-        ],
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SupabaseCheckSummary"
-            }
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SupabaseRunFailure",
-                "description": "Why the run read nothing; null when the token was accepted."
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/SupabaseRunTrigger"
-          }
-        }
-      },
-      "SupabaseRunFailure": {
-        "type": "string",
-        "description": "Why a run read nothing.",
-        "enum": [
-          "token_unreadable",
-          "token_refused"
-        ]
-      },
-      "SupabaseRunTrigger": {
-        "type": "string",
-        "description": "Who started a run.",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "SupabaseSchedule": {
-        "type": "object",
-        "description": "The workspace's schedule as an operator saved it.",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Hours between scheduled runs."
-          }
-        }
-      },
-      "SupabaseScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "SwitchRole": {
         "type": "object",
         "required": [
@@ -82486,6 +82103,107 @@
             "description": "False when the result names a version this release does not describe."
           }
         }
+      },
+      "TestSetting": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No value: the operator has not decided and no published source states one.",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "unset"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The operator confirmed the list is empty. A set value.",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "none"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The operator's value.",
+                "required": [
+                  "value",
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "operator"
+                    ]
+                  },
+                  "value": {
+                    "$ref": "#/components/schemas/TestParameterValue"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "A default a published source states for this exact parameter.",
+                "required": [
+                  "value",
+                  "source",
+                  "version",
+                  "state"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "default"
+                    ]
+                  },
+                  "value": {
+                    "$ref": "#/components/schemas/TestParameterValue"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "description": "Where a parameter's value comes from, as a result records it and the test's page shows it."
+          },
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "label"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "One value a result was judged with."
       },
       "TestSettingChange": {
         "oneOf": [
@@ -85183,271 +84901,6 @@
             "type": "string"
           }
         }
-      },
-      "VercelCheckSummary": {
-        "type": "object",
-        "description": "One check summary stored in `vercel_runs.checks` and returned on the connection view.",
-        "required": [
-          "ruleId",
-          "title",
-          "checkId",
-          "outcome",
-          "coverage",
-          "coverageReasons"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/VercelOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "VercelConnection": {
-        "type": "object",
-        "required": [
-          "access",
-          "configured",
-          "target",
-          "health",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "permissions",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "configured": {
-            "type": "boolean",
-            "description": "Whether this workspace has a Vercel team configured in the deployment settings."
-          },
-          "disconnected": {
-            "type": "boolean",
-            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/VercelRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Null while the schedule is off or the connector is disconnected."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VercelPermission"
-            }
-          },
-          "running": {
-            "type": "boolean",
-            "description": "Whether a run currently holds the lease."
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/VercelSchedule",
-                "description": "Null until an operator saves a schedule."
-              }
-            ]
-          },
-          "target": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The configured Vercel team ID; null when not configured for this workspace."
-          }
-        }
-      },
-      "VercelOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "VercelOutcome": {
-        "type": "string",
-        "description": "Outcome of one Vercel rule.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
-      "VercelPermission": {
-        "type": "object",
-        "required": [
-          "permission",
-          "purpose",
-          "granted"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest run was allowed under this permission; null before the first run, when\nthe token was refused/unreadable, or when the endpoint does not apply to the team's plan."
-          },
-          "permission": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        }
-      },
-      "VercelRun": {
-        "type": "object",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "complete",
-          "failure",
-          "checks"
-        ],
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VercelCheckSummary"
-            }
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/VercelRunFailure",
-                "description": "Why the run read nothing; null when the token was accepted."
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/VercelRunTrigger"
-          }
-        }
-      },
-      "VercelRunFailure": {
-        "type": "string",
-        "description": "Why a run read nothing.",
-        "enum": [
-          "token_unreadable",
-          "token_refused"
-        ]
-      },
-      "VercelRunTrigger": {
-        "type": "string",
-        "description": "Who started a run.",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "VercelSchedule": {
-        "type": "object",
-        "description": "The workspace's schedule as an operator saved it.",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Hours between scheduled runs."
-          }
-        }
-      },
-      "VercelScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
       },
       "VerifiedProof": {
         "type": "object",

@@ -253,6 +253,72 @@ export const connections = {
       roster: { asOf: "2026-12-05T09:00:00Z", complete: true, people: [] },
     },
   },
+  jumpcloud: {
+    path: "**/api/connectors/jumpcloud",
+    notSetUp: {
+      configured: false, region: null, health: "not_configured", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: null },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: null },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: null },
+      ],
+      connection: null, latestRun: null,
+    },
+    notConnected: {
+      configured: true, region: "us", health: "not_configured", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: null },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: null },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: null },
+      ],
+      connection: null, latestRun: null,
+    },
+    connected: {
+      configured: true, region: "us", health: "verified", disconnected: false,
+      scopes: [
+        { scope: "organizations.readonly", purpose: "Reads organisation settings.", granted: true },
+        { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: true },
+        { scope: "users.readonly", purpose: "Lists system users.", granted: true },
+        { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: true },
+      ],
+      connection: {
+        orgId: "64d1f2a01234567890abcdef", orgName: "Northwind Corp", sendOrgHeader: false, providerId: "prov-northwind",
+        schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+        connectedAt: "2026-12-04T09:00:00Z",
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        checks: [
+          { ruleId: "jumpcloud.admin-mfa", checkId: "jc-admin-mfa-1", outcome: "passed", description: "All administrators have MFA enabled." },
+          { ruleId: "jumpcloud.users-mfa-configured", checkId: "jc-users-mfa-1", outcome: "passed", description: "All active users have MFA configured." },
+          { ruleId: "jumpcloud.leavers-suspended", checkId: "jc-leavers-1", outcome: "passed", description: "All leavers are suspended." },
+          { ruleId: "jumpcloud.directory-insights-enabled", checkId: "jc-insights-1", outcome: "passed", description: "Directory Insights is enabled." },
+        ],
+        receipt: {
+          receiptVersion: "jumpcloud-receipt@1",
+          inputs: {
+            orgId: "64d1f2a01234567890abcdef", orgName: "Northwind Corp", providerId: "prov-northwind",
+            startedAt: "2026-12-05T08:59:30Z", observedAt: "2026-12-05T09:00:00Z",
+            missingScopes: [], organization: null, organizationError: null,
+            administrators: [{ id: "adm-1", email: "priya.shah@northwind.example", roleName: "Administrator", suspended: false, enableMultiFactor: true }],
+            administratorsError: null, users: [], usersError: null,
+            insightsEventCount: 12, insightsError: null, hrRoster: null,
+            usersMfaSettings: [], leaversSettings: [],
+          },
+          assessment: {
+            adminMfa: { ruleId: "jumpcloud.admin-mfa", ruleVersion: "jumpcloud.admin-mfa@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All administrators have MFA enabled." },
+            usersMfa: { ruleId: "jumpcloud.users-mfa-configured", ruleVersion: "jumpcloud.users-mfa-configured@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All active users have MFA configured." },
+            leavers: { ruleId: "jumpcloud.leavers-suspended", ruleVersion: "jumpcloud.leavers-suspended@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "All leavers are suspended." },
+            directoryInsights: { ruleId: "jumpcloud.directory-insights-enabled", ruleVersion: "jumpcloud.directory-insights-enabled@1", outcome: "passed", coverage: "complete", coverageReasons: [], description: "Directory Insights is enabled." },
+          },
+        },
+      },
+    },
+  },
   supabase: {
     path: "**/api/connectors/supabase",
     notSetUp: {
@@ -573,6 +639,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.notSetUp }));
   await page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.notSetUp }));
   await page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.notSetUp }));
+  await page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notSetUp }));
   await page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.notSetUp }));
   await page.route(connections.vercel.path, (route) => route.fulfill({ json: connections.vercel.notSetUp }));
   await page.route(connections.cloudflare.path, (route) => route.fulfill({ json: connections.cloudflare.notSetUp }));

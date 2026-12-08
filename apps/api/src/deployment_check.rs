@@ -109,6 +109,19 @@ impl OptionalConfiguration {
         }
     }
 
+    async fn jumpcloud(
+        result: io::Result<Option<Arc<crate::jumpcloud_connector::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::jumpcloud::api_key_readable(Path::new(&config.api_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     async fn token_connector<T>(
         result: io::Result<Option<Arc<T>>>,
         token_file: impl FnOnce(&T) -> String,
@@ -167,6 +180,7 @@ pub(crate) struct Report {
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
+    jumpcloud: OptionalConfiguration,
     supabase: OptionalConfiguration,
     vercel: OptionalConfiguration,
     cloudflare: OptionalConfiguration,
@@ -191,6 +205,7 @@ impl Report {
             && self.entra.valid()
             && self.okta.valid()
             && self.rippling.valid()
+            && self.jumpcloud.valid()
             && self.supabase.valid()
             && self.vercel.valid()
             && self.cloudflare.valid()
@@ -317,9 +332,10 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling, supabase, vercel, cloudflare, netlify) =
+    let (entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify) =
         match runtime_access_configuration() {
             Ok(runtime) if runtime.seed_example => (
+                OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
@@ -341,6 +357,10 @@ pub(crate) async fn inspect() -> Report {
                             oidc,
                         )),
                         OptionalConfiguration::rippling(crate::rippling::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
                             &runtime.policy,
                             oidc,
                         )),
@@ -374,9 +394,11 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
                 ),
             },
             Err(_) => (
+                OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
@@ -412,6 +434,7 @@ pub(crate) async fn inspect() -> Report {
         entra,
         okta,
         rippling,
+        jumpcloud,
         supabase,
         vercel,
         cloudflare,
@@ -545,6 +568,7 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            jumpcloud: OptionalConfiguration::Disabled,
             supabase: OptionalConfiguration::Disabled,
             vercel: OptionalConfiguration::Disabled,
             cloudflare: OptionalConfiguration::Disabled,
@@ -579,6 +603,7 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            jumpcloud: OptionalConfiguration::Disabled,
             supabase: OptionalConfiguration::Configured,
             vercel: OptionalConfiguration::Configured,
             cloudflare: OptionalConfiguration::Configured,

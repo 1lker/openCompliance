@@ -169,6 +169,16 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   {
+    name: "JumpCloud, not connected", path: viewPaths.jumpcloud, title: "JumpCloud",
+    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notConnected })),
+  },
+  {
+    name: "JumpCloud, connected", path: viewPaths.jumpcloud, title: "JumpCloud",
+    actions: ["Run again", "JumpCloud connection actions"], described: true, capped: true,
+    mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.connected })),
+  },
+  {
     name: "Supabase, connected", path: viewPaths.supabase, title: "Supabase",
     actions: ["Run again", "Supabase connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.supabase.path, (route) => route.fulfill({ json: connections.supabase.connected })),

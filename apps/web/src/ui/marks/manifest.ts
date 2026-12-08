@@ -38,9 +38,15 @@ export type ConnectorMark = Provenance & {
   researchDecision: "use-official-mark" | "use-monochrome-mark" | "name-only";
 };
 
-export type MarkKind = "framework" | "connector";
+/**
+ * A catalog vendor shows its owner's logo (`file`, listed in `markAssets`) where one ships. A catalog vendor
+ * without an entry here, and every custom vendor, shows its name alone with no placeholder.
+ */
+export type VendorMark = Provenance & { decision: "file" };
 
-/** The framework or connector a heading, a title or a panel is about, by the id its manifest decision is under. */
+export type MarkKind = "framework" | "connector" | "vendor";
+
+/** The framework, connector or catalog vendor a heading, a title or a panel is about, by the id its manifest decision is under. */
 export type MarkRef = { kind: MarkKind; id: string };
 
 /**
@@ -358,10 +364,21 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchId: "rippling",
     researchDecision: "use-official-mark",
     owner: "People Center, Inc. (Rippling)",
-    sourceUrl: "https://www.rippling.com/en-GB/company/press",
+    sourceUrl: "https://www.rippling.com/en-GB/company/newsroom",
     guidelinesUrl: "not_found",
     rule: "Rippling's own three-stroke symbol, cut from its press logo file: black on light, white on dark.",
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-08",
+  },
+  jumpcloud: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jumpcloud",
+    researchDecision: "use-official-mark",
+    owner: "JumpCloud, Inc.",
+    sourceUrl: "https://jumpcloud.com/press",
+    guidelinesUrl: "https://jumpcloud.com/legal/trademarks",
+    rule: "JumpCloud's own cloud-and-people symbol from jumpcloud.com's official light and dark icon manifests: Ocean Blue on light, Sea Green on dark.",
+    checkedOn: "2026-12-07",
   },
   supabase: {
     decision: "file",
@@ -409,6 +426,37 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   },
 };
 
+/**
+ * Starter-catalog vendors that ship an owner's square symbol outside the connector set. Connector-backed catalog
+ * vendors reuse their entry in `connectorMarks`.
+ */
+export const vendorMarks: Record<string, VendorMark> = {
+  posthog: {
+    decision: "file",
+    owner: "PostHog, Inc.",
+    sourceUrl: "https://brand.posthog.com/logo",
+    guidelinesUrl: "https://brand.posthog.com/logo#using-the-logo",
+    rule: "PostHog's square logomark from brand.posthog.com: full-colour on light, solid white on dark.",
+    checkedOn: "2026-12-08",
+  },
+  sentry: {
+    decision: "file",
+    owner: "Functional Software, Inc. (Sentry)",
+    sourceUrl: "https://sentry.io/branding/",
+    guidelinesUrl: "https://live.standards.site/sentry",
+    rule: "Sentry's glyph from sentry.io/branding/ with transparent background: dark (#181225) on light, white (#ffffff) on dark.",
+    checkedOn: "2026-12-08",
+  },
+  resend: {
+    decision: "file",
+    owner: "Plus Five Five, Inc. (Resend)",
+    sourceUrl: "https://resend.com/brand",
+    guidelinesUrl: "https://resend.com/brand",
+    rule: "Resend's square icon from resend.com/brand: black on light, white on dark.",
+    checkedOn: "2026-12-08",
+  },
+};
+
 /** One `markAssets` entry: the file as its owner published it, with the owner's pages and the day they were read taken from the decision it belongs to. */
 function assetOf(
   kind: MarkKind,
@@ -439,6 +487,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "okta", connectorMarks.okta, "okta-dark.svg", "dark", 33.01, 33.01, "https://www.okta.com/newsroom/"),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 150.72, 114),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 150.72, 114),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-light.png", "light", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-light.png"),
+  assetOf("connector", "jumpcloud", connectorMarks.jumpcloud, "jumpcloud-dark.png", "dark", 192, 192, "https://jumpcloud.com/wp-content/themes/jumpcloud/assets/images/favicons/android-icon-192x192-dark.png"),
   assetOf("connector", "supabase", connectorMarks.supabase, "supabase.svg", "any", 109, 113),
   assetOf("connector", "vercel", connectorMarks.vercel, "vercel-light.svg", "light", 115, 100, "https://vercel.com/geist/brands/assets/vercel-symbol-black.svg"),
   assetOf("connector", "vercel", connectorMarks.vercel, "vercel-dark.svg", "dark", 115, 100, "https://vercel.com/geist/brands/assets/vercel-symbol-white.svg"),
@@ -476,4 +526,10 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 69.28, 55.01, "https://designsystem.ny.gov/components/unavheader/"),
   assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 69.28, 55.01, "https://designsystem.ny.gov/components/unavfooter/"),
   assetOf("framework", "ftc-safeguards", frameworkMarks["ftc-safeguards"]!, "ftc.svg", "any", 104, 104),
+  assetOf("vendor", "posthog", vendorMarks.posthog!, "posthog-light.svg", "light", 65, 65, "https://brand.posthog.com/logo/posthog-logomark-square.svg"),
+  assetOf("vendor", "posthog", vendorMarks.posthog!, "posthog-dark.svg", "dark", 65, 65, "https://brand.posthog.com/logo/posthog-logomark-square-white.svg"),
+  assetOf("vendor", "sentry", vendorMarks.sentry!, "sentry-light.svg", "light", 30.682, 27),
+  assetOf("vendor", "sentry", vendorMarks.sentry!, "sentry-dark.svg", "dark", 30.682, 27),
+  assetOf("vendor", "resend", vendorMarks.resend!, "resend-light.svg", "light", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-black.svg"),
+  assetOf("vendor", "resend", vendorMarks.resend!, "resend-dark.svg", "dark", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-white.svg"),
 ];

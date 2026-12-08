@@ -309,6 +309,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
   const supabaseRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.supabase,
@@ -493,6 +499,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      jumpcloudRoute,
       supabaseRoute,
       vercelRoute,
       cloudflareRoute,

@@ -165,6 +165,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "rippling_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "jumpcloud_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -299,6 +303,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         supabase: ConnectorSetup::Disabled,
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
@@ -365,6 +370,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let directory = tempfile::tempdir().unwrap();
     let entra_secret = "setup-check-entra-secret-sentinel";
     let rippling_token = "setup-check-rippling-token-sentinel";
+    let jumpcloud_api_key = "setup-check-jumpcloud-api-key-sentinel";
     let okta_key = Command::new("openssl")
         .args([
             "genpkey",
@@ -380,9 +386,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
+    let jumpcloud_file = directory.path().join("jumpcloud-api-key");
     std::fs::write(&entra_file, entra_secret).unwrap();
     std::fs::write(&okta_file, &okta_key_pem).unwrap();
     std::fs::write(&rippling_file, rippling_token).unwrap();
+    std::fs::write(&jumpcloud_file, jumpcloud_api_key).unwrap();
     let supabase_token = "sbp_setup_check_supabase_secret";
     let supabase_file = directory.path().join("supabase-token");
     std::fs::write(&supabase_file, supabase_token).unwrap();
@@ -430,6 +438,13 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             (
                 "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
                 rippling_file.to_str().unwrap(),
+            ),
+        ];
+        let jumpcloud_entries = [
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                jumpcloud_file.to_str().unwrap(),
             ),
         ];
         let supabase_entries = [
@@ -491,6 +506,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), || {
+                Ok(Some(
+                    open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
+                ))
+            }),
             supabase: live::supabase::load_with(&policy, true, find(&supabase_entries)),
             vercel: live::vercel::load_with(&policy, true, find(&vercel_entries)),
             cloudflare: live::cloudflare::load_with(&policy, true, find(&cloudflare_entries)),
@@ -512,6 +532,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         supabase: ConnectorSetup::Disabled,
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
@@ -538,6 +559,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::EntraConnection,
         ProbeId::OktaConnection,
         ProbeId::RipplingConnection,
+        ProbeId::JumpcloudConnection,
         ProbeId::SupabaseConnection,
         ProbeId::VercelConnection,
         ProbeId::CloudflareConnection,
@@ -554,6 +576,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::EntraWorkspace
             | ProbeId::OktaWorkspace
             | ProbeId::RipplingWorkspace
+            | ProbeId::JumpcloudWorkspace
             | ProbeId::SupabaseWorkspace
             | ProbeId::VercelWorkspace
             | ProbeId::CloudflareWorkspace
@@ -589,6 +612,14 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&own_json, "rippling_workspace"),
         ("ok", "workspace_exists")
     );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_workspace"),
+        ("ok", "workspace_exists")
+    );
     for (conn_id, ws_id) in [
         ("supabase_connection", "supabase_workspace"),
         ("vercel_connection", "vercel_workspace"),
@@ -601,6 +632,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let serialized = own_json.to_string();
     assert!(!serialized.contains(entra_secret));
     assert!(!serialized.contains(rippling_token));
+    assert!(!serialized.contains(jumpcloud_api_key));
     assert!(!serialized.contains(supabase_token));
     assert!(!serialized.contains(vercel_token));
     assert!(!serialized.contains(cloudflare_token));

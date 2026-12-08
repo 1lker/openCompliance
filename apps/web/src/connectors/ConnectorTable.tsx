@@ -77,6 +77,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   okta: ({ resources }) => count(resources.length, "org", "orgs"),
   // Rippling's settings name no company, so the inventory lists none for it.
   rippling: () => providerDisplay.rippling.resources,
+  // JumpCloud's server settings name no organisation; the connected org lives on the JumpCloud screen.
+  jumpcloud: () => providerDisplay.jumpcloud.resources,
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),

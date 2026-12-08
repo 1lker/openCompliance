@@ -24,6 +24,7 @@ use crate::{
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
+    jumpcloud_connector,
     netlify::rules as netlify,
     okta_connector, rippling,
     slack_connector::rules as slack,
@@ -373,6 +374,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    jumpcloud_connector::rules::CATALOG[0],
+    jumpcloud_connector::rules::CATALOG[1],
+    jumpcloud_connector::rules::CATALOG[2],
+    jumpcloud_connector::rules::CATALOG[3],
     supabase::CATALOG[0],
     supabase::CATALOG[1],
     supabase::CATALOG[2],
@@ -444,6 +449,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain([slack::LEAVERS_DEACTIVATED])
+    .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -465,6 +471,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(jumpcloud_connector::rules::PARAMETERS)
         .chain(supabase::PARAMETERS)
         .chain(vercel::PARAMETERS)
         .chain(cloudflare::PARAMETERS)
@@ -488,6 +495,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(jumpcloud_connector::rules::JUDGES)
         .chain(supabase::JUDGES)
         .chain(vercel::JUDGES)
         .chain(cloudflare::JUDGES)

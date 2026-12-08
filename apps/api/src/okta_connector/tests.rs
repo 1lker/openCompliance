@@ -193,6 +193,7 @@ async fn catalog_cadence(
             None,
             okta.clone().map(Extension),
             None,
+            None,
             crate::test_catalog_routes::PlatformConfigs::default(),
             headers.clone(),
         ),

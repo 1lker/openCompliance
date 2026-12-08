@@ -36,6 +36,8 @@ const probeLabels: Record<ProbeId, string> = {
   okta_workspace: "Okta connector workspace",
   rippling_connection: "Rippling connection",
   rippling_workspace: "Rippling connector workspace",
+  jumpcloud_connection: "JumpCloud connection",
+  jumpcloud_workspace: "JumpCloud connector workspace",
   supabase_connection: "Supabase connection",
   supabase_workspace: "Supabase connector workspace",
   vercel_connection: "Vercel connection",
@@ -52,7 +54,7 @@ const probeLabels: Record<ProbeId, string> = {
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
   "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
-  "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
+  "jumpcloud_connection", "jumpcloud_workspace", "supabase_connection", "supabase_workspace", "vercel_connection", "vercel_workspace",
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace", "prowler_workspace",
 ];
 
@@ -72,6 +74,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   okta_workspace: "okta",
   rippling_connection: "rippling",
   rippling_workspace: "rippling",
+  jumpcloud_connection: "jumpcloud",
+  jumpcloud_workspace: "jumpcloud",
   supabase_connection: "supabase",
   supabase_workspace: "supabase",
   vercel_connection: "vercel",

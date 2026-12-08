@@ -20,7 +20,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    errors, github_inventory as github, google_cloud, netlify, okta_connector,
+    errors, github_inventory as github, google_cloud, jumpcloud_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -44,6 +44,7 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
 pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
 pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Config>>>;
@@ -143,6 +144,7 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    jumpcloud: &JumpcloudConfig,
     platforms: &PlatformConfigs,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
@@ -393,6 +395,37 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let jumpcloud_connected =
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
+            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+                .await
+                .map_err(errors::database_unavailable)?
+                == CollectionState::Connected
+                && jumpcloud_connector::store::connected_org(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .is_some()
+        } else {
+            false
+        };
+    let jumpcloud = if jumpcloud_connected {
+        match health::current(tx, workspace, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
+        jumpcloud_connector::store::scheduled_interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     let (supabase, supabase_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -437,6 +470,7 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Jumpcloud, jumpcloud),
             (Provider::Supabase, supabase),
             (Provider::Vercel, vercel),
             (Provider::Cloudflare, cloudflare),
@@ -451,6 +485,7 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        jumpcloud_interval_hours,
         supabase_interval_hours,
         vercel_interval_hours,
         cloudflare_interval_hours,
@@ -480,6 +515,7 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, AppError> {
@@ -493,6 +529,7 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &platforms,
         &mut tx,
         &member.workspace_id,
@@ -533,6 +570,7 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     platforms: PlatformConfigs,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
@@ -551,6 +589,7 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &platforms,
         &mut tx,
         &member.workspace_id,

@@ -882,6 +882,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         supabase: ConnectorSetup::Disabled,
         vercel: ConnectorSetup::Disabled,
         cloudflare: ConnectorSetup::Disabled,
@@ -937,6 +938,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::EntraConnection,
             ProbeId::OktaConnection,
             ProbeId::RipplingConnection,
+            ProbeId::JumpcloudConnection,
             ProbeId::SupabaseConnection,
             ProbeId::VercelConnection,
             ProbeId::CloudflareConnection,
@@ -1499,6 +1501,251 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
     assert_probe(
         &okta::probes(&configured, Scope::Workspace("other")).await[0],
         ProbeId::OktaConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    use open_compliance_core::server_secret::EncryptionSecret;
+
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_path = directory.path().join("jumpcloud-api-key");
+    let key_file = key_path.to_str().unwrap();
+    let secret_ok = || Ok(Some(EncryptionSecret::from_bytes(&[7; 32])));
+    let secret_none = || Ok(None);
+
+    let disabled = jumpcloud::load_with(&policy, true, lookup(&[]), secret_ok);
+    assert_probe(
+        &jumpcloud::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = jumpcloud::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
+        secret_ok,
+    );
+    assert_probe(
+        &jumpcloud::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = jumpcloud::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
+        secret_ok,
+    );
+    assert_probe(
+        &jumpcloud::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, use_secret, expected_code, expected_setting) in [
+        (
+            vec![("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file)],
+            true,
+            "workspace_missing",
+            "OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")],
+            true,
+            "api_key_file_missing",
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
+                ("OPEN_COMPLIANCE_JUMPCLOUD_REGION", "ap"),
+            ],
+            true,
+            "invalid_region",
+            "OPEN_COMPLIANCE_JUMPCLOUD_REGION",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
+            ],
+            false,
+            "encryption_secret_missing",
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+        ),
+    ] {
+        let setup = if use_secret {
+            jumpcloud::load_with(&policy, true, lookup(&settings), secret_ok)
+        } else {
+            jumpcloud::load_with(&policy, true, lookup(&settings), secret_none)
+        };
+        let probes = jumpcloud::probes(&setup, Scope::Installation).await;
+        assert_probe(
+            &probes[0],
+            ProbeId::JumpcloudConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(
+            probes[0].hint.unwrap().contains(expected_setting),
+            "{expected_code}: {:?}",
+            probes[0].hint
+        );
+    }
+
+    let missing_key_file = jumpcloud::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]),
+        secret_ok,
+    );
+    assert_probe(
+        &jumpcloud::probes(&missing_key_file, Scope::Workspace("other")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let unreadable_secret = jumpcloud::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
+        ]),
+        || {
+            Err(io::Error::other(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is invalid",
+            ))
+        },
+    );
+    assert_probe(
+        &jumpcloud::probes(&unreadable_secret, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "encryption_secret_missing",
+    );
+
+    let configured = jumpcloud::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
+            ("OPEN_COMPLIANCE_JUMPCLOUD_REGION", "eu"),
+        ]),
+        secret_ok,
+    );
+    assert_probe(
+        &jumpcloud::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    std::fs::write(&key_path, "   \n").unwrap();
+    assert_probe(
+        &jumpcloud::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    std::fs::write(&key_path, "bad key with spaces\n").unwrap();
+    assert_probe(
+        &jumpcloud::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    std::fs::write(&key_path, "bad\x00key\n").unwrap();
+    assert_probe(
+        &jumpcloud::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    let directory_as_key = jumpcloud::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                directory.path().to_str().unwrap(),
+            ),
+        ]),
+        secret_ok,
+    );
+    assert_probe(
+        &jumpcloud::probes(&directory_as_key, Scope::Workspace("northwind")).await[0],
+        ProbeId::JumpcloudConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    let sentinel = "jc-setup-check-sentinel-must-never-leak";
+    let bad_sentinel = "jc-setup-check-bad-sentinel\nsecond-line";
+    std::fs::write(&key_path, format!("{sentinel}\n")).unwrap();
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let output = async {
+        let ready = jumpcloud::probes(&configured, Scope::Workspace("northwind")).await;
+        assert_probe(
+            &ready[0],
+            ProbeId::JumpcloudConnection,
+            Status::Ok,
+            "configured",
+        );
+        assert!(
+            ready[0]
+                .hint
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE")
+        );
+        std::fs::write(&key_path, bad_sentinel).unwrap();
+        let bad = jumpcloud::probes(&configured, Scope::Workspace("northwind")).await;
+        assert_probe(
+            &bad[0],
+            ProbeId::JumpcloudConnection,
+            Status::Failed,
+            "api_key_unreadable",
+        );
+        let mut all = ready;
+        all.extend(bad);
+        serde_json::to_string(&Report::new(all)).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    for secret in [sentinel, "jc-setup-check-bad-sentinel"] {
+        assert!(
+            !output.contains(secret),
+            "probe output leaked a JumpCloud key"
+        );
+        assert!(!logs.contains(secret), "a log line leaked a JumpCloud key");
+    }
+
+    std::fs::write(&key_path, format!("{sentinel}\n")).unwrap();
+    assert_probe(
+        &jumpcloud::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::JumpcloudConnection,
         Status::Skipped,
         "not_enabled",
     );

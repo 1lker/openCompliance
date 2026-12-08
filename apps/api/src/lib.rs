@@ -164,6 +164,13 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
+/// through the router's helper.
+mod jumpcloud_connector {
+    pub(crate) use open_compliance_jumpcloud::jumpcloud_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_supabase::supabase`, with the Supabase tests that call handlers through the
 /// router's helper.
 mod supabase {
@@ -492,7 +499,7 @@ use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
 #[cfg(test)]
-use open_compliance_connectors::collection_catch_up;
+use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
 use open_compliance_controls::{connector_record, restore_drills};
@@ -837,6 +844,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        jumpcloud_connector::routes::read,
+        jumpcloud_connector::routes::connect,
+        jumpcloud_connector::routes::verify,
+        jumpcloud_connector::routes::run_now,
+        jumpcloud_connector::routes::configure_schedule,
+        jumpcloud_connector::routes::disconnect,
         supabase::routes::read,
         supabase::routes::run_now,
         supabase::routes::configure_schedule,
@@ -1368,6 +1381,13 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let jumpcloud = jumpcloud_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let jumpcloud_schedule = jumpcloud.clone().map(|config| {
+        tokio::spawn(jumpcloud_connector::schedule::run(
+            state.pool.clone(),
+            config,
+        ))
+    });
     let supabase = supabase::Config::load(&state.access, state.oidc.is_some())?;
     let supabase_schedule = supabase
         .clone()
@@ -1460,6 +1480,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = jumpcloud {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = supabase {
         router = router.layer(Extension(config));
     }
@@ -1522,6 +1545,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = jumpcloud_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1966,6 +1993,36 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/jumpcloud",
+            route_guard::get(Members(ADMINISTER), jumpcloud_connector::routes::read),
+        )
+        .route(
+            "/connectors/jumpcloud/connect",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::connect),
+        )
+        .route(
+            "/connectors/jumpcloud/verify",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::verify),
+        )
+        .route(
+            "/connectors/jumpcloud/runs",
+            route_guard::post_collecting(Members(ADMINISTER), jumpcloud_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/jumpcloud/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/jumpcloud/disconnect",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                jumpcloud_connector::routes::disconnect,
+            ),
         )
         .route(
             "/connectors/supabase",

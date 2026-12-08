@@ -26,6 +26,8 @@ pub enum Purpose {
     GoogleRefreshToken,
     /// The Slack user tokens that scheduled Slack tests use.
     SlackUserToken,
+    /// The JumpCloud administrator API keys that JumpCloud collection runs use.
+    JumpcloudApiKey,
 }
 
 impl Purpose {
@@ -35,6 +37,7 @@ impl Purpose {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
             Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
             Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
+            Self::JumpcloudApiKey => b"open-compliance/jumpcloud-api-key/v1",
         }
     }
 }
