@@ -522,3 +522,39 @@ test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their mar
   await expect(connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connector workspace" })).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connector workspace" })).toBeVisible();
 });
+
+test("lists Microsoft Intune and Jamf Pro probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const deviceProbes: Probe[] = [
+    ...working,
+    { id: "intune_connection", status: "ok", code: "intune_configured" },
+    { id: "intune_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "jamf_pro_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE before restarting.",
+    },
+    { id: "jamf_pro_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const intune = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connection" });
+  await expect(intune.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(intune.locator("[data-mark]")).toHaveCount(1);
+
+  const jamfPro = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connection" });
+  await expect(jamfPro.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jamfPro.locator("[data-mark]")).toHaveCount(1);
+  await expect(jamfPro.locator("code", { hasText: "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE" })).toHaveCount(1);
+
+  const intuneWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connector workspace" });
+  await expect(intuneWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(intuneWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const jamfWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connector workspace" });
+  await expect(jamfWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
+});

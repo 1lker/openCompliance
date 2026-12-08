@@ -21,6 +21,7 @@ export const INVENTORY_PROVIDERS = [
   "github", "google_workspace", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
   "heroku", "render", "digitalocean", "mongodb_atlas",
+  "intune", "jamf_pro",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

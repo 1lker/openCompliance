@@ -18,6 +18,7 @@ const probeIds = new Set<string>([
   "cloudflare_connection", "cloudflare_workspace", "netlify_connection", "netlify_workspace",
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
   "mongodb_atlas_connection", "mongodb_atlas_workspace",
+  "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

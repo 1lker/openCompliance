@@ -1,6 +1,7 @@
 use std::{fs, net::TcpListener, os::unix::fs::PermissionsExt, process::Command};
 
 use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
+use rcgen::{CertificateParams, KeyPair};
 use serde_json::{Value, json};
 use sqlx::{PgPool, migrate::Migrate};
 use tokio::task::JoinHandle;
@@ -33,7 +34,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
                 "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
-                "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled"
+                "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+                "intune":"disabled","jamfPro":"disabled"
             })
         )
     );
@@ -58,7 +60,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
             "supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked",
-            "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked"
+            "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
+            "intune":"not_checked","jamfPro":"not_checked"
         })
     );
     assert_eq!(
@@ -110,7 +113,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
             "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
-            "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled"
+            "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
+            "intune":"disabled","jamfPro":"disabled"
         })
     );
     assert_eq!(
@@ -504,8 +508,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -786,6 +790,8 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
         ("active_operator", "ok"),
         ("tls_certificate", "skipped"),
         ("github_app", "skipped"),
+        ("intune_connection", "skipped"),
+        ("jamf_pro_connection", "skipped"),
     ] {
         assert_eq!(probe(&report, id)["status"], status, "{id}");
     }
@@ -1007,6 +1013,273 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
     assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
     assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
+}
+
+fn rsa_certificate_pem() -> String {
+    let directory = tempfile::tempdir().unwrap();
+    let (key, certificate) = (
+        directory.path().join("key.pem"),
+        directory.path().join("certificate.pem"),
+    );
+    let generated = Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-cli-check", "-days", "1"])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    fs::read_to_string(&key).unwrap() + &fs::read_to_string(&certificate).unwrap()
+}
+
+fn ec_certificate_pem() -> String {
+    let key = KeyPair::generate().unwrap();
+    let key_pem = key.serialize_pem();
+    let cert_pem = CertificateParams::new(Vec::new())
+        .unwrap()
+        .self_signed(&key)
+        .unwrap()
+        .pem();
+    format!("{key_pem}{cert_pem}")
+}
+
+#[test]
+fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let intune_secret_file = directory.path().join("intune-secret");
+    let intune_cert_file = directory.path().join("intune-cert.pem");
+    let jamf_secret_file = directory.path().join("jamf-pro-secret");
+
+    let intune_secret = "cli-intune-secret-sentinel-must-not-print";
+    let intune_cert_pem = rsa_certificate_pem();
+    let jamf_secret = "cli-jamf-pro-secret-sentinel-must-not-print";
+
+    let assert_no_leaks = |stdout: &str, stderr: &str| {
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(intune_secret));
+        assert!(!stdout.contains(jamf_secret));
+        for line in intune_cert_pem
+            .lines()
+            .filter(|line| !line.starts_with("-----") && !line.is_empty())
+        {
+            assert!(!stdout.contains(line));
+        }
+    };
+    let run_live = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+        assert_no_leaks(&stdout, &stderr);
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Without shared OIDC sign-in, both fail offline and live with shared_sign_in_required.
+    let (exit, stdout, stderr) = run(
+        &["check-deployment", "--live"],
+        None,
+        &[
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        ],
+    );
+    assert_no_leaks(&stdout, &stderr);
+    assert_eq!(exit, 1);
+    let no_oidc: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(no_oidc["intune"], "invalid");
+    assert_eq!(no_oidc["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&no_oidc, "intune_connection")["code"],
+        "shared_sign_in_required"
+    );
+    assert_eq!(
+        probe(&no_oidc, "jamf_pro_connection")["code"],
+        "shared_sign_in_required"
+    );
+
+    // Missing named settings fail offline and name the missing variable in live probes.
+    let (exit, report) = run_live(&[
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(report["intune"], "invalid");
+    assert_eq!(report["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&report, "intune_connection")["code"],
+        "tenant_id_missing"
+    );
+    assert!(
+        probe(&report, "intune_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_INTUNE_TENANT_ID")
+    );
+    assert_eq!(
+        probe(&report, "jamf_pro_connection")["code"],
+        "server_url_missing"
+    );
+    assert!(
+        probe(&report, "jamf_pro_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_JAMF_PRO_URL")
+    );
+
+    // Both Intune credential files or plain-HTTP Jamf Pro URL are refused.
+    let (exit, bad_settings) = run_live(&[
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+            intune_secret_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+            intune_cert_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+            "http://northwind.jamfcloud.com",
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+            jamf_secret_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(bad_settings["intune"], "invalid");
+    assert_eq!(bad_settings["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&bad_settings, "intune_connection")["code"],
+        "multiple_credential_files"
+    );
+    assert_eq!(
+        probe(&bad_settings, "jamf_pro_connection")["code"],
+        "server_url_missing"
+    );
+
+    // Complete settings with missing or invalid credential files report invalid/unreadable.
+    let full_secret = [
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+            intune_secret_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_URL",
+            "https://northwind.jamfcloud.com",
+        ),
+        ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+        (
+            "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+            jamf_secret_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, missing_files) = run_live(&full_secret);
+    assert_eq!(missing_files["intune"], "invalid");
+    assert_eq!(missing_files["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&missing_files, "intune_connection")["code"],
+        "client_secret_unreadable"
+    );
+    assert_eq!(
+        probe(&missing_files, "jamf_pro_connection")["code"],
+        "client_secret_unreadable"
+    );
+
+    fs::write(&intune_secret_file, "   \n").unwrap();
+    fs::write(&jamf_secret_file, "bad\nsecret").unwrap();
+    let (_, invalid_files) = run_live(&full_secret);
+    assert_eq!(invalid_files["intune"], "invalid");
+    assert_eq!(invalid_files["jamfPro"], "invalid");
+    assert_eq!(
+        probe(&invalid_files, "intune_connection")["code"],
+        "client_secret_unreadable"
+    );
+    assert_eq!(
+        probe(&invalid_files, "jamf_pro_connection")["code"],
+        "client_secret_unreadable"
+    );
+
+    // Readable valid secret files report configured offline and ok in live probes.
+    fs::write(&intune_secret_file, format!("{intune_secret}\n")).unwrap();
+    fs::write(&jamf_secret_file, format!("{jamf_secret}\n")).unwrap();
+    let (_, configured_secret) = run_live(&full_secret);
+    assert_eq!(configured_secret["intune"], "configured");
+    assert_eq!(configured_secret["jamfPro"], "configured");
+    assert_eq!(
+        probe(&configured_secret, "intune_connection")["status"],
+        "ok"
+    );
+    assert_eq!(
+        probe(&configured_secret, "intune_connection")["code"],
+        "client_secret_configured"
+    );
+    assert_eq!(
+        probe(&configured_secret, "jamf_pro_connection")["status"],
+        "ok"
+    );
+    assert_eq!(
+        probe(&configured_secret, "jamf_pro_connection")["code"],
+        "configured"
+    );
+
+    // Intune RSA certificate mode: rejects EC key, accepts RSA cert + key PEM.
+    let intune_cert_only = [
+        ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+            "11111111-1111-1111-1111-111111111111",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+            "22222222-2222-2222-2222-222222222222",
+        ),
+        (
+            "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+            intune_cert_file.to_str().unwrap(),
+        ),
+    ];
+    fs::write(&intune_cert_file, ec_certificate_pem()).unwrap();
+    let (_, ec_cert) = run_live(&intune_cert_only);
+    assert_eq!(ec_cert["intune"], "invalid");
+    assert_eq!(
+        probe(&ec_cert, "intune_connection")["code"],
+        "client_certificate_not_rsa"
+    );
+
+    fs::write(&intune_cert_file, &intune_cert_pem).unwrap();
+    let (_, rsa_cert) = run_live(&intune_cert_only);
+    assert_eq!(rsa_cert["intune"], "configured");
+    assert_eq!(probe(&rsa_cert, "intune_connection")["status"], "ok");
+    assert_eq!(
+        probe(&rsa_cert, "intune_connection")["code"],
+        "client_certificate_configured"
+    );
 }
 
 #[test]
