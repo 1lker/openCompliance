@@ -3643,13 +3643,13 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
 
 #[tokio::test]
 async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tampering() {
-    let assessment_of = |receipt: &Receipt, rule_id: &str| {
+    fn assessment_of<'a>(receipt: &'a Receipt, rule_id: &str) -> &'a rules::RuleAssessment {
         receipt
             .assessments
             .iter()
             .find(|assessment| assessment.rule_id == rule_id)
             .unwrap_or_else(|| panic!("missing assessment for {rule_id}"))
-    };
+    }
 
     // Build a pre-PR (`70baf547`) JSON receipt where `ruleVersion` was omitted on every assessment
     // and override the bumped rules' pinned pre-PR outcomes/summaries explicitly.
