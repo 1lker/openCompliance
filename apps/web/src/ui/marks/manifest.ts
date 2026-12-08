@@ -44,9 +44,15 @@ export type ConnectorMark = Provenance & {
  */
 export type VendorMark = Provenance & { decision: "file" };
 
-export type MarkKind = "framework" | "connector" | "vendor";
+/**
+ * An external scanner whose scan reports Open Compliance imports outside the live connector set shows its
+ * owner's logo (`file`, listed in `markAssets`).
+ */
+export type ScannerMark = Provenance & { decision: "file" };
 
-/** The framework, connector or catalog vendor a heading, a title or a panel is about, by the id its manifest decision is under. */
+export type MarkKind = "framework" | "connector" | "vendor" | "scanner";
+
+/** The framework, connector, catalog vendor or external scanner a heading, a title or a panel is about, by the id its manifest decision is under. */
 export type MarkRef = { kind: MarkKind; id: string };
 
 /**
@@ -442,9 +448,9 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchDecision: "use-official-mark",
     owner: "Render Services, Inc.",
     sourceUrl: "https://render.com/newsroom",
-    guidelinesUrl: "https://render.com/terms",
-    rule: "Render's own logomark from its Brand Kit on render.com/newsroom: black on light, white on dark.",
-    checkedOn: "2026-12-07",
+    guidelinesUrl: "https://render.com/newsroom (_Render-Logo-Guidelines.pdf in Render Brand Kit ZIP; Terms IP ownership: https://render.com/terms)",
+    rule: "Render's own logomark from its Brand Kit on render.com/newsroom (_Render-Logo-Guidelines.pdf, updated 12.11.2023): black on light, white on dark, WCAG AA/AAA contrast on an uncluttered background with icon-width clear space (the 400×400 tight crop relies on oc-mark-slot padding and spacing for clear space).",
+    checkedOn: "2026-12-08",
   },
   digitalocean: {
     decision: "file",
@@ -578,6 +584,20 @@ export const vendorMarks: Record<string, VendorMark> = {
   },
 };
 
+/**
+ * External scanners whose reports Open Compliance imports outside the live connector set.
+ */
+export const scannerMarks: Record<string, ScannerMark> = {
+  prowler: {
+    decision: "file",
+    owner: "Prowler Cloud, Inc. (prowler-cloud/prowler)",
+    sourceUrl: "https://github.com/prowler-cloud/prowler/blob/5.54.0/ui/components/icons/prowler/ProwlerIcons.tsx",
+    guidelinesUrl: "https://github.com/prowler-cloud/prowler/blob/5.54.0/LICENSE (Apache-2.0 section 6 reserves trademarks; official light #0C0A09 and dark #FFFFFF colours from ui/public/logos/prowler-cloud-{light,dark}.svg)",
+    rule: "Prowler's own ProwlerShort monogram from prowler-cloud/prowler 5.54.0 ProwlerIcons.tsx: dark ink (#0C0A09) on light, white (#FFFFFF) on dark.",
+    checkedOn: "2026-12-08",
+  },
+};
+
 /** One `markAssets` entry: the file as its owner published it, with the owner's pages and the day they were read taken from the decision it belongs to. */
 function assetOf(
   kind: MarkKind,
@@ -669,4 +689,6 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "sentry", vendorMarks.sentry!, "sentry-dark.svg", "dark", 30.682, 27),
   assetOf("vendor", "resend", vendorMarks.resend!, "resend-light.svg", "light", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-black.svg"),
   assetOf("vendor", "resend", vendorMarks.resend!, "resend-dark.svg", "dark", 1800, 1800, "https://cdn.resend.com/brand/resend-icon-white.svg"),
+  assetOf("scanner", "prowler", scannerMarks.prowler!, "prowler-light.svg", "light", 432.08, 396.77),
+  assetOf("scanner", "prowler", scannerMarks.prowler!, "prowler-dark.svg", "dark", 432.08, 396.77),
 ];

@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { drawableAssets } from "../src/ui/marks/form";
-import { connectorMarks, frameworkMarks, markAssets, vendorMarks, type MarkKind } from "../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, markAssets, scannerMarks, vendorMarks, type MarkKind } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage, coverage as connectorCoverage } from "./support/connectorCoverage";
 import { connector as inventoryConnector, routeInventory } from "./support/connectorInventory";
@@ -128,7 +128,8 @@ test("every file in the asset set has a manifest entry, and every manifest entry
     const decisions: Record<string, { decision: string }> =
       asset.kind === "framework" ? frameworkMarks
         : asset.kind === "connector" ? connectorMarks
-          : vendorMarks;
+          : asset.kind === "scanner" ? scannerMarks
+            : vendorMarks;
     expect(Object.hasOwn(decisions, asset.id) && decisions[asset.id]?.decision, asset.file).toBe("file");
     expectProvenance(asset);
   }
@@ -146,6 +147,11 @@ test("every file in the asset set has a manifest entry, and every manifest entry
   expect(vendorFileIds.length).toBeGreaterThan(0);
   for (const vendor of vendorFileIds) {
     expect(drawableAssets(filesOf("vendor", vendor)), vendor).not.toBeNull();
+  }
+  const scannerFileIds = Object.entries(scannerMarks).filter(([, mark]) => mark.decision === "file").map(([scanner]) => scanner);
+  expect(scannerFileIds.length).toBeGreaterThan(0);
+  for (const scanner of scannerFileIds) {
+    expect(drawableAssets(filesOf("scanner", scanner)), scanner).not.toBeNull();
   }
 });
 
@@ -197,6 +203,11 @@ test("every shipped framework and every owned connector uses its owner's file, w
   expect(Object.keys(vendorMarks)).toEqual(expect.arrayContaining(["posthog", "sentry", "resend"]));
   for (const [vendor, mark] of Object.entries(vendorMarks)) {
     expect(mark.decision, vendor).toBe("file");
+    expectProvenance(mark);
+  }
+  expect(Object.keys(scannerMarks)).toEqual(expect.arrayContaining(["prowler"]));
+  for (const [scanner, mark] of Object.entries(scannerMarks)) {
+    expect(mark.decision, scanner).toBe("file");
     expectProvenance(mark);
   }
 });
@@ -573,6 +584,40 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@matr
     await expectMarked(heading, "file", "lg");
     await expectServedAsShipped(page, markOf(heading).locator("img"), filesOf("vendor", vendorId));
   }
+});
+
+/** Every scanner owner file, for both appearances, is served as shipped and decodes. */
+test("every scanner's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+  const scannerIds = Object.keys(scannerMarks);
+  expect(scannerIds).toEqual(expect.arrayContaining(["prowler"]));
+  const expected = markAssets.filter((asset) => asset.kind === "scanner");
+  expect([...new Set(expected.map((asset) => asset.id))].sort()).toEqual([...scannerIds].sort());
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      settings: {
+        expectedAccountId: "111122223333",
+        accountSource: "prowler_settings",
+        configuredAwsConnectorAccountId: null,
+        declaredAccountId: "111122223333",
+        accountLocked: false,
+        expectedChecks: [],
+        expectedRegions: [],
+        expectedServices: [],
+        updatedByMemberId: operator.memberId,
+        updatedAt: "2026-12-08T09:00:00Z",
+      },
+      supportedVersionRange: "5.51.0..=5.54.0",
+      supportedReleases: [],
+    },
+  }));
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, imports: [], nextAfter: null },
+  }));
+  await open(page, "light", "/prowler-scans");
+  const heading = page.getByRole("heading", { level: 1, name: "Prowler scans" });
+  await expectMarked(heading, "file", "lg");
+  await expectServedAsShipped(page, markOf(heading).locator("img"), filesOf("scanner", "prowler"));
 });
 
 test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {

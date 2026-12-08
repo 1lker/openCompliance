@@ -245,11 +245,13 @@ If a run exceeds the pull request limit, choose **Backfill a shorter window** fr
 
 Set `OPEN_COMPLIANCE_PROWLER_WORKSPACE` to the existing workspace ID and `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` to its 12-digit commercial AWS account ID. Set both to enable imports for that workspace and account. Previously saved results remain readable by the workspace operators when import is disabled.
 
-Run Prowler 5.53.0 using your own authorized AWS configuration and request a JSON-OCSF report for just this check. [Pinned report format](https://github.com/prowler-cloud/prowler/blob/5.53.0/docs/user-guide/cli/tutorials/reporting.mdx) · [Pinned check](https://github.com/prowler-cloud/prowler/blob/5.53.0/prowler/providers/aws/services/s3/s3_account_level_public_access_blocks/s3_account_level_public_access_blocks.py)
+Run a verified Prowler version (`5.51.0..=5.54.0`) using your own authorized AWS configuration and request a JSON-OCSF report for this check. Prowler's recommended broad read-only AWS baseline uses the `SecurityAudit` and `ViewOnlyAccess` managed policies plus optional `prowler-additions-policy.json`, or a narrower read-only role for targeted checks; Open Compliance holds no AWS credentials and makes no AWS API calls during import. [Report format (5.54.0)](https://github.com/prowler-cloud/prowler/blob/5.54.0/docs/user-guide/cli/tutorials/reporting.mdx) · [Check source (5.54.0)](https://github.com/prowler-cloud/prowler/blob/5.54.0/prowler/providers/aws/services/s3/s3_account_level_public_access_blocks/s3_account_level_public_access_blocks.py)
 
 ```sh
-prowler aws --checks s3_account_level_public_access_blocks -M json-ocsf
+prowler aws --checks s3_account_level_public_access_blocks --scan-unused-services -M json-ocsf
 ```
+
+Pass `--scan-unused-services` when scanning an AWS account that has no S3 buckets; otherwise Prowler emits an empty JSON array (`[]`) when account-level Block Public Access is off, which the single-check importer rejects as missing evidence.
 
 The control evidence endpoint accepts the original UTF-8 report text containing one result for the configured account. An operator can state whether collection was complete or partial, or leave coverage unknown. The attachment retains the scanner verdict, observation time, source SHA-256, and exact control revision. Observations older than 24 hours are labeled stale at import and remain available in history. Keep the original file separately if auditors need it. Open Compliance stores a bounded projection of the report and has no AWS credential or scanner process for this import. The reported verdict and collection claim are retained as submitted evidence, independent of control readiness or auditor disposition.
 
@@ -266,14 +268,18 @@ docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
 
 Exit 0 confirms the exact report digest and the scanner-derived account, resource, timestamp, check, version and verdict. A verified report may record a failed check. Obtain the attachment response through a trusted channel to establish its origin. Operator identity, control assignment and collection completeness come from the workspace record and require separate review.
 
-## Import full Prowler AWS scans (API)
+## Import full Prowler AWS scans
 
-Alongside the single-check attachment flow above (which stays available), Open Compliance exposes a full-scan import API for multi-region AWS JSON-OCSF reports produced by verified Prowler versions (`5.51.0..=5.54.0`, OCSF `1.5.0`). Private evidence storage (`compose.evidence-store.yaml`) is required so exact raw report bytes are retained immutably by SHA-256 digest and verified on startup and `verify-recovery`. Web screens for full-scan imports follow in a separate release.
+Alongside the single-check attachment flow above (which stays available), Open Compliance provides full-scan imports for multi-region AWS JSON-OCSF reports produced by verified Prowler versions (`5.51.0..=5.54.0`, OCSF `1.5.0`). Private evidence storage (`compose.evidence-store.yaml`) is required so exact raw report bytes are retained immutably by SHA-256 digest and verified on startup and `verify-recovery`. Operators can manage imports through the web screens — `/prowler-scans` (scan register, JSON-OCSF upload drawer, and expected-scope settings drawer), `/prowler-scans/:scanId` (expected-scope assessments, filterable findings with the offline verification receipt drawer, framework tag suggestions confirmation, and raw report download), the control-level Prowler findings panel, and audit engagement Prowler evidence pinning — or directly through the API routes below.
 
-Run Prowler using your own authorized AWS configuration and request JSON-OCSF output:
+Run Prowler under your own authorized AWS credentials and request JSON-OCSF output. Prowler's recommended broad read-only baseline for scanning an AWS account uses AWS's `SecurityAudit` and `ViewOnlyAccess` managed policies plus optional `prowler-additions-policy.json`; operators running targeted check subsets can scope Prowler's scan role more narrowly. Open Compliance itself holds no AWS credentials and makes zero AWS API calls during Prowler scan import.
+
+Unscoped full-account Prowler JSON-OCSF reports (687 AWS checks pretty-printed with `indent=4`) can exceed the **`8 MiB` import cap** (`8,388,608` bytes). Scope scans with `--checks`, `--services`, or `--region` — or compact pretty-printed whitespace with `jq -c .` — to stay within the `8 MiB` limit:
 
 ```sh
-prowler aws -M json-ocsf
+prowler aws --services s3 iam cloudtrail --region us-east-1 eu-west-1 -M json-ocsf
+# Or compact whitespace from a larger JSON-OCSF report before uploading:
+jq -c . output/prowler-output-*.ocsf.json > prowler-compact.ocsf.json
 ```
 
 ### Configure expected AWS account and scope
@@ -288,7 +294,7 @@ Once a workspace has imported scans, their AWS account is authoritative for futu
 
 ### Upload scans, read findings, and review framework tag suggestions
 
-- `POST /api/prowler-imports` (`Content-Type: application/json`, optional `?fileName=`) — stream a raw Prowler AWS JSON-OCSF array report up to `8 MiB` (`MAX_OBJECT_BYTES`). Returns `201 Created` on a new import or `200 OK` (`deduplicated: true`) on a byte-identical re-import without creating duplicate records. Secret-bearing free-text fields (`message`, `status_detail`, `resources[].data`, `remediation`, `risk_details`, `finding_info.desc`, and arbitrary `unmapped.*`) are stripped at parse time and never persisted to database tables. Unscanned expected checks, regions, services, and `(check, region)` pairs are recorded as `not_assessed` so a missing finding never reads as passing; muted findings (`status = Suppressed` / `status_id = 3`) are stored as failing until covered by an approved time-bounded check exception.
+- `POST /api/prowler-imports` (`Content-Type: application/json`, optional `?fileName=`) — stream a raw Prowler AWS JSON-OCSF array report up to `8 MiB` (`MAX_OBJECT_BYTES`, `8,388,608` bytes; scope with `--checks`, `--services`, `--region`, or compact with `jq -c .` when unscoped reports exceed the limit). Returns `201 Created` on a new import or `200 OK` (`deduplicated: true`) on a byte-identical re-import without creating duplicate records. Secret-bearing free-text fields (`message`, `status_detail`, `resources[].data`, `remediation`, `risk_details`, `finding_info.desc`, and arbitrary `unmapped.*`) are stripped at parse time and never persisted to database tables. Unscanned expected checks, regions, services, and `(check, region)` pairs are recorded as `not_assessed` so a missing finding never reads as passing. Muted findings (`status = Suppressed` / `status_id = 3`) record `scanner_suppressed = true` and map their reported verdict by Prowler's underlying `status_code`: `FAIL` (or `MUTED`) is stored as failing until covered by an approved time-bounded Open Compliance check exception; `MANUAL` is stored as `insufficient_evidence`; and `PASS` is preserved as `pass` with scanner muting recorded for transparency.
 - `GET /api/prowler-imports` and `GET /api/prowler-imports/{id}` — list scan history ordered by observation time (`observedAt`) and inspect per-scan expected-scope assessments and framework suggestion counts.
 - `GET /api/prowler-imports/{id}/findings` and `GET /api/controls/{id}/prowler-findings` — inspect findings with live check-exception and observation-time supersession status (including supersession when a later scan leaves a control's expected scope `not_assessed`).
 - `GET /api/prowler-imports/{id}/source` — download the exact stored original JSON-OCSF report bytes with `X-Content-SHA256` and `Content-Disposition` headers; records a `prowler_scan_source_downloaded` audit event in `access_events`.
@@ -1808,10 +1814,13 @@ Absent paid plans always record **Insufficient evidence** (`out_of_licence`) and
 
 ## Render setup
 
-The Render connector reads one Render workspace through a strictly non-secret, fine-grained
-workspace-scoped API key (plus an optional read-only Organization Audit log API key on Scale or
+The Render connector reads one Render workspace through a fine-grained, workspace-scoped
+read-only API key (plus an optional read-only Organization Audit log API key on Scale or
 Enterprise) and evaluates 29 compliance tests across access control, audit logs, Postgres,
-Key Value, services, environments, disks, and log streams.
+Key Value, services, environments, disks, and log streams. The connector never reads or stores
+secrets; however, because Render bundles `View webhooks` (which exposes webhook signing secrets
+on `GET /v1/webhooks`) inside `Workspaces > Members, notifications, webhooks, and log and metric streams: Read`,
+treat the workspace API key as carrying webhook-secret read authority.
 
 ### Security warning: do NOT use the Dashboard "Read only" preset
 
@@ -1819,38 +1828,50 @@ Render's one-click **Read only** preset exposes plaintext environment variables,
 database passwords, and database export download URLs
 ([Render guidance](https://render.com/articles/what-a-read-only-render-api-key-can-still-see)).
 **Never click the `Read only` preset.** Always click **`Clear all`** first and grant **only**
-the non-secret `Read` rows below.
+the minimal `Read` rows below.
 
-By design, this connector **never** calls `GET /v1/webhooks` (which returns webhook signing
-secrets), `/connection-info` (database passwords), `/exports` / `/export` (database dumps),
-`/env-vars`, or `/secret-files`.
+By design, this connector **never** reads or stores secrets and **never** calls `GET /v1/webhooks`
+(which returns webhook signing secrets), `/connection-info` (database passwords), `/exports` /
+`/export` (database dumps), `/env-vars`, or `/secret-files`. Note that Render bundles
+`View webhooks` (which exposes `webhook.secret` on `GET /v1/webhooks`) inside
+`Workspaces > Members, notifications, webhooks, and log and metric streams: Read`, so the
+workspace API key itself carries webhook-secret read authority and must be protected accordingly.
 
 ### 1. Create a fine-grained workspace-scoped API key
 
 Open **Account Settings → API Keys → Create API key**
 (`https://dashboard.render.com/u/settings?add-api-key`), select your single target Render
-workspace, click **`Clear all`**, and grant only these non-secret `Read` rows:
+workspace, click **`Clear all`**, and grant only these minimal `Read` rows:
 
 | Scoped API key permission row | Required role / plan | Exact reason |
 |---|---|---|
-| `Workspaces > Members, notifications, webhooks, and log and metric streams: Read` | Any role (`WORKSPACE_VIEWER` on Scale+; `DEVELOPER`/`ADMIN` on Pro+) | Reads workspace owners, team member roster and MFA status, workspace inbound IP rules, and log stream configuration (never calls `/v1/webhooks`). |
+| `Workspaces > Members, notifications, webhooks, and log and metric streams: Read` | Any role (`WORKSPACE_VIEWER` on Scale+; `DEVELOPER`/`ADMIN` on Pro+) | Reads workspace owners, team member roster and MFA status, workspace inbound IP rules, and log stream configuration. Render bundles `View webhooks` (`GET /v1/webhooks`, which exposes `webhook.secret`) in this row; the connector never calls `/v1/webhooks`, but treat the key as carrying webhook-secret read authority. |
 | `Audit logs > Read workspace audit logs: Read` | `ADMIN` creator (Pro, Scale, or Enterprise) | Reads workspace audit logs over the operator's lookback window (within Render's 90-day retention floor). Omit on Hobby. |
 | `Services > Web and private services, static sites, background workers, and cron jobs: Read` | Any role | Reads service inventory, deploy triggers, custom domains, `onrender.com` subdomain policy, static-site HSTS headers, and persistent disks/snapshots. |
-| `Postgres > Postgres instances: Read` | Any role | Reads Postgres instances, IP allow lists, PITR recovery status, PostgreSQL major versions, High Availability, storage autoscaling, and credential rotation metadata (`/credentials` returns metadata only — no passwords). |
+| `Postgres > Postgres instances: Read` | Any role | Reads Postgres instances, IP allow lists, PITR recovery status, PostgreSQL major versions, High Availability, and storage autoscaling (and attempts `GET /v1/postgres/{id}/credentials` for credential rotation metadata — no passwords; see note below). |
 | `Key Value > Key Value instances: Read` | Any role | Reads Key Value instances, IP allow lists, Valkey/Redis engine versions, and persistence settings. |
 | `Projects > Projects and environments: Read` | Any role | Reads projects, environments, protected environment status, network isolation, and environment IP allow lists. |
 | `Environment groups > Environment groups: Read` | Any role | Reads non-secret environment group metadata (`environmentId`, `serviceLinks`) without reading variable values or secret files. |
 
-Do **not** grant secret-exposing rows (`Services > Environment variables and secret files`,
-`Environment groups > Environment group variables and secret files`,
-`Postgres > Postgres exports and backups`, `Postgres > Postgres credentials and connection details`,
-`Key Value > Read Key Value connection details`, `Monitoring > Read resource logs...`) or any
-`Write` / `Run` / `Execute` permission.
+Leave all secret-, credential-, and data-exposing `Read` rows unset:
+`Services > Environment variables and secret files`, `Workflows > Workflow secrets`,
+`Sandboxes > Sandbox lifecycle and snapshots` (public beta — execution history & credential settings),
+`Monitoring > Read resource logs, metrics, events, and export settings` (includes service logs),
+`Postgres > Postgres credentials and connection details`, `Postgres > Postgres exports and backups`,
+`Key Value > Read Key Value connection details`, `Object storage > Objects and blobs` (early access),
+`Build sources > Build-source environment variables and secret files` (limited early access), and
+`Environment groups > Environment group variables and secret files` — as well as every `Write`,
+`Run`, and `Execute` permission.
 
-> **Note on `/v1/postgres/{id}/credentials`:** If your workspace scopes `/credentials` outside
-> `Postgres instances: Read`, Render returns `403 insufficient_token_scope` and only
-> `render-postgres-credential-rotation` reports **Insufficient evidence** (`missing_permission`)
-> while all other Postgres checks continue unaffected.
+> **Note on `/v1/postgres/{id}/credentials`:** Render's API key permissions table separates
+> `Postgres > Postgres instances: Read` (*View databases and their configuration*) from
+> `Postgres > Postgres credentials and connection details: Read` (*View connection strings and
+> credentials*). When Render returns HTTP `403` for `GET /v1/postgres/{id}/credentials` under
+> `Postgres > Postgres instances: Read`, only `render-postgres-credential-rotation` reports
+> **Insufficient evidence** (`missing_permission`), while connector health, run completeness,
+> `Postgres instances: Read` scope status, and all other Postgres checks remain unaffected.
+> Do **not** grant `Postgres > Postgres credentials and connection details: Read`, because it
+> also exposes plaintext database passwords on `/connection-info`.
 
 > **Note on HR leaver checks:** `render-leavers-removed` and `render-members-linked-to-people`
 > read the shared workspace HR roster (`hr_rosters`) recorded by a connected HR connector (such as
@@ -1871,21 +1892,26 @@ The Render connector requires private mode (`PUBLIC_DEMO` off), shared OIDC sign
 server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals tokens at rest
 using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
 validated at startup as readable regular files within 4 KiB (never passed in HTTP request
-bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`:
+bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`
+(to mount the optional Scale/Enterprise Organization Audit log API key, uncomment the
+`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` environment variable and `render_org_audit_token`
+secret lines in `compose.render.yaml` and point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
+at your token file):
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | Yes (enables Render) | Private Open Compliance workspace ID that owns this Render connector. |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Yes | File holding at least 32 bytes used to seal stored Render tokens at rest. |
 | `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` | Yes | Regular server-side file (<= 4 KiB, no trailing symlink) holding the workspace-scoped Render API key. |
-| `OPEN_COMPLIANCE_RENDER_ORG_ID` | Optional (paired) | Render organization ID for `render-org-audit-logs-active` (must be set with `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`). |
+| `OPEN_COMPLIANCE_RENDER_ORG_ID` | Optional (paired) | Render organization ID for `render-org-audit-logs-active` (default when `orgId` is omitted on connect; requires `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`). |
 | `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` | Optional (paired) | Regular server-side file (<= 4 KiB, no trailing symlink) holding the Scale/Enterprise read-only Organization Audit log API key. |
 
 ### 4. Connect, verify, schedule, and disconnect
 
 1. **Connect (`POST /api/connectors/render/connect`)** — Supply optional `ownerId`, optional
-   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), and optional rule `parameters`
-   (raw credentials are never accepted in the request body). Open Compliance reads the workspace
+   `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), optional `orgId` (e.g.
+   `{ "ownerId": "...", "plan": "...", "orgId": "org-..." }` when `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
+   is configured), and optional rule `parameters` (raw credentials are never accepted in the request body). Open Compliance reads the workspace
    key from `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` (and optional organization audit key from
    `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`), verifies them against Render, seals them at
    rest in `render_connections`, reconnects the connector inventory, and records `render_connected`.
@@ -2032,10 +2058,10 @@ Configure shared OIDC sign-in and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` befor
 
 ### Create a read-only OAuth 2.0 Service Account
 
-1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications -> Service Accounts** for the target organization.
-2. Select **Create Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), and assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role.
+1. In MongoDB Atlas, sign in as an Organization Owner and open **Identity & Access -> Applications** for the target organization.
+2. Select **Add new -> Service Account**, enter a descriptive name (for example `open-compliance-read-only`), set an appropriate secret expiration (Atlas supports 8 hours to 365 days), assign **only** the **`Organization Read Only` (`ORG_READ_ONLY`)** role, and select **Create**.
 3. Copy the generated **Client ID** and **Client Secret** once (Atlas will not show the secret again).
-4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), add Open Compliance's outbound egress IP/CIDR to the Service Account's **API IP Access List**. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
+4. If **Require IP Access List for the Atlas Administration API** (`apiAccessListRequired`) is enabled on the organization (recommended), select **Add Access List Entry** on the Service Account to add Open Compliance's outbound egress IP/CIDR. Token creation at `POST /api/oauth/token` succeeds from any IP, but Administration API v2 calls return HTTP 403 unless allowlisted.
 5. Note the organization's 24-character **Organization ID** under **Organization Settings**.
 
 ### Roles and why elevated write roles are excluded
@@ -2082,9 +2108,10 @@ Atlas restricts several security features to `M10+` dedicated clusters. Open Com
 - **`processArgs` (TLS floor, custom ciphers, server-side JavaScript, `noTableScan`):** `M10+` dedicated only (`mongodb-atlas-tls-min-version-and-ciphers`, `mongodb-atlas-cluster-hardening-process-args`). Default TLS 1.2+ remains always on across all tiers.
 - **CMK Encryption at Rest and KMS private networking:** `M10+` dedicated only (`mongodb-atlas-cmk-encryption-at-rest`, `mongodb-atlas-cmk-private-networking`). Default AES-256 volume encryption remains always on across all tiers.
 - **Private Endpoints and VPC Peering:** `M10+` dedicated only (`mongodb-atlas-private-connectivity`).
-- **Continuous Cloud Backups (PITR) and custom retention schedules:** `M10+` dedicated only (`mongodb-atlas-backup-pitr-and-retention`).
-- **Cloud Backups (`mongodb-atlas-cloud-backups-enabled`):** Applies to `M10+` dedicated clusters and Flex clusters older than 24 hours; Free (`M0`) clusters without the paid backup add-on yield `insufficient_evidence` (`out_of_licence`).
-- **Passwordless OIDC/LDAP database auth (`mongodb-atlas-database-users-auth-method`):** Requires `M10+` dedicated clusters running MongoDB `7.0.11+`; Free/Flex or older MongoDB versions yield `insufficient_evidence` (`out_of_licence`).
+- **Continuous Cloud Backups (PITR) and custom retention schedules:** `M10+` dedicated only (`mongodb-atlas-backup-pitr-and-retention`; on Atlas Infinite, continuous PITR always runs with an included 24-hour window, while cross-region snapshot copy is unsupported during public preview and yields `insufficient_evidence` with `out_of_licence`).
+- **Cloud Backups (`mongodb-atlas-cloud-backups-enabled`):** Applies to `M10+` dedicated clusters (including Atlas Infinite's always-on 24-hour continuous backup window even when `backupEnabled` is `false` for Additional Backup Retention) and Flex clusters older than 24 hours; Free (`M0`) clusters without the optional paid backup add-on (private preview) yield `insufficient_evidence` (`out_of_licence`).
+
+**Database user authentication (`mongodb-atlas-database-users-auth-method`):** Evaluated across **Free (`M0`), Flex, and `M10+` projects alike**, because Free and Flex clusters support passwordless `$external` authentication via X.509 Certificates and AWS IAM (only Workforce/Workload OIDC requires `M10+` dedicated clusters running MongoDB `7.0.11+`, while LDAP is password-based directory authentication requiring `M10+` and deprecated starting in MongoDB 8.0).
 
 ## Microsoft Intune setup
 

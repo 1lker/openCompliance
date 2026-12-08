@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { connectorMarks, frameworkMarks, vendorMarks, type MarkKind } from "../../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, scannerMarks, vendorMarks, type MarkKind } from "../../src/ui/marks/manifest";
 
 export type Appearance = "light" | "dark" | "system";
 export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
@@ -22,7 +22,8 @@ export function manifestForm(kind: MarkKind, id: string): MarkFormName {
   const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> =
     kind === "framework" ? frameworkMarks
       : kind === "connector" ? connectorMarks
-        : vendorMarks;
+        : kind === "scanner" ? scannerMarks
+          : vendorMarks;
   return Object.hasOwn(decisions, id) ? decisions[id]!.decision : "fallback";
 }
 

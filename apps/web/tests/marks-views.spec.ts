@@ -3,7 +3,7 @@ import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { routeChecks } from "./support/checkRoutes";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { reportOf, routeRepositories } from "./support/githubRepositories";
-import { expectLevelWithFirstLine, expectMarked, manifestForm, setAppearance, type Appearance } from "./support/marks";
+import { expectLevelWithFirstLine, expectMarked, manifestForm, markOf, setAppearance, type Appearance } from "./support/marks";
 import {
   approvalControl, custom, mockControlMappings, mockPacks, mockRequirements, mockSession, mockStarterLibrary, operator, soc2,
 } from "./support/marksViews";
@@ -22,6 +22,7 @@ const form = {
   googleWorkspace: manifestForm("connector", "google_workspace"),
   okta: manifestForm("connector", "okta"),
   jumpcloud: manifestForm("connector", "jumpcloud"),
+  prowler: manifestForm("scanner", "prowler"),
 };
 const modes: Appearance[] = ["light", "dark"];
 
@@ -108,6 +109,91 @@ for (const mode of modes) {
         await expectMarked(page.getByRole("heading", { level: 1, name: title }), manifestForm("connector", provider), "lg");
         await expectLevelWithFirstLine(page.getByRole("heading", { level: 1, name: title }));
       }
+    });
+
+    test("the Prowler scans register and scan record mark their headings with the official Prowler mark", async ({ page }) => {
+      const scanSummary = {
+        id: "77",
+        sourceDigest: `sha256:${"ab".repeat(32)}`,
+        sourceSizeBytes: 12_345,
+        fileName: "aws-prod-2026-12-08.ocsf.json",
+        scannerVersion: "5.54.0",
+        ocsfSchemaVersion: "1.5.0",
+        accountId: "111122223333",
+        accountSource: "prowler_settings",
+        observedFrom: "2026-12-08T08:00:00Z",
+        observedAt: "2026-12-08T08:15:00Z",
+        findingCount: 1,
+        passedCount: 1,
+        failedCount: 0,
+        mutedCount: 0,
+        insufficientEvidenceCount: 0,
+        expectedChecks: [],
+        expectedRegions: [],
+        expectedServices: [],
+        importedByMemberId: operator.memberId,
+        importedAt: "2026-12-08T08:20:00Z",
+        isLatestByObservationTime: true,
+        supersededByScanId: null,
+      };
+      await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => route.fulfill({
+        json: {
+          access: operator,
+          settings: {
+            expectedAccountId: "111122223333",
+            accountSource: "prowler_settings",
+            configuredAwsConnectorAccountId: null,
+            declaredAccountId: "111122223333",
+            accountLocked: false,
+            expectedChecks: [],
+            expectedRegions: [],
+            expectedServices: [],
+            updatedByMemberId: operator.memberId,
+            updatedAt: "2026-12-08T08:00:00Z",
+          },
+          supportedVersionRange: "5.51.0..=5.54.0",
+          supportedReleases: [],
+        },
+      }));
+      await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => route.fulfill({
+        json: { access: operator, imports: [scanSummary], nextAfter: null },
+      }));
+      await page.route(/\/api\/prowler-imports\/77$/, (route) => route.fulfill({
+        json: {
+          access: operator,
+          import: scanSummary,
+          scopeAssessments: [],
+          frameworkSuggestions: { total: 0, pending: 0, confirmed: 0, dismissed: 0 },
+        },
+      }));
+      await page.route(/\/api\/prowler-imports\/catalog(?:\?|$)/, (route) => route.fulfill({
+        json: {
+          access: operator,
+          version: "5.54.0",
+          supportedVersionRange: "5.51.0..=5.54.0",
+          supportedReleases: [],
+          checks: [],
+          services: [],
+        },
+      }));
+      await page.route(/\/api\/prowler-imports\/77\/findings(?:\?|$)/, (route) => route.fulfill({
+        json: { access: operator, findings: [], nextAfter: null },
+      }));
+      await page.route(/\/api\/prowler-imports\/77\/framework-suggestions(?:\?|$)/, (route) => route.fulfill({
+        json: { access: operator, suggestions: [], nextAfter: null },
+      }));
+
+      await visit(page, mode, "/prowler-scans");
+      const registerHeading = page.getByRole("heading", { level: 1, name: "Prowler scans" });
+      await expectMarked(registerHeading, form.prowler, "lg");
+      await expectLevelWithFirstLine(registerHeading);
+      await expect(markOf(registerHeading).locator("img:visible")).toHaveAttribute("data-appearance", mode);
+
+      await page.goto("/prowler-scans/77");
+      const recordHeading = page.getByRole("heading", { level: 1, name: scanSummary.fileName });
+      await expectMarked(recordHeading, form.prowler, "lg");
+      await expectLevelWithFirstLine(recordHeading);
+      await expect(markOf(recordHeading).locator("img:visible")).toHaveAttribute("data-appearance", mode);
     });
 
     test("the starter controls drawer and its review mark each framework, and a name stays what the checkbox is called", async ({ page }) => {
