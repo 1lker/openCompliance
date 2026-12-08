@@ -290,21 +290,44 @@ test("a fixer verifies their own fix only when no other member manages the progr
   await expect(drawer.getByText("Self-verified", { exact: false })).toBeVisible();
 });
 
-test("check and external-finding fix tasks open in place; a task needing an owner or a vendor finding's opens its view", async ({ page }) => {
+test("check, external-finding, and vendor-finding fix tasks open in place; control-review and assign-owner tasks open their views", async ({ page }) => {
   const external = { ...queueItem("verify_fix"), id: "62", checkId: null, title: "Rotate the leaked deploy key" };
   const unowned = { ...queueItem("open_check"), primaryAction: "assign_owner", id: "63", title: "Restore audit logging" };
   const own = { ...queueItem("open_check"), id: "64", title: "Enable branch protection" };
-  const vendor = { ...queueItem("open_check"), id: "65", checkId: null, parentId: "7", title: "Confirm subprocessor SOC 2 report" };
+  const vendor = { ...queueItem("open_check"), id: "65", checkId: null, parentId: "7", revision: null, title: "Confirm subprocessor SOC 2 report" };
+  const controlReview = {
+    ...queueItem("open_check"), id: "66", checkId: null, parentId: "12", revision: 1, title: "Update quarterly review notes",
+  };
   await signedInAs(page, complianceManager);
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(complianceManager, [own, unowned, external, vendor]) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
+    json: workQueue(complianceManager, [own, unowned, external, vendor, controlReview]),
+  }));
   await page.route(/\/api\/remediations\/64(?:\?|$)/, (route) => route.fulfill({ json: { ...task("open"), id: "64", owner: mia,
     title: own.title } }));
   await page.route(/\/api\/remediations\/62(?:\?|$)/, (route) => route.fulfill({ json: {
     ...task("fixed"), id: "62", sourceKind: "external_finding", sourceId: "finding-deploy-key", checkId: null,
     title: external.title, checkDetail: null,
   } }));
+  await page.route(/\/api\/remediations\/65(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...task("open"),
+    id: "65",
+    sourceKind: "vendor_finding",
+    sourceId: "vf-7",
+    checkId: null,
+    owner: mia,
+    title: vendor.title,
+    checkDetail: null,
+    vendor: {
+      vendorId: "7",
+      vendorName: "Acme Payments",
+      reviewId: "rev-1",
+      reviewedOn: "2026-12-01",
+      findingId: "vf-7",
+      findingTitle: "Missing SOC 2 report",
+    },
+  } }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: complianceManager, checks: [check] } }));
-  await page.route(/\/api\/remediations\/6[35](?:\?|$)/, (route) => route.fulfill(refusal));
+  await page.route(/\/api\/remediations\/6[36](?:\?|$)/, (route) => route.fulfill(refusal));
 
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: own.title }).getByRole("button", { name: "Open task", exact: true }).click();
@@ -321,8 +344,16 @@ test("check and external-finding fix tasks open in place; a task needing an owne
   await externalDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(externalDrawer).toHaveCount(0);
 
-  await expect(page.getByRole("row").filter({ hasText: vendor.title }).getByRole("link", { name: "Open item", exact: true }))
+  await page.getByRole("row").filter({ hasText: vendor.title }).getByRole("button", { name: "Open task", exact: true }).click();
+  const vendorDrawer = page.getByRole("dialog", { name: vendor.title });
+  await expect(vendorDrawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
+  await expect(vendorDrawer.getByRole("link", { name: "Open vendor", exact: true }))
     .toHaveAttribute("href", "/vendors?vendor=7&item=65");
+  await vendorDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(vendorDrawer).toHaveCount(0);
+
+  await expect(page.getByRole("row").filter({ hasText: controlReview.title }).getByRole("link", { name: "Open item", exact: true }))
+    .toHaveAttribute("href", "/controls?control=12&revision=1");
 
   await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
