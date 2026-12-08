@@ -893,6 +893,9 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -955,6 +958,9 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::MongodbAtlasConnection,
             ProbeId::IntuneConnection,
             ProbeId::JamfProConnection,
+            ProbeId::AzureDevopsConnection,
+            ProbeId::BitbucketConnection,
+            ProbeId::GitlabConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2639,6 +2645,9 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
                 ),
             ]),
         ),
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3194,4 +3203,156 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         assert!(!serialized.contains(secret), "probe output leaked a secret");
         assert!(!logs.contains(secret), "probe logs leaked a secret");
     }
+}
+
+#[tokio::test]
+async fn code_host_connectors_validate_secret_files_managed_identity_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pat_file = dir.path().join("ado-pat");
+    let bb_file = dir.path().join("bb-token");
+    let gl_file = dir.path().join("gl-token");
+    std::fs::write(&pat_file, "ado-pat-sentinel-123\n").unwrap();
+    std::fs::write(&bb_file, "bb-token-sentinel-456\n").unwrap();
+    std::fs::write(&gl_file, "glpat-sentinel-789\n").unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
+    let no_enc = || Ok(None);
+
+    // Azure DevOps secretless managed identity works without OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let ado_mi = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
+        ]),
+        no_enc,
+    );
+    let mi_probes = azure_devops::probes(&ado_mi, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &mi_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Ok,
+        "managed_identity_configured",
+    );
+    let other_mi = azure_devops::probes(&ado_mi, Scope::Workspace("other")).await;
+    assert_probe(
+        &other_mi[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // File-based Azure DevOps PAT requires OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let ado_no_enc = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                pat_file.to_str().unwrap(),
+            ),
+        ]),
+        no_enc,
+    );
+    let ado_no_enc_probes = azure_devops::probes(&ado_no_enc, Scope::Installation).await;
+    assert_probe(
+        &ado_no_enc_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Failed,
+        "encryption_secret_missing",
+    );
+
+    // Valid PAT + encryption secret -> ok.
+    let ado_pat = azure_devops::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                pat_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    let ado_pat_probes = azure_devops::probes(&ado_pat, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ado_pat_probes[0],
+        ProbeId::AzureDevopsConnection,
+        Status::Ok,
+        "pat_configured",
+    );
+
+    // Bitbucket & GitLab valid token files + encryption secret -> ok, and hidden from other workspaces.
+    let bb = bitbucket::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Workspace("northwind")).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Workspace("other")).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let gl = gitlab::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_file.to_str().unwrap(),
+            ),
+        ]),
+        enc,
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Workspace("northwind")).await[0],
+        ProbeId::GitlabConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Workspace("other")).await[0],
+        ProbeId::GitlabConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Removing the token file after startup makes live probes report unreadable.
+    std::fs::remove_file(&bb_file).unwrap();
+    std::fs::remove_file(&gl_file).unwrap();
+    assert_probe(
+        &bitbucket::probes(&bb, Scope::Installation).await[0],
+        ProbeId::BitbucketConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+    assert_probe(
+        &gitlab::probes(&gl, Scope::Installation).await[0],
+        ProbeId::GitlabConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
 }

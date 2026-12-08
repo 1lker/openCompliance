@@ -20,6 +20,8 @@ pub mod workspace_activity;
 use open_compliance_audit::{audit_engagement, vendors};
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
+use open_compliance_azure_devops::azure_devops;
+use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, connector_inventory, test_settings};
 use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
@@ -30,6 +32,7 @@ use open_compliance_core::{
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
+use open_compliance_gitlab::gitlab;
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;

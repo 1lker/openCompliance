@@ -754,7 +754,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 173);
+        assert_eq!(count, 180);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
         // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
@@ -842,8 +842,10 @@ mod tests {
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-2.5"),
             rule_set(&[
+                "ado-public-projects-approved",
                 "aws-s3-account-public-access-block",
                 "azure-storage-no-public-blob-access",
+                "bitbucket-repository-visibility-approved",
                 "google-cloud.bucket-not-public",
                 "aws-lambda-function-url-auth",
                 "aws-lambda-not-public",
@@ -879,6 +881,8 @@ mod tests {
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.3"),
             rule_set(&[
+                "ado-users-linked-to-current-people",
+                "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",
@@ -898,6 +902,8 @@ mod tests {
                 "aws-root-mfa",
                 "aws-iam-admin-users-mfa",
                 "aws-iam-console-users-mfa",
+                "bitbucket-members-2fa",
+                "bitbucket-workspace-2fa-required",
                 "github.org-2fa-required",
                 "github.members-without-2fa",
                 "github.outside-collaborators-without-2fa",
@@ -1024,14 +1030,23 @@ mod tests {
         assert_eq!(
             rules_with("eu-nis2", "CIR-1.2.5"),
             rule_set(&[
+                "ado-creator-vote-not-counted",
+                "ado-merged-pr-approved",
+                "ado-min-reviewers-policy",
+                "bitbucket-approvals-required-to-merge",
+                "bitbucket-merged-pr-approved",
                 "github.change-approval",
                 "github.code-owner-review-required",
                 "github.required-approving-reviews",
+                "gitlab-merged-mr-approved",
+                "gitlab-approval-rule-on-production-branch",
+                "gitlab-author-and-committers-cannot-approve",
             ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-3.2.1"),
             rule_set(&[
+                "ado-auditing-on",
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
                 "azure-sql-auditing-enabled",
@@ -1105,7 +1120,10 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-6.2.2"),
-            rule_set(&["github.code-scanning-enabled"])
+            rule_set(&[
+                "ado-advsec-scanning-enabled",
+                "github.code-scanning-enabled",
+            ])
         );
         let config_monitoring: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.9")
             .union(&rule_set(&[
@@ -1179,6 +1197,8 @@ mod tests {
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.5.4"),
             rule_set(&[
+                "ado-users-linked-to-current-people",
+                "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",
@@ -1422,6 +1442,7 @@ mod tests {
 
         let data_and_system: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.12")
             .union(&rule_set(&[
+                "ado-advsec-secret-alerts-resolved",
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
                 "jamf-pro.filevault-enabled",
@@ -1486,7 +1507,10 @@ mod tests {
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-14"), in_transit);
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-16"),
-            rule_set(&["github.code-scanning-enabled"])
+            rule_set(&[
+                "ado-advsec-scanning-enabled",
+                "github.code-scanning-enabled",
+            ])
         );
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-17"),
@@ -1495,6 +1519,8 @@ mod tests {
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-20"),
             rule_set(&[
+                "ado-users-linked-to-current-people",
+                "bitbucket-accounts-linked-to-current-people",
                 "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "jumpcloud.leavers-suspended",

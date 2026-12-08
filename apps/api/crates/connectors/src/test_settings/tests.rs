@@ -500,6 +500,31 @@ fn an_operator_value_conforms_only_in_the_one_form_a_change_stores_it_and_under_
     assert!(!Settings::new(settings).conforms(&parameters));
 }
 
+#[test]
+fn vendor_documented_range_bounds_reject_out_of_range_values() {
+    let ado_min = Parameter {
+        key: "minimum_approver_count",
+        default: None,
+        ..RANGE
+    };
+    assert!(!ado_min.accepts(&Value::Range { min: 0, max: 2 }));
+    assert!(!ado_min.accepts(&Value::Range { min: 0, max: 0 }));
+    assert!(ado_min.accepts(&Value::Range { min: 1, max: 1 }));
+    assert!(ado_min.accepts(&Value::Range { min: 2, max: 500 }));
+    assert!(!ado_min.accepts(&Value::Range { min: 3, max: 2 }));
+
+    let gl_req = Parameter {
+        key: "required_approvals",
+        default: None,
+        ..RANGE
+    };
+    assert!(!gl_req.accepts(&Value::Range { min: 0, max: 0 }));
+    assert!(!gl_req.accepts(&Value::Range { min: 0, max: 2 }));
+    assert!(gl_req.accepts(&Value::Range { min: 1, max: 1 }));
+    assert!(gl_req.accepts(&Value::Range { min: 1, max: 100 }));
+    assert!(!gl_req.accepts(&Value::Range { min: 1, max: 101 }));
+}
+
 fn valid_resilience_mode(value: &str) -> bool {
     matches!(
         value.to_ascii_lowercase().as_str(),

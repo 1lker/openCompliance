@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 83] {
+fn writers() -> [Writer; 96] {
     [
         Writer {
             name: "record a remediation fix",
@@ -721,6 +721,128 @@ fn writers() -> [Writer; 83] {
             path: "/api/connectors/mongodb-atlas/disconnect",
             body: |_, _| json!({}),
             event: Some("mongodb_atlas_disconnected"),
+        },
+        Writer {
+            name: "configure the Azure DevOps schedule",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": false}),
+            event: Some("azure_devops_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Azure DevOps",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/disconnect",
+            body: |_, _| json!({}),
+            event: Some("azure_devops_disconnected"),
+        },
+        Writer {
+            name: "trigger an Azure DevOps run",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/runs",
+            body: |_, _| json!({}),
+            event: Some("azure_devops_collected"),
+        },
+        Writer {
+            name: "decide an Azure DevOps repository",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/repositories/repo-1",
+            body: |_, _| json!({"decision": "selected", "productionBranch": "main"}),
+            event: Some("azure_devops_repository_decided"),
+        },
+        Writer {
+            name: "record an Azure DevOps retrospective approval",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/retrospective-approvals",
+            body: |_, _| {
+                json!({
+                    "repositoryId": "repo-1",
+                    "pullRequestId": 1,
+                    "approverAdoId": "reviewer-1",
+                    "reason": "Emergency production fix"
+                })
+            },
+            event: Some("azure_devops_retrospective_approved"),
+        },
+        Writer {
+            name: "configure the Bitbucket schedule",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/schedule",
+            body: |_, _| json!({"intervalHours": 24, "scheduleEnabled": false}),
+            event: Some("bitbucket_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Bitbucket",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/disconnect",
+            body: |_, _| json!({}),
+            event: Some("bitbucket_disconnected"),
+        },
+        Writer {
+            name: "decide a Bitbucket repository",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/repositories/%7Brepo-1%7D",
+            body: |_, _| json!({"decision": "selected", "productionBranch": "main"}),
+            event: Some("bitbucket_repository_decided"),
+        },
+        Writer {
+            name: "record a Bitbucket retrospective approval",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/retrospective-approvals",
+            body: |_, _| {
+                json!({
+                    "repositoryUuid": "{repo-1}",
+                    "pullRequestId": 1,
+                    "approverBitbucketUuid": "{reviewer-1}",
+                    "reason": "Emergency production fix"
+                })
+            },
+            event: Some("bitbucket_retrospective_approved"),
+        },
+        Writer {
+            name: "record Bitbucket manual evidence",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/manual-evidence",
+            body: |_, _| {
+                json!({
+                    "ruleId": "bitbucket-workspace-2fa-required",
+                    "targetId": "northwind",
+                    "title": "Workspace 2FA settings export",
+                    "evidenceDate": "2026-12-01",
+                    "custodianRef": "security@northwind.example",
+                    "digest": format!("sha256:{}", "a".repeat(64)),
+                    "outcome": "passed"
+                })
+            },
+            event: Some("bitbucket_manual_evidence_recorded"),
+        },
+        Writer {
+            name: "configure the GitLab schedule",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": false}),
+            event: Some("gitlab_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect GitLab",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/disconnect",
+            body: |_, _| json!({}),
+            event: Some("gitlab_disconnected"),
+        },
+        Writer {
+            name: "record a GitLab retrospective approval",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/retrospective-approvals",
+            body: |_, _| {
+                json!({
+                    "projectId": 101,
+                    "mergeRequestIid": 7,
+                    "approverGitlabUsername": "reviewer",
+                    "reason": "Emergency production fix"
+                })
+            },
+            event: Some("gitlab_retrospective_approved"),
         },
     ]
 }
@@ -1870,5 +1992,703 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     }
 
     source.abort();
+    verify_code_host_held_network_writers(&pool, &mut failures).await;
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+struct CodeHostHold {
+    reached: std::sync::Arc<tokio::sync::Notify>,
+    release: std::sync::Arc<tokio::sync::Notify>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for CodeHostHold {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn start_holding_http(
+    hold_path: Option<&'static str>,
+    responder: fn(&str) -> String,
+) -> (String, CodeHostHold) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let reached = std::sync::Arc::new(tokio::sync::Notify::new());
+    let release = std::sync::Arc::new(tokio::sync::Notify::new());
+    let hold_fired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let r = std::sync::Arc::clone(&reached);
+    let rel = std::sync::Arc::clone(&release);
+    let fired = std::sync::Arc::clone(&hold_fired);
+    let task = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let r = std::sync::Arc::clone(&r);
+            let rel = std::sync::Arc::clone(&rel);
+            let fired = std::sync::Arc::clone(&fired);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 8192];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                if let Some(needle) = hold_path
+                    && path.contains(needle)
+                    && !fired.swap(true, std::sync::atomic::Ordering::SeqCst)
+                {
+                    r.notify_one();
+                    rel.notified().await;
+                }
+                let body = responder(path);
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    (
+        format!("http://{addr}"),
+        CodeHostHold {
+            reached,
+            release,
+            task,
+        },
+    )
+}
+
+async fn start_holding_tls_gitlab(
+    hold_path: Option<&'static str>,
+) -> (String, String, CodeHostHold) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut ca_params = rcgen::CertificateParams::new(Vec::new()).unwrap();
+    ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+    let ca_pem = ca_cert.pem();
+
+    let mut leaf_params = rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()]).unwrap();
+    leaf_params
+        .subject_alt_names
+        .push(rcgen::SanType::IpAddress(std::net::IpAddr::V4(
+            std::net::Ipv4Addr::LOCALHOST,
+        )));
+    let leaf_key = rcgen::KeyPair::generate().unwrap();
+    let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
+
+    let server_config = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![leaf_cert.der().clone()],
+            rustls::pki_types::PrivateKeyDer::try_from(leaf_key.serialize_der()).unwrap(),
+        )
+        .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(server_config));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let reached = std::sync::Arc::new(tokio::sync::Notify::new());
+    let release = std::sync::Arc::new(tokio::sync::Notify::new());
+    let hold_fired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let r = std::sync::Arc::clone(&reached);
+    let rel = std::sync::Arc::clone(&release);
+    let fired = std::sync::Arc::clone(&hold_fired);
+    let task = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let r = std::sync::Arc::clone(&r);
+            let rel = std::sync::Arc::clone(&rel);
+            let fired = std::sync::Arc::clone(&fired);
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let mut buf = vec![0u8; 8192];
+                let n = tls.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                if let Some(needle) = hold_path
+                    && path.contains(needle)
+                    && !fired.swap(true, std::sync::atomic::Ordering::SeqCst)
+                {
+                    r.notify_one();
+                    rel.notified().await;
+                }
+                let body = gitlab_mock_body(path);
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = tls.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    (
+        format!("https://{addr}"),
+        ca_pem,
+        CodeHostHold {
+            reached,
+            release,
+            task,
+        },
+    )
+}
+
+fn ado_mock_body(path: &str) -> String {
+    if path.contains("_apis/projects") {
+        json!({
+            "count": 1,
+            "value": [{"id": "proj-1", "name": "Core", "visibility": "private", "state": "wellFormed"}]
+        })
+        .to_string()
+    } else {
+        json!({"count": 0, "value": []}).to_string()
+    }
+}
+
+fn bitbucket_mock_body(path: &str) -> String {
+    if path.starts_with("/2.0/workspaces/northwind")
+        && !path.contains("/members")
+        && !path.contains("/permissions")
+    {
+        json!({"slug": "northwind", "name": "Northwind", "uuid": "{ws-1}"}).to_string()
+    } else {
+        json!({"values": []}).to_string()
+    }
+}
+
+fn gitlab_mock_body(path: &str) -> String {
+    if path.contains("/personal_access_tokens/self") {
+        json!({
+            "id": 1,
+            "name": "gl-lock",
+            "revoked": false,
+            "active": true,
+            "scopes": ["read_api"],
+            "expires_at": "2027-01-01"
+        })
+        .to_string()
+    } else if path.contains("/projects/101/approvals") {
+        json!({
+            "reset_approvals_on_push": true,
+            "merge_requests_author_approval": false,
+            "merge_requests_disable_committers_approval": true
+        })
+        .to_string()
+    } else if path.contains("/projects/101/protected_branches") {
+        json!([{"name": "main"}]).to_string()
+    } else if path.contains("/projects/101/approval_rules")
+        || path.contains("/projects/101/merge_requests")
+    {
+        json!([]).to_string()
+    } else if path.contains("/projects/101") {
+        json!({"id": 101, "path_with_namespace": "northwind/api", "default_branch": "main"})
+            .to_string()
+    } else {
+        json!([{"id": 101, "path_with_namespace": "northwind/api", "default_branch": "main"}])
+            .to_string()
+    }
+}
+
+/// Held-network writers across Azure DevOps, Bitbucket Cloud, and GitLab: each handler reads
+/// `current_member` before calling the upstream provider, and must re-check `require_same_member`
+/// inside its write transaction so a sign-in mode change during the HTTP call aborts with 401
+/// without writing any rows or events.
+async fn verify_code_host_held_network_writers(pool: &sqlx::PgPool, failures: &mut Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let ado_pat = dir.path().join("ado-pat");
+    let bb_tok = dir.path().join("bb-tok");
+    let gl_tok = dir.path().join("gl-tok");
+    std::fs::write(&ado_pat, "ado-lock-pat\n").unwrap();
+    std::fs::write(&bb_tok, "bb-lock-token\n").unwrap();
+    std::fs::write(&gl_tok, "glpat-lock-token\n").unwrap();
+    let policy = crate::access::AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
+    let find = |entries: &[(&str, &str)]| {
+        let owned: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |key: &str| {
+            owned
+                .iter()
+                .find_map(|(k, v)| (k == key).then(|| v.clone()))
+        }
+    };
+
+    // 1. Azure DevOps POST /connect (held on _apis/projects)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let ado_entries = [
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                ado_pat.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::azure_devops::Config::load_with(&policy, true, &find(&ado_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, hold) = start_holding_http(Some("_apis/projects"), ado_mock_body).await;
+        let request = tokio::spawn({
+            let (app, cookie) = (app.clone(), cookie.clone());
+            async move {
+                request_fixture(
+                    &app,
+                    &cookie,
+                    Method::POST,
+                    "/api/connectors/azure-devops/connect",
+                    json!({"organization": "northwind", "apiBaseUrl": base_url}),
+                )
+                .await
+            }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push("connect Azure DevOps: did not reach upstream HTTP call".to_owned());
+            hold.release.notify_one();
+            let _ = request.await;
+        } else {
+            let mut change = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            finish_mode_change(change).await;
+            hold.release.notify_one();
+            let (status, _) = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "connect Azure DevOps: answered {status} instead of 401 after mode change during HTTP"
+                ));
+            }
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM azure_devops_connections WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if count != 0 {
+                failures.push(format!(
+                    "connect Azure DevOps: persisted {count} connection row(s) after mode change"
+                ));
+            }
+        }
+    }
+
+    // 2. Bitbucket POST /connect (held on /2.0/workspaces/northwind)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let bb_entries = [
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_tok.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::bitbucket::Config::load_with(&policy, true, &find(&bb_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, hold) =
+            start_holding_http(Some("/2.0/workspaces/northwind"), bitbucket_mock_body).await;
+        let request = tokio::spawn({
+            let (app, cookie) = (app.clone(), cookie.clone());
+            async move {
+                request_fixture(
+                    &app,
+                    &cookie,
+                    Method::POST,
+                    "/api/connectors/bitbucket/connect",
+                    json!({"bbWorkspace": "northwind", "apiBaseUrl": base_url}),
+                )
+                .await
+            }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push("connect Bitbucket: did not reach upstream HTTP call".to_owned());
+            hold.release.notify_one();
+            let _ = request.await;
+        } else {
+            let mut change = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            finish_mode_change(change).await;
+            hold.release.notify_one();
+            let (status, _) = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "connect Bitbucket: answered {status} instead of 401 after mode change during HTTP"
+                ));
+            }
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM bitbucket_connections WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if count != 0 {
+                failures.push(format!(
+                    "connect Bitbucket: persisted {count} connection row(s) after mode change"
+                ));
+            }
+        }
+    }
+
+    // 3. Bitbucket POST /runs (held on /2.0/repositories/northwind)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let bb_entries = [
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_tok.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::bitbucket::Config::load_with(&policy, true, &find(&bb_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, hold) = start_holding_http(
+            Some("/2.0/workspaces/northwind/members"),
+            bitbucket_mock_body,
+        )
+        .await;
+        let (connect_status, _) = request_fixture(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/connectors/bitbucket/connect",
+            json!({"bbWorkspace": "northwind", "apiBaseUrl": base_url}),
+        )
+        .await;
+        if connect_status != StatusCode::OK {
+            failures.push(format!(
+                "run Bitbucket: setup connect answered {connect_status}"
+            ));
+        } else {
+            let request = tokio::spawn({
+                let (app, cookie) = (app.clone(), cookie.clone());
+                async move {
+                    request_fixture(
+                        &app,
+                        &cookie,
+                        Method::POST,
+                        "/api/connectors/bitbucket/runs",
+                        json!({}),
+                    )
+                    .await
+                }
+            });
+            if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+                .await
+                .is_err()
+            {
+                failures.push("run Bitbucket: did not reach upstream HTTP call".to_owned());
+                hold.release.notify_one();
+                let _ = request.await;
+            } else {
+                let mut change = pool.begin().await.unwrap();
+                sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                    .fetch_one(&mut *change)
+                    .await
+                    .unwrap();
+                finish_mode_change(change).await;
+                hold.release.notify_one();
+                let (status, _) = request.await.unwrap();
+                if status != StatusCode::UNAUTHORIZED {
+                    failures.push(format!(
+                        "run Bitbucket: answered {status} instead of 401 after mode change during HTTP"
+                    ));
+                }
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM bitbucket_runs WHERE workspace_id = $1",
+                )
+                .bind(&workspace)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                if count != 0 {
+                    failures.push(format!(
+                        "run Bitbucket: persisted {count} run row(s) after mode change"
+                    ));
+                }
+            }
+        }
+    }
+
+    // 4. GitLab POST /connect (held on /personal_access_tokens/self)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let gl_entries = [
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_tok.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::gitlab::Config::load_with(&policy, true, &find(&gl_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, ca_pem, hold) =
+            start_holding_tls_gitlab(Some("/personal_access_tokens/self")).await;
+        let request = tokio::spawn({
+            let (app, cookie) = (app.clone(), cookie.clone());
+            async move {
+                request_fixture(
+                    &app,
+                    &cookie,
+                    Method::POST,
+                    "/api/connectors/gitlab/connect",
+                    json!({"baseUrl": base_url, "caCertPem": ca_pem}),
+                )
+                .await
+            }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push("connect GitLab: did not reach upstream HTTPS call".to_owned());
+            hold.release.notify_one();
+            let _ = request.await;
+        } else {
+            let mut change = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *change)
+                .await
+                .unwrap();
+            finish_mode_change(change).await;
+            hold.release.notify_one();
+            let (status, _) = request.await.unwrap();
+            if status != StatusCode::UNAUTHORIZED {
+                failures.push(format!(
+                    "connect GitLab: answered {status} instead of 401 after mode change during HTTPS"
+                ));
+            }
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM gitlab_connections WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if count != 0 {
+                failures.push(format!(
+                    "connect GitLab: persisted {count} connection row(s) after mode change"
+                ));
+            }
+        }
+    }
+
+    // 5. GitLab POST /projects/101 (held on /projects/101)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let gl_entries = [
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_tok.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::gitlab::Config::load_with(&policy, true, &find(&gl_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, ca_pem, hold) = start_holding_tls_gitlab(Some("/projects/101")).await;
+        let (connect_status, _) = request_fixture(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/connectors/gitlab/connect",
+            json!({"baseUrl": base_url, "caCertPem": ca_pem}),
+        )
+        .await;
+        if connect_status != StatusCode::OK {
+            failures.push(format!(
+                "decide GitLab project: setup connect answered {connect_status}"
+            ));
+        } else {
+            let request = tokio::spawn({
+                let (app, cookie) = (app.clone(), cookie.clone());
+                async move {
+                    request_fixture(
+                        &app,
+                        &cookie,
+                        Method::POST,
+                        "/api/connectors/gitlab/projects/101",
+                        json!({"decision": "selected"}),
+                    )
+                    .await
+                }
+            });
+            if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+                .await
+                .is_err()
+            {
+                failures
+                    .push("decide GitLab project: did not reach upstream HTTPS call".to_owned());
+                hold.release.notify_one();
+                let _ = request.await;
+            } else {
+                let mut change = pool.begin().await.unwrap();
+                sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                    .fetch_one(&mut *change)
+                    .await
+                    .unwrap();
+                finish_mode_change(change).await;
+                hold.release.notify_one();
+                let (status, _) = request.await.unwrap();
+                if status != StatusCode::UNAUTHORIZED {
+                    failures.push(format!(
+                        "decide GitLab project: answered {status} instead of 401 after mode change during HTTPS"
+                    ));
+                }
+                let events: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM access_events
+                     WHERE workspace_id = $1 AND kind = 'gitlab_project_decided'",
+                )
+                .bind(&workspace)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                if events != 0 {
+                    failures.push(format!(
+                        "decide GitLab project: recorded {events} gitlab_project_decided event(s)"
+                    ));
+                }
+            }
+        }
+    }
+
+    // 6. GitLab POST /runs (held on /projects/101/approvals after project 101 is selected)
+    {
+        crate::oidc_store::activate_policy(pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+        let gl_entries = [
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", workspace.as_str()),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_tok.to_str().unwrap(),
+            ),
+        ];
+        let cfg = crate::gitlab::Config::load_with(&policy, true, &find(&gl_entries), enc)
+            .unwrap()
+            .unwrap();
+        let app = router(pool, None).layer(Extension(cfg));
+        let (base_url, ca_pem, hold) =
+            start_holding_tls_gitlab(Some("/projects/101/approvals")).await;
+        let (connect_status, _) = request_fixture(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/connectors/gitlab/connect",
+            json!({"baseUrl": base_url, "caCertPem": ca_pem}),
+        )
+        .await;
+        let (decide_status, _) = request_fixture(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/connectors/gitlab/projects/101",
+            json!({"decision": "selected"}),
+        )
+        .await;
+        if connect_status != StatusCode::OK || decide_status != StatusCode::OK {
+            failures.push(format!(
+                "run GitLab: setup connect={connect_status} decide={decide_status}"
+            ));
+        } else {
+            let request = tokio::spawn({
+                let (app, cookie) = (app.clone(), cookie.clone());
+                async move {
+                    request_fixture(
+                        &app,
+                        &cookie,
+                        Method::POST,
+                        "/api/connectors/gitlab/runs",
+                        json!({}),
+                    )
+                    .await
+                }
+            });
+            if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+                .await
+                .is_err()
+            {
+                failures.push("run GitLab: did not reach upstream HTTPS call".to_owned());
+                hold.release.notify_one();
+                let _ = request.await;
+            } else {
+                let mut change = pool.begin().await.unwrap();
+                sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                    .fetch_one(&mut *change)
+                    .await
+                    .unwrap();
+                finish_mode_change(change).await;
+                hold.release.notify_one();
+                let (status, _) = request.await.unwrap();
+                if status != StatusCode::UNAUTHORIZED {
+                    failures.push(format!(
+                        "run GitLab: answered {status} instead of 401 after mode change during HTTPS"
+                    ));
+                }
+                let count: i64 =
+                    sqlx::query_scalar("SELECT count(*) FROM gitlab_runs WHERE workspace_id = $1")
+                        .bind(&workspace)
+                        .fetch_one(pool)
+                        .await
+                        .unwrap();
+                if count != 0 {
+                    failures.push(format!(
+                        "run GitLab: persisted {count} run row(s) after mode change"
+                    ));
+                }
+            }
+        }
+    }
 }

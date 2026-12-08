@@ -558,3 +558,41 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   await expect(jamfWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const codeHostProbes: Probe[] = [
+    ...working,
+    { id: "azure_devops_connection", status: "ok", code: "azure_devops_configured" },
+    { id: "azure_devops_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "bitbucket_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE before restarting.",
+    },
+    { id: "bitbucket_workspace", status: "ok", code: "workspace_exists" },
+    { id: "gitlab_connection", status: "skipped", code: "not_configured" },
+    { id: "gitlab_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(codeHostProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const ado = connectors.getByRole("listitem").filter({ hasText: "Azure DevOps connection" });
+  await expect(ado.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(ado.locator("[data-mark]")).toHaveCount(1);
+
+  const bitbucket = connectors.getByRole("listitem").filter({ hasText: "Bitbucket Cloud connection" });
+  await expect(bitbucket.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(bitbucket.locator("[data-mark]")).toHaveCount(1);
+  await expect(bitbucket.locator("code", { hasText: "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE" })).toHaveCount(1);
+
+  const gitlab = connectors.getByRole("listitem").filter({ hasText: "GitLab connection" });
+  await expect(gitlab.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(gitlab.locator("[data-mark]")).toHaveCount(1);
+
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Azure DevOps connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Bitbucket Cloud connector workspace" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
+});

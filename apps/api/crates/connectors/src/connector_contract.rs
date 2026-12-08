@@ -47,6 +47,9 @@ pub enum Provider {
     MongodbAtlas,
     Intune,
     JamfPro,
+    AzureDevops,
+    Bitbucket,
+    Gitlab,
 }
 
 impl Provider {
@@ -73,6 +76,9 @@ impl Provider {
             Self::MongodbAtlas => "mongodb_atlas",
             Self::Intune => "intune",
             Self::JamfPro => "jamf_pro",
+            Self::AzureDevops => "azure_devops",
+            Self::Bitbucket => "bitbucket",
+            Self::Gitlab => "gitlab",
         }
     }
 

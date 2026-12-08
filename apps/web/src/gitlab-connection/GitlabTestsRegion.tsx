@@ -1,0 +1,322 @@
+import { Link } from "@astryxdesign/core/Link";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { reasonText, testHref } from "../test-catalog/display";
+import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import { DateText } from "../ui/DateText";
+import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import {
+  GITLAB_SHIPPED_RULES,
+  type GitlabRecordedCheck,
+  type GitlabRunSummary,
+} from "./transport";
+
+export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";
+
+type GitlabTestRow = {
+  ruleId: string;
+  title: string;
+  status: "ready" | "loading" | "unavailable";
+  result: CheckResult | null;
+  coverage: Coverage | null;
+  coverageReasons: CoverageReason[];
+  checkedAt: string | null;
+  checkId: string | null;
+  projectCount: number;
+};
+
+const RESULT_PRIORITY: readonly CheckResult[] = [
+  "failed",
+  "insufficient_evidence",
+  "passed",
+  "not_applicable",
+  "not_run",
+];
+
+const COVERAGE_KINDS: Record<GitlabRecordedCheck["coverage"], Coverage> = {
+  complete: "covered",
+  partial: "partial",
+  unknown: "not_assessed",
+};
+
+const COVERAGE_PRIORITY: readonly Coverage[] = ["not_assessed", "partial", "covered"];
+
+function timestampMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+}
+
+function worstResult(results: readonly CheckResult[]): CheckResult {
+  for (const candidate of RESULT_PRIORITY) {
+    if (results.includes(candidate)) return candidate;
+  }
+  return "not_run";
+}
+
+function worstCoverage(coverages: readonly Coverage[]): Coverage | null {
+  for (const candidate of COVERAGE_PRIORITY) {
+    if (coverages.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
+function primaryCheck(checks: readonly GitlabRecordedCheck[]): GitlabRecordedCheck | undefined {
+  for (const candidate of RESULT_PRIORITY) {
+    const match = checks.find((check) => check.outcome === candidate);
+    if (match) return match;
+  }
+  return checks[0];
+}
+
+function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
+  if (!entry || entry.scopes.length === 0) return undefined;
+  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+}
+
+function primaryScope(scopes: readonly TestScopeState[]): TestScopeState | undefined {
+  for (const candidate of RESULT_PRIORITY) {
+    const match = scopes.find((scope) => scope.result === candidate);
+    if (match) return match;
+  }
+  return scopes[0];
+}
+
+export function buildGitlabTestRows(
+  latestRun: GitlabRunSummary | null,
+  entries: readonly TestCatalogEntry[] | undefined,
+  catalogState: GitlabCatalogState,
+): GitlabTestRow[] {
+  const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
+  const seen = new Set<string>();
+  const rows: GitlabTestRow[] = [];
+
+  const toRow = (ruleId: string, fallbackTitle: string): GitlabTestRow => {
+    const entry = byId.get(ruleId);
+    const title = entry?.title ?? fallbackTitle;
+    const runChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId) ?? [];
+    const newestScope = latestScope(entry);
+    const runTime = latestRun ? timestampMs(latestRun.finishedAt) : Number.NEGATIVE_INFINITY;
+    const scopeTime = newestScope ? timestampMs(newestScope.checkedAt) : Number.NEGATIVE_INFINITY;
+
+    if (runChecks.length > 0 && latestRun && (!newestScope || runTime >= scopeTime)) {
+      const lead = primaryCheck(runChecks);
+      return {
+        ruleId,
+        title,
+        status: "ready",
+        result: worstResult(runChecks.map((check) => check.outcome as CheckResult)),
+        coverage: worstCoverage(runChecks.map((check) => COVERAGE_KINDS[check.coverage])),
+        coverageReasons: [],
+        checkedAt: latestRun.finishedAt,
+        checkId: lead?.checkId ?? null,
+        projectCount: runChecks.length,
+      };
+    }
+
+    if (entry && entry.scopes.length > 0 && newestScope) {
+      const lead = primaryScope(entry.scopes) ?? newestScope;
+      const reasons = [...new Set(entry.scopes.flatMap((scope) => scope.coverageReasons))];
+      return {
+        ruleId,
+        title,
+        status: "ready",
+        result: worstResult(entry.scopes.map((scope) => scope.result as CheckResult)),
+        coverage: worstCoverage(entry.scopes.map((scope) => COVERAGE_KINDS[scope.coverage])),
+        coverageReasons: reasons,
+        checkedAt: newestScope.checkedAt,
+        checkId: lead.checkId,
+        projectCount: entry.scopes.length,
+      };
+    }
+
+    if (catalogState === "loading") {
+      return {
+        ruleId,
+        title,
+        status: "loading",
+        result: null,
+        coverage: null,
+        coverageReasons: [],
+        checkedAt: null,
+        checkId: null,
+        projectCount: 0,
+      };
+    }
+
+    if (catalogState === "error") {
+      return {
+        ruleId,
+        title,
+        status: "unavailable",
+        result: null,
+        coverage: null,
+        coverageReasons: [],
+        checkedAt: null,
+        checkId: null,
+        projectCount: 0,
+      };
+    }
+
+    return {
+      ruleId,
+      title,
+      status: "ready",
+      result: "not_run",
+      coverage: null,
+      coverageReasons: [],
+      checkedAt: null,
+      checkId: null,
+      projectCount: 0,
+    };
+  };
+
+  for (const known of GITLAB_SHIPPED_RULES) {
+    seen.add(known.ruleId);
+    rows.push(toRow(known.ruleId, known.title));
+  }
+  for (const entry of entries ?? []) {
+    if (entry.provider === "gitlab" && !seen.has(entry.ruleId)) {
+      seen.add(entry.ruleId);
+      rows.push(toRow(entry.ruleId, entry.title));
+    }
+  }
+  return rows;
+}
+
+export function GitlabTestsRegion({
+  latestRun,
+  catalogEntries,
+  catalogState,
+  running,
+  connected,
+  scheduleEnabled,
+}: {
+  latestRun: GitlabRunSummary | null;
+  catalogEntries: readonly TestCatalogEntry[] | undefined;
+  catalogState: GitlabCatalogState;
+  running: boolean;
+  connected: boolean;
+  scheduleEnabled: boolean;
+}) {
+  const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
+
+  const resultCell = (row: GitlabTestRow) => {
+    if (row.status === "loading") return <CellPendingSkeleton />;
+    if (row.status === "unavailable" || row.result === null) {
+      return <Text color="secondary">Not available</Text>;
+    }
+    return (
+      <TightStack>
+        <CheckResultBadge result={row.result} />
+        {row.coverage && (
+          <CoverageText
+            coverage={row.coverage}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+          />
+        )}
+      </TightStack>
+    );
+  };
+
+  const checkedTime = (row: GitlabTestRow) => (
+    row.status !== "ready"
+      ? null
+      : row.checkedAt
+        ? <DateText value={row.checkedAt} withTime />
+        : running
+          ? <LifecycleText kind="connector_run" state="running" />
+          : null
+  );
+
+  const checkedCell = (row: GitlabTestRow) => {
+    if (row.status === "loading") return <CellPendingSkeleton />;
+    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    return row.checkedAt ? (
+      <TightStack>
+        <DateText value={row.checkedAt} withTime />
+        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+      </TightStack>
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+  };
+
+  const projectMeta = (row: GitlabTestRow) => (
+    row.projectCount > 0
+      ? `${row.projectCount} ${row.projectCount === 1 ? "project" : "projects"} checked`
+      : null
+  );
+
+  const narrowColumns: TableColumn<GitlabTestRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => {
+      const time = checkedTime(row);
+      const projects = projectMeta(row);
+      return (
+        <TightStack>
+          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          {(projects || time) && (
+            <Text type="supporting" color="secondary">
+              {projects}{projects && time && " · "}{time}
+            </Text>
+          )}
+          <InlineRow>
+            {resultCell(row)}
+            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+          </InlineRow>
+        </TightStack>
+      );
+    },
+  }];
+
+  const columns: TableColumn<GitlabTestRow>[] = [
+    {
+      key: "test",
+      header: "Test",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (row) => {
+        const projects = projectMeta(row);
+        return (
+          <TightStack>
+            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            {projects && <Text type="supporting" color="secondary">{projects}</Text>}
+          </TightStack>
+        );
+      },
+    },
+    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+  ];
+
+  const description = latestRun === null
+    ? running
+      ? "Collection is running now. Results appear here when it finishes."
+      : !connected
+        ? "No result yet. Reconnect GitLab and select projects to run these tests."
+        : scheduleEnabled
+          ? "No result yet. Select projects below; the next scheduled run or Run now records results."
+          : "No result yet. Select projects below and choose Run now, or enable the schedule."
+    : "Latest results across selected GitLab projects. Open a test to inspect its history, rule versions, and settings.";
+
+  return (
+    <Region
+      title="Tests"
+      meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+      description={description}
+    >
+      <RegisterTable
+        kind="log"
+        aria-label="GitLab tests"
+        data={rows}
+        idKey="ruleId"
+        columns={columns}
+        narrowColumns={narrowColumns}
+      />
+    </Region>
+  );
+}

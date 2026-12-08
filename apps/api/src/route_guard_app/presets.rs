@@ -376,6 +376,43 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/jamf-pro"),
         (Method::POST, "/api/connectors/jamf-pro/runs"),
         (Method::POST, "/api/connectors/jamf-pro/schedule"),
+        (Method::GET, "/api/connectors/azure-devops"),
+        (Method::POST, "/api/connectors/azure-devops/connect"),
+        (Method::POST, "/api/connectors/azure-devops/disconnect"),
+        (Method::POST, "/api/connectors/azure-devops/runs"),
+        (Method::POST, "/api/connectors/azure-devops/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/repositories/repo-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/retrospective-approvals",
+        ),
+        (Method::GET, "/api/connectors/bitbucket"),
+        (Method::POST, "/api/connectors/bitbucket/connect"),
+        (Method::POST, "/api/connectors/bitbucket/disconnect"),
+        (Method::POST, "/api/connectors/bitbucket/runs"),
+        (Method::POST, "/api/connectors/bitbucket/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/repositories/repo-uuid-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/retrospective-approvals",
+        ),
+        (Method::POST, "/api/connectors/bitbucket/manual-evidence"),
+        (Method::GET, "/api/connectors/gitlab"),
+        (Method::POST, "/api/connectors/gitlab/connect"),
+        (Method::POST, "/api/connectors/gitlab/disconnect"),
+        (Method::POST, "/api/connectors/gitlab/runs"),
+        (Method::POST, "/api/connectors/gitlab/schedule"),
+        (Method::POST, "/api/connectors/gitlab/projects/42"),
+        (
+            Method::POST,
+            "/api/connectors/gitlab/retrospective-approvals",
+        ),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -840,6 +877,9 @@ const CLOUDFLARE: &str = "/api/connectors/cloudflare";
 const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
+const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
+const BITBUCKET: &str = "/api/connectors/bitbucket";
+const GITLAB: &str = "/api/connectors/gitlab";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -856,7 +896,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 83] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 92] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -997,6 +1037,23 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 83] = [
     (Preset::Administrator, "GET", JAMF_PRO, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", JAMF_PRO, Pinned::Refused),
     (Preset::Contributor, "GET", JAMF_PRO, Pinned::Refused),
+    // And Azure DevOps.
+    (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        AZURE_DEVOPS,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", AZURE_DEVOPS, Pinned::Refused),
+    // And Bitbucket Cloud.
+    (Preset::Administrator, "GET", BITBUCKET, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", BITBUCKET, Pinned::Refused),
+    (Preset::Contributor, "GET", BITBUCKET, Pinned::Refused),
+    // And GitLab.
+    (Preset::Administrator, "GET", GITLAB, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", GITLAB, Pinned::Refused),
+    (Preset::Contributor, "GET", GITLAB, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
