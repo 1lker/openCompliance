@@ -427,7 +427,14 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     assert_eq!(op_detail["iso27001Soa"]["approvedBy"]["active"], true);
     assert_eq!(op_detail["riskSnapshots"][0]["capturedBy"]["active"], true);
 
-    let (s, op_soa) = req(&app, Method::GET, &format!("{ISO_SOA}/{v1_id}"), &operator, None).await;
+    let (s, op_soa) = req(
+        &app,
+        Method::GET,
+        &format!("{ISO_SOA}/{v1_id}"),
+        &operator,
+        None,
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{op_soa}");
     assert_eq!(op_soa["version"]["createdBy"]["active"], true);
     assert_eq!(op_soa["version"]["updatedBy"]["active"], true);
