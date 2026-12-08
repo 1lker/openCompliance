@@ -187,7 +187,9 @@ test.describe("About", () => {
   test("serves Open Compliance's own license text, the same as the repository's LICENSE", async ({ request, baseURL }) => {
     const response = await request.get(new URL(OPEN_COMPLIANCE_LICENSE.licenseText, baseURL).toString());
     expect(response.ok()).toBe(true);
-    expect(await response.text()).toBe(readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"));
+    const normalizeLineEndings = (text: string) => text.replace(/\r\n/g, "\n");
+    expect(normalizeLineEndings(await response.text()))
+      .toBe(normalizeLineEndings(readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8")));
   });
 });
 
