@@ -26,7 +26,7 @@ use tower_http::{
 };
 
 use crate::{
-    ApiFailure, AppError, AppState, ErrorCode,
+    AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
@@ -42,10 +42,6 @@ const SENT_AS_STORED: [&str; 3] = [
 
 /// The status a signed-in member gets on every route their role may not call.
 pub const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
-
-pub fn wrong_role() -> ApiFailure {
-    wrong_role_error().into_legacy()
-}
 
 pub fn wrong_role_error() -> AppError {
     AppError::new(WRONG_ROLE, ErrorCode::RoleNotAllowed)

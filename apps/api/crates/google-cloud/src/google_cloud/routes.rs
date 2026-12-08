@@ -23,23 +23,19 @@ use super::{
     source::{Fetch, Google, RESOURCE_MANAGER, Request, SourceError, TokenScope},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     checks::CheckStatus,
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    errors,
 };
 
 /// The activity event an operator's schedule change records.
 pub(crate) const SCHEDULE_CONFIGURED: &str = "google_cloud_schedule_configured";
-
-fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -175,13 +171,13 @@ pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(config, &member.workspace_id);
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -493,18 +489,22 @@ pub async fn verify(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Verification>, ApiFailure> {
+) -> Result<Json<Verification>, AppError> {
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
     let e8_settings = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     };
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let client =
+        schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     let (credential, projects, complete) = match auth::tokens(&client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client, tokens);
@@ -534,12 +534,16 @@ pub async fn verify(
         },
     };
     // The reads ran with no transaction open; the write checks the same member is still signed in.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     health::record_change(&mut tx, &member.workspace_id, Provider::GoogleCloud, change)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Verification {
         access: member,
         checked_at: Utc::now(),
@@ -575,17 +579,17 @@ pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+) -> Result<(StatusCode, Json<RunStarted>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let client =
+        schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     let id = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "google_cloud_run_in_progress"))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::GoogleCloudRunInProgress))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, id).await });
     Ok((
@@ -623,17 +627,13 @@ pub async fn configure_schedule(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     schedule::save(
         &mut tx,
@@ -643,7 +643,7 @@ pub async fn configure_schedule(
         payload.enabled,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -652,11 +652,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 

@@ -346,7 +346,7 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_lifecycle_target_check CH
     END
 );
 
--- Restate access_events_kind_check (from 0163) with every kind on main plus evidence retention,
+-- Restate access_events_kind_check (from 0164) with every kind on main plus evidence retention,
 -- legal hold, redaction, restricted export, withdrawal, and DSR erasure lifecycle events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (

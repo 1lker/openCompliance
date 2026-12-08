@@ -58,6 +58,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   "azure-devops": "Sign in to view the Azure DevOps connection",
   bitbucket: "Sign in to view the Bitbucket Cloud connection",
   gitlab: "Sign in to view the GitLab connection",
+  "crowdstrike-falcon": "Sign in to view CrowdStrike Falcon",
+  "microsoft-defender-endpoint": "Sign in to view Microsoft Defender for Endpoint",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

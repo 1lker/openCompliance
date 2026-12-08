@@ -64,6 +64,10 @@ const probeLabels: Record<ProbeId, string> = {
   bitbucket_workspace: "Bitbucket Cloud connector workspace",
   gitlab_connection: "GitLab connection",
   gitlab_workspace: "GitLab connector workspace",
+  crowdstrike_falcon_connection: "CrowdStrike Falcon connection",
+  crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
+  microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
+  microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -77,6 +81,7 @@ const connectorIds: readonly ProbeId[] = [
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
   "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
+  "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
   "prowler_workspace",
 ];
 
@@ -124,6 +129,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   bitbucket_workspace: "bitbucket",
   gitlab_connection: "gitlab",
   gitlab_workspace: "gitlab",
+  crowdstrike_falcon_connection: "crowdstrike_falcon",
+  crowdstrike_falcon_workspace: "crowdstrike_falcon",
+  microsoft_defender_endpoint_connection: "microsoft_defender_endpoint",
+  microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
   prowler_workspace: "prowler",
 };
 

@@ -12,7 +12,7 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppError, AppState, ErrorCode,
+    ApiError, AppError, AppState, ErrorCode,
     capabilities::{self, Capability, Grant, Preset, Reach},
     errors, oidc_store,
     route_guard::{self, Admission},
@@ -380,11 +380,6 @@ pub fn digest_token(token: &str) -> Option<[u8; 32]> {
     .then(|| Sha256::digest(token.as_bytes()).into())
 }
 
-pub fn unavailable(_: sqlx::Error) -> ApiFailure {
-    tracing::error!("Evidence access database operation failed");
-    AppError::internal(ErrorCode::AccessUnavailable).into_legacy()
-}
-
 fn unauthorized() -> AppError {
     errors::unauthorized(ErrorCode::SignInRequired)
 }
@@ -619,20 +614,17 @@ pub async fn current_member(state: &AppState, headers: &HeaderMap) -> Result<Mem
 
 /// Inside a later transaction: the session still belongs to `expected`, whose role the route
 /// still admits; for a write, the sign-in policy row is held until the transaction ends.
-///
-/// Keeps the transitional `ApiFailure` error type until the six connector crates migrate in a
-/// follow-up PR (`slack` destructures the tuple directly).
 pub async fn require_same_member(
     tx: &mut Transaction<'_, Postgres>,
     state: &AppState,
     headers: &HeaderMap,
     expected: &Member,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
     let member = transaction_member(tx, state, headers, admission).await?;
     admitted(&member, admission)?;
     if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
-        return Err(errors::forbidden(ErrorCode::SessionChanged).into_legacy());
+        return Err(errors::forbidden(ErrorCode::SessionChanged));
     }
     Ok(())
 }

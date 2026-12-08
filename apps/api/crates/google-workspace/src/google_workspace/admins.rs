@@ -15,7 +15,7 @@ use url::Url;
 
 use super::{
     AccountObservation, COLLECTION_TIMEOUT, Directory, GROUP_MEMBER_SCOPE, MAX_BODY,
-    MAX_TOKEN_LENGTH, Outcome, READ_SCOPE, ROLE_SCOPE, SourceError, bearer, valid_id,
+    MAX_TOKEN_LENGTH, Outcome, READ_SCOPE, ROLE_SCOPE, SourceError, bearer, valid_directory_id,
 };
 
 pub const RULE_VERSION: &str = "google-workspace.selected-super-admin-2sv@2";
@@ -126,7 +126,7 @@ impl Directory {
             tokio::time::timeout_at(deadline, async {
                 let mut accounts = Vec::with_capacity(ids.len());
                 for id in ids {
-                    if !valid_id(id) {
+                    if !valid_directory_id(id) {
                         return Err(SourceError::InvalidResponse);
                     }
                     accounts.extend(
@@ -190,7 +190,9 @@ impl Directory {
             admin.via_group |= via_group;
         };
         for assignment in &assignments {
-            if !valid_id(&assignment.assigned_to) || !valid_id(&assignment.role_id) {
+            if !valid_directory_id(&assignment.assigned_to)
+                || !valid_directory_id(&assignment.role_id)
+            {
                 return Err(SourceError::InvalidResponse);
             }
             // A role the role list did not name is still an administrator role.
@@ -218,7 +220,9 @@ impl Directory {
                 .await?;
             for member in members {
                 match member.kind.as_str() {
-                    "USER" if valid_id(&member.id) => grant(&member.id, super_admin, true),
+                    "USER" if valid_directory_id(&member.id) => {
+                        grant(&member.id, super_admin, true)
+                    }
                     // Derived membership already lists the users of nested groups.
                     "GROUP" => {}
                     _ => return Err(SourceError::InvalidResponse),

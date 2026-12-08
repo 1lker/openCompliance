@@ -1,11 +1,12 @@
 //! The connector platform: the contract every connector rule implements, checks, collection
-//! catch-up, the connector inventory and the people roster HR connectors record for the tests
-//! of other connectors. It uses `core` and the two client crates only.
+//! catch-up, the connector inventory, and the people and device rosters connectors record for the
+//! tests of other connectors. It uses `core` and the two client crates only.
 
 pub mod checks;
 pub mod collection_catch_up;
 pub mod connector_contract;
 pub mod connector_inventory;
+pub mod device_roster;
 pub mod hr_roster;
 pub mod lifecycle_catalog;
 pub mod secret_file;
