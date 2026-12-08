@@ -604,7 +604,7 @@ pub(crate) fn eval_internal_apps_internal_routing(ctx: &EvalContext<'_>) -> Chec
             Outcome::InsufficientEvidence,
             facts,
             "internalApps is not configured.",
-            &["internalApps"],
+            &["Internal apps"],
         );
     };
 
@@ -1335,7 +1335,7 @@ pub(crate) fn eval_sni_certificates_valid(ctx: &EvalContext<'_>) -> CheckResult 
     if min_days.is_none() && total > 0 && failed == 0 {
         let observed = coverage.state() != CoverageState::Unknown;
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
-        blocking_settings.push("minCertDaysRemaining");
+        blocking_settings.push("Minimum SNI certificate days remaining");
         facts.push(ctx.obs(
             "missing-parameter",
             "Expiry threshold not configured",
@@ -1539,7 +1539,7 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
             Outcome::InsufficientEvidence,
             facts,
             "productionApps is not configured.",
-            &["productionApps"],
+            &["Production apps"],
         );
     };
 
@@ -1770,6 +1770,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
 
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let prod_list = ctx
         .params
         .production_apps
@@ -1777,9 +1778,11 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         .filter(|list| !list.is_empty());
     if prod_list.is_none() {
         missing_params.push("productionApps");
+        blocking_settings.push("Production apps");
     }
     if ctx.params.require_production_ha.is_none() {
         missing_params.push("requireProductionHa");
+        blocking_settings.push("Require production Postgres HA");
     }
     if !missing_params.is_empty() {
         let observed = coverage.state() != CoverageState::Unknown;
@@ -1800,7 +1803,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             Outcome::InsufficientEvidence,
             facts,
             "Required parameters for Postgres High Availability are unset.",
-            &missing_params,
+            &blocking_settings,
         );
     }
 
@@ -2025,6 +2028,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
     }
 
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let prod_list = ctx
         .params
         .production_apps
@@ -2032,10 +2036,12 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         .filter(|list| !list.is_empty());
     if prod_list.is_none() {
         missing_params.push("productionApps");
+        blocking_settings.push("Production apps");
     }
     let ephemeral = ctx.params.ephemeral_cache_addons.as_deref();
     if ephemeral.is_none() {
         missing_params.push("ephemeralCacheAddons");
+        blocking_settings.push("Ephemeral cache add-ons");
     }
     if !missing_params.is_empty() {
         let observed = coverage.state() != CoverageState::Unknown;
@@ -2056,7 +2062,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
             Outcome::InsufficientEvidence,
             facts,
             "Required Key-Value Store parameters are unset.",
-            &missing_params,
+            &blocking_settings,
         );
     }
 
@@ -2406,7 +2412,7 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
     };
 
     let blocking_settings: &[&str] = if missing_deprecated_policy {
-        &["failOnDeprecatedStack"]
+        &["Fail on deprecated stacks"]
     } else {
         &[]
     };
@@ -2461,7 +2467,7 @@ pub(crate) fn eval_apps_log_drains(ctx: &EvalContext<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "productionApps is not configured.",
-            &["productionApps"],
+            &["Production apps"],
         );
     };
 
@@ -2968,7 +2974,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
     };
 
     let blocking_settings: &[&str] = if missing_allowlist_policy {
-        &["failOnAllowlistExceptions"]
+        &["Fail on add-on allowlist exceptions"]
     } else {
         &[]
     };

@@ -1030,7 +1030,7 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
             .reasons()
             .contains(&CoverageReason::UnconfirmedRoster)
     );
-    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
+    assert_eq!(res.blocking_settings(), ["Leaver grace days"]);
     let bundle = portable::export(WORKSPACE, &res).expect("export leavers result");
     let verified = bundle
         .replay(RULES.iter().copied())
@@ -3163,8 +3163,8 @@ fn unset_scope_parameters_record_setting_not_set_and_distinct_from_unconfirmed_r
     assert_eq!(
         unset_env.blocking_settings(),
         [
-            "protectedEnvironmentIds",
-            "protectedEnvironmentNamePatterns"
+            "Protected environment IDs",
+            "Protected environment name patterns"
         ]
     );
     assert_replayable(&unset_env);
@@ -3202,7 +3202,7 @@ fn unset_scope_parameters_record_setting_not_set_and_distinct_from_unconfirmed_r
     );
     assert_eq!(
         unset_prod.blocking_settings(),
-        ["productionEnvironmentIds", "productionServiceIds"]
+        ["Production environment IDs", "Production service IDs"]
     );
     assert_replayable(&unset_prod);
 }

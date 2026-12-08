@@ -721,7 +721,7 @@ async fn rule_03_leavers_removed_pass_fail_and_insufficient() {
         [CoverageReason::SettingNotSet]
     );
     assert!(!has_reason(&res, CoverageReason::UnconfirmedRoster));
-    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
+    assert_eq!(res.blocking_settings(), ["Leaver grace days"]);
     let bundle = portable::export(WORKSPACE, &res).expect("export leavers result");
     let verified = bundle
         .replay(RULES.iter().copied())
@@ -2766,13 +2766,13 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
     alerts.parameters.max_open_alert_age_days = None;
     assert_blocking(
         &eval_single(&alerts, rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id),
-        &["maxOpenAlertAgeDays"],
+        &["Maximum open alert age"],
     );
 
     alerts.parameters.required_alert_event_types = None;
     assert_blocking(
         &eval_single(&alerts, rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id),
-        &["maxOpenAlertAgeDays", "requiredAlertEventTypes"],
+        &["Maximum open alert age", "Required alert event types"],
     );
 
     let mut only_events = base.clone();
@@ -2782,36 +2782,36 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
             &only_events,
             rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
         ),
-        &["requiredAlertEventTypes"],
+        &["Required alert event types"],
     );
 
-    // Cluster termination protection: exact inScopeProjectsOrTags key.
+    // Cluster termination protection: exact in-scope projects or tags label.
     let mut term = base.clone();
     term.parameters.in_scope_projects_or_tags = None;
     assert_blocking(
         &eval_single(&term, rules::CLUSTER_TERMINATION_PROTECTION.id),
-        &["inScopeProjectsOrTags"],
+        &["In-scope projects or tags"],
     );
 
-    // Backup restore tested: individual and combined unset keys.
+    // Backup restore tested: individual and combined unset labels.
     let mut restore_age = base.clone();
     restore_age.parameters.max_restore_test_age_days = None;
     assert_blocking(
         &eval_single(&restore_age, rules::BACKUP_RESTORE_TESTED.id),
-        &["maxRestoreTestAgeDays"],
+        &["Maximum restore test age"],
     );
 
     let mut restore_scope = base.clone();
     restore_scope.parameters.scope_level = None;
     assert_blocking(
         &eval_single(&restore_scope, rules::BACKUP_RESTORE_TESTED.id),
-        &["scopeLevel"],
+        &["Restore test scope level"],
     );
 
     restore_age.parameters.scope_level = None;
     assert_blocking(
         &eval_single(&restore_age, rules::BACKUP_RESTORE_TESTED.id),
-        &["maxRestoreTestAgeDays", "scopeLevel"],
+        &["Maximum restore test age", "Restore test scope level"],
     );
 
     // Org owners bounded: single missing bound vs inverted bounds.
@@ -2819,7 +2819,7 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
     owners.parameters.min_org_owners = None;
     assert_blocking(
         &eval_single(&owners, rules::ORG_OWNERS_BOUNDED.id),
-        &["minOrgOwners"],
+        &["Minimum organization owners"],
     );
 
     let mut inverted = base;
@@ -2827,6 +2827,6 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
     inverted.parameters.max_org_owners = Some(2);
     assert_blocking(
         &eval_single(&inverted, rules::ORG_OWNERS_BOUNDED.id),
-        &["minOrgOwners", "maxOrgOwners"],
+        &["Minimum organization owners", "Maximum organization owners"],
     );
 }

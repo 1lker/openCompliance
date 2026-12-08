@@ -337,7 +337,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Cannot evaluate Heroku leaver removal because leaverGraceDays is not configured.",
-            &["leaverGraceDays"],
+            &["Leaver grace window"],
         );
     };
     let cutoff = if valid_day_span(ctx.finished_at, grace) {
@@ -727,6 +727,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
 
     let mut failed = 0u32;
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     let mut evaluated = 0u32;
 
     if !inputs.teams.is_empty() {
@@ -734,14 +735,18 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
             (Some(min), Some(max)) if min <= max => Some((min, max)),
             (Some(_), Some(_)) => {
                 missing_params.push("valid minTeamAdmins <= maxTeamAdmins");
+                blocking_settings.push("Minimum team admins");
+                blocking_settings.push("Maximum team admins");
                 None
             }
             _ => {
                 if ctx.params.min_team_admins.is_none() {
                     missing_params.push("minTeamAdmins");
+                    blocking_settings.push("Minimum team admins");
                 }
                 if ctx.params.max_team_admins.is_none() {
                     missing_params.push("maxTeamAdmins");
+                    blocking_settings.push("Maximum team admins");
                 }
                 None
             }
@@ -803,14 +808,18 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
             (Some(min), Some(max)) if min <= max => Some((min, max)),
             (Some(_), Some(_)) => {
                 missing_params.push("valid minEnterpriseManagers <= maxEnterpriseManagers");
+                blocking_settings.push("Minimum enterprise managers");
+                blocking_settings.push("Maximum enterprise managers");
                 None
             }
             _ => {
                 if ctx.params.min_enterprise_managers.is_none() {
                     missing_params.push("minEnterpriseManagers");
+                    blocking_settings.push("Minimum enterprise managers");
                 }
                 if ctx.params.max_enterprise_managers.is_none() {
                     missing_params.push("maxEnterpriseManagers");
+                    blocking_settings.push("Maximum enterprise managers");
                 }
                 None
             }
@@ -898,7 +907,7 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         outcome,
         facts,
         format!("Evaluated admin bounds across {evaluated} team/enterprise scope(s) ({failed} out of bounds)."),
-        &missing_params,
+        &blocking_settings,
     )
 }
 
@@ -1073,7 +1082,7 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
             Outcome::InsufficientEvidence,
             facts,
             "Cannot evaluate external app collaborators until approvedCollaboratorEmails or allowedCollaboratorDomains is configured.",
-            &["approvedCollaboratorEmails", "allowedCollaboratorDomains"],
+            &["Approved collaborator emails", "Allowed collaborator domains"],
         );
     }
 
@@ -2096,7 +2105,7 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
             Outcome::InsufficientEvidence,
             facts,
             "minArchiveMonths is not configured.",
-            &["minArchiveMonths"],
+            &["Minimum Audit Trail archive retention"],
         );
     };
 
@@ -2347,7 +2356,7 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
             Outcome::InsufficientEvidence,
             facts,
             "allowedEmailDomains is not configured.",
-            &["allowedEmailDomains"],
+            &["Allowed email domains"],
         );
     };
 
@@ -2689,7 +2698,7 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
             Outcome::InsufficientEvidence,
             facts,
             "maxPendingInvitationDays is not configured.",
-            &["maxPendingInvitationDays"],
+            &["Maximum pending invitation age"],
         );
     };
     let cutoff = if valid_day_span(ctx.finished_at, max_days) {
@@ -2824,7 +2833,7 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
             Outcome::InsufficientEvidence,
             facts,
             "maxTokenAgeDays is not configured.",
-            &["maxTokenAgeDays"],
+            &["Maximum OAuth token age"],
         );
     };
 
@@ -3058,11 +3067,14 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
     }
 
     let mut missing_params = Vec::new();
+    let mut blocking_settings: Vec<&str> = Vec::new();
     if approved.is_none() {
         missing_params.push("approvedKeyFingerprints");
+        blocking_settings.push("Approved SSH key fingerprints");
     }
     if max_age.is_none() {
         missing_params.push("maxSshKeyAgeDays");
+        blocking_settings.push("Maximum SSH key age");
     }
     if !missing_params.is_empty() && failed == 0 {
         let observed = coverage.state() != CoverageState::Unknown;
@@ -3115,6 +3127,6 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
             "Evaluated {} calling-account SSH key(s) ({failed} non-compliant).",
             inputs.ssh_keys.len()
         ),
-        &missing_params,
+        &blocking_settings,
     )
 }

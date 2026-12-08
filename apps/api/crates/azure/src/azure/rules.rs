@@ -501,9 +501,9 @@ impl Evaluation {
         }
     }
 
-    pub(super) fn missing_parameter(&mut self, name: &str) {
+    pub(super) fn missing_parameter(&mut self, name: &str, label: &str) {
         self.undecided();
-        self.note_setting_not_set(name);
+        self.note_setting_not_set(label);
         self.fact(
             format!("parameter-{name}"),
             "Parameter not set",
@@ -828,16 +828,17 @@ fn nsg_exposure(
     parameters: &Parameters,
     ports: &[u16],
     ports_name: &str,
+    ports_label: &str,
     label: &str,
 ) -> Evaluation {
     let mut eval = Evaluation::new();
     let listing = &snapshot.network_security_groups;
     eval.gap(listing, "network security groups");
     if parameters.internet_sources.is_empty() {
-        eval.missing_parameter("internetSourcePrefixes");
+        eval.missing_parameter("internetSourcePrefixes", "Internet source prefixes");
     }
     if ports.is_empty() {
-        eval.missing_parameter(ports_name);
+        eval.missing_parameter(ports_name, ports_label);
     }
     if parameters.internet_sources.is_empty() || ports.is_empty() {
         return eval;
@@ -1012,7 +1013,10 @@ fn activity_log_exported(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     let listing = &snapshot.diagnostic_settings;
     eval.gap(listing, "subscription diagnostic settings");
     if parameters.activity_log_categories.is_empty() {
-        eval.missing_parameter("requiredActivityLogCategories");
+        eval.missing_parameter(
+            "requiredActivityLogCategories",
+            "Required Activity Log categories",
+        );
         return eval;
     }
     let mut met = false;
@@ -1141,6 +1145,7 @@ fn evaluate(
             parameters,
             &parameters.rdp_ports,
             "rdpPorts",
+            "RDP ports",
             "RDP open to the Internet",
         ),
         id if id == NSG_NO_SSH.id => nsg_exposure(
@@ -1148,6 +1153,7 @@ fn evaluate(
             parameters,
             &parameters.ssh_ports,
             "sshPorts",
+            "SSH ports",
             "SSH open to the Internet",
         ),
         id if id == SQL_PUBLIC_NETWORK.id => sql_public_network(snapshot, parameters),

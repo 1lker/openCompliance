@@ -482,7 +482,7 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
             .reasons()
             .contains(&CoverageReason::UnconfirmedRoster)
     );
-    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
+    assert_eq!(res.blocking_settings(), ["Leaver grace window"]);
     assert!(
         res.observations()
             .iter()
@@ -506,9 +506,34 @@ fn rule_04_admin_count_bounded_fail_and_insufficient_cases() {
     // Insufficient: unset bounds
     let mut unset = northwind_passing_inputs(now);
     unset.parameters.max_team_admins = None;
+    let unset_res = eval_one(&unset, ADMIN_COUNT_BOUNDED.id);
+    assert_eq!(unset_res.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
-        eval_one(&unset, ADMIN_COUNT_BOUNDED.id).outcome(),
-        Outcome::InsufficientEvidence
+        unset_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(unset_res.blocking_settings(), ["Maximum team admins"]);
+
+    // Insufficient: inverted team and enterprise bounds record clean setting labels, not prose.
+    let mut inverted = northwind_passing_inputs(now);
+    inverted.parameters.min_team_admins = Some(5);
+    inverted.parameters.max_team_admins = Some(2);
+    inverted.parameters.min_enterprise_managers = Some(4);
+    inverted.parameters.max_enterprise_managers = Some(1);
+    let inv_res = eval_one(&inverted, ADMIN_COUNT_BOUNDED.id);
+    assert_eq!(inv_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        inv_res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        inv_res.blocking_settings(),
+        [
+            "Minimum team admins",
+            "Maximum team admins",
+            "Minimum enterprise managers",
+            "Maximum enterprise managers",
+        ]
     );
 
     // Insufficient: personal account plan gate
@@ -3213,7 +3238,10 @@ fn rule_28_allowlist_exceptions_distinguishes_unset_from_false() {
             .reasons()
             .contains(&CoverageReason::UnconfirmedRoster)
     );
-    assert_eq!(unset.blocking_settings(), ["failOnAllowlistExceptions"]);
+    assert_eq!(
+        unset.blocking_settings(),
+        ["Fail on add-on allowlist exceptions"]
+    );
 
     // Explicit failOnAllowlistExceptions = Some(false): Passed with Complete coverage and no
     // SettingNotSet or blocking settings.
@@ -3233,7 +3261,7 @@ fn rule_26_failed_eol_stack_omits_setting_not_set_from_deprecated_app() {
     let now = Utc::now();
 
     // Deprecated stack with failOnDeprecatedStack unset alone -> InsufficientEvidence +
-    // SettingNotSet + ["failOnDeprecatedStack"].
+    // SettingNotSet + ["Fail on deprecated stacks"].
     let mut inputs = northwind_passing_inputs(now);
     inputs.parameters.fail_on_deprecated_stack = None;
     inputs.apps[0].stack = Some("heroku-22".to_owned());
@@ -3243,7 +3271,7 @@ fn rule_26_failed_eol_stack_omits_setting_not_set_from_deprecated_app() {
         undecided.collection().coverage.reasons(),
         [CoverageReason::SettingNotSet]
     );
-    assert_eq!(undecided.blocking_settings(), ["failOnDeprecatedStack"]);
+    assert_eq!(undecided.blocking_settings(), ["Fail on deprecated stacks"]);
 
     // Alongside an EOL-stack app -> settles to Failed with Complete coverage, no
     // SettingNotSet, and no blocking settings.

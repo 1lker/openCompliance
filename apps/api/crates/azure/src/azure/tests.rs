@@ -7990,6 +7990,11 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
     let res = evaluate_all(&mock, &empty_sources_params, now).await;
     let check = find_rule(&res, critical::NSG_NO_ALL_PORTS);
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(check.blocking_settings(), ["Internet source prefixes"]);
     assert!(
         check
             .observations()
@@ -7997,6 +8002,27 @@ async fn ian_219_nsg_no_all_ports_from_internet_rules_ranges_and_gaps() {
             .any(|obs| obs.detail.contains("internetSourcePrefixes")),
         "expected internetSourcePrefixes observation; got: {:?}",
         check.observations()
+    );
+    let rdp = find_rule(&res, rules::NSG_NO_RDP);
+    assert_eq!(rdp.blocking_settings(), ["Internet source prefixes"]);
+    let empty_ports_and_cats = Parameters {
+        rdp_ports: Vec::new(),
+        ssh_ports: Vec::new(),
+        activity_log_categories: Vec::new(),
+        ..Parameters::default()
+    };
+    let res_empty = evaluate_all(&mock, &empty_ports_and_cats, now).await;
+    assert_eq!(
+        find_rule(&res_empty, rules::NSG_NO_RDP).blocking_settings(),
+        ["RDP ports"]
+    );
+    assert_eq!(
+        find_rule(&res_empty, rules::NSG_NO_SSH).blocking_settings(),
+        ["SSH ports"]
+    );
+    assert_eq!(
+        find_rule(&res_empty, rules::ACTIVITY_LOG_EXPORTED).blocking_settings(),
+        ["Required Activity Log categories"]
     );
 
     // Missing Reader (403) and pagination gap on NSG listing -> InsufficientEvidence.

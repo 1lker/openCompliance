@@ -442,15 +442,15 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
             }
             match (ctx.params.min_org_owners, ctx.params.max_org_owners) {
                 (Some(_), Some(_)) => {
-                    blocking_settings.push("minOrgOwners");
-                    blocking_settings.push("maxOrgOwners");
+                    blocking_settings.push("Minimum organization owners");
+                    blocking_settings.push("Maximum organization owners");
                 }
                 _ => {
                     if ctx.params.min_org_owners.is_none() {
-                        blocking_settings.push("minOrgOwners");
+                        blocking_settings.push("Minimum organization owners");
                     }
                     if ctx.params.max_org_owners.is_none() {
-                        blocking_settings.push("maxOrgOwners");
+                        blocking_settings.push("Maximum organization owners");
                     }
                 }
             }
@@ -608,7 +608,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Leaver removal waits for leaverGraceDays to be configured.".to_owned(),
-            &["leaverGraceDays"],
+            &["Leaver grace days"],
         );
     };
 
@@ -1249,7 +1249,7 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
             facts,
             "Organization user domain compliance waits for allowedEmailDomains to be configured."
                 .to_owned(),
-            &["allowedEmailDomains"],
+            &["Allowed email domains"],
         );
     }
 
@@ -1358,10 +1358,10 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if ctx.params.max_user_inactivity_days.is_none() {
-            blocking_settings.push("maxUserInactivityDays");
+            blocking_settings.push("Maximum user inactivity days");
         }
         if ctx.params.max_pending_invite_days.is_none() {
-            blocking_settings.push("maxPendingInviteDays");
+            blocking_settings.push("Maximum pending invitation age");
         }
         facts.push_gap(
             "missing-inactivity-params",
@@ -1565,10 +1565,10 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if ctx.params.max_secret_validity_hours.is_none() {
-            blocking_settings.push("maxSecretValidityHours");
+            blocking_settings.push("Maximum secret validity");
         }
         if ctx.params.max_secret_age_days.is_none() {
-            blocking_settings.push("maxSecretAgeDays");
+            blocking_settings.push("Maximum secret age");
         }
         facts.push_gap(
             "missing-secret-hygiene-params",
@@ -2195,7 +2195,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         _ => "Database user authentication could not be fully judged (Free/Flex/pre-7.0.11 tier gate, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
     };
     let blocking_settings: &[&str] = if missing_cert_days {
-        &["minCertDaysRemaining"]
+        &["Minimum certificate days remaining"]
     } else {
         &[]
     };
@@ -2288,10 +2288,10 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if ctx.params.max_idle_session_timeout_seconds.is_none() {
-            blocking_settings.push("maxIdleSessionTimeoutSeconds");
+            blocking_settings.push("Maximum idle session timeout");
         }
         if ctx.params.max_absolute_session_timeout_seconds.is_none() {
-            blocking_settings.push("maxAbsoluteSessionTimeoutSeconds");
+            blocking_settings.push("Maximum absolute session timeout");
         }
         facts.push_gap(
             "missing-session-timeout-params",
@@ -2488,7 +2488,7 @@ pub(super) fn eval_control_plane_events(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Control-plane Activity Feed check waits for lookbackDays to be configured.".to_owned(),
-            &["lookbackDays"],
+            &["Activity Feed lookback window"],
         );
     };
 

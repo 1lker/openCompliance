@@ -409,8 +409,8 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                             undecided = undecided.saturating_add(1);
                             let observed = coverage.state() != CoverageState::Unknown;
                             coverage = coverage.and(observed, CoverageReason::SettingNotSet);
-                            if !blocking_settings.contains(&"approvedCustomCiphers") {
-                                blocking_settings.push("approvedCustomCiphers");
+                            if !blocking_settings.contains(&"Approved custom ciphers") {
+                                blocking_settings.push("Approved custom ciphers");
                             }
                             facts.push_gap(
                                 format!(
@@ -451,8 +451,8 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                         undecided = undecided.saturating_add(1);
                         let observed = coverage.state() != CoverageState::Unknown;
                         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
-                        if !blocking_settings.contains(&"allowCustomCipherConfig") {
-                            blocking_settings.push("allowCustomCipherConfig");
+                        if !blocking_settings.contains(&"Allow custom cipher configuration") {
+                            blocking_settings.push("Allow custom cipher configuration");
                         }
                         facts.push_gap(
                             format!(
@@ -538,7 +538,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Cloud Backups check waits for maxSnapshotAgeHours to be configured.".to_owned(),
-            &["maxSnapshotAgeHours"],
+            &["Maximum snapshot age"],
         );
     };
 
@@ -1498,10 +1498,10 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>) -> CheckResult {
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if ctx.params.min_restore_window_days.is_none() {
-            blocking_settings.push("minRestoreWindowDays");
+            blocking_settings.push("Minimum restore window");
         }
         if ctx.params.min_snapshot_retention_days.is_none() {
-            blocking_settings.push("minSnapshotRetentionDays");
+            blocking_settings.push("Minimum snapshot retention");
         }
         facts.push_gap(
             "missing-pitr-params",
@@ -1950,9 +1950,9 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
     let Some(max_open_days) = ctx.params.max_open_alert_age_days else {
         let observed = coverage.state() != CoverageState::Unknown;
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
-        let mut blocking_settings = vec!["maxOpenAlertAgeDays"];
+        let mut blocking_settings = vec!["Maximum open alert age"];
         if required_events.is_empty() {
-            blocking_settings.push("requiredAlertEventTypes");
+            blocking_settings.push("Required alert event types");
         }
         facts.push_gap(
             "missing-alert-params",
@@ -1989,7 +1989,7 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             "Security alerts check waits for requiredAlertEventTypes.".to_owned(),
-            &["requiredAlertEventTypes"],
+            &["Required alert event types"],
         );
     }
 
@@ -2193,7 +2193,7 @@ pub(super) fn eval_cluster_termination_protection(ctx: &EvalCtx<'_>) -> CheckRes
             Outcome::InsufficientEvidence,
             facts,
             "Cluster Termination Protection check waits for inScopeProjectsOrTags.".to_owned(),
-            &["inScopeProjectsOrTags"],
+            &["In-scope projects or tags"],
         );
     }
 
@@ -2338,10 +2338,10 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
         coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         let mut blocking_settings = Vec::new();
         if ctx.params.max_restore_test_age_days.is_none() {
-            blocking_settings.push("maxRestoreTestAgeDays");
+            blocking_settings.push("Maximum restore test age");
         }
         if ctx.params.scope_level.is_none() {
-            blocking_settings.push("scopeLevel");
+            blocking_settings.push("Restore test scope level");
         }
         facts.push_gap(
             "missing-restore-params",
