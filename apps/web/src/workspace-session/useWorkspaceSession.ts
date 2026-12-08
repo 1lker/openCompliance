@@ -291,7 +291,7 @@ export function useWorkspaceSession() {
   }, [needsStartRedirect, startView, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
-  const { checks, nextCursor, requested, selected, openingId, unavailable } = selectWorkspaceChecks(
+  const { checks, nextCursor, requested, selected, selectedRetentionDueAt, openingId, unavailable } = selectWorkspaceChecks(
     state,
     reviewedByCheckId,
     view,
@@ -344,6 +344,7 @@ export function useWorkspaceSession() {
     nextCursor,
     requested,
     selected,
+    selectedRetentionDueAt,
     openingId,
     unavailable,
     confirmedReview404,

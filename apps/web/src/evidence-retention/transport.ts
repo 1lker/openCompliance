@@ -6,7 +6,7 @@ import {
   type WorkspaceAccess,
 } from "../api";
 import type { components } from "../generated/schema";
-import { withRequestTimeout } from "../requestTimeout";
+import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
 import type { PersonRecord } from "../ui/Person";
 import { sameAccess } from "../workspace-session/selectors";
 import {
@@ -313,7 +313,7 @@ async function requestRetentionJson(
   const response = await fetch(path, {
     ...init,
     cache: "no-store",
-    signal: withRequestTimeout(callerSignal),
+    signal: callerSignal ? withRequestTimeout(callerSignal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   callerSignal?.throwIfAborted();
   const body = await response.text();

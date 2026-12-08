@@ -93,7 +93,9 @@ function decodeDocument(value: unknown): EvidenceDocument {
   if (!isRecord(value)) throw new Error("Invalid document");
   return {
     ...(value as unknown as EvidenceDocument),
-    currentVersion: decodeDocumentVersion(value.currentVersion),
+    ...(value.currentVersion !== undefined
+      ? { currentVersion: decodeDocumentVersion(value.currentVersion) }
+      : {}),
   };
 }
 

@@ -290,7 +290,7 @@ test("the reviewer sees which selected version came through an API token, and on
 
 test("the operator withdraws the reviewer's access to a selected version after confirming", async ({ page }) => {
   await mockSession(page, operator);
-  let current = selected as typeof selected | typeof withdrawn;
+  let current: components["schemas"]["SelectedDocumentVersion"] = selected;
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
