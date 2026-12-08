@@ -4280,8 +4280,8 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
             .find(|r| r.collection().rule.id == rule_id)
             .unwrap();
         assert_eq!(
-            res.collection().coverage.reasons,
-            vec![CoverageReason::SettingNotSet],
+            res.collection().coverage.reasons(),
+            &[CoverageReason::SettingNotSet],
             "{rule_id}@1 unset parameter must report SettingNotSet"
         );
         assert_eq!(
@@ -4328,8 +4328,8 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
         .find(|r| r.collection().rule.id == "render-admin-count")
         .unwrap();
     assert_eq!(
-        admin_bounds_res.collection().coverage.reasons,
-        vec![CoverageReason::SettingNotSet],
+        admin_bounds_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet],
         "render-admin-count@1 inverted bounds must report SettingNotSet"
     );
     assert_eq!(
