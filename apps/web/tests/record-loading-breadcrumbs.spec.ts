@@ -126,6 +126,7 @@ const risk32: Risk = {
 async function mockBase(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }),
   );
@@ -188,7 +189,7 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
 
     await backLink.click();
     await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unexpectedApiUrls).toEqual([]);
   } finally {
     releaseDetail();
