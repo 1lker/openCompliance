@@ -349,16 +349,37 @@ test("disconnects through confirmation dialog and reconnects via connector inven
   let state = completedConnection();
   const called: string[] = [];
 
+  const inventoryConnector = (disconnected: boolean) => ({
+    provider: "crowdstrike_falcon",
+    collection: disconnected ? "disconnected" : "connected",
+    health: disconnected ? "disconnected" : "healthy",
+    healthReason: null,
+    resources: ["https://api.crowdstrike.com"],
+    secretReference: { source: "file", reference: "/run/secrets/crowdstrike_falcon_client_secret" },
+    previousSecretReference: null,
+    rotatedAt: null,
+    disconnected: disconnected
+      ? { at: "2026-12-08T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
+      : null,
+    lastAttemptAt: "2026-12-08T09:00:00Z",
+    lastCompleteRunAt: "2026-12-08T09:00:00Z",
+    lastRunCoverage: "complete",
+    nextRunAt: disconnected ? null : "2026-12-09T09:00:00Z",
+    collectedResource: null,
+    secretProblem: null,
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  });
+
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(disconnectPath, (route) => {
     called.push("disconnect");
     state = completedConnection({ disconnected: true, nextRunAt: null });
-    return route.fulfill({ json: { access: operator, connector: { provider: "crowdstrike_falcon", collection: "disconnected" } } });
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(true) } });
   });
   await page.route(reconnectPath, (route) => {
     called.push("reconnect");
     state = completedConnection({ disconnected: false });
-    return route.fulfill({ json: { access: operator, connector: { provider: "crowdstrike_falcon", collection: "connected" } } });
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(false) } });
   });
 
   await page.goto("/crowdstrike-falcon");
@@ -484,7 +505,7 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.goto("/crowdstrike-falcon");
-  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 
   // Reviewer, tester, and participant never fetch the Falcon endpoint.
   for (const role of [reviewer, tester, participant]) {
@@ -497,7 +518,9 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
       return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
     await page.goto("/crowdstrike-falcon");
-    await expect(page.getByRole("heading", { name: "CrowdStrike Falcon", level: 1 })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
     expect(reads).toBe(0);
   }
 });

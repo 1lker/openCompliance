@@ -206,7 +206,7 @@ test("handles 400 validation refusal, 401 session expiry, and read-only access f
   // 401 exits to sign-in.
   api.failNext(401);
   await dialog.getByRole("button", { name: "Save setting" }).click();
-  await expect(page.getByRole("heading", { name: /Sign in/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
 
   // Reviewer reads the count value but has no edit menu.
   await page.unrouteAll();
