@@ -1,11 +1,20 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { CheckSummary } from "../api";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
+import {
+  canonicalViewSearch,
+  listSearchWithoutPeek,
+  locationViewSearch,
+  normalizedSearchKey,
+  readPeekOrigin,
+  samePathname,
+  writePeekOrigin,
+} from "./peekHistory";
 import {
   isCheckView,
   isProtectedView,
@@ -35,10 +44,18 @@ function sameOpenEngagement(currentSearch: string, nextSearch: string): boolean 
 
 export type NavigateSearchOptions = {
   replace?: boolean;
-  /** The screen only drops a parameter it has consumed, such as an arrival link: its view stays as verified. */
+  /** The screen stays inside an already-verified view: do not unmount or re-read `/api/session`. */
   settled?: boolean;
   /** Unwind the top in-app history entry back to `nextSearch` instead of pushing or replacing. */
   back?: boolean;
+  /**
+   * Close a peek cleanly (IAN-468): if the current history entry was pushed from `nextSearch`
+   * (recorded on `window.history.state` as `ocPeekOrigin`), unwind via `router.history.back()`
+   * while keeping `settled` so the list stays mounted and focus returns to the opening row;
+   * otherwise (direct deep-link, reload of deep-link, cross-view arrival, or changed filters)
+   * fall back to `replace: true` so closing never bounces off the list.
+   */
+  unwindPeek?: boolean;
 };
 
 export function useWorkspaceNavigation(
@@ -57,6 +74,10 @@ export function useWorkspaceNavigation(
   navRevisionRef.current = navRevision;
   /** The address a screen settles by dropping a parameter it has consumed; reaching it is not a new navigation. */
   const settledSearchRef = useRef<string | undefined>(undefined);
+  /** Origin list search waiting to be stamped onto `window.history.state` once TanStack commits `targetSearch`. */
+  const pendingPeekOriginRef = useRef<{ targetSearch: string; origin: string } | null>(null);
+  /** Re-entrancy guard preventing rapid double Escape/Close from popping past the register in async history engines. */
+  const pendingBackTargetRef = useRef<string | undefined>(undefined);
 
   const view = parseView(search);
   const checkView = isCheckView(view);
@@ -79,8 +100,25 @@ export function useWorkspaceNavigation(
     return next;
   }, []);
 
+  const stampPendingPeekOrigin = useCallback((committedSearch: string) => {
+    const pending = pendingPeekOriginRef.current;
+    if (!pending || pending.targetSearch !== committedSearch) return;
+    if (locationViewSearch(window.location) === committedSearch) {
+      writePeekOrigin(pending.origin);
+    }
+  }, []);
+
   const commitSearch = useCallback((nextSearch: string) => {
-    if (nextSearch === searchRef.current) return;
+    if (nextSearch === searchRef.current) {
+      stampPendingPeekOrigin(nextSearch);
+      return;
+    }
+    pendingBackTargetRef.current = undefined;
+    if (pendingPeekOriginRef.current?.targetSearch === nextSearch) {
+      stampPendingPeekOrigin(nextSearch);
+    } else {
+      pendingPeekOriginRef.current = null;
+    }
     const settled = settledSearchRef.current === nextSearch;
     settledSearchRef.current = undefined;
     const currentSearch = searchRef.current;
@@ -101,9 +139,48 @@ export function useWorkspaceNavigation(
       return;
     }
     bumpNavRevision();
-  }, [bumpNavRevision]);
+  }, [bumpNavRevision, stampPendingPeekOrigin]);
+
+  useLayoutEffect(() => {
+    stampPendingPeekOrigin(search);
+  }, [search, stampPendingPeekOrigin]);
 
   const visit = useCallback((href: string, replace: boolean) => {
+    const prevPath = router.history.location.pathname;
+    const prevSearch = searchRef.current;
+    const prevOrigin =
+      readPeekOrigin()
+      ?? (pendingPeekOriginRef.current?.targetSearch === prevSearch ? pendingPeekOriginRef.current.origin : null);
+    const targetUrl = new URL(href, window.location.origin);
+    const targetSearch = viewSearchForLocation(targetUrl.pathname, targetUrl.search);
+    const prevInfo = listSearchWithoutPeek(prevSearch);
+    const targetInfo = listSearchWithoutPeek(targetSearch);
+
+    if (samePathname(prevPath, targetUrl.pathname) && targetInfo.hasPeek) {
+      if (
+        !replace
+        && !prevInfo.hasPeek
+        && normalizedSearchKey(prevSearch) === normalizedSearchKey(targetInfo.listSearch)
+      ) {
+        // Store the exact prior list search so unwind settles byte-for-byte on popstate.
+        pendingPeekOriginRef.current = { targetSearch, origin: prevSearch };
+      } else if (
+        replace
+        && prevInfo.hasPeek
+        && prevOrigin !== null
+        && normalizedSearchKey(prevInfo.listSearch) === normalizedSearchKey(targetInfo.listSearch)
+        && normalizedSearchKey(prevOrigin) === normalizedSearchKey(targetInfo.listSearch)
+      ) {
+        // Preserve the original list search across Next/Previous/row-switch replacements.
+        pendingPeekOriginRef.current = { targetSearch, origin: prevOrigin };
+      } else {
+        pendingPeekOriginRef.current = null;
+      }
+    } else {
+      pendingPeekOriginRef.current = null;
+    }
+    pendingBackTargetRef.current = undefined;
+
     void router.navigate({ href, replace });
     router.history.flush();
     commitSearch(locationViewSearch(router.history.location));
@@ -113,6 +190,30 @@ export function useWorkspaceNavigation(
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
     const canonical = canonicalViewSearch(normalized);
     if (canonical === searchRef.current) return;
+    if (options?.unwindPeek) {
+      const canonicalKey = normalizedSearchKey(canonical);
+      if (pendingBackTargetRef.current === canonicalKey) return;
+      const origin =
+        readPeekOrigin()
+        ?? (pendingPeekOriginRef.current?.targetSearch === searchRef.current
+          ? pendingPeekOriginRef.current.origin
+          : null);
+      const canUnwind =
+        origin !== null
+        && normalizedSearchKey(origin) === canonicalKey
+        && window.history.length > 1;
+      if (canUnwind) {
+        // Settle the exact `origin` search that `history.back()` will pop back to so `commitSearch`
+        // skips `bumpNavRevision()` even when the user arrived with non-canonical param ordering.
+        if (options.settled !== false) settledSearchRef.current = origin;
+        pendingBackTargetRef.current = canonicalKey;
+        router.history.back();
+        return;
+      }
+      if (options.settled !== false) settledSearchRef.current = canonical;
+      visit(hrefForViewSearch(normalized), true);
+      return;
+    }
     if (options?.settled) settledSearchRef.current = canonical;
     if (options?.back) {
       router.history.back();
@@ -131,8 +232,20 @@ export function useWorkspaceNavigation(
     if (!target) return;
     event.preventDefault();
     const currentHref = `${router.history.location.pathname}${router.history.location.search}`;
-    if (target.href === currentHref && canonicalViewSearch(target.search) === searchRef.current) return;
-    visit(target.href, false);
+    const targetCanonical = canonicalViewSearch(target.search);
+    if (target.href === currentHref && targetCanonical === searchRef.current) return;
+    const targetUrl = new URL(target.href, window.location.origin);
+    const currentInfo = listSearchWithoutPeek(searchRef.current);
+    const targetInfo = listSearchWithoutPeek(targetCanonical);
+    const sameListPeek =
+      targetInfo.hasPeek
+      && samePathname(router.history.location.pathname, targetUrl.pathname)
+      && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(targetInfo.listSearch)
+      && accessScope(targetCanonical) === accessScope(searchRef.current);
+    if (sameListPeek) {
+      settledSearchRef.current = targetCanonical;
+    }
+    visit(target.href, sameListPeek && currentInfo.hasPeek);
   }, [router, visit]);
 
   const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
@@ -163,13 +276,4 @@ export function useWorkspaceNavigation(
     onNavigateSearch,
     selectCheck,
   };
-}
-
-function locationViewSearch(location: { pathname: string; search: string }) {
-  return viewSearchForLocation(location.pathname, location.search);
-}
-
-function canonicalViewSearch(search: string) {
-  const destination = new URL(hrefForViewSearch(search), window.location.origin);
-  return viewSearchForLocation(destination.pathname, destination.search);
 }

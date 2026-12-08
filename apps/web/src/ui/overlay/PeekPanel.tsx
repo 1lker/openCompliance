@@ -26,6 +26,10 @@ export type PeekPanelProps = {
   subtitle?: ReactNode;
   isOpen: boolean;
   onClose: () => void;
+  /** Blocks Escape, Close, and record stepping while an in-peek mutation is running. */
+  isBusy?: boolean;
+  /** Applies `oc-whole-times` so dates and times inside the peek never split awkwardly across lines. */
+  wholeTimes?: boolean;
   /** Moves to the previous record in the list (`K` shortcut). */
   onPrevious?: () => void;
   /** Moves to the next record in the list (`J` shortcut). */
@@ -44,7 +48,7 @@ export type PeekPanelProps = {
 /**
  * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
  * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
- * supports `Escape` to close, `K`/`J` stepping, and full width below 640 px.
+ * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, and full width below 640 px.
  */
 export function PeekPanel({
   title,
@@ -52,6 +56,8 @@ export function PeekPanel({
   subtitle,
   isOpen,
   onClose,
+  isBusy = false,
+  wholeTimes = false,
   onPrevious,
   onNext,
   hasNavigation,
@@ -62,14 +68,89 @@ export function PeekPanel({
 }: PeekPanelProps) {
   const showNav = hasNavigation ?? (onPrevious !== undefined || onNext !== undefined);
   const headingElRef = useRef<HTMLElement | null>(null);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
+  const mountedRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  // Capture the opening control synchronously before child `<Drawer>`'s layout effect runs
+  // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
+  // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`).
+  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement
+      && active !== document.body
+      && active !== document.documentElement
+      && !active.closest("dialog")
+    ) {
+      openerRef.current = active;
+    }
+  }
+
+  const restore = useCallback(() => {
+    if (mountedRef.current && wasOpenRef.current) return;
+    const opener = openerRef.current;
+    const dialog = dialogElRef.current;
+    openerRef.current = null;
+    dialogElRef.current = null;
+    if (!opener || !opener.isConnected) return;
+    // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
+    // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).
+    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const active = document.activeElement;
+    const focusIsOrphaned =
+      !active
+      || active === document.body
+      || active === document.documentElement
+      || Boolean(dialog?.contains(active));
+    if (!focusIsOrphaned) return;
+    opener.focus({ preventScroll: true });
+  }, []);
+
+  // StrictMode-safe mount/unmount guard: React `<StrictMode>` remounts synchronously before
+  // microtasks run, resetting `mountedRef.current = true` so the simulated unmount never steals
+  // focus or clears `openerRef`. Real unmounts while open execute `restore()`.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (wasOpenRef.current) {
+        queueMicrotask(() => {
+          if (!mountedRef.current) restore();
+        });
+      }
+    };
+  }, [restore]);
+
+  // Handle mounted `isOpen: true -> false` transitions and update `wasOpenRef` strictly after commit.
+  useEffect(() => {
+    if (!isOpen && wasOpenRef.current) {
+      queueMicrotask(restore);
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, restore]);
+
+  // WebKit mouse clicks leave `activeElement` on `document.body`, and returning from a closing
+  // sibling drawer leaves focus inside that dialog. Recover the active register row link once open.
+  useEffect(() => {
+    if (!isOpen || openerRef.current !== null) return;
+    const candidate = document.querySelector<HTMLElement>(
+      '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)',
+    );
+    if (candidate && !candidate.closest("dialog")) {
+      openerRef.current = candidate;
+    }
+  }, [isOpen, focusKey]);
 
   useEffect(() => {
-    if (!isOpen || (!onPrevious && !onNext)) return;
+    if (!isOpen || isBusy || (!onPrevious && !onNext)) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
       if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      if (event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"]') !== null) return;
       if ((event.key === "j" || event.key === "J") && onNext) {
         event.preventDefault();
         onNext();
@@ -80,9 +161,9 @@ export function PeekPanel({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onNext, onPrevious]);
+  }, [isBusy, isOpen, onNext, onPrevious]);
 
-  const close = (open: boolean) => { if (!open) onClose(); };
+  const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before `Drawer`'s non-modal
   // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
   // whose tooltip would absorb the next Escape keypress).
@@ -90,6 +171,7 @@ export function PeekPanel({
     const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']") ?? null;
     headingElRef.current = heading;
     if (heading) {
+      dialogElRef.current = heading.closest<HTMLDialogElement>("dialog");
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");
       heading.setAttribute("data-autofocus", "");
@@ -101,12 +183,12 @@ export function PeekPanel({
       prevFocusKeyRef.current = undefined;
       return;
     }
-    if (focusKey === undefined) return;
+    if (focusKey == null) return;
     const previous = prevFocusKeyRef.current;
     prevFocusKeyRef.current = focusKey;
-    if (previous === undefined || previous === focusKey) return;
+    if (previous == null || previous === focusKey) return;
     const frame = requestAnimationFrame(() => {
-      headingElRef.current?.focus();
+      headingElRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [isOpen, focusKey]);
@@ -120,7 +202,7 @@ export function PeekPanel({
             tooltip="Previous (K)"
             variant="ghost"
             icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
-            isDisabled={!onPrevious}
+            isDisabled={!onPrevious || isBusy}
             onClick={() => onPrevious?.()}
           />
           <IconButton
@@ -128,7 +210,7 @@ export function PeekPanel({
             tooltip="Next (J)"
             variant="ghost"
             icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
-            isDisabled={!onNext}
+            isDisabled={!onNext || isBusy}
             onClick={() => onNext?.()}
           />
         </>
@@ -154,12 +236,15 @@ export function PeekPanel({
             subtitle={subtitle}
             endContent={endContent}
             hasDivider
-            onOpenChange={close}
+            onOpenChange={isBusy ? undefined : close}
           />
         )}
         content={(
           <LayoutContent>
-            <VStack gap={4} className="oc-drawer-content oc-peek-blocks">
+            <VStack
+              gap={4}
+              className={wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
+            >
               {children}
             </VStack>
           </LayoutContent>

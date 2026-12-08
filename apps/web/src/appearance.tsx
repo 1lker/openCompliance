@@ -98,14 +98,17 @@ const badgeComponents = {
 const appComponents = { ...progressBarComponents, ...badgeComponents };
 
 /**
- * A selected table row takes the accent's muted fill in light mode. In dark mode the muted fill (the 25 stop, or the 30
- * stop for monochrome) leaves secondary text below 4.5:1, so a selected row takes the 20 stop of the same hue there. Tables
- * that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it.
+ * A selected or peek-open table row takes the accent's muted fill in light mode. In dark mode the muted fill (the 25
+ * stop, or the 30 stop for monochrome) leaves secondary text below 4.5:1, so the row takes the 20 stop of the same hue
+ * there. Tables that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws
+ * it, and `RegisterTable` reads `--oc-row-current-bg` for rows carrying `aria-current="true"`.
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
+  const fill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
   return {
     "table-row": {
-      "selected:selected": { backgroundColor: `light-dark(var(--color-accent-muted), ${palette.dark["20"]})` },
+      base: { "--oc-row-current-bg": fill },
+      "selected:selected": { backgroundColor: fill },
     },
   } as const;
 }
