@@ -410,8 +410,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     owner: "Cloudflare, Inc.",
     sourceUrl: "https://www.cloudflare.com/press/press-kit/",
     guidelinesUrl: "https://www.cloudflare.com/brand/logo/",
-    rule: "Cloudflare's own cloud symbol from cloudflare.com/logo.svg (linked from cloudflare.com/press/logos/), one colour file that reads on both light and dark.",
-    checkedOn: "2026-12-07",
+    rule: "Cloudflare's own cloud symbol from cloudflare.com/logo.svg (documented on cloudflare.com/brand/logo/ and cloudflare.com/press/press-kit/), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-08",
   },
   netlify: {
     decision: "file",

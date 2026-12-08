@@ -174,7 +174,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `${SCREENSHOTS}/${name}-${width}.png`, fullPage: true });
 }
 
-test("shows stale and due-soon evidence in readiness and on the Overview", { tag: "@matrix" }, async ({ page }) => {
+test("shows stale and due-soon evidence in readiness and on the Overview", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/");
   const section = page.getByRole("region", { name: "Control evidence by program scope", exact: true });
@@ -186,7 +186,7 @@ test("shows stale and due-soon evidence in readiness and on the Overview", { tag
   await capture(page, "readiness-stale-due-soon-after");
 });
 
-test("lists each evidence period of a quarterly control with the skipped quarter as a gap", { tag: "@matrix" }, async ({ page }) => {
+test("lists each evidence period of a quarterly control with the skipped quarter as a gap", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   await expect(page.getByRole("heading", { level: 1, name: accessReview.title, exact: true })).toBeVisible();
@@ -228,7 +228,7 @@ test("names the revision behind each period of a revised control and every recor
   await expect(rows.nth(4)).toContainText("1 record on revision 1, not counted");
 });
 
-test("asks for the interval, grace window and assignee only for recurring evidence", { tag: "@matrix" }, async ({ page }) => {
+test("asks for the interval, grace window and assignee only for recurring evidence", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();

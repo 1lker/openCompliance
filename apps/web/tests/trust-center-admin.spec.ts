@@ -664,7 +664,7 @@ test("hides Publish document and shows NotSetUp when private document storage is
   await expect(page.getByRole("link", { name: "Open Setup check", exact: true })).toHaveAttribute("href", "/setup-check");
 });
 
-test("navigates to Trust Center from the workspace navigation and opens a document peek", { tag: "@matrix" }, async ({ page }) => {
+test("navigates to Trust Center from the workspace navigation and opens a document peek", { tag: "@narrow" }, async ({ page }) => {
   await signedInAs(page, operator);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
     route.fulfill({

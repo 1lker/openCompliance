@@ -1016,7 +1016,7 @@ test("participant can request and submit a change without approval rights, and a
   await expect(page.getByText("Rejected", { exact: true }).first()).toBeVisible();
 });
 
-test("change form drawer dirty-close confirmation guards unsaved input", { tag: "@matrix" }, async ({ page }) => {
+test("change form drawer dirty-close confirmation guards unsaved input", async ({ page }) => {
   await installWorkflowApi(page, {
     initialAccess: operatorAlex,
   });
@@ -1043,7 +1043,7 @@ test("change form drawer dirty-close confirmation guards unsaved input", { tag: 
   );
 });
 
-test("reject reason dialog stays accessible across viewports", { tag: "@matrix" }, async ({ page }) => {
+test("reject reason dialog stays accessible across viewports", { tag: "@narrow" }, async ({ page }) => {
   const awaiting = makeChange({
     id: "105",
     title: "Adjust EDR exclusion policy",

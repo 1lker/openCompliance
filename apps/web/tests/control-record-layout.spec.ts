@@ -195,7 +195,7 @@ test("shows a companion loading skeleton instead of the Controls header and spin
   await expect(page.getByRole("navigation", { name: "Control navigation" })).toBeVisible();
 });
 
-test("renders breadcrumbs preserving register filters, one facts strip of at most five items, five URL-backed tabs and zero View toggles", { tag: "@matrix" }, async ({ page }) => {
+test("renders breadcrumbs preserving register filters, one facts strip of at most five items, five URL-backed tabs and zero View toggles", { tag: "@narrow" }, async ({ page }) => {
   await mockControlRecord(page);
   await page.goto("/controls/12?from=q%3Dapproval%26applicability%3Dapplicable");
 

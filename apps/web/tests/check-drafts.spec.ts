@@ -76,7 +76,7 @@ async function noViolations(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test("drafts a cited follow-up request, edits and approves it while the check result stays", { tag: "@matrix" }, async ({ page }) => {
+test("drafts a cited follow-up request, edits and approves it while the check result stays", { tag: "@narrow" }, async ({ page }) => {
   await workspace(page, operator, { drafting: "available", draft: null });
   const created = draft();
   await page.route(draftsPath, async (route) => {
@@ -115,7 +115,7 @@ test("drafts a cited follow-up request, edits and approves it while the check re
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 });
 
-test("a draft whose citations do not match the check's sources cannot be approved", { tag: "@matrix" }, async ({ page }) => {
+test("a draft whose citations do not match the check's sources cannot be approved", async ({ page }) => {
   const unverified = draft({ citationState: "unverified", unverifiedCitations: 1,
     sources: check.observations.map((observation) => ({ ...observation, cited: false })) });
   await workspace(page, operator, { drafting: "available", draft: unverified });
@@ -191,7 +191,7 @@ test("binds the draft to the evidence revision shown on screen", async ({ page }
   expect(posted).toBe(digest);
 });
 
-test("shows what earlier versions and earlier drafts said", { tag: "@matrix" }, async ({ page }) => {
+test("shows what earlier versions and earlier drafts said", async ({ page }) => {
   const edited = `${drafted} Attach the ticket link.`;
   const approvedEarlier = "Please attach the change ticket for deploy run 790.";
   await workspace(page, operator, {
