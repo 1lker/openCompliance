@@ -460,7 +460,7 @@ export function DataSubjectRequestsPage({
 
   const overlays = (
     <>
-      {route.peekId !== null && (
+      {route.peekId !== null && !createOpen && (
         <DsrPeekDrawer
           access={access}
           requestId={route.peekId}

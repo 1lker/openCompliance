@@ -95,9 +95,16 @@ export function ProwlerFindingVerificationDrawer({
 
   const title = finding?.checkTitle
     ?? (receipt ? receipt.finding.prowlerCheckId : "Finding verification");
+  const titleContent = !finding && receipt
+    ? <BreakAtSeparators value={receipt.finding.prowlerCheckId} />
+    : undefined;
 
   const subtitle = finding
-    ? `${finding.prowlerCheckId} · ${finding.region}`
+    ? (
+      <>
+        <BreakAtSeparators value={finding.prowlerCheckId} /> · {finding.region}
+      </>
+    )
     : receipt
       ? `${receipt.finding.service} · ${receipt.finding.region}`
       : findingId
@@ -120,6 +127,7 @@ export function ProwlerFindingVerificationDrawer({
   return (
     <PeekPanel
       title={title}
+      titleContent={titleContent}
       subtitle={subtitle}
       isOpen={isOpen}
       wholeTimes

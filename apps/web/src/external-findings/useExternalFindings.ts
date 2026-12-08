@@ -4,6 +4,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
+  filterFindings,
   mergeUniqueReports,
   parseFindingsRoute,
   sameAccess,
@@ -81,6 +82,9 @@ export function useExternalFindings({
   const newFindingButtonRef = useRef<HTMLButtonElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastFocusedFindingRef = useRef<string | null>(null);
+  const openedPeekIdRef = useRef<string | null>(route.peekId);
+  const prevPeekIdRef = useRef<string | null>(route.peekId);
+  const pendingTesterCloseFocusIdRef = useRef<string | null>(null);
 
   const activeReportPaging = reportPaging.findingId === activeFindingId
     ? reportPaging
@@ -179,6 +183,8 @@ export function useExternalFindings({
     reportCursorsRef.current = { findingId: null, cursors: [undefined] };
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
+    openedPeekIdRef.current = null;
+    pendingTesterCloseFocusIdRef.current = null;
     resetCreateForm(true);
     resetReportForm();
   }, [accessKey, resetCreateForm, resetReportForm]);
@@ -391,6 +397,51 @@ export function useExternalFindings({
       lastFocusedFindingRef.current = null;
     }
   }, [route.findingId]);
+
+  // Remember the opening finding across a tester's peek session so post-close verification
+  // remounts the refreshed list and returns focus to that row (or the first remaining row if removed).
+  useEffect(() => {
+    const prevPeekId = prevPeekIdRef.current;
+    prevPeekIdRef.current = route.peekId;
+    if (route.peekId !== null) {
+      if (prevPeekId === null) {
+        openedPeekIdRef.current = route.peekId;
+      }
+      pendingTesterCloseFocusIdRef.current = null;
+      return;
+    }
+    const closedFromId = openedPeekIdRef.current ?? prevPeekId;
+    openedPeekIdRef.current = null;
+    if (isTester && showList && closedFromId !== null && verifyingNavigation) {
+      pendingTesterCloseFocusIdRef.current = closedFromId;
+    } else if (!showList) {
+      pendingTesterCloseFocusIdRef.current = null;
+    }
+  }, [isTester, route.peekId, showList, verifyingNavigation]);
+
+  useEffect(() => {
+    const targetId = pendingTesterCloseFocusIdRef.current;
+    if (!targetId) return;
+    if (!isTester || !showList || route.peekId !== null) {
+      pendingTesterCloseFocusIdRef.current = null;
+      return;
+    }
+    if (verifyingNavigation || listState.kind === "loading") return;
+    pendingTesterCloseFocusIdRef.current = null;
+    if (listState.kind !== "ready") return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const visible = filterFindings(listState.findings, route.q, route.status);
+    if (visible.length === 0) return;
+    const targetIndex = visible.findIndex((item) => item.id === targetId);
+    const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
+    const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
+      ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
+    if (targetLink && !targetLink.closest("dialog")) {
+      targetLink.focus({ preventScroll: true });
+    }
+  }, [isTester, listState, route.peekId, route.q, route.status, showList, verifyingNavigation]);
 
   const loadedAfter = listState.kind === "ready" ? listState.loadedAfter : route.after;
 

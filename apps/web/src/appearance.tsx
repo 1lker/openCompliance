@@ -98,17 +98,21 @@ const badgeComponents = {
 const appComponents = { ...progressBarComponents, ...badgeComponents };
 
 /**
- * A selected or peek-open table row takes the accent's muted fill in light mode. In dark mode the muted fill (the 25
- * stop, or the 30 stop for monochrome) leaves secondary text below 4.5:1, so the row takes the 20 stop of the same hue
- * there. Tables that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws
- * it, and `RegisterTable` reads `--oc-row-current-bg` for rows carrying `aria-current="true"`.
+ * A checkbox-selected table row takes the accent's muted fill in light mode (`var(--color-accent-muted)`). A peek-open
+ * current row (`--oc-row-current-bg`, drawn by `RegisterTable` for rows carrying `aria-current="true"`) uses the calmer
+ * 95 stop of the accent's light palette so tall rows and `Person` avatars stay readable and visually distinct from
+ * checkbox selection while keeping secondary text well above 4.5:1 across all eight accents. In dark mode the muted
+ * fill (the 25 stop, or 30 for monochrome) leaves secondary text below 4.5:1, so rows take the 20 stop of the same
+ * hue there. Tables that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state
+ * draws it.
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
-  const fill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
+  const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
+  const currentFill = `light-dark(${palette.light["95"]}, ${palette.dark["20"]})`;
   return {
     "table-row": {
-      base: { "--oc-row-current-bg": fill },
-      "selected:selected": { backgroundColor: fill },
+      base: { "--oc-row-current-bg": currentFill },
+      "selected:selected": { backgroundColor: selectedFill },
     },
   } as const;
 }

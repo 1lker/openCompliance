@@ -547,7 +547,6 @@ export default function VulnerabilitiesView({
             fromSearch={fromSearch}
             previousId={previousId}
             nextId={nextId}
-            keyboardPaused={modalActive}
             onSelectSibling={stepPeek}
             onClose={closePeek}
             onEdit={(vulnerability) => setFormModal(vulnerability)}

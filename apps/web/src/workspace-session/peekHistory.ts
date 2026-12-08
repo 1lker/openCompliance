@@ -26,6 +26,12 @@ function deleteDefaultParam(params: URLSearchParams, key: string, defaultValue: 
   }
 }
 
+function normalizeCursorImpliedPage(params: URLSearchParams, cursorKey: "after" | "before"): void {
+  if (params.get(cursorKey)?.trim() && !params.has("page")) {
+    params.set("page", "2");
+  }
+}
+
 function normalizeMultiValueParam(params: URLSearchParams, key: string): void {
   if (!params.has(key)) return;
   const seen = new Set<string>();
@@ -130,6 +136,10 @@ export function normalizedSearchKey(search: string): string {
     || view === "internal-audits"
   ) {
     deleteDefaultParam(params, "page", "1");
+  }
+  if (view === "changes") normalizeCursorImpliedPage(params, "after");
+  if (view === "vulnerabilities" || view === "processing-activities") {
+    normalizeCursorImpliedPage(params, "before");
   }
 
   const multiKeys = MULTI_VALUE_PARAMS[view];

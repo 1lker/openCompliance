@@ -151,8 +151,13 @@ export function ProwlerScanRecordPage({
 
   useRecordTitle(loadedDetail ? loadedDetail.import.fileName : undefined);
 
+  const hasOpenFindingPeekRef = useRef(route.findingId !== null);
+  hasOpenFindingPeekRef.current = route.findingId !== null;
+
   useEffect(() => {
-    if (loadedScanId) headingRef.current?.focus();
+    if (loadedScanId && !hasOpenFindingPeekRef.current) {
+      headingRef.current?.focus();
+    }
   }, [loadedScanId]);
 
   const registerHref = prowlerScansRegisterHref(route.from);

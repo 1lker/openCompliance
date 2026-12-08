@@ -1,10 +1,13 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -13,17 +16,44 @@ import "../ui.css";
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
+const EXPANDED_POPUP_TRIGGER_SELECTOR =
+  '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
 
-function isEditableTarget(target: EventTarget | null) {
+function isEditableTarget(target: EventTarget | null, isComposing = false) {
+  if (isComposing) return true;
   if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
   return target.closest(
-    'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"], [role="searchbox"], [role="combobox"]',
+    'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"], [role="combobox"]',
   ) !== null;
+}
+
+function isOpenMenuOrListboxElement(element: Element): boolean {
+  if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  const popover = element.closest("[popover]");
+  if (popover) {
+    try {
+      return popover.matches(":popover-open");
+    } catch {
+      return popover.getClientRects().length > 0;
+    }
+  }
+  return element.getClientRects().length > 0;
+}
+
+function hasOpenMenuOrListbox(): boolean {
+  if (document.querySelector(EXPANDED_POPUP_TRIGGER_SELECTOR) !== null) return true;
+  for (const popup of document.querySelectorAll('[role="menu"], [role="listbox"]')) {
+    if (isOpenMenuOrListboxElement(popup)) return true;
+  }
+  return false;
 }
 
 export type PeekPanelProps = {
   /** Accessible name and heading of the peek. */
   title: string;
+  /** Optional custom heading content (defaults to `title`; e.g., separator-wrapped machine identifiers). */
+  titleContent?: ReactNode;
   /** The framework or connector the peek is about: its mark is drawn before the title. */
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
@@ -56,6 +86,7 @@ export type PeekPanelProps = {
  */
 export function PeekPanel({
   title,
+  titleContent,
   mark,
   subtitle,
   isOpen,
@@ -70,7 +101,9 @@ export function PeekPanel({
   focusKey,
   children,
 }: PeekPanelProps) {
+  const narrow = useIsNarrow();
   const showNav = hasNavigation ?? (onPrevious !== undefined || onNext !== undefined);
+  const stackHeaderControls = narrow && (showNav || Boolean(headerEndContent));
   const headingElRef = useRef<HTMLElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
@@ -178,8 +211,9 @@ export function PeekPanel({
     if (!isOpen || isBusy || (!onPrevious && !onNext)) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isEditableTarget(event.target)) return;
+      if (isEditableTarget(event.target, event.isComposing)) return;
       if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      if (hasOpenMenuOrListbox()) return;
       if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
       if ((event.key === "j" || event.key === "J") && onNext) {
         event.preventDefault();
@@ -227,32 +261,78 @@ export function PeekPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [isOpen, focusKey]);
-  const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
+  const titleBody = titleContent ?? title;
+  const titleNode = mark ? <Mark {...mark} size="lg" inline>{titleBody}</Mark> : titleBody;
+  const navButtons = showNav ? (
+    <>
+      <IconButton
+        label="Previous"
+        tooltip="Previous (K)"
+        variant="ghost"
+        icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
+        isDisabled={!onPrevious || isBusy}
+        onClick={() => onPrevious?.()}
+      />
+      <IconButton
+        label="Next"
+        tooltip="Next (J)"
+        variant="ghost"
+        icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
+        isDisabled={!onNext || isBusy}
+        onClick={() => onNext?.()}
+      />
+    </>
+  ) : null;
   const endContent = showNav || headerEndContent ? (
     <HStack gap={1} vAlign="center">
-      {showNav && (
-        <>
-          <IconButton
-            label="Previous"
-            tooltip="Previous (K)"
-            variant="ghost"
-            icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
-            isDisabled={!onPrevious || isBusy}
-            onClick={() => onPrevious?.()}
-          />
-          <IconButton
-            label="Next"
-            tooltip="Next (J)"
-            variant="ghost"
-            icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
-            isDisabled={!onNext || isBusy}
-            onClick={() => onNext?.()}
-          />
-        </>
-      )}
+      {navButtons}
       {headerEndContent}
     </HStack>
   ) : undefined;
+  const header = stackHeaderControls ? (
+    <LayoutHeader hasDivider padding={4} paddingBlockStart={2}>
+      <VStack gap={2} className="oc-peek-header-stacked">
+        <HStack gap={2} justify="between" vAlign="center">
+          {showNav ? (
+            <HStack gap={1} vAlign="center">
+              {navButtons}
+            </HStack>
+          ) : (
+            <span />
+          )}
+          <HStack gap={1} vAlign="center">
+            {headerEndContent}
+            {!isBusy && (
+              <IconButton
+                label="Close"
+                variant="ghost"
+                icon={<Icon icon="close" size="sm" color="inherit" />}
+                onClick={() => close(false)}
+              />
+            )}
+          </HStack>
+        </HStack>
+        <VStack gap={1} className="oc-peek-header-title">
+          <Heading level={2}>
+            <span ref={focusTitleRef}>{titleNode}</span>
+          </Heading>
+          {subtitle && (
+            <Text type="supporting" color="secondary">
+              {subtitle}
+            </Text>
+          )}
+        </VStack>
+      </VStack>
+    </LayoutHeader>
+  ) : (
+    <DrawerHeader
+      title={<span ref={focusTitleRef}>{titleNode}</span>}
+      subtitle={subtitle}
+      endContent={endContent}
+      hasDivider
+      onOpenChange={isBusy ? undefined : close}
+    />
+  );
 
   return (
     <Drawer
@@ -265,15 +345,7 @@ export function PeekPanel({
       experimental={{ isFullWidthOnMobile: true }}
     >
       <Layout
-        header={(
-          <DrawerHeader
-            title={<span ref={focusTitleRef}>{titleNode}</span>}
-            subtitle={subtitle}
-            endContent={endContent}
-            hasDivider
-            onOpenChange={isBusy ? undefined : close}
-          />
-        )}
+        header={header}
         content={(
           <LayoutContent>
             <VStack

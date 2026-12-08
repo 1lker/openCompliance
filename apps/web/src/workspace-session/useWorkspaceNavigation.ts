@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import type { CheckSummary } from "../api";
+import type { CheckSummary, WorkspaceAccess } from "../api";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
@@ -73,6 +73,7 @@ export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
   onCrossBoundaryProtectedNav: () => void,
   onUnauthenticatedViewChange: () => void,
+  role?: WorkspaceAccess["role"],
 ) {
   const router = useRouter();
   const [search, setSearch] = useState(() => locationViewSearch(router.history.location));
@@ -98,6 +99,8 @@ export function useWorkspaceNavigation(
 
   const hasProtectedScopeRef = useRef(hasProtectedScope);
   hasProtectedScopeRef.current = hasProtectedScope;
+  const roleRef = useRef(role);
+  roleRef.current = role;
   const onCrossBoundaryRef = useRef(onCrossBoundaryProtectedNav);
   onCrossBoundaryRef.current = onCrossBoundaryProtectedNav;
   const onUnauthenticatedRef = useRef(onUnauthenticatedViewChange);
@@ -145,11 +148,12 @@ export function useWorkspaceNavigation(
     const nextView = parseView(nextSearch);
     const currentInfo = listSearchWithoutPeek(currentSearch);
     const nextInfo = listSearchWithoutPeek(nextSearch);
+    const requiresFindingsVerification = nextView === "findings" && roleRef.current === "tester";
     const sameListPeekTransition =
       fromPopState
       && currentInfo.hasPeek
       && !nextInfo.hasPeek
-      && nextView !== "findings"
+      && !requiresFindingsVerification
       && samePathname(currentPathname, nextPathname)
       && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(nextInfo.listSearch)
       && accessScope(nextSearch) === accessScope(currentSearch);

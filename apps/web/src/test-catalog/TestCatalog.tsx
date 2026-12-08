@@ -470,7 +470,7 @@ function CatalogList({
       onClose={closePeek}
       onPrevious={onPrevious}
       onNext={onNext}
-      hasNavigation={pageRows.length > 1}
+      hasNavigation={peekIndex >= 0 && pageRows.length > 1}
       onAccessChange={onAccessChange}
     />
   ) : undefined;
