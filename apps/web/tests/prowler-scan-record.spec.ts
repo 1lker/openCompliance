@@ -1370,20 +1370,22 @@ test("renders unmapped checks with null catalogRuleId and verdict-accurate copy 
   await page.route("**/api/prowler-imports/catalog*", (route) =>
     route.fulfill({ json: makeCatalogResponse(complianceManager) }),
   );
-  await page.route("**/api/prowler-imports/77/findings*", (route) => {
-    const url = route.request().url();
-    const match = /\/findings\/([^/]+)\/verification/.exec(url);
+  await page.route("**/api/prowler-imports/77/findings/*/verification", (route) => {
+    const match = /\/findings\/([^/]+)\/verification/.exec(route.request().url());
     if (match?.[1] && receipts.has(match[1])) {
       return route.fulfill({ json: receipts.get(match[1]) });
     }
-    return route.fulfill({
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/prowler-imports/77/findings*", (route) =>
+    route.fulfill({
       json: {
         access: complianceManager,
         findings: [findingMutedPass, findingMutedManual, findingMutedFail],
         nextAfter: null,
       } satisfies ProwlerFindingsPage,
-    });
-  });
+    }),
+  );
 
   await page.goto("/prowler-scans/77");
 
