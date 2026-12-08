@@ -352,13 +352,7 @@ fn select_prefix() -> String {
                 engagement.title AS audit_engagement_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
-                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
-                          AND a.audit_item_id ~ '^[0-9]+$'
-                     THEN (SELECT revision.name FROM vendor_revisions revision
-                           WHERE (revision.workspace_id, revision.vendor_id)
-                               = (a.workspace_id, a.audit_item_id::bigint)
-                           ORDER BY revision.revision DESC LIMIT 1)
-                END AS vendor_name,
+                resolved.vendor_name,
                 COALESCE(google_account.primary_email, roster_decision.user_id)
                     AS google_administrator,
                 roster_decision.decision AS google_roster_decision,
@@ -370,10 +364,7 @@ fn select_prefix() -> String {
                 policy_revision.title AS policy_title,
                 COALESCE(tc_doc.public_title, document.title) AS document_title,
                 statement.title AS statement_title,
-                (SELECT repo.full_name FROM github_repositories repo
-                 WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
-                 ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
-                 LIMIT 1) AS github_repository_name,
+                resolved.github_repository_name,
                 api_token.name AS api_token_name, a.api_token_refusal,
                 a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
                 a.custom_rule_id, custom_rule.title AS custom_rule_title,
@@ -381,10 +372,7 @@ fn select_prefix() -> String {
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
                 a.risk_id::text AS risk_id,
-                (SELECT snapshot.title FROM program_risk_snapshots snapshot
-                 WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
-                     = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
-                    AS risk_title,
+                resolved.risk_title,
                 {risk_acceptance},
                 {restore_drill},
                 {sign_in_throttle},
@@ -392,32 +380,10 @@ fn select_prefix() -> String {
                 incident.title AS incident_title,
                 a.vulnerability_id::text AS vulnerability_id,
                 vulnerability.title AS vulnerability_title,
-                CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')
-                          AND a.audit_item_id ~ '^[0-9]+$'
-                     THEN (SELECT d.requester_ref FROM data_subject_requests d
-                           WHERE (d.workspace_id, d.id) = (a.workspace_id, a.audit_item_id::bigint))
-                END AS dsr_ref,
-                CASE WHEN a.kind IN ('internal_audit_created', 'internal_audit_revised',
-                                     'internal_audit_finding_recorded', 'audit_internal_audit_read')
-                          AND a.audit_item_id ~ '^[0-9]+$'
-                     THEN (SELECT rev.title FROM internal_audit_revisions rev
-                           WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.audit_item_id::bigint)
-                           ORDER BY rev.revision DESC LIMIT 1)
-                END AS internal_audit_title,
-                CASE WHEN a.kind IN ('management_review_created', 'management_review_revised',
-                                     'management_review_completed', 'audit_management_review_read')
-                          AND a.audit_item_id ~ '^[0-9]+$'
-                     THEN (SELECT rev.title FROM management_review_revisions rev
-                           WHERE (rev.workspace_id, rev.review_id) = (a.workspace_id, a.audit_item_id::bigint)
-                           ORDER BY rev.revision DESC LIMIT 1)
-                END AS management_review_title,
-                CASE WHEN a.kind IN ('nonconformity_created', 'nonconformity_revised',
-                                     'nonconformity_effectiveness_reviewed', 'audit_nonconformity_read')
-                          AND a.audit_item_id ~ '^[0-9]+$'
-                     THEN (SELECT rev.title FROM nonconformity_revisions rev
-                           WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint)
-                           ORDER BY rev.revision DESC LIMIT 1)
-                END AS nonconformity_title
+                resolved.dsr_ref,
+                resolved.internal_audit_title,
+                resolved.management_review_title,
+                resolved.nonconformity_title
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -427,13 +393,15 @@ fn select_prefix() -> String {
            ON (control.workspace_id, control.id) = (a.workspace_id, a.control_id)
          LEFT JOIN LATERAL (
               SELECT revision.definition->>'title' AS title FROM program_control_revisions revision
-              WHERE (revision.workspace_id, revision.control_id) = (a.workspace_id, a.control_id)
+              WHERE a.control_id IS NOT NULL
+                AND (revision.workspace_id, revision.control_id) = (a.workspace_id, a.control_id)
                 AND (a.control_revision IS NULL OR revision.revision = a.control_revision)
               ORDER BY revision.revision DESC LIMIT 1
          ) control_revision ON true
          LEFT JOIN LATERAL (
               SELECT revision.title FROM program_policy_revisions revision
-              WHERE (revision.workspace_id, revision.policy_id) = (a.workspace_id, a.policy_id)
+              WHERE a.policy_id IS NOT NULL
+                AND (revision.workspace_id, revision.policy_id) = (a.workspace_id, a.policy_id)
                 AND (a.policy_revision IS NULL OR revision.revision = a.policy_revision)
               ORDER BY revision.revision DESC LIMIT 1
          ) policy_revision ON true
@@ -493,6 +461,55 @@ fn select_prefix() -> String {
            ON (incident.workspace_id, incident.id) = (a.workspace_id, a.incident_id)
          LEFT JOIN vulnerabilities vulnerability
            ON (vulnerability.workspace_id, vulnerability.id) = (a.workspace_id, a.vulnerability_id)
+         LEFT JOIN LATERAL (
+              SELECT
+                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT revision.name FROM vendor_revisions revision
+                           WHERE (revision.workspace_id, revision.vendor_id)
+                               = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY revision.revision DESC LIMIT 1)
+                END AS vendor_name,
+                CASE WHEN a.github_repository_id IS NOT NULL
+                     THEN (SELECT repo.full_name FROM github_repositories repo
+                           WHERE (repo.workspace_id, repo.repository_id)
+                               = (a.workspace_id, a.github_repository_id)
+                           ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
+                           LIMIT 1)
+                END AS github_repository_name,
+                CASE WHEN risk_acceptance.risk_id IS NOT NULL
+                     THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                           WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+                               = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
+                END AS risk_title,
+                CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT d.requester_ref FROM data_subject_requests d
+                           WHERE (d.workspace_id, d.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS dsr_ref,
+                CASE WHEN a.kind IN ('internal_audit_created', 'internal_audit_revised',
+                                     'internal_audit_finding_recorded', 'audit_internal_audit_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM internal_audit_revisions rev
+                           WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS internal_audit_title,
+                CASE WHEN a.kind IN ('management_review_created', 'management_review_revised',
+                                     'management_review_completed', 'audit_management_review_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM management_review_revisions rev
+                           WHERE (rev.workspace_id, rev.review_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS management_review_title,
+                CASE WHEN a.kind IN ('nonconformity_created', 'nonconformity_revised',
+                                     'nonconformity_effectiveness_reviewed', 'audit_nonconformity_read')
+                          AND a.audit_item_id ~ '^[0-9]+$'
+                     THEN (SELECT rev.title FROM nonconformity_revisions rev
+                           WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS nonconformity_title
+              OFFSET 0
+         ) resolved ON true
          WHERE a.workspace_id = ",
         member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
         actor = format_args!(

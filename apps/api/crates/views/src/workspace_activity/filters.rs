@@ -461,9 +461,9 @@ impl ParsedActivityFilters {
             }
             let matches_system = "system".contains(&search_lower);
 
-            qb.push(" AND (strpos(lower(a.kind), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0");
+            qb.push(" AND EXISTS (SELECT 1 FROM (SELECT ");
+            qb.push_bind(search_lower);
+            qb.push("::text AS q) search_term WHERE strpos(lower(a.kind), search_term.q) > 0");
             if !matching_label_kinds.is_empty() {
                 qb.push(" OR a.kind = ANY(");
                 qb.push_bind(matching_label_kinds);
@@ -483,7 +483,7 @@ impl ParsedActivityFilters {
                 qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = 'system'");
             }
             for &expr in SEARCH_TEXT_EXPRESSIONS {
-                push_search_contains(qb, expr, search);
+                push_search_contains(qb, expr);
             }
             qb.push(
                 " OR EXISTS (
@@ -494,66 +494,62 @@ impl ParsedActivityFilters {
                           OR (a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                               AND p.member_id = a.audit_item_id)
                       )
-                      AND strpos(lower(p.display_name), lower(",
+                      AND strpos(lower(p.display_name), search_term.q) > 0))",
             );
-            qb.push_bind(search);
-            qb.push(")) > 0))");
         }
     }
 }
 
 const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.id::text",
-    "COALESCE(a.check_id, '')",
-    "COALESCE(a.external_finding_id, '')",
-    "COALESCE(a.audit_engagement_id, '')",
-    "COALESCE(a.audit_item_id, '')",
-    "COALESCE(a.control_id::text, '')",
-    "COALESCE(a.policy_id::text, '')",
-    "COALESCE(a.document_id::text, '')",
-    "COALESCE(a.applicability_statement_id::text, '')",
-    "COALESCE(a.risk_id::text, '')",
-    "COALESCE(a.incident_id::text, '')",
-    "COALESCE(a.vulnerability_id::text, '')",
-    "COALESCE(a.custom_rule_id, '')",
-    "COALESCE(a.api_token_id::text, '')",
-    "COALESCE(a.restore_drill_id::text, '')",
-    "COALESCE(a.trust_center_document_id, '')",
-    "COALESCE(a.test_rule_id, '')",
-    "COALESCE(a.test_setting, '')",
-    "COALESCE(check_record.title, '')",
-    "COALESCE(finding.title, '')",
-    "COALESCE(CASE WHEN a.control_revision = 1 THEN control.title ELSE COALESCE(control_revision.title, control.title) END, '')",
-    "COALESCE(policy_revision.title, '')",
-    "COALESCE(tc_doc.public_title, document.title, '')",
-    "COALESCE(statement.title, '')",
-    "COALESCE(engagement.title, '')",
-    "COALESCE(custom_rule.title, '')",
-    "COALESCE(api_token.name, '')",
-    "COALESCE(incident.title, '')",
-    "COALESCE(vulnerability.title, '')",
-    "COALESCE(CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT revision.name FROM vendor_revisions revision WHERE (revision.workspace_id, revision.vendor_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY revision.revision DESC LIMIT 1) END, '')",
-    "COALESCE((SELECT snapshot.title FROM program_risk_snapshots snapshot WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision) = (a.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision)), '')",
-    "COALESCE(CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT d.requester_ref FROM data_subject_requests d WHERE (d.workspace_id, d.id) = (a.workspace_id, a.audit_item_id::bigint)) END, '')",
-    "COALESCE(CASE WHEN a.kind IN ('internal_audit_created', 'internal_audit_revised', 'internal_audit_finding_recorded', 'audit_internal_audit_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM internal_audit_revisions rev WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
-    "COALESCE(CASE WHEN a.kind IN ('management_review_created', 'management_review_revised', 'management_review_completed', 'audit_management_review_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM management_review_revisions rev WHERE (rev.workspace_id, rev.review_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
-    "COALESCE(CASE WHEN a.kind IN ('nonconformity_created', 'nonconformity_revised', 'nonconformity_effectiveness_reviewed', 'audit_nonconformity_read') AND a.audit_item_id ~ '^[0-9]+$' THEN (SELECT rev.title FROM nonconformity_revisions rev WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint) ORDER BY rev.revision DESC LIMIT 1) END, '')",
-    "COALESCE((SELECT repo.full_name FROM github_repositories repo WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id) ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC LIMIT 1), '')",
-    "COALESCE(due_request.prompt, '')",
-    "COALESCE(a.sign_in_throttle_source, '')",
-    "COALESCE(change.reason, assurance_change.reason, '')",
-    "COALESCE(due_change.reason, '')",
-    "COALESCE(google_account.primary_email, roster_decision.user_id, '')",
-    "COALESCE(roster_decision.reason, '')",
-    "COALESCE(restore_drill.notes, '')",
+    "a.check_id",
+    "a.external_finding_id",
+    "a.audit_engagement_id",
+    "a.audit_item_id",
+    "a.control_id::text",
+    "a.policy_id::text",
+    "a.document_id::text",
+    "a.applicability_statement_id::text",
+    "a.risk_id::text",
+    "a.incident_id::text",
+    "a.vulnerability_id::text",
+    "a.custom_rule_id",
+    "a.api_token_id::text",
+    "a.restore_drill_id::text",
+    "a.trust_center_document_id",
+    "a.test_rule_id",
+    "a.test_setting",
+    "check_record.title",
+    "finding.title",
+    "CASE WHEN a.control_revision = 1 THEN control.title ELSE COALESCE(control_revision.title, control.title) END",
+    "policy_revision.title",
+    "COALESCE(tc_doc.public_title, document.title)",
+    "statement.title",
+    "engagement.title",
+    "custom_rule.title",
+    "api_token.name",
+    "incident.title",
+    "vulnerability.title",
+    "resolved.vendor_name",
+    "resolved.risk_title",
+    "resolved.dsr_ref",
+    "resolved.internal_audit_title",
+    "resolved.management_review_title",
+    "resolved.nonconformity_title",
+    "resolved.github_repository_name",
+    "due_request.prompt",
+    "a.sign_in_throttle_source",
+    "COALESCE(change.reason, assurance_change.reason)",
+    "due_change.reason",
+    "COALESCE(google_account.primary_email, roster_decision.user_id)",
+    "roster_decision.reason",
+    "restore_drill.notes",
 ];
 
-fn push_search_contains<'a>(qb: &mut QueryBuilder<'a, Postgres>, expr: &str, search: &'a str) {
+fn push_search_contains(qb: &mut QueryBuilder<'_, Postgres>, expr: &str) {
     qb.push(" OR strpos(lower(");
     qb.push(expr);
-    qb.push("), lower(");
-    qb.push_bind(search);
-    qb.push(")) > 0");
+    qb.push("), search_term.q) > 0");
 }
 
 fn push_record_id_predicate<'a>(
@@ -891,5 +887,38 @@ mod tests {
                 Some((expected, RecordIdFilter::Text("1".to_owned())))
             );
         }
+    }
+
+    #[test]
+    fn search_where_binds_lowered_text_once_and_reuses_lateral_lookups() {
+        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+            q: Some("UniqueNonLabelTerm"),
+            ..Default::default()
+        })
+        .expect("valid search filter");
+        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+        qb.push_bind("ws-1");
+        parsed.push_where(&mut qb);
+        let sql = qb.sql();
+
+        // $1 = workspace_id, $2 = VIEWED_EVENT_KINDS, $3 = search_lower (bound once).
+        assert!(sql.contains("SELECT $3::text AS q) search_term"));
+        assert!(!sql.contains("$4"), "search text must be bound once: {sql}");
+        for column in [
+            "resolved.vendor_name",
+            "resolved.risk_title",
+            "resolved.dsr_ref",
+            "resolved.internal_audit_title",
+            "resolved.management_review_title",
+            "resolved.nonconformity_title",
+            "resolved.github_repository_name",
+        ] {
+            assert!(
+                sql.contains(column),
+                "expected {column} in search WHERE clause"
+            );
+        }
+        assert!(!sql.contains("github_repositories"));
+        assert!(!sql.contains("program_risk_snapshots"));
     }
 }
