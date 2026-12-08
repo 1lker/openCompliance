@@ -83986,6 +83986,13 @@
               "null"
             ]
           },
+          "regionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`)."
+          },
           "restoreJobs": {
             "type": "array",
             "items": {
@@ -85610,6 +85617,12 @@
         "properties": {
           "cloudProvider": {
             "type": "string"
+          },
+          "endpointGroupNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "id": {
             "type": "string"
@@ -91454,10 +91467,16 @@
         ],
         "properties": {
           "catalogRuleId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "catalogRuleVersion": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "matchedControls": {
             "type": "array",
@@ -95320,7 +95339,7 @@
       },
       "RenderEnvGroup": {
         "type": "object",
-        "description": "Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or\nsecret file contents).",
+        "description": "Environment group metadata from `GET /v1/env-groups` (never contains variable values or\nsecret file contents).",
         "required": [
           "id",
           "name"
@@ -95502,7 +95521,7 @@
       },
       "RenderInputs": {
         "type": "object",
-        "description": "Complete non-secret snapshot of one Render collection run, stored in every receipt for\ndeterministic offline replay.",
+        "description": "Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for\ndeterministic offline replay.",
         "required": [
           "observedAt"
         ],

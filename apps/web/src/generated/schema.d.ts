@@ -16919,6 +16919,8 @@ export interface components {
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
             providerNames?: string[];
             redactClientLogData?: boolean | null;
+            /** @description Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`). */
+            regionNames?: string[];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
             restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             rootCertType?: string | null;
@@ -17235,6 +17237,7 @@ export interface components {
         };
         MongodbAtlasPrivateEndpointService: {
             cloudProvider?: string;
+            endpointGroupNames?: string[];
             id: string;
             interfaceEndpoints?: string[];
             portMappingEnabled?: boolean | null;
@@ -18883,8 +18886,8 @@ export interface components {
          */
         ProwlerAssessmentState: "assessed" | "not_assessed";
         ProwlerCatalogCheckView: {
-            catalogRuleId: string;
-            catalogRuleVersion: string;
+            catalogRuleId: string | null;
+            catalogRuleVersion: string | null;
             matchedControls: components["schemas"]["ProwlerCatalogMatchedControl"][];
             minProwlerVersion: string;
             prowlerCheckId: string;
@@ -19973,7 +19976,7 @@ export interface components {
             snapshots?: components["schemas"]["RenderDiskSnapshot"][];
         };
         /**
-         * @description Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
+         * @description Environment group metadata from `GET /v1/env-groups` (never contains variable values or
          *     secret file contents).
          */
         RenderEnvGroup: {
@@ -20014,7 +20017,7 @@ export interface components {
             headers?: components["schemas"]["RenderHeaderRule"][];
         };
         /**
-         * @description Complete non-secret snapshot of one Render collection run, stored in every receipt for
+         * @description Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for
          *     deterministic offline replay.
          */
         RenderInputs: {
