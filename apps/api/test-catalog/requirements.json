@@ -6242,7 +6242,7 @@
         "file": "tests-cloudflare.json",
         "test": "cloudflare-waf-managed-rules-enabled"
       },
-      "review": "Evidences that every active, unpaused Cloudflare zone entitled to paid WAF managed rulesets actively deploys and enforces Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset in the http_request_firewall_managed phase. For the EU and UK packs, enforcing application-layer WAF filtering against web attacks directly evidences NIS2 network security (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "review": "Evidences that every active, unpaused Cloudflare zone entitled to paid WAF managed rulesets deploys and enforces Cloudflare Managed Ruleset or Cloudflare OWASP Core Ruleset across full-zone traffic in the http_request_firewall_managed phase, inspecting action_parameters.overrides.rules[] for OWASP Core Ruleset scoring rule 6179ae15870a4bb7b2d480d4843b323c (excluding log, skip, or enabled: false overrides) and requiring full-zone expression scope on zone-level execute rules. For the EU and UK packs, enforcing application-layer WAF filtering against web attacks directly evidences NIS2 network security (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -12998,7 +12998,7 @@
         "file": "tests-jumpcloud.json",
         "test": "jumpcloud-admin-mfa"
       },
-      "review": "Evidences that the JumpCloud organisation enforces administrator MFA on the Admin Portal and, for provider (MSP) tenants, that every active administrator has MFA enabled. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that the JumpCloud organisation has the Global MFA Requirement under Settings > Security > Admin Accounts (requireAdminMFA) enabled and, for provider (MSP) tenants, that every active administrator has MFA enabled; administrators using Sign in with Google rely on Google account MFA rather than JumpCloud MFA. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13198,7 +13198,7 @@
         "file": "tests-jumpcloud.json",
         "test": "jumpcloud-users-mfa-configured"
       },
-      "review": "Evidences that every active JumpCloud user has multi-factor authentication configured and no MFA exclusion in force, protecting workforce directory accounts against unauthorised access. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that every active non-excluded JumpCloud user has MFA configured (mfa.configured: true, or totp_enabled: true when mfa is absent), no MFA exclusion in force (mfa.exclusion != true), and per-user User Portal MFA required (enable_user_portal_multifactor: true), protecting workforce directory accounts against unauthorised access; Conditional Access Policies are not read and mfa.configured counts SMS enrolment alongside TOTP, Push, WebAuthn, and JumpCloud Go. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -15474,7 +15474,7 @@
         "file": "tests-netlify.json",
         "test": "netlify-secrets-scanning-not-disabled"
       },
-      "review": "Evidences that Netlify build-time secret scanning (and smart secret detection on plans that include it) has not been disabled via SECRETS_SCAN_* environment variables. For the EU and UK packs, preventing credential leakage during builds directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "review": "Evidences from Netlify-managed team and site environment variables only that build-time secret scanning (SECRETS_SCAN_ENABLED) and smart secret detection on eligible plans (SECRETS_SCAN_SMART_DETECTION_ENABLED) are not disabled; cannot detect SECRETS_SCAN_* overrides committed in repository netlify.toml (which override UI/account settings at build time) and records only the presence (not values) of SECRETS_SCAN_OMIT_PATHS, SECRETS_SCAN_OMIT_KEYS, and SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES. For the EU and UK packs, preventing credential leakage during builds directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -17929,7 +17929,7 @@
         "file": "tests-supabase.json",
         "test": "supabase-security-advisor-rls-protected"
       },
-      "review": "Evidences that active non-branch Supabase projects have zero ERROR-level Security Advisor findings for disabled Row Level Security or exposed Data API tables, views, functions or auth.users. Blocking unauthenticated Data API exposure via RLS directly evidences SOC 2 CC6.1 and CC7.1, ISO/IEC 27001 A.8.3 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database access and object-level authorisation (3.2.7.3, 5.2.1.16), NIS2 security configuration and access restriction (CIR-6.3.1, CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials authenticated access to data services (CE-2.5).",
+      "review": "Evidences that active non-branch Supabase projects have zero ERROR-level Security Advisor findings for disabled Row Level Security or exposed Data API tables, queues, views, functions or auth.users, and zero WARN-level rls_policy_always_true permissive RLS policy findings. Blocking unauthenticated Data API exposure via RLS directly evidences SOC 2 CC6.1 and CC7.1, ISO/IEC 27001 A.8.3 and A.8.9, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide database access and object-level authorisation (3.2.7.3, 5.2.1.16), NIS2 security configuration and access restriction (CIR-6.3.1, CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials authenticated access to data services (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -18215,7 +18215,7 @@
         "file": "tests-vercel.json",
         "test": "vercel-env-no-readable-secrets"
       },
-      "review": "Evidences from environment variable metadata (read with decrypt=false, never reading values) that no non-system project or shared variable is stored as plaintext or leaves credential-named secrets readable instead of write-only sensitive. For the EU and UK packs, protecting credentials against read-back and leakage directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "review": "Evidences from environment variable metadata (values are never decoded or stored) that no non-system project or shared variable carries Vercel's readable-secret issue in securityIssues, leaves a credential-named secret readable or plaintext instead of write-only sensitive/secret, or uses plaintext type 'plain' without Config visibility or a browser-public prefix (allowing non-sensitive or browser-public-prefix Config variables without readable-secret). For the EU and UK packs, protecting credentials against read-back and leakage directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -18482,7 +18482,7 @@
         "file": "tests-vercel.json",
         "test": "vercel-production-secrets-separated"
       },
-      "review": "Evidences from team disjunctiveProductionSecretPolicy and environment variable metadata (decrypt=false, never storing values) that Separate Production Secret Values is enabled and no non-exempt sensitive or secret variable spans production together with preview or development targets. For the EU and UK packs, isolating production credentials from lower-trust environments directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage and system protection (RTS-1774-ART-11, RTS-1774-ART-35), and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "review": "Evidences from team disjunctiveProductionSecretPolicy and environment variable metadata (values are never decoded or stored) that Separate Production Secret Values is enabled and no non-exempt sensitive or secret variable spans production together with preview or development targets. For the EU and UK packs, isolating production credentials from lower-trust environments directly evidences NIS2 credential management (CIR-11.6.2), DORA data-leakage and system protection (RTS-1774-ART-11, RTS-1774-ART-35), and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -18729,7 +18729,7 @@
         "file": "tests-vercel.json",
         "test": "vercel-waf-enabled"
       },
-      "review": "Evidences that Vercel Web Application Firewall is active in the published firewall configuration of every project in the team. For the EU and UK packs, active edge WAF boundary protection directly evidences NIS2 network-boundary protection (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
+      "review": "Evidences that every project in the team has Vercel Web Application Firewall enabled (firewallEnabled: true) with at least one active enforcing protection (managedRules, OWASP Core Ruleset crs groups, custom rules, or ips, excluding log-only rules); OWASP Core Ruleset is available on Enterprise (all projects) and Pro Priority projects add-on only, so Hobby and standard Pro projects with firewallEnabled: true and no enforcing custom, IP, or managed rules report out_of_licence. For the EU and UK packs, active edge WAF boundary protection directly evidences NIS2 network-boundary protection (CIR-6.7.2), DORA network security (RTS-1774-ART-13, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
