@@ -472,6 +472,17 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
     no_grace.parameters.leaver_grace_days = None;
     let res = eval_one(&no_grace, LEAVERS_REMOVED.id);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
     assert!(
         res.observations()
             .iter()
@@ -3173,4 +3184,76 @@ async fn plan_inference_requires_clean_enterprise_accounts_before_teams_downgrad
         .await;
         assert_eq!(teams_res.inferred_plan, Some(Plan::Teams));
     }
+}
+
+#[test]
+fn rule_28_allowlist_exceptions_distinguishes_unset_from_false() {
+    let now = Utc::now();
+    let mut inputs = northwind_passing_inputs(now);
+    // Keep addons_controls = true and remove one allowed add-on service so a provisioned
+    // add-on sits outside the allowlist.
+    inputs
+        .team_allowed_addon_services
+        .get_mut("team-nw-1")
+        .unwrap()
+        .pop();
+
+    // Unset failOnAllowlistExceptions: InsufficientEvidence with SettingNotSet + blocking key.
+    inputs.parameters.fail_on_allowlist_exceptions = None;
+    let unset = eval_one(&inputs, TEAM_ADDON_CONTROLS_ENFORCED.id);
+    assert_eq!(unset.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert!(
+        !unset
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(unset.blocking_settings(), ["failOnAllowlistExceptions"]);
+
+    // Explicit failOnAllowlistExceptions = Some(false): Passed with Complete coverage and no
+    // SettingNotSet or blocking settings.
+    inputs.parameters.fail_on_allowlist_exceptions = Some(false);
+    let allowed = eval_one(&inputs, TEAM_ADDON_CONTROLS_ENFORCED.id);
+    assert_eq!(allowed.outcome(), Outcome::Passed);
+    assert_eq!(
+        allowed.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(allowed.collection().coverage.reasons().is_empty());
+    assert!(allowed.blocking_settings().is_empty());
+}
+
+#[test]
+fn rule_26_failed_eol_stack_omits_setting_not_set_from_deprecated_app() {
+    let now = Utc::now();
+
+    // Deprecated stack with failOnDeprecatedStack unset alone -> InsufficientEvidence +
+    // SettingNotSet + ["failOnDeprecatedStack"].
+    let mut inputs = northwind_passing_inputs(now);
+    inputs.parameters.fail_on_deprecated_stack = None;
+    inputs.apps[0].stack = Some("heroku-22".to_owned());
+    let undecided = eval_one(&inputs, APPS_SUPPORTED_STACK.id);
+    assert_eq!(undecided.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        undecided.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(undecided.blocking_settings(), ["failOnDeprecatedStack"]);
+
+    // Alongside an EOL-stack app -> settles to Failed with Complete coverage, no
+    // SettingNotSet, and no blocking settings.
+    inputs.apps[1].stack = Some("heroku-20".to_owned());
+    let failed = eval_one(&inputs, APPS_SUPPORTED_STACK.id);
+    assert_eq!(failed.outcome(), Outcome::Failed);
+    assert_eq!(
+        failed.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(failed.collection().coverage.reasons().is_empty());
+    assert!(failed.blocking_settings().is_empty());
 }

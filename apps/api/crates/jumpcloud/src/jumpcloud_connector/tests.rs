@@ -2378,6 +2378,7 @@ fn leavers_suspended_handles_roster_gaps_grace_days_matching_and_outcomes() {
         unset_res.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
     );
+    assert_eq!(unset_res.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     let doc = record_json(unset_res);
     assert!(doc.contains(LEAVER_GRACE_DAYS.label));
     assert_offline_replay_matches(&unset_grace);

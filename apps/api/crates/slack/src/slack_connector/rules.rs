@@ -428,6 +428,7 @@ impl Reading<'_> {
                 self.team_name
             ),
         )
+        .with_blocking_settings(["Maximum owners and admins"])
     }
 
     /// Every shipped test's result for this reading.

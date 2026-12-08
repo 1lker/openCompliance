@@ -852,6 +852,7 @@ pub(crate) fn min_reviewers_check(
         format!("{} on {}.", MIN_REVIEWERS_POLICY.title, target.name),
     )
     .with_settings(settings.clone())
+    .with_blocking_settings([PARAM_MIN_REVIEWERS_RANGE.key])
     .with_judged(judged_value)
 }
 
@@ -1374,6 +1375,7 @@ pub(crate) fn collection_admins_check(
             format!("{} on {}.", COLLECTION_ADMINS_APPROVED.title, target.name),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings([PARAM_APPROVED_COLLECTION_ADMINS.key])
         .with_judged(judged_value)
     };
 
@@ -1876,6 +1878,7 @@ pub(crate) fn users_linked_check(
             ),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings([PARAM_APPROVED_SERVICE_IDENTITIES.key])
         .with_judged(judged_value)
     };
 
@@ -2071,6 +2074,7 @@ pub(crate) fn public_project_check(
         format!("{} on {}.", PUBLIC_PROJECTS_APPROVED.title, target.name),
     )
     .with_settings(settings.clone())
+    .with_blocking_settings([PARAM_APPROVED_PUBLIC_PROJECTS.key])
     .with_judged(judged_value)
 }
 
@@ -2467,6 +2471,7 @@ pub(crate) fn advsec_scanning_check(
         format!("{} on {}.", ADVSEC_SCANNING_ENABLED.title, target.name),
     )
     .with_settings(settings.clone())
+    .with_blocking_settings([PARAM_ADVSEC_REQUIRED_PRODUCTS.key])
     .with_judged(judged_value)
 }
 
@@ -2673,14 +2678,22 @@ pub(crate) fn advsec_vulns_check(
         Outcome::InsufficientEvidence,
         "alert SLA arithmetic overflowed".to_owned(),
     ));
-    let coverage = if outcome == Outcome::InsufficientEvidence
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if outcome == Outcome::InsufficientEvidence
         && judged.read_status == AdvSecReadStatus::Read
         && judged.code_security_enabled == Some(true)
         && judged.listing_complete
-        && ((judged.critical.alert_count > 0
-            && settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key).is_none())
-            || (judged.high.alert_count > 0 && settings.days(PARAM_ADVSEC_HIGH_DAYS.key).is_none()))
     {
+        if judged.critical.alert_count > 0
+            && settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key).is_none()
+        {
+            blocking_settings.push(PARAM_ADVSEC_CRITICAL_DAYS.key);
+        }
+        if judged.high.alert_count > 0 && settings.days(PARAM_ADVSEC_HIGH_DAYS.key).is_none() {
+            blocking_settings.push(PARAM_ADVSEC_HIGH_DAYS.key);
+        }
+    }
+    let coverage = if !blocking_settings.is_empty() {
         coverage.and(true, CoverageReason::SettingNotSet)
     } else {
         coverage
@@ -2757,6 +2770,7 @@ pub(crate) fn advsec_vulns_check(
             ),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(judged_value.clone())
     })
 }
@@ -2928,6 +2942,7 @@ pub(crate) fn advsec_secrets_check(
             ),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings([PARAM_ADVSEC_SECRET_DAYS.key])
         .with_judged(judged_value.clone())
     })
 }

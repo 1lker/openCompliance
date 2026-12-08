@@ -496,6 +496,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
             .reasons()
             .contains(&CoverageReason::SettingNotSet)
     );
+    assert_eq!(check.blocking_settings(), &[LEAVER_GRACE_DAYS.key]);
     verify_all_portable(&collected.receipt.inputs);
 }
 

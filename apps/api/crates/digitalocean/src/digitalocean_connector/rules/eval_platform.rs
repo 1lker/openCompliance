@@ -125,6 +125,7 @@ pub(super) fn database_trusted_sources_restricted(
             "Evaluated {} Managed Database cluster(s) for Trusted Sources; {failing} unrestricted.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -227,6 +228,7 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
             "Evaluated {} Managed Database cluster(s) for TLS enforcement; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -279,6 +281,7 @@ pub(super) fn database_supported_version(
             failing_count: 0,
             observations,
             description: format!("eolWarningDays={warning_days} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let mut failing = 0_usize;
@@ -377,6 +380,7 @@ pub(super) fn database_supported_version(
             "Evaluated {} Managed Database cluster(s) for supported versions; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -419,6 +423,7 @@ pub(super) fn database_backups_present(
             failing_count: 0,
             observations,
             description: "maxBackupAgeHours parameter is not configured.".to_owned(),
+            blocking_settings: vec!["maxBackupAgeHours"],
         };
     };
 
@@ -438,6 +443,7 @@ pub(super) fn database_backups_present(
             failing_count: 0,
             observations,
             description: format!("maxBackupAgeHours={max_hours} is out of representable range."),
+            blocking_settings: Vec::new(),
         };
     };
     let newborn_window = TimeDelta::hours(24);
@@ -604,6 +610,7 @@ pub(super) fn database_backups_present(
             "Evaluated {} Managed Database cluster(s) against {max_hours}h backup limit; {failing} non-compliant.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -663,6 +670,7 @@ pub(super) fn database_high_availability(
             failing_count: 0,
             observations,
             description: "No production Managed Database scope parameters configured.".to_owned(),
+            blocking_settings: Vec::new(),
         };
     }
 
@@ -740,6 +748,7 @@ pub(super) fn database_high_availability(
         description: format!(
             "Evaluated {evaluated_count} production Managed Database cluster(s) for HA; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -898,6 +907,7 @@ pub(super) fn database_logsink_and_audit_logging(
             "Evaluated {} Managed Database cluster(s) for audit logging and Logsinks; {failing} failed.",
             inputs.databases.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -992,6 +1002,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
             "Evaluated {} DOKS cluster(s) for supported version and auto-upgrade; {failing} non-compliant.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1044,6 +1055,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
             failing_count: 0,
             observations,
             description: "No production DOKS scope parameters configured.".to_owned(),
+            blocking_settings: Vec::new(),
         };
     }
 
@@ -1114,6 +1126,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
         description: format!(
             "Evaluated {evaluated_count} production DOKS cluster(s) for HA and surge upgrades; {failing} failed."
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1238,6 +1251,7 @@ pub(super) fn doks_network_isolation_and_cpf(
             "Evaluated {} DOKS cluster(s) for VPC and Control Plane Firewall; {failing} failed.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }
 
@@ -1326,5 +1340,6 @@ pub(super) fn doks_sso_enforced(inputs: &Inputs, observed_at: DateTime<Utc>) -> 
             "Evaluated {} DOKS cluster(s) for OIDC SSO enforcement; {failing} failed.",
             inputs.doks_clusters.len()
         ),
+        blocking_settings: Vec::new(),
     }
 }

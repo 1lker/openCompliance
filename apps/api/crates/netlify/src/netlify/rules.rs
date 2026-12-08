@@ -1762,6 +1762,7 @@ fn evaluate_owner_count(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([OWNER_COUNT_RANGE.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2036,6 +2037,7 @@ fn evaluate_owner_roster(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([APPROVED_OWNER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2636,6 +2638,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             observations,
             description.clone(),
         )
+        .with_blocking_settings((waiting_grace > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })

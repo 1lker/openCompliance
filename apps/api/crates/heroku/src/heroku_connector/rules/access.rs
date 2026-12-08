@@ -330,13 +330,14 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             "Configure leaverGraceDays before evaluating whether terminated personnel were removed from Heroku in time.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             LEAVERS_REMOVED,
             scope,
             Coverage::interrupted(false, CoverageReason::SettingNotSet),
             Outcome::InsufficientEvidence,
             facts,
             "Cannot evaluate Heroku leaver removal because leaverGraceDays is not configured.",
+            &["leaverGraceDays"],
         );
     };
     let cutoff = if valid_day_span(ctx.finished_at, grace) {
@@ -890,13 +891,14 @@ pub(crate) fn eval_admin_count_bounded(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    ctx.finish_with_blocking_settings(
         ADMIN_COUNT_BOUNDED,
         scope,
         coverage,
         outcome,
         facts,
         format!("Evaluated admin bounds across {evaluated} team/enterprise scope(s) ({failed} out of bounds)."),
+        &missing_params,
     )
 }
 
@@ -1064,13 +1066,14 @@ pub(crate) fn eval_app_collaborators_authorized(ctx: &EvalContext<'_>) -> CheckR
             "Configure approvedCollaboratorEmails (use an empty list to forbid all external collaborators) and/or allowedCollaboratorDomains.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             APP_COLLABORATORS_AUTHORIZED,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "Cannot evaluate external app collaborators until approvedCollaboratorEmails or allowedCollaboratorDomains is configured.",
+            &["approvedCollaboratorEmails", "allowedCollaboratorDomains"],
         );
     }
 
@@ -2086,13 +2089,14 @@ pub(crate) fn eval_enterprise_audit_archives_retained(ctx: &EvalContext<'_>) -> 
             "Configure minArchiveMonths to evaluate continuous monthly Enterprise Audit Trail archives (Heroku states no guaranteed retention window).",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             ENTERPRISE_AUDIT_ARCHIVES_RETAINED,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "minArchiveMonths is not configured.",
+            &["minArchiveMonths"],
         );
     };
 
@@ -2336,13 +2340,14 @@ pub(crate) fn eval_enterprise_email_domains_restricted(ctx: &EvalContext<'_>) ->
             "Configure allowedEmailDomains to verify Enterprise Account required_email_domains and member emails.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             ENTERPRISE_EMAIL_DOMAINS_RESTRICTED,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "allowedEmailDomains is not configured.",
+            &["allowedEmailDomains"],
         );
     };
 
@@ -2677,13 +2682,14 @@ pub(crate) fn eval_stale_team_invitations(ctx: &EvalContext<'_>) -> CheckResult 
             "Configure maxPendingInvitationDays to evaluate stale pending Heroku Team invitations.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             STALE_TEAM_INVITATIONS,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "maxPendingInvitationDays is not configured.",
+            &["maxPendingInvitationDays"],
         );
     };
     let cutoff = if valid_day_span(ctx.finished_at, max_days) {
@@ -2811,13 +2817,14 @@ pub(crate) fn eval_connector_oauth_tokens(ctx: &EvalContext<'_>) -> CheckResult 
             "Configure maxTokenAgeDays to evaluate OAuth authorization rotation on the calling connector account.",
             "Open Compliance Heroku parameters",
         ));
-        return ctx.finish(
+        return ctx.finish_with_blocking_settings(
             CONNECTOR_OAUTH_TOKENS_SCOPED_AND_ROTATED,
             scope,
             coverage,
             Outcome::InsufficientEvidence,
             facts,
             "maxTokenAgeDays is not configured.",
+            &["maxTokenAgeDays"],
         );
     };
 
@@ -3098,7 +3105,7 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
         Outcome::Passed
     };
 
-    ctx.finish(
+    ctx.finish_with_blocking_settings(
         CONNECTOR_NO_STALE_SSH_KEYS,
         scope,
         coverage,
@@ -3108,5 +3115,6 @@ pub(crate) fn eval_connector_ssh_keys(ctx: &EvalContext<'_>) -> CheckResult {
             "Evaluated {} calling-account SSH key(s) ({failed} non-compliant).",
             inputs.ssh_keys.len()
         ),
+        &missing_params,
     )
 }

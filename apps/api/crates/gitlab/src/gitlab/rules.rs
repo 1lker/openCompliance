@@ -1605,9 +1605,16 @@ pub(crate) fn evaluate_merged_mr_approved(
     mr_entries.sort_by_key(|(priority, iid, _, _)| (*priority, *iid));
 
     let evaluated = judged.outcome().unwrap_or(Outcome::InsufficientEvidence);
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
     if evaluated == Outcome::InsufficientEvidence && judged.insufficient_emergency_setting_unset > 0
     {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
+        if params.emergency_label.is_none() {
+            blocking_settings.push(EMERGENCY_LABEL.key);
+        }
+        if params.retrospective_approval_days.is_none() {
+            blocking_settings.push(RETROSPECTIVE_APPROVAL_DAYS.key);
+        }
     }
     let branch_display = production_branch.as_deref().unwrap_or("(unset)");
     let description = format!(
@@ -1683,6 +1690,7 @@ pub(crate) fn evaluate_merged_mr_approved(
             description.clone(),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(serde_json::to_value(&candidate_judged).expect("MergedMrJudged serializes"))
     };
 
@@ -2095,6 +2103,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
             description.clone(),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings([REQUIRED_APPROVALS_RANGE.key])
         .with_judged(judged_json.clone())
     })
 }

@@ -1018,10 +1018,24 @@ fn rules_01_to_05_access_and_audit_logs_cover_pass_fail_and_insufficient() {
     );
     let mut unset_grace = base.clone();
     unset_grace.parameters.leaver_grace_days = None;
+    let res = check_of(&unset_grace, "render-leavers-removed");
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
-        check_of(&unset_grace, "render-leavers-removed").outcome(),
-        Outcome::InsufficientEvidence
+        res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
     );
+    assert!(
+        !res.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
+    let bundle = portable::export(WORKSPACE, &res).expect("export leavers result");
+    let verified = bundle
+        .replay(RULES.iter().copied())
+        .expect("replay leavers result");
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
     let mut personal = base.clone();
     personal.owner.as_mut().unwrap().owner_type = "user".to_owned();
     let res = check_of(&personal, "render-leavers-removed");
@@ -3122,4 +3136,70 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
             "rule {rule_id} should pass when wanted owner was found despite page 2 PaginationGap"
         );
     }
+}
+
+#[test]
+fn unset_scope_parameters_record_setting_not_set_and_distinct_from_unconfirmed_roster() {
+    let assert_replayable = |result: &CheckResult| {
+        let bundle = portable::export(WORKSPACE, result).expect("export bundle");
+        let verified = bundle
+            .replay(RULES.iter().copied())
+            .expect("replay bundle offline");
+        assert_eq!(verified.outcome, result.outcome());
+    };
+
+    // Unset protected environment scope -> SettingNotSet + exact parameter names.
+    let mut unset_env_scope = compliant_inputs();
+    unset_env_scope.parameters.protected_environment_ids = None;
+    unset_env_scope
+        .parameters
+        .protected_environment_name_patterns = None;
+    let unset_env = check_of(&unset_env_scope, "render-production-environments-protected");
+    assert_eq!(unset_env.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_env.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_env.blocking_settings(),
+        [
+            "protectedEnvironmentIds",
+            "protectedEnvironmentNamePatterns"
+        ]
+    );
+    assert_replayable(&unset_env);
+
+    // Configured pattern that matches no environments -> real UnconfirmedRoster, no blocking key.
+    let mut unmatched_pattern = compliant_inputs();
+    unmatched_pattern.parameters.protected_environment_ids = None;
+    unmatched_pattern
+        .parameters
+        .protected_environment_name_patterns = Some(vec!["no-such-env".to_owned()]);
+    let unmatched = check_of(
+        &unmatched_pattern,
+        "render-production-environments-protected",
+    );
+    assert_eq!(unmatched.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unmatched.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert!(unmatched.blocking_settings().is_empty());
+    assert_replayable(&unmatched);
+
+    // Unset production scope on multi-environment deploy rule -> SettingNotSet + exact keys.
+    let mut unset_prod_scope = compliant_inputs();
+    unset_prod_scope.parameters.production_environment_ids = None;
+    unset_prod_scope.parameters.production_service_ids = None;
+    let unset_prod = check_of(&unset_prod_scope, "render-services-deploy-after-ci-or-manual");
+    assert_eq!(unset_prod.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_prod.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_prod.blocking_settings(),
+        ["productionEnvironmentIds", "productionServiceIds"]
+    );
+    assert_replayable(&unset_prod);
 }

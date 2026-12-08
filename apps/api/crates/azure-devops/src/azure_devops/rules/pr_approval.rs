@@ -943,14 +943,24 @@ pub(crate) fn check_result(
         observed_at: finished_at,
     };
 
-    let coverage = if evaluation.outcome == Outcome::InsufficientEvidence
-        && evaluation.receipts.iter().any(|r| {
-            matches!(
-                r.verdict,
-                PrVerdict::MissingEmergencyLabelSetting
-                    | PrVerdict::MissingRetroApprovalTimeSetting
-            )
-        }) {
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if evaluation.outcome == Outcome::InsufficientEvidence {
+        if evaluation
+            .receipts
+            .iter()
+            .any(|r| r.verdict == PrVerdict::MissingEmergencyLabelSetting)
+        {
+            blocking_settings.push(PARAM_EMERGENCY_LABEL.key);
+        }
+        if evaluation
+            .receipts
+            .iter()
+            .any(|r| r.verdict == PrVerdict::MissingRetroApprovalTimeSetting)
+        {
+            blocking_settings.push(PARAM_RETRO_DAYS.key);
+        }
+    }
+    let coverage = if !blocking_settings.is_empty() {
         coverage.and(true, CoverageReason::SettingNotSet)
     } else {
         coverage
@@ -1025,6 +1035,7 @@ pub(crate) fn check_result(
             format!("{} on {repository_name}.", RULE.title),
         )
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
         .with_judged(judged_value)
     };
 

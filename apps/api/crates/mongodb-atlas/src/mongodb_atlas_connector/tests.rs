@@ -714,10 +714,19 @@ async fn rule_03_leavers_removed_pass_fail_and_insufficient() {
     // InsufficientEvidence: leaver_grace_days unset
     let mut unset = base.clone();
     unset.parameters.leaver_grace_days = None;
+    let res = eval_single(&unset, rules::LEAVERS_REMOVED.id);
+    assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
-        eval_single(&unset, rules::LEAVERS_REMOVED.id).outcome(),
-        Outcome::InsufficientEvidence
+        res.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
     );
+    assert!(!has_reason(&res, CoverageReason::UnconfirmedRoster));
+    assert_eq!(res.blocking_settings(), ["leaverGraceDays"]);
+    let bundle = portable::export(WORKSPACE, &res).expect("export leavers result");
+    let verified = bundle
+        .replay(RULES.iter().copied())
+        .expect("replay leavers result");
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
 
     // NotApplicable: complete HR roster with zero leavers
     let mut no_leavers = base;
@@ -2730,5 +2739,94 @@ async fn rule_13_custom_cipher_mode_with_empty_arrays_is_insufficient_evidence()
     assert_eq!(
         find_result(&unapproved.results, rules::TLS_MIN_VERSION_AND_CIPHERS.id).outcome(),
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn unset_multi_settings_record_exact_blocking_settings() {
+    let base = baseline_inputs().await;
+
+    let assert_blocking = |result: &CheckResult, expected: &[&str]| {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert!(!has_reason(result, CoverageReason::UnconfirmedRoster));
+        assert_eq!(result.blocking_settings(), expected);
+        let bundle = portable::export(WORKSPACE, result).expect("export bundle");
+        let verified = bundle
+            .replay(RULES.iter().copied())
+            .expect("replay bundle offline");
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    };
+
+    // Security alerts: single unset vs both unset.
+    let mut alerts = base.clone();
+    alerts.parameters.max_open_alert_age_days = None;
+    assert_blocking(
+        &eval_single(&alerts, rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id),
+        &["maxOpenAlertAgeDays"],
+    );
+
+    alerts.parameters.required_alert_event_types = None;
+    assert_blocking(
+        &eval_single(&alerts, rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id),
+        &["maxOpenAlertAgeDays", "requiredAlertEventTypes"],
+    );
+
+    let mut only_events = base.clone();
+    only_events.parameters.required_alert_event_types = None;
+    assert_blocking(
+        &eval_single(
+            &only_events,
+            rules::SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED.id,
+        ),
+        &["requiredAlertEventTypes"],
+    );
+
+    // Cluster termination protection: exact inScopeProjectsOrTags key.
+    let mut term = base.clone();
+    term.parameters.in_scope_projects_or_tags = None;
+    assert_blocking(
+        &eval_single(&term, rules::CLUSTER_TERMINATION_PROTECTION.id),
+        &["inScopeProjectsOrTags"],
+    );
+
+    // Backup restore tested: individual and combined unset keys.
+    let mut restore_age = base.clone();
+    restore_age.parameters.max_restore_test_age_days = None;
+    assert_blocking(
+        &eval_single(&restore_age, rules::BACKUP_RESTORE_TESTED.id),
+        &["maxRestoreTestAgeDays"],
+    );
+
+    let mut restore_scope = base.clone();
+    restore_scope.parameters.scope_level = None;
+    assert_blocking(
+        &eval_single(&restore_scope, rules::BACKUP_RESTORE_TESTED.id),
+        &["scopeLevel"],
+    );
+
+    restore_age.parameters.scope_level = None;
+    assert_blocking(
+        &eval_single(&restore_age, rules::BACKUP_RESTORE_TESTED.id),
+        &["maxRestoreTestAgeDays", "scopeLevel"],
+    );
+
+    // Org owners bounded: single missing bound vs inverted bounds.
+    let mut owners = base.clone();
+    owners.parameters.min_org_owners = None;
+    assert_blocking(
+        &eval_single(&owners, rules::ORG_OWNERS_BOUNDED.id),
+        &["minOrgOwners"],
+    );
+
+    let mut inverted = base;
+    inverted.parameters.min_org_owners = Some(5);
+    inverted.parameters.max_org_owners = Some(2);
+    assert_blocking(
+        &eval_single(&inverted, rules::ORG_OWNERS_BOUNDED.id),
+        &["minOrgOwners", "maxOrgOwners"],
     );
 }

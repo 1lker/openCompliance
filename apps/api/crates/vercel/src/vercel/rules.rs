@@ -1463,6 +1463,7 @@ fn eval_team_owner_count(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([OWNER_COUNT_RANGE.key])
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })
@@ -2039,6 +2040,7 @@ fn eval_leavers_removed(
             observations,
             description.clone(),
         )
+        .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })
@@ -2837,6 +2839,7 @@ fn eval_preview_deployment_protection(
             observations,
             description.clone(),
         )
+        .with_blocking_settings([PUBLIC_PREVIEW_PROJECTS.key])
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })

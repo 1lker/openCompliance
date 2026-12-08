@@ -1869,6 +1869,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                 facts,
                 description.clone(),
             )
+            .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
         },
@@ -3039,6 +3040,7 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
                 facts,
                 description.clone(),
             )
+            .with_blocking_settings([INTENTIONALLY_PUBLIC_BUCKETS.key])
             .with_judged(judged_value.clone())
             .with_settings(settings.clone())
         },

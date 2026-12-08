@@ -952,6 +952,10 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
         missing_days_res.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
     );
+    assert_eq!(
+        missing_days_res.blocking_settings(),
+        &[RETROSPECTIVE_APPROVAL_DAYS.key]
+    );
 
     // 8. Unset emergency_label while retrospective_approval_days is set -> InsufficientEvidence.
     let missing_label = Settings::defaults(&MERGED_MR_PARAMETERS).with(
@@ -964,6 +968,10 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
     assert_eq!(
         missing_label_res.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        missing_label_res.blocking_settings(),
+        &[EMERGENCY_LABEL.key]
     );
 }
 
@@ -1386,6 +1394,10 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
     assert_eq!(
         unset_res.collection().coverage.reasons(),
         &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_res.blocking_settings(),
+        &[REQUIRED_APPROVALS_RANGE.key]
     );
     assert!(
         unset_res

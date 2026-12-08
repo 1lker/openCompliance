@@ -1933,6 +1933,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
                 members.len()
             ),
         )
+        .with_blocking_settings([EXCLUDED_MEMBER_EMAILS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2104,6 +2105,7 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
             observations,
             format!("{count} active Cloudflare Super Administrators (allowed: {range_text})."),
         )
+        .with_blocking_settings([SUPER_ADMIN_COUNT_RANGE.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -2716,6 +2718,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 "Cloudflare account memberships of the {total} people who left from the {source} roster."
             ),
         )
+        .with_blocking_settings([LEAVER_GRACE_DAYS.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
@@ -3296,6 +3299,7 @@ fn check_zone_setting(
             observations,
             format!("{setting_label} across {active_zones} active Cloudflare zones."),
         )
+        .with_blocking_settings([EXEMPT_ZONES.key])
         .with_judged(judged_value.clone())
         .with_settings(settings.clone())
     })
