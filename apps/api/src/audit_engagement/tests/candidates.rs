@@ -971,28 +971,25 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         "prowler_evidence"
     );
 
-    // E. Empty-branch short-circuit returns 200 empty page (never 500).
-    let (status, empty_combo) = call(
-        &app,
-        &format!("{CANDIDATES}?kind=policy&result=failed"),
-        &op,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{empty_combo}");
-    assert_eq!(empty_combo["items"], json!([]));
-    assert!(empty_combo["nextCursor"].is_null());
+    // E. Empty-branch short-circuit returns 200 empty page (never 500), and DEMO_WORKSPACE is
+    //    refused with 404 by the shared route guard (matching every private engagement route).
+    for empty_query in [
+        "kind=policy&result=failed",
+        "kind=risk,applicability_statement&result=passed",
+    ] {
+        let (status, empty_combo) =
+            call(&app, &format!("{CANDIDATES}?{empty_query}"), &op, None).await;
+        assert_eq!(status, StatusCode::OK, "{empty_query}: {empty_combo}");
+        assert_eq!(empty_combo["items"], json!([]));
+        assert!(empty_combo["nextCursor"].is_null());
+    }
 
-    let (status, demo_prowler) = call(
-        &app,
-        &format!("{CANDIDATES}?kind=prowler"),
-        &demo_op,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{demo_prowler}");
-    assert_eq!(demo_prowler["items"], json!([]));
-    assert!(demo_prowler["nextCursor"].is_null());
+    let hidden = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
+    assert_eq!(
+        call(&app, &format!("{CANDIDATES}?kind=prowler"), &demo_op, None).await,
+        hidden
+    );
+    assert_eq!(call(&app, CANDIDATES, &demo_op, None).await, hidden);
 
     // F. Keyset pagination with limit=2 across ties on TIE_AT walks all 18 items with zero duplicates or gaps.
     let mut paged: Vec<(String, String)> = Vec::new();
