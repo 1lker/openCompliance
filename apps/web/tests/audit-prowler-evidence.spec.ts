@@ -1324,7 +1324,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
 
   candidatesStatus = 200;
   await form.getByRole("button", { name: "Retry", exact: true }).click();
-  await form.getByRole("checkbox", { name: fullScanFinding902.checkTitle, exact: true }).check();
+  await form.getByRole("checkbox", { name: fullScanFinding902.checkTitle, exact: true }).click();
   await expect(form.getByRole("alert").filter({ hasText: `Could not select ${fullScanFinding902.checkTitle}.` })).toBeVisible();
 
   reviewStatus = 409;
