@@ -579,11 +579,13 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 
   await page.goto("/iso-27001?section=soa");
   await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 ISMS" })).toBeVisible();
-  const tablist = page.getByRole("tablist", { name: "ISO 27001 ISMS sections" });
-  await expect(tablist.getByRole("tab", { name: "SoA", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(tablist.getByRole("tab", { name: "Risks", exact: true })).toBeVisible();
-  await expect(tablist.getByRole("tab", { name: "Clauses 4–10", exact: true })).toBeVisible();
-  await expect(tablist.getByRole("tab", { name: "Traceability", exact: true })).toBeVisible();
+  const sectionNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
+  await expect(sectionNav.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("button", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(sectionNav.getByRole("button", { name: "Risks", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("button", { name: "Clauses 4–10", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("button", { name: "Traceability", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("button", { name: /^Gaps/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first().click();
   await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
@@ -1793,7 +1795,7 @@ test("Permission boundaries: participant, reviewer, contributor and server 403 a
     activeAccess = deniedMember;
     await page.goto("/iso-27001");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("tablist", { name: "ISO 27001 ISMS sections" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "ISO 27001 ISMS sections" })).toHaveCount(0);
   }
   expect(readinessCalls).toBe(0);
 
