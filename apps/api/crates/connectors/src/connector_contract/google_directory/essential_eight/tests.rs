@@ -1020,8 +1020,7 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     assert_unique_observation_keys(&lts_eol);
     assert!(
         lts_eol.observations().iter().any(|o| {
-            o.key == "device-os-provenance-chromeos-150.0"
-                && o.detail.contains("lifecycle catalog")
+            o.key == "device-os-provenance-chromeos-150.0" && o.detail.contains("lifecycle catalog")
         }),
         "passing ISM-1501 check must record lifecycle catalog provenance"
     );
