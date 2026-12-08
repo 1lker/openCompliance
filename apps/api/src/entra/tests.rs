@@ -1088,16 +1088,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
     )
     .await;
     apply(&mut tx, &workspace, 1, 0, SettingValue::Days { days: 30 }).await;
-    apply(
-        &mut tx,
-        &workspace,
-        1,
-        1,
-        SettingValue::Names {
-            names: vec!["Windows:10.0.26300".into()],
-        },
-    )
-    .await;
+    apply(&mut tx, &workspace, 4, 0, SettingValue::Days { days: 30 }).await;
     apply(
         &mut tx,
         &workspace,
@@ -1141,7 +1132,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), 5, "{records:?}");
+    assert_eq!(records.len(), 6, "{records:?}");
 
     for rule in entra_rules::ESSENTIAL_EIGHT_RULES {
         let (_, check_id) = records

@@ -5325,7 +5325,7 @@ fn extract_azure_vm_os(
     let mut image_offer = String::new();
     let mut image_sku = String::new();
     let mut display_os = String::new();
-    let mut is_deallocated = false;
+    let is_deallocated;
 
     match snapshot.virtual_machines.instance_views.get(index) {
         Some(Ok(view)) => {

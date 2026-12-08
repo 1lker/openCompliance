@@ -1,9 +1,10 @@
-//! Essential Eight rules for the Microsoft Entra ID connector (`IAN-387`):
+//! Essential Eight rules for the Microsoft Entra ID connector (`IAN-387`, `IAN-546`):
 //! 1. `microsoft-entra-id-backup-role-assignment-controls` (E8-RB: ISM-1705, ISM-1706, ISM-1707,
 //!    ISM-1812, ISM-1813, ISM-1814)
-//! 2. `microsoft-entra-id-device-os-version-inventory` (E8-PO: ISM-1407, ISM-1501)
+//! 2. `microsoft-entra-id-device-os-version-inventory` (E8-PO: ISM-1501)
 //! 3. `microsoft-entra-id-m365-backup-policies` (E8-RB: ISM-1511)
 //! 4. `microsoft-entra-id-m365-backup-restore-sessions` (E8-RB: ISM-1515)
+//! 5. `microsoft-entra-id-device-os-release-currency` (E8-PO: ISM-1407)
 //!
 //! Every rule is a pure function over one collected [`Snapshot`] and the workspace's resolved
 //! [`test_settings::Settings`]. Each result records its settings and judged inputs so offline
@@ -11,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 
@@ -25,6 +26,7 @@ use super::{
         self, BACKUP_CONFIGURATION, BACKUP_CONTROL, BACKUP_RESTORE, DEVICES, M365_BACKUP_LICENCE,
         backup_capable_role, is_canonical_os_release, normalize_observed_device_os,
         os_version_matches_allowed, split_canonical_os_release, valid_backup_workload,
+        valid_entra_os_currency_override_entry, valid_entra_os_override_entry,
         valid_supported_os_release,
     },
     rules::{GROUP_MEMBERS, PIM_LICENCE, ROLE_ELIGIBILITY, ROLE_MANAGEMENT},
@@ -39,8 +41,14 @@ use crate::{
         portable::{self, Judge, Judged},
         settle,
     },
+    lifecycle_catalog::{
+        self, CurrencyDecision, CurrencyProvenance, CurrencyStatus, DecisionProvenance,
+        LifecycleDecision, ReleaseCurrency, SupportStatus,
+    },
     test_settings::{
-        self, Kind, Parameter, RuleParameters, Settings, State, Value as SettingValue,
+        self, Control, Kind, Parameter, ParameterInput, RELEASE_CURRENCY_OVERRIDES_KEY,
+        RuleParameterInput, RuleParameters, SUPPORT_DATE_OVERRIDES_KEY, Settings, State,
+        Value as SettingValue,
     },
 };
 
@@ -77,10 +85,26 @@ pub const BACKUP_ROLE_ASSIGNMENT_CONTROLS: RuleIdentity = rule(
 
 pub const DEVICE_OS_VERSION_INVENTORY: RuleIdentity = rule(
     "microsoft-entra-id-device-os-version-inventory",
+    "microsoft-entra-id-device-os-version-inventory@2",
+    &[DEVICES],
+    "Directory device operating systems vendor-supported",
+    "Every active Microsoft Entra directory device runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides.",
+);
+
+pub const DEVICE_OS_VERSION_INVENTORY_V1: RuleIdentity = rule(
+    "microsoft-entra-id-device-os-version-inventory",
     "microsoft-entra-id-device-os-version-inventory@1",
     &[DEVICES],
     "Directory device operating systems current and supported",
     "Every active Microsoft Entra directory device runs an operating system release listed in the workspace's configured supported OS releases.",
+);
+
+pub const DEVICE_OS_RELEASE_CURRENCY: RuleIdentity = rule(
+    "microsoft-entra-id-device-os-release-currency",
+    "microsoft-entra-id-device-os-release-currency@1",
+    &[DEVICES],
+    "Directory device operating systems on latest or previous release",
+    "Every active Microsoft Entra directory device runs the latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides.",
 );
 
 pub const M365_BACKUP_POLICIES: RuleIdentity = rule(
@@ -99,12 +123,16 @@ pub const M365_BACKUP_RESTORE_SESSIONS: RuleIdentity = rule(
     "Each required Microsoft 365 Backup workload has a completed restore session within the restore-testing interval with zero failed artifacts.",
 );
 
-pub const ESSENTIAL_EIGHT_RULES: [RuleIdentity; 4] = [
+pub const ESSENTIAL_EIGHT_RULES: [RuleIdentity; 5] = [
     BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     DEVICE_OS_VERSION_INVENTORY,
+    DEVICE_OS_RELEASE_CURRENCY,
     M365_BACKUP_POLICIES,
     M365_BACKUP_RESTORE_SESSIONS,
 ];
+
+/// Historical `@1` versions kept replayable alongside current rules via [`HISTORICAL_JUDGES`].
+pub const HISTORICAL_RULES: [RuleIdentity; 1] = [DEVICE_OS_VERSION_INVENTORY_V1];
 
 pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
     rule: BACKUP_ROLE_ASSIGNMENT_CONTROLS,
@@ -122,13 +150,35 @@ pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
 pub const CATALOG_DEVICE_OS_VERSION_INVENTORY: CatalogRule = CatalogRule {
     rule: DEVICE_OS_VERSION_INVENTORY,
     resource_scope: "Enabled Microsoft Entra directory devices reported by Microsoft Graph GET /v1.0/devices.",
-    how_to_fix: "Upgrade active devices running operating systems outside the configured supported releases, disable retired devices in Entra ID, grant Device.Read.All, and configure the active device sign-in window and supported OS releases in this test's Settings section.",
+    how_to_fix: "Upgrade active devices running operating systems past their vendor end-of-support date, disable retired devices in Entra ID, grant Device.Read.All, set the active device sign-in window in this test's Settings section, and configure OS support-date overrides if Enterprise/Education dates or Apple/Android/Linux dates apply.",
+    versions: &[
+        RuleVersion {
+            version: DEVICE_OS_VERSION_INVENTORY.version,
+            checks: "Lists Microsoft Entra directory devices and evaluates each enabled active device's normalized operatingSystem and operatingSystemVersion against the shipped vendor lifecycle catalog and optional per-workspace OS support-date overrides (support_date_overrides), recording which source decided each device (ISM-1501).",
+            passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device's operating system has an end-of-support date on or after the run's UTC date.",
+            fails_when: "Any active enabled Entra device reports an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
+            insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window is not set, no enabled active device was observed, an active device runs an OS without a published fixed vendor end-of-support date (such as macOS, iOS, iPadOS, or Android without an override) or an unmapped OS (such as generic Linux kernel versions without an override), or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+        },
+        RuleVersion {
+            version: DEVICE_OS_VERSION_INVENTORY_V1.version,
+            checks: "Lists Microsoft Entra directory devices and compares each enabled active device's normalized operatingSystem and operatingSystemVersion against the workspace's configured supported OS releases.",
+            passes_when: "The device listing was read in full, both the active device sign-in window and supported OS releases are set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, every observed platform has configured supported releases, and every active device matches a configured release.",
+            fails_when: "Any active enabled Entra device reports an operating system version outside the configured supported OS releases for its platform.",
+            insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window or supported OS releases is not set, no enabled active device was observed, an observed platform has no configured supported releases, or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+        },
+    ],
+};
+
+pub const CATALOG_DEVICE_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
+    rule: DEVICE_OS_RELEASE_CURRENCY,
+    resource_scope: "Enabled Microsoft Entra directory devices reported by Microsoft Graph GET /v1.0/devices.",
+    how_to_fix: "Upgrade active devices running operating system releases older than the vendor's latest or previous (N or N-1) release, disable retired devices in Entra ID, grant Device.Read.All, set the active device sign-in window in this test's Settings section, and configure OS release-currency overrides if custom release currency rules apply.",
     versions: &[RuleVersion {
-        version: DEVICE_OS_VERSION_INVENTORY.version,
-        checks: "Lists Microsoft Entra directory devices and compares each enabled active device's normalized operatingSystem and operatingSystemVersion against the workspace's configured supported OS releases.",
-        passes_when: "The device listing was read in full, both the active device sign-in window and supported OS releases are set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, every observed platform has configured supported releases, and every active device matches a configured release.",
-        fails_when: "Any active enabled Entra device reports an operating system version outside the configured supported OS releases for its platform.",
-        insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window or supported OS releases is not set, no enabled active device was observed, an observed platform has no configured supported releases, or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
+        version: DEVICE_OS_RELEASE_CURRENCY.version,
+        checks: "Lists Microsoft Entra directory devices and evaluates each enabled active device's normalized operatingSystem and operatingSystemVersion for latest or previous (N or N-1) release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so vendor-supported releases older than N-1 can pass ISM-1501 while failing ISM-1407, and platforms without fixed EOS dates (macOS, iOS, iPadOS, Android) can still be judged for N / N-1 currency.",
+        passes_when: "The device listing was read in full, the active device sign-in window is set, at least one enabled active device was evaluated, no enabled device has missing, corrupt, or stale telemetry, and every active device runs an operating system classified as latest or previous (N or N-1).",
+        fails_when: "Any active enabled Entra device reports an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
+        insufficient_when: "Device.Read.All was not granted, the device listing failed or truncated, the active device sign-in window is not set, no enabled active device was observed, an active device runs an OS unmapped in the lifecycle catalog (such as generic Linux kernel versions without an override), or a device has missing accountEnabled, missing/future/stale sign-in time, or missing/unparseable OS version.",
     }],
 };
 
@@ -158,9 +208,10 @@ pub const CATALOG_M365_BACKUP_RESTORE_SESSIONS: CatalogRule = CatalogRule {
     }],
 };
 
-pub const ESSENTIAL_EIGHT_CATALOG: [CatalogRule; 4] = [
+pub const ESSENTIAL_EIGHT_CATALOG: [CatalogRule; 5] = [
     CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     CATALOG_DEVICE_OS_VERSION_INVENTORY,
+    CATALOG_DEVICE_OS_RELEASE_CURRENCY,
     CATALOG_M365_BACKUP_POLICIES,
     CATALOG_M365_BACKUP_RESTORE_SESSIONS,
 ];
@@ -190,10 +241,8 @@ pub const ACTIVE_DEVICE_WINDOW_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Vendor-supported N and N-1 OS releases per platform in canonical `<platform>:<version>` form.
-/// Neither the ISM pack nor Microsoft Graph supplies this release catalog
-/// (`constants::ISM_1407_1501_SUPPORTED_OS_RELEASES == None`), so this starts unset.
-pub const SUPPORTED_OS_RELEASES: Parameter = Parameter {
+/// Historical `@1` parameter kept so stored `@1` device OS records continue to replay offline.
+const SUPPORTED_OS_RELEASES_V1: Parameter = Parameter {
     key: "supported_os_releases",
     label: "Supported OS releases",
     description: "Vendor-supported N and N-1 operating system releases in canonical <platform>:<version> form (e.g. windows:10.0.26300, windows-server:10.0.26100, macos:26, ios:26, ipados:26, android:16, linux:6.8).",
@@ -201,6 +250,32 @@ pub const SUPPORTED_OS_RELEASES: Parameter = Parameter {
     default: None,
     valid_name: valid_supported_os_release,
     name_hint: "<platform>:<version> (e.g. windows:10.0.26300, windows-server:10.0.26100, macos:26)",
+    ignore_case: true,
+};
+
+/// Optional per-workspace OS support-date overrides taking precedence over the shipped lifecycle
+/// catalog (`<platform>:<version>=<YYYY-MM-DD>`).
+pub const OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "OS support-date overrides",
+    description: "Optional per-workspace end-of-support date overrides in canonical <platform>:<version>=<YYYY-MM-DD> form (e.g. windows:10.0.26100=2027-10-12 for Windows 11 24H2 Enterprise, macos:26=2028-09-30, linux:6.8=2029-05-31). Unset or confirmed none uses the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_entra_os_override_entry,
+    name_hint: "<platform>:<version>=<YYYY-MM-DD> (e.g. windows:10.0.26100=2027-10-12)",
+    ignore_case: true,
+};
+
+/// Optional per-workspace OS release-currency overrides taking precedence over the shipped
+/// lifecycle catalog (`<platform>:<version>=<latest|previous|older>`).
+pub const OS_RELEASE_CURRENCY_OVERRIDES: Parameter = Parameter {
+    key: RELEASE_CURRENCY_OVERRIDES_KEY,
+    label: "OS release-currency overrides",
+    description: "Optional per-workspace latest or previous (N / N-1) release currency overrides in canonical <platform>:<version>=<latest|previous|older> form (e.g. linux:6.8=previous). Unset or confirmed none uses the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_entra_os_currency_override_entry,
+    name_hint: "<platform>:<version>=<latest|previous|older> (e.g. windows-server:10.0.17763=older)",
     ignore_case: true,
 };
 
@@ -254,14 +329,14 @@ pub const RESTORE_TEST_INTERVAL_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const PARAMETERS: [RuleParameters; 4] = [
+pub const PARAMETERS: [RuleParameters; 5] = [
     RuleParameters {
         rule_id: BACKUP_ROLE_ASSIGNMENT_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
     },
     RuleParameters {
         rule_id: DEVICE_OS_VERSION_INVENTORY.id,
-        parameters: &[ACTIVE_DEVICE_WINDOW_DAYS, SUPPORTED_OS_RELEASES],
+        parameters: &[ACTIVE_DEVICE_WINDOW_DAYS, OS_SUPPORT_DATE_OVERRIDES],
     },
     RuleParameters {
         rule_id: M365_BACKUP_POLICIES.id,
@@ -271,9 +346,24 @@ pub const PARAMETERS: [RuleParameters; 4] = [
         rule_id: M365_BACKUP_RESTORE_SESSIONS.id,
         parameters: &[RESTORE_REQUIRED_WORKLOADS, RESTORE_TEST_INTERVAL_DAYS],
     },
+    RuleParameters {
+        rule_id: DEVICE_OS_RELEASE_CURRENCY.id,
+        parameters: &[ACTIVE_DEVICE_WINDOW_DAYS, OS_RELEASE_CURRENCY_OVERRIDES],
+    },
 ];
 
-pub const JUDGES: [Judge; 4] = [
+/// Input control metadata for Entra ID settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[RuleParameterInput {
+    rule_id: DEVICE_OS_VERSION_INVENTORY.id,
+    key: OS_SUPPORT_DATE_OVERRIDES.key,
+    input: ParameterInput {
+        control: Control::SupportDateOverrides,
+        bounds: None,
+        options: &[],
+    },
+}];
+
+pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: BACKUP_ROLE_ASSIGNMENT_CONTROLS.id,
         rule_version: BACKUP_ROLE_ASSIGNMENT_CONTROLS.version,
@@ -294,13 +384,26 @@ pub const JUDGES: [Judge; 4] = [
         rule_version: M365_BACKUP_RESTORE_SESSIONS.version,
         judge: judge_restore_sessions,
     },
+    Judge {
+        rule_id: DEVICE_OS_RELEASE_CURRENCY.id,
+        rule_version: DEVICE_OS_RELEASE_CURRENCY.version,
+        judge: judge_device_os_currency,
+    },
 ];
 
-/// Resolved operator settings for the four Entra Essential Eight rules during one run.
+/// Offline replay judges for historical `@1` Entra lifecycle rules kept replayable after `@2`.
+pub const HISTORICAL_JUDGES: [Judge; 1] = [Judge {
+    rule_id: DEVICE_OS_VERSION_INVENTORY_V1.id,
+    rule_version: DEVICE_OS_VERSION_INVENTORY_V1.version,
+    judge: judge_device_os_v1,
+}];
+
+/// Resolved operator settings for the five Entra Essential Eight rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
     pub backup_roles: Settings,
     pub device_os: Settings,
+    pub device_os_currency: Settings,
     pub backup_policies: Settings,
     pub backup_restore_sessions: Settings,
 }
@@ -316,12 +419,13 @@ impl EssentialEightSettings {
         Self {
             backup_roles: Settings::defaults(PARAMETERS[0].parameters),
             device_os: Settings::defaults(PARAMETERS[1].parameters),
+            device_os_currency: Settings::defaults(PARAMETERS[4].parameters),
             backup_policies: Settings::defaults(PARAMETERS[2].parameters),
             backup_restore_sessions: Settings::defaults(PARAMETERS[3].parameters),
         }
     }
 
-    /// Loads current stored test settings for all four Entra Essential Eight rules.
+    /// Loads current stored test settings for all five Entra Essential Eight rules.
     pub async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
@@ -330,6 +434,8 @@ impl EssentialEightSettings {
             backup_roles: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[0])
                 .await?,
             device_os: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[1]).await?,
+            device_os_currency: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[4])
+                .await?,
             backup_policies: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[2])
                 .await?,
             backup_restore_sessions: test_settings::resolve(
@@ -367,26 +473,42 @@ impl EssentialEightSettings {
             &ACTIVE_DEVICE_WINDOW_DAYS,
             SettingValue::Days { days },
         );
+        self.device_os_currency = with_normalized(
+            self.device_os_currency,
+            &ACTIVE_DEVICE_WINDOW_DAYS,
+            SettingValue::Days { days },
+        );
         self
     }
 
-    pub fn with_supported_os_releases(mut self, releases: &[&str]) -> Self {
+    pub fn with_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
         self.device_os = with_normalized(
             self.device_os,
-            &SUPPORTED_OS_RELEASES,
+            &OS_SUPPORT_DATE_OVERRIDES,
             SettingValue::Names {
-                names: releases
-                    .iter()
-                    .map(|release| (*release).to_owned())
-                    .collect(),
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
             },
         );
         self
     }
 
-    pub fn with_device_os_settings(self, window_days: u16, supported_releases: &[&str]) -> Self {
-        self.with_active_device_window_days(window_days)
-            .with_supported_os_releases(supported_releases)
+    pub fn with_no_os_support_date_overrides(self) -> Self {
+        self.with_os_support_date_overrides(&[])
+    }
+
+    pub fn with_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
+        self.device_os_currency = with_normalized(
+            self.device_os_currency,
+            &OS_RELEASE_CURRENCY_OVERRIDES,
+            SettingValue::Names {
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_os_release_currency_overrides(self) -> Self {
+        self.with_os_release_currency_overrides(&[])
     }
 
     pub fn with_backup_policy_settings(
@@ -864,12 +986,12 @@ fn evaluate_backup_roles(
 }
 
 // ===========================================================================
-// Rule 2: entra_device_os_version_inventory (2 controls: E8-PO)
+// Rule 2: entra_device_os_version_inventory@2 (ISM-1501) + historical @1 replay
 // ===========================================================================
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DeviceOsInputs {
+struct DeviceOsV1Inputs {
     listed: bool,
     total_devices: usize,
     disabled_devices: usize,
@@ -883,7 +1005,7 @@ struct DeviceOsInputs {
     newest_stale_sign_in: Option<DateTime<Utc>>,
 }
 
-impl DeviceOsInputs {
+impl DeviceOsV1Inputs {
     fn consistent(&self, settings: &Settings, finished_at: DateTime<Utc>) -> bool {
         let sum = self
             .disabled_devices
@@ -945,11 +1067,7 @@ impl DeviceOsInputs {
     }
 }
 
-/// Evaluates one canonical observed OS release against the configured `supported_os_releases` list:
-/// - `Some(true)`: matches a configured release for its platform.
-/// - `Some(false)`: platform has configured releases, and this observed version matches none.
-/// - `None`: no configured releases exist for this device's platform (or entry is not canonical).
-fn classify_observed_release(observed: &str, supported: &[String]) -> Option<bool> {
+fn classify_observed_release_v1(observed: &str, supported: &[String]) -> Option<bool> {
     let (obs_platform, _) = split_canonical_os_release(observed)?;
     let mut platform_configured = false;
     for allowed in supported {
@@ -965,19 +1083,19 @@ fn classify_observed_release(observed: &str, supported: &[String]) -> Option<boo
     platform_configured.then_some(false)
 }
 
-fn device_os_outcome(inputs: &DeviceOsInputs, settings: &Settings) -> Outcome {
+fn device_os_v1_outcome(inputs: &DeviceOsV1Inputs, settings: &Settings) -> Outcome {
     if settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key).is_none() {
         return Outcome::InsufficientEvidence;
     }
     let Some(supported) =
-        listed(settings, SUPPORTED_OS_RELEASES.key).filter(|list| !list.is_empty())
+        listed(settings, SUPPORTED_OS_RELEASES_V1.key).filter(|list| !list.is_empty())
     else {
         return Outcome::InsufficientEvidence;
     };
     let mut any_unsupported = false;
     let mut any_unconfigured_platform = false;
     for release in &inputs.observed_active_releases {
-        match classify_observed_release(release, &supported) {
+        match classify_observed_release_v1(release, &supported) {
             Some(true) => {}
             Some(false) => any_unsupported = true,
             None => any_unconfigured_platform = true,
@@ -997,6 +1115,225 @@ fn device_os_outcome(inputs: &DeviceOsInputs, settings: &Settings) -> Outcome {
     }
 }
 
+fn judge_device_os_v1(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(&[ACTIVE_DEVICE_WINDOW_DAYS, SUPPORTED_OS_RELEASES_V1])
+    {
+        return None;
+    }
+    let inputs = serde_json::from_value::<DeviceOsV1Inputs>(judged.judged.clone())
+        .ok()
+        .filter(|inputs| inputs.consistent(&judged.settings, judged.finished_at))?;
+    Some(device_os_v1_outcome(&inputs, &judged.settings))
+}
+
+fn catalog_metadata_from_decision(
+    decision: &LifecycleDecision,
+) -> (Option<String>, Option<NaiveDate>, bool) {
+    match &decision.provenance {
+        DecisionProvenance::LifecycleCatalog {
+            entry_id,
+            end_of_support_date,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *end_of_support_date,
+            end_of_support_date.is_none(),
+        ),
+        DecisionProvenance::Unmapped { .. } | DecisionProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+fn catalog_currency_metadata_from_decision(
+    decision: &CurrencyDecision,
+) -> (Option<String>, Option<ReleaseCurrency>, bool) {
+    match &decision.provenance {
+        CurrencyProvenance::LifecycleCatalog {
+            entry_id,
+            release_currency,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *release_currency,
+            release_currency.is_none(),
+        ),
+        CurrencyProvenance::Unmapped { .. } | CurrencyProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeviceOsCatalogRelease {
+    release: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    catalog_no_published_end_date: bool,
+}
+
+impl DeviceOsCatalogRelease {
+    fn consistent(&self) -> bool {
+        if !is_canonical_os_release(&self.release) {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_end_of_support_date.is_some()
+                        != self.catalog_no_published_end_date)
+            }
+            None => {
+                self.catalog_end_of_support_date.is_none() && !self.catalog_no_published_end_date
+            }
+        }
+    }
+
+    fn status(
+        &self,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> SupportStatus {
+        let Some((platform, version)) = split_canonical_os_release(&self.release) else {
+            return SupportStatus::Unknown;
+        };
+        if let Some(decision) = lifecycle_catalog::LifecycleCatalog::evaluate_platform_override(
+            platform, version, run_date, overrides,
+        ) {
+            return decision.status;
+        }
+        if let Some(date) = self.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(date, run_date)
+        } else if self.catalog_no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeviceOsInputs {
+    catalog_version: String,
+    listed: bool,
+    total_devices: usize,
+    disabled_devices: usize,
+    missing_telemetry: usize,
+    unclassified_sign_in: usize,
+    stale_devices: usize,
+    active_devices: usize,
+    observed_active_releases: Vec<DeviceOsCatalogRelease>,
+    oldest_active_sign_in: Option<DateTime<Utc>>,
+    newest_active_sign_in: Option<DateTime<Utc>>,
+    newest_stale_sign_in: Option<DateTime<Utc>>,
+}
+
+impl DeviceOsInputs {
+    fn consistent(&self, settings: &Settings, finished_at: DateTime<Utc>) -> bool {
+        if self.catalog_version.is_empty() {
+            return false;
+        }
+        let sum = self
+            .disabled_devices
+            .checked_add(self.missing_telemetry)
+            .and_then(|s| s.checked_add(self.unclassified_sign_in))
+            .and_then(|s| s.checked_add(self.stale_devices))
+            .and_then(|s| s.checked_add(self.active_devices));
+        if sum != Some(self.total_devices) {
+            return false;
+        }
+        if (self.active_devices > 0) != self.oldest_active_sign_in.is_some()
+            || (self.active_devices > 0) != self.newest_active_sign_in.is_some()
+            || (self.active_devices > 0) == self.observed_active_releases.is_empty()
+            || self.observed_active_releases.len() > self.active_devices
+            || (self.stale_devices > 0) != self.newest_stale_sign_in.is_some()
+        {
+            return false;
+        }
+        if !self
+            .observed_active_releases
+            .iter()
+            .all(DeviceOsCatalogRelease::consistent)
+            || !self
+                .observed_active_releases
+                .windows(2)
+                .all(|pair| pair[0].release < pair[1].release)
+        {
+            return false;
+        }
+        if self
+            .oldest_active_sign_in
+            .is_some_and(|at| at > finished_at)
+            || self
+                .newest_active_sign_in
+                .is_some_and(|at| at > finished_at)
+            || self.newest_stale_sign_in.is_some_and(|at| at > finished_at)
+        {
+            return false;
+        }
+        if let (Some(oldest), Some(newest)) =
+            (self.oldest_active_sign_in, self.newest_active_sign_in)
+            && oldest > newest
+        {
+            return false;
+        }
+        match settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key) {
+            None => self.active_devices == 0 && self.stale_devices == 0,
+            Some(days) => {
+                let limit = Duration::days(i64::from(days));
+                self.unclassified_sign_in == 0
+                    && self
+                        .oldest_active_sign_in
+                        .is_none_or(|at| finished_at - at <= limit)
+                    && self
+                        .newest_stale_sign_in
+                        .is_none_or(|at| finished_at - at > limit)
+            }
+        }
+    }
+}
+
+fn device_os_outcome(
+    inputs: &DeviceOsInputs,
+    settings: &Settings,
+    run_date: NaiveDate,
+) -> Outcome {
+    if settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key).is_none() {
+        return Outcome::InsufficientEvidence;
+    }
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let mut any_unsupported = false;
+    let mut any_indeterminate = false;
+    for item in &inputs.observed_active_releases {
+        match item.status(run_date, &overrides) {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => any_unsupported = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => {
+                any_indeterminate = true;
+            }
+        }
+    }
+    if any_unsupported {
+        Outcome::Failed
+    } else if !inputs.listed
+        || inputs.missing_telemetry > 0
+        || inputs.stale_devices > 0
+        || inputs.active_devices == 0
+        || any_indeterminate
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
 fn judge_device_os(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(PARAMETERS[1].parameters) {
         return None;
@@ -1004,7 +1341,11 @@ fn judge_device_os(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<DeviceOsInputs>(judged.judged.clone())
         .ok()
         .filter(|inputs| inputs.consistent(&judged.settings, judged.finished_at))?;
-    Some(device_os_outcome(&inputs, &judged.settings))
+    Some(device_os_outcome(
+        &inputs,
+        &judged.settings,
+        judged.finished_at.date_naive(),
+    ))
 }
 
 fn evaluate_device_os(
@@ -1025,9 +1366,11 @@ fn evaluate_device_os(
         coverage = add_gap(coverage, observed, *err, false);
     }
 
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = finished_at.date_naive();
     let window_days = settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key);
-    let supported_releases =
-        listed(settings, SUPPORTED_OS_RELEASES.key).filter(|list| !list.is_empty());
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
 
     let mut total_devices: usize = 0;
     let mut disabled_devices: usize = 0;
@@ -1035,7 +1378,7 @@ fn evaluate_device_os(
     let mut unclassified_sign_in: usize = 0;
     let mut stale_devices: usize = 0;
     let mut active_devices: usize = 0;
-    let mut observed_active_releases: BTreeSet<String> = BTreeSet::new();
+    let mut observed_by_release: BTreeMap<String, DeviceOsCatalogRelease> = BTreeMap::new();
     let mut oldest_active_sign_in: Option<DateTime<Utc>> = None;
     let mut newest_active_sign_in: Option<DateTime<Utc>> = None;
     let mut newest_stale_sign_in: Option<DateTime<Utc>> = None;
@@ -1051,8 +1394,9 @@ fn evaluate_device_os(
         finished_at,
     )];
     let mut noncompliant_facts = Vec::new();
-    let mut unconfigured_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
     let mut missing_telemetry_facts = Vec::new();
+    let mut supported_facts = Vec::new();
     let mut seen_device_ids = BTreeSet::new();
 
     for device in devices {
@@ -1131,45 +1475,87 @@ fn evaluate_device_os(
             Some(oldest_active_sign_in.map_or(last_sign_in, |prev| prev.min(last_sign_in)));
         newest_active_sign_in =
             Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
-        if let Some(supported) = supported_releases.as_deref() {
-            match classify_observed_release(&release, supported) {
-                Some(true) => {}
-                Some(false) => {
-                    noncompliant_facts.push(obs(
-                        format!("device-noncompliant:{device_id}"),
-                        "Unsupported active device OS",
-                        format!(
-                            "{label} ({} {}, normalized {release}) is outside supported_os_releases.",
-                            device.operating_system.as_deref().unwrap_or("unknown OS"),
-                            device
-                                .operating_system_version
-                                .as_deref()
-                                .unwrap_or("unknown version")
-                        ),
-                        snapshot.devices.observed_at,
-                        finished_at,
-                    ));
-                }
-                None => {
-                    let platform = release
-                        .split_once(':')
-                        .map_or("unknown", |(platform, _)| platform);
-                    unconfigured_facts.push(obs(
-                        format!("device-unconfigured-platform:{device_id}"),
-                        "Unconfigured device OS platform",
-                        format!(
-                            "{label} ({release}) could not be verified because supported_os_releases has no entries for platform {platform}."
-                        ),
-                        snapshot.devices.observed_at,
-                        finished_at,
-                    ));
-                }
+
+        let (platform, version) = split_canonical_os_release(&release).unwrap_or(("", ""));
+        let decision = catalog.evaluate_entra_device(platform, version, run_date, &overrides);
+        let provenance = decision.provenance_summary();
+        observed_by_release.entry(release.clone()).or_insert_with(|| {
+            let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
+                if matches!(
+                    decision.provenance,
+                    DecisionProvenance::WorkspaceOverride { .. }
+                ) {
+                    let baseline =
+                        catalog.evaluate_entra_device(platform, version, run_date, &no_overrides);
+                    catalog_metadata_from_decision(&baseline)
+                } else {
+                    catalog_metadata_from_decision(&decision)
+                };
+            DeviceOsCatalogRelease {
+                release: release.clone(),
+                catalog_entry_id,
+                catalog_end_of_support_date,
+                catalog_no_published_end_date,
+            }
+        });
+
+        match decision.status {
+            SupportStatus::Supported => {
+                supported_facts.push(obs(
+                    format!("device-supported:{device_id}"),
+                    "Supported active device OS",
+                    format!(
+                        "{label} ({release}) is vendor-supported as of {run_date}; decided by {provenance}."
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            SupportStatus::Unsupported => {
+                noncompliant_facts.push(obs(
+                    format!("device-noncompliant:{device_id}"),
+                    "Unsupported active device OS",
+                    format!(
+                        "{label} ({} {}, normalized {release}) is unsupported as of {run_date}; decided by {provenance} (ISM-1501).",
+                        device.operating_system.as_deref().unwrap_or("unknown OS"),
+                        device
+                            .operating_system_version
+                            .as_deref()
+                            .unwrap_or("unknown version")
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            SupportStatus::NoPublishedEndDate => {
+                indeterminate_facts.push(obs(
+                    format!("device-no-published-eos:{device_id}"),
+                    "Device OS end-of-support date not published",
+                    format!(
+                        "{label} ({release}) has no published fixed vendor end-of-support date ({provenance}); add an override under {} on this test's Settings page once vendor support dates are established.",
+                        OS_SUPPORT_DATE_OVERRIDES.key
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            SupportStatus::Unknown => {
+                indeterminate_facts.push(obs(
+                    format!("device-unmapped-os:{device_id}"),
+                    "Unmapped device OS",
+                    format!(
+                        "{label} ({release}) is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                        OS_SUPPORT_DATE_OVERRIDES.key
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
             }
         }
-        observed_active_releases.insert(release);
     }
 
     let inputs = DeviceOsInputs {
+        catalog_version: catalog.catalog_version.clone(),
         listed: listed_ok,
         total_devices,
         disabled_devices,
@@ -1177,12 +1563,12 @@ fn evaluate_device_os(
         unclassified_sign_in,
         stale_devices,
         active_devices,
-        observed_active_releases: observed_active_releases.into_iter().collect(),
+        observed_active_releases: observed_by_release.into_values().collect(),
         oldest_active_sign_in,
         newest_active_sign_in,
         newest_stale_sign_in,
     };
-    let evaluated = device_os_outcome(&inputs, settings);
+    let evaluated = device_os_outcome(&inputs, settings, run_date);
     let settled = settle(&coverage, evaluated);
 
     fixed_facts.push(obs(
@@ -1205,33 +1591,25 @@ fn evaluate_device_os(
         fixed_facts.push(setting_missing_obs(
             ACTIVE_DEVICE_WINDOW_DAYS.key,
             ACTIVE_DEVICE_WINDOW_DAYS.label,
-            "ISM-1407 and ISM-1501 do not define a universal device sign-in recency window in days."
-                .to_owned(),
-            finished_at,
-        ));
-    }
-    if supported_releases.is_none() {
-        fixed_facts.push(setting_missing_obs(
-            SUPPORTED_OS_RELEASES.key,
-            SUPPORTED_OS_RELEASES.label,
-            "ISM-1407 and ISM-1501 require comparing devices against the organisation's vendor-supported N/N-1 OS release catalog."
+            "ISM-1501 does not define a universal device sign-in recency window in days."
                 .to_owned(),
             finished_at,
         ));
     }
 
     let mut item_facts = noncompliant_facts;
-    item_facts.extend(unconfigured_facts);
+    item_facts.extend(indeterminate_facts);
     item_facts.extend(missing_telemetry_facts);
+    item_facts.extend(supported_facts);
 
     let description = match settled {
         Outcome::Passed => {
-            "Every active Microsoft Entra device matches the configured supported OS releases."
+            "Every active Microsoft Entra device runs a vendor-supported operating system."
         }
         Outcome::Failed => {
-            "One or more active Microsoft Entra devices run an operating system outside the configured supported OS releases."
+            "One or more active Microsoft Entra devices run an unsupported or end-of-life operating system."
         }
-        _ => "Directory device OS compliance could not be verified in full.",
+        _ => "Directory device OS support compliance could not be verified in full.",
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
@@ -1241,6 +1619,477 @@ fn evaluate_device_os(
             CheckResult::new(
                 collection(
                     DEVICE_OS_VERSION_INVENTORY,
+                    config,
+                    coverage.clone(),
+                    started_at,
+                    finished_at,
+                ),
+                evaluated,
+                facts,
+                description.to_owned(),
+            )
+            .with_judged(judged_value.clone())
+            .with_settings(settings.clone())
+        },
+        fixed_facts,
+        item_facts,
+        OmittedNotice {
+            key: "devices-not-listed",
+            singular: "device finding",
+            plural: "device findings",
+        },
+        finished_at,
+    )
+}
+
+// ===========================================================================
+// Rule 2b: entra_device_os_release_currency@1 (ISM-1407, ML3 N / N-1)
+// ===========================================================================
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeviceOsCurrencyRelease {
+    release: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_release_currency: Option<ReleaseCurrency>,
+    #[serde(default)]
+    catalog_no_published_currency_rule: bool,
+}
+
+impl DeviceOsCurrencyRelease {
+    fn consistent(&self) -> bool {
+        if !is_canonical_os_release(&self.release) {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_release_currency.is_some()
+                        != self.catalog_no_published_currency_rule)
+            }
+            None => {
+                self.catalog_release_currency.is_none() && !self.catalog_no_published_currency_rule
+            }
+        }
+    }
+
+    fn status(&self, overrides: &BTreeMap<String, ReleaseCurrency>) -> CurrencyStatus {
+        let Some((platform, version)) = split_canonical_os_release(&self.release) else {
+            return CurrencyStatus::Unknown;
+        };
+        if let Some(decision) =
+            lifecycle_catalog::LifecycleCatalog::evaluate_platform_currency_override(
+                platform, version, overrides,
+            )
+        {
+            return decision.status;
+        }
+        if let Some(currency) = self.catalog_release_currency {
+            lifecycle_catalog::status_for_currency(currency)
+        } else if self.catalog_no_published_currency_rule {
+            CurrencyStatus::NoPublishedCurrencyRule
+        } else {
+            CurrencyStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeviceOsCurrencyInputs {
+    catalog_version: String,
+    listed: bool,
+    total_devices: usize,
+    disabled_devices: usize,
+    missing_telemetry: usize,
+    unclassified_sign_in: usize,
+    stale_devices: usize,
+    active_devices: usize,
+    observed_active_releases: Vec<DeviceOsCurrencyRelease>,
+    oldest_active_sign_in: Option<DateTime<Utc>>,
+    newest_active_sign_in: Option<DateTime<Utc>>,
+    newest_stale_sign_in: Option<DateTime<Utc>>,
+}
+
+impl DeviceOsCurrencyInputs {
+    fn consistent(&self, settings: &Settings, finished_at: DateTime<Utc>) -> bool {
+        if self.catalog_version.is_empty() {
+            return false;
+        }
+        let sum = self
+            .disabled_devices
+            .checked_add(self.missing_telemetry)
+            .and_then(|s| s.checked_add(self.unclassified_sign_in))
+            .and_then(|s| s.checked_add(self.stale_devices))
+            .and_then(|s| s.checked_add(self.active_devices));
+        if sum != Some(self.total_devices) {
+            return false;
+        }
+        if (self.active_devices > 0) != self.oldest_active_sign_in.is_some()
+            || (self.active_devices > 0) != self.newest_active_sign_in.is_some()
+            || (self.active_devices > 0) == self.observed_active_releases.is_empty()
+            || self.observed_active_releases.len() > self.active_devices
+            || (self.stale_devices > 0) != self.newest_stale_sign_in.is_some()
+        {
+            return false;
+        }
+        if !self
+            .observed_active_releases
+            .iter()
+            .all(DeviceOsCurrencyRelease::consistent)
+            || !self
+                .observed_active_releases
+                .windows(2)
+                .all(|pair| pair[0].release < pair[1].release)
+        {
+            return false;
+        }
+        if self
+            .oldest_active_sign_in
+            .is_some_and(|at| at > finished_at)
+            || self
+                .newest_active_sign_in
+                .is_some_and(|at| at > finished_at)
+            || self.newest_stale_sign_in.is_some_and(|at| at > finished_at)
+        {
+            return false;
+        }
+        if let (Some(oldest), Some(newest)) =
+            (self.oldest_active_sign_in, self.newest_active_sign_in)
+            && oldest > newest
+        {
+            return false;
+        }
+        match settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key) {
+            None => self.active_devices == 0 && self.stale_devices == 0,
+            Some(days) => {
+                let limit = Duration::days(i64::from(days));
+                self.unclassified_sign_in == 0
+                    && self
+                        .oldest_active_sign_in
+                        .is_none_or(|at| finished_at - at <= limit)
+                    && self
+                        .newest_stale_sign_in
+                        .is_none_or(|at| finished_at - at > limit)
+            }
+        }
+    }
+}
+
+fn device_os_currency_outcome(inputs: &DeviceOsCurrencyInputs, settings: &Settings) -> Outcome {
+    if settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key).is_none() {
+        return Outcome::InsufficientEvidence;
+    }
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
+    let mut any_outdated = false;
+    let mut any_indeterminate = false;
+    for item in &inputs.observed_active_releases {
+        match item.status(&overrides) {
+            CurrencyStatus::Current => {}
+            CurrencyStatus::Outdated => any_outdated = true,
+            CurrencyStatus::NoPublishedCurrencyRule | CurrencyStatus::Unknown => {
+                any_indeterminate = true;
+            }
+        }
+    }
+    if any_outdated {
+        Outcome::Failed
+    } else if !inputs.listed
+        || inputs.missing_telemetry > 0
+        || inputs.stale_devices > 0
+        || inputs.active_devices == 0
+        || any_indeterminate
+    {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn judge_device_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[4].parameters) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<DeviceOsCurrencyInputs>(judged.judged.clone())
+        .ok()
+        .filter(|inputs| inputs.consistent(&judged.settings, judged.finished_at))?;
+    Some(device_os_currency_outcome(&inputs, &judged.settings))
+}
+
+fn evaluate_device_os_currency(
+    snapshot: &Snapshot,
+    config: &Config,
+    settings: &Settings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let devices: &[Device] = match &snapshot.devices.value {
+        Ok(items) => items.as_slice(),
+        Err(_) => snapshot.devices_unfinished.as_slice(),
+    };
+    let listed_ok = snapshot.devices.value.is_ok();
+    let observed = listed_ok || !snapshot.devices_unfinished.is_empty();
+    let mut coverage = Coverage::complete();
+    if let Err(err) = &snapshot.devices.value {
+        coverage = add_gap(coverage, observed, *err, false);
+    }
+
+    let catalog = lifecycle_catalog::shipped();
+    let window_days = settings.days(ACTIVE_DEVICE_WINDOW_DAYS.key);
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
+
+    let mut total_devices: usize = 0;
+    let mut disabled_devices: usize = 0;
+    let mut missing_telemetry: usize = 0;
+    let mut unclassified_sign_in: usize = 0;
+    let mut stale_devices: usize = 0;
+    let mut active_devices: usize = 0;
+    let mut observed_by_release: BTreeMap<String, DeviceOsCurrencyRelease> = BTreeMap::new();
+    let mut oldest_active_sign_in: Option<DateTime<Utc>> = None;
+    let mut newest_active_sign_in: Option<DateTime<Utc>> = None;
+    let mut newest_stale_sign_in: Option<DateTime<Utc>> = None;
+
+    let mut fixed_facts = vec![obs(
+        "devices-read",
+        "Directory devices",
+        match &snapshot.devices.value {
+            Ok(items) => format!("Read ({} devices)", items.len()),
+            Err(err) => read_error_text(*err, DEVICES, None),
+        },
+        snapshot.devices.observed_at,
+        finished_at,
+    )];
+    let mut noncompliant_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut missing_telemetry_facts = Vec::new();
+    let mut current_facts = Vec::new();
+    let mut seen_device_ids = BTreeSet::new();
+
+    for device in devices {
+        let device_id = device.id.trim().to_ascii_lowercase();
+        if !seen_device_ids.insert(device_id.clone()) {
+            continue;
+        }
+        total_devices = total_devices.saturating_add(1);
+        let label = device.display_name.as_deref().unwrap_or(device_id.as_str());
+        match device.account_enabled {
+            Some(false) => {
+                disabled_devices = disabled_devices.saturating_add(1);
+                continue;
+            }
+            None => {
+                missing_telemetry = missing_telemetry.saturating_add(1);
+                missing_telemetry_facts.push(obs(
+                    format!("device-missing-telemetry:{device_id}"),
+                    "Device missing telemetry",
+                    format!("{label}: missing accountEnabled state."),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+                continue;
+            }
+            Some(true) => {}
+        }
+        let Some(last_sign_in) = device
+            .approximate_last_sign_in_at
+            .filter(|at| !device.last_sign_in_unparseable && *at <= finished_at)
+        else {
+            missing_telemetry = missing_telemetry.saturating_add(1);
+            missing_telemetry_facts.push(obs(
+                format!("device-missing-telemetry:{device_id}"),
+                "Device missing telemetry",
+                format!("{label}: missing, unparseable, or future approximateLastSignInDateTime."),
+                snapshot.devices.observed_at,
+                finished_at,
+            ));
+            continue;
+        };
+        let Some(days) = window_days else {
+            unclassified_sign_in = unclassified_sign_in.saturating_add(1);
+            continue;
+        };
+        let limit = Duration::days(i64::from(days));
+        if finished_at - last_sign_in > limit {
+            stale_devices = stale_devices.saturating_add(1);
+            newest_stale_sign_in =
+                Some(newest_stale_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
+            continue;
+        }
+        let Some(release) = normalize_observed_device_os(
+            device.operating_system.as_deref(),
+            device.operating_system_version.as_deref(),
+        ) else {
+            missing_telemetry = missing_telemetry.saturating_add(1);
+            missing_telemetry_facts.push(obs(
+                format!("device-missing-telemetry:{device_id}"),
+                "Device missing telemetry",
+                format!(
+                    "{label}: missing or unrecognized OS/version ({}, {}).",
+                    device.operating_system.as_deref().unwrap_or("missing OS"),
+                    device
+                        .operating_system_version
+                        .as_deref()
+                        .unwrap_or("missing version")
+                ),
+                snapshot.devices.observed_at,
+                finished_at,
+            ));
+            continue;
+        };
+        active_devices = active_devices.saturating_add(1);
+        oldest_active_sign_in =
+            Some(oldest_active_sign_in.map_or(last_sign_in, |prev| prev.min(last_sign_in)));
+        newest_active_sign_in =
+            Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
+
+        let (platform, version) = split_canonical_os_release(&release).unwrap_or(("", ""));
+        let decision = catalog.evaluate_entra_device_currency(platform, version, &overrides);
+        let provenance = decision.provenance_summary();
+        observed_by_release.entry(release.clone()).or_insert_with(|| {
+            let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
+                if matches!(
+                    decision.provenance,
+                    CurrencyProvenance::WorkspaceOverride { .. }
+                ) {
+                    let baseline =
+                        catalog.evaluate_entra_device_currency(platform, version, &no_overrides);
+                    catalog_currency_metadata_from_decision(&baseline)
+                } else {
+                    catalog_currency_metadata_from_decision(&decision)
+                };
+            DeviceOsCurrencyRelease {
+                release: release.clone(),
+                catalog_entry_id,
+                catalog_release_currency,
+                catalog_no_published_currency_rule,
+            }
+        });
+
+        match decision.status {
+            CurrencyStatus::Current => {
+                current_facts.push(obs(
+                    format!("device-current:{device_id}"),
+                    "Latest or previous active device OS",
+                    format!(
+                        "{label} ({release}) is a latest or previous (N / N-1) OS release; decided by {provenance}."
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            CurrencyStatus::Outdated => {
+                noncompliant_facts.push(obs(
+                    format!("device-outdated:{device_id}"),
+                    "Older active device OS release",
+                    format!(
+                        "{label} ({} {}, normalized {release}) is older than the vendor's latest or previous (N / N-1) release; decided by {provenance} (ISM-1407).",
+                        device.operating_system.as_deref().unwrap_or("unknown OS"),
+                        device
+                            .operating_system_version
+                            .as_deref()
+                            .unwrap_or("unknown version")
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            CurrencyStatus::NoPublishedCurrencyRule => {
+                indeterminate_facts.push(obs(
+                    format!("device-no-currency-rule:{device_id}"),
+                    "No discrete device OS release currency rule",
+                    format!(
+                        "{label} ({release}) has no discrete N / N-1 release track ({provenance}); add an override under {} on this test's Settings page if applicable.",
+                        OS_RELEASE_CURRENCY_OVERRIDES.key
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+            CurrencyStatus::Unknown => {
+                indeterminate_facts.push(obs(
+                    format!("device-unmapped-os:{device_id}"),
+                    "Unmapped device OS release",
+                    format!(
+                        "{label} ({release}) is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                        OS_RELEASE_CURRENCY_OVERRIDES.key
+                    ),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
+            }
+        }
+    }
+
+    let inputs = DeviceOsCurrencyInputs {
+        catalog_version: catalog.catalog_version.clone(),
+        listed: listed_ok,
+        total_devices,
+        disabled_devices,
+        missing_telemetry,
+        unclassified_sign_in,
+        stale_devices,
+        active_devices,
+        observed_active_releases: observed_by_release.into_values().collect(),
+        oldest_active_sign_in,
+        newest_active_sign_in,
+        newest_stale_sign_in,
+    };
+    let evaluated = device_os_currency_outcome(&inputs, settings);
+    let settled = settle(&coverage, evaluated);
+
+    fixed_facts.push(obs(
+        "device-os-currency-summary",
+        "Device OS release currency summary",
+        format!(
+            "total: {}, active: {} ({} distinct OS releases), stale: {}, missing/corrupt telemetry: {}, disabled: {}.",
+            inputs.total_devices,
+            inputs.active_devices,
+            inputs.observed_active_releases.len(),
+            inputs.stale_devices,
+            inputs.missing_telemetry,
+            inputs.disabled_devices
+        ),
+        snapshot.devices.observed_at,
+        finished_at,
+    ));
+
+    if window_days.is_none() {
+        fixed_facts.push(setting_missing_obs(
+            ACTIVE_DEVICE_WINDOW_DAYS.key,
+            ACTIVE_DEVICE_WINDOW_DAYS.label,
+            "ISM-1407 does not define a universal device sign-in recency window in days."
+                .to_owned(),
+            finished_at,
+        ));
+    }
+
+    let mut item_facts = noncompliant_facts;
+    item_facts.extend(indeterminate_facts);
+    item_facts.extend(missing_telemetry_facts);
+    item_facts.extend(current_facts);
+
+    let description = match settled {
+        Outcome::Passed => {
+            "Every active Microsoft Entra device runs the latest or previous (N or N-1) operating system release."
+        }
+        Outcome::Failed => {
+            "One or more active Microsoft Entra devices run an operating system release older than N-1."
+        }
+        _ => "Directory device OS release currency could not be verified in full.",
+    };
+    let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
+
+    fit_observations(
+        &config.workspace,
+        |facts| {
+            CheckResult::new(
+                collection(
+                    DEVICE_OS_RELEASE_CURRENCY,
                     config,
                     coverage.clone(),
                     started_at,
@@ -2091,14 +2940,14 @@ fn evaluate_restore_sessions(
     .with_settings(settings.clone())
 }
 
-/// Evaluates all four Essential Eight Entra ID rules over one collected tenant snapshot.
+/// Evaluates all five Essential Eight Entra ID rules over one collected tenant snapshot.
 pub fn results(
     snapshot: &Snapshot,
     config: &Config,
     settings: &EssentialEightSettings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
-) -> [CheckResult; 4] {
+) -> [CheckResult; 5] {
     [
         evaluate_backup_roles(
             snapshot,
@@ -2125,6 +2974,13 @@ pub fn results(
             snapshot,
             config,
             &settings.backup_restore_sessions,
+            started_at,
+            finished_at,
+        ),
+        evaluate_device_os_currency(
+            snapshot,
+            config,
+            &settings.device_os_currency,
             started_at,
             finished_at,
         ),

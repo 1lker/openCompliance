@@ -297,6 +297,19 @@ pub fn valid_supported_os_release(raw: &str) -> bool {
         && parse_version_parts(version, true).is_some()
 }
 
+/// Validates one Entra device `support_date_overrides` entry (`<platform>:<version>=<YYYY-MM-DD>`).
+pub fn valid_entra_os_override_entry(raw: &str) -> bool {
+    crate::test_settings::parse_override_entry(raw)
+        .is_some_and(|(key, _)| valid_supported_os_release(&key))
+}
+
+/// Validates one Entra device `release_currency_overrides` entry
+/// (`<platform>:<version>=<latest|previous|older>`).
+pub fn valid_entra_os_currency_override_entry(raw: &str) -> bool {
+    crate::test_settings::parse_currency_override_entry(raw)
+        .is_some_and(|(key, _)| valid_supported_os_release(&key))
+}
+
 /// Whether `raw` is already in strict canonical lowercase `<platform>:<version>` form as recorded
 /// in `DeviceOsInputs::observed_active_releases` and normalized settings.
 pub fn is_canonical_os_release(raw: &str) -> bool {

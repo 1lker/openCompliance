@@ -78,7 +78,7 @@ pub struct Lease<'a> {
 }
 
 /// All checks produced by one Microsoft Entra ID run: the primary Administrator MFA check
-/// (whose evidence sits on `entra_runs`) plus the four Essential Eight checks.
+/// (whose evidence sits on `entra_runs`) plus the five Essential Eight checks.
 pub struct RunResults {
     pub primary: (CheckResult, Evidence),
     pub additional: Vec<CheckResult>,
@@ -95,7 +95,7 @@ pub async fn collect(
     Ok(results.primary)
 }
 
-/// Collects one tenant snapshot and evaluates Administrator MFA together with all four Essential
+/// Collects one tenant snapshot and evaluates Administrator MFA together with all five Essential
 /// Eight rules using the resolved workspace test settings.
 pub async fn collect_all(
     fetch: &impl Fetch,
@@ -129,7 +129,7 @@ pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence
     rules::result(snapshot, config, now, now)
 }
 
-/// All five checks of an already read snapshot of the tenant.
+/// All six checks of an already read snapshot of the tenant.
 pub fn results_of(
     snapshot: &Snapshot,
     config: &Config,
@@ -188,7 +188,7 @@ pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
     rules::result(&snapshot, config, now, now)
 }
 
-/// All five checks of a run whose token could not be had.
+/// All six checks of a run whose token could not be had.
 pub fn unread_all(
     config: &Config,
     settings: &EssentialEightSettings,
