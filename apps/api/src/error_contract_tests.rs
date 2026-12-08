@@ -31,15 +31,6 @@ use crate::{
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
-const EXCLUDED_CONNECTOR_CRATES: [&str; 6] = [
-    "aws",
-    "azure",
-    "entra",
-    "google-cloud",
-    "google-workspace",
-    "slack",
-];
-
 #[derive(Clone, Default)]
 struct LogBuffer(Arc<Mutex<Vec<u8>>>);
 
@@ -521,7 +512,7 @@ fn scan_into_response_impls(rel: &str, tokens: &[(usize, Token<'_>)]) -> (Vec<St
 }
 
 #[test]
-fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_crates() {
+fn source_uses_one_error_mapping_and_shared_helpers() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     walk_rs_files(&manifest_dir.join("src"), &mut files);
@@ -541,12 +532,6 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        let excluded = EXCLUDED_CONNECTOR_CRATES
-            .iter()
-            .any(|crate_name| rel.starts_with(&format!("crates/{crate_name}/")));
-        if excluded {
-            continue;
-        }
         scanned_files.insert(rel.clone());
         let content = fs::read_to_string(&path).unwrap();
         let prod_lines = non_test_lines(&content);
@@ -571,11 +556,21 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
             if trimmed.starts_with("//") {
                 continue;
             }
-            if trimmed.contains("api_error(") && rel != "crates/core/src/errors.rs" {
+            if trimmed.contains("api_error(") {
                 violations.push(format!("{rel}:{line_no}: raw api_error() call"));
             }
-            let is_io_helper = trimmed.contains("-> io::Error");
-            if !is_io_helper
+            if trimmed.contains("ApiFailure") {
+                violations.push(format!("{rel}:{line_no}: removed ApiFailure shim"));
+            }
+            if trimmed.contains("into_legacy") {
+                violations.push(format!("{rel}:{line_no}: removed into_legacy shim"));
+            }
+            // Exempt non-HTTP helpers: io::Error config constructors and AWS RDS Probe::not_found
+            // (returns an AWS RDS error-code name, not an HTTP response).
+            let is_non_http_helper = trimmed.contains("-> io::Error")
+                || (rel == "crates/aws/src/aws_connector/sdk.rs"
+                    && trimmed.contains("fn not_found(self) -> Option<&'static str>"));
+            if !is_non_http_helper
                 && rel != "crates/core/src/errors.rs"
                 && rel != "crates/core/src/validation.rs"
                 && !rel.starts_with("src/route_guard_app/presets")
@@ -585,6 +580,7 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
                     "fn not_found(",
                     "fn conflict(",
                     "fn positive_id(",
+                    "fn wrong_role(",
                 ] {
                     if trimmed.contains(pat) {
                         violations.push(format!(
@@ -608,14 +604,24 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
         lib_saw_api_routes,
         "non_test_lines must scan apps/api/src/lib.rs production code"
     );
-    assert!(
-        scanned_files.contains("src/approval_example/switch.rs"),
-        "source guard must scan non-lib.rs route files such as src/approval_example/switch.rs"
-    );
+    for required in [
+        "src/approval_example/switch.rs",
+        "crates/aws/src/aws_connector/routes.rs",
+        "crates/azure/src/azure/routes.rs",
+        "crates/entra/src/entra/routes.rs",
+        "crates/google-cloud/src/google_cloud/routes.rs",
+        "crates/google-workspace/src/google_workspace.rs",
+        "crates/slack/src/slack_connector/routes.rs",
+    ] {
+        assert!(
+            scanned_files.contains(required),
+            "source guard must scan {required} with no excluded crates"
+        );
+    }
     assert!(
         body_limit_files.contains("src/lib.rs")
             && body_limit_files.contains("src/approval_example/switch.rs"),
-        "DefaultBodyLimit::max scan must cover every non-excluded file (saw {body_limit_files:?})"
+        "DefaultBodyLimit::max scan must cover every file (saw {body_limit_files:?})"
     );
     assert!(
         body_limit_calls >= 100,
@@ -623,12 +629,12 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
     );
     assert_eq!(
         into_response_impls, 1,
-        "expected exactly one IntoResponse impl across non-excluded crates (AppError in errors.rs)"
+        "expected exactly one IntoResponse impl across all API crates (AppError in errors.rs)"
     );
 
     assert!(
         violations.is_empty(),
-        "IAN-138 step 1 source invariants violated:\n{}",
+        "API error source invariants violated:\n{}",
         violations.join("\n")
     );
 }
@@ -2298,6 +2304,96 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
+    // 31a-e. aws, azure, entra, google-cloud, and slack: client-input schedule and choice
+    //        writes turn PostgreSQL CHECK violations into 400 invalid_request.
+    let migrated_app = layer_migrated_connectors(app.clone(), workspace);
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        &migrated_app,
+        operator,
+        ConstraintCase {
+            module: "aws",
+            table: "aws_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/aws/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+    for (module, table, path) in [
+        (
+            "azure",
+            "azure_check_schedules",
+            "/api/connectors/azure/schedule",
+        ),
+        (
+            "entra",
+            "entra_check_schedules",
+            "/api/connectors/entra/schedule",
+        ),
+        (
+            "google_cloud",
+            "google_cloud_schedules",
+            "/api/connectors/google-cloud/schedule",
+        ),
+    ] {
+        assert_check_constraint_returns_400(
+            pool,
+            workspace,
+            &migrated_app,
+            operator,
+            ConstraintCase {
+                module,
+                table,
+                method: Method::PUT,
+                path,
+                body: json!({
+                    "intervalHours": 24,
+                    "enabled": false
+                }),
+            },
+        )
+        .await;
+    }
+    sqlx::query(
+        "INSERT INTO slack_connections
+             (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
+              interval_hours, enterprise_install, sso_enforces_mfa, next_due_at,
+              connected_by_member_id)
+         VALUES ($1, 'T0NORTHWIND', 'T0NORTHWIND', 'Northwind', 'not_enterprise', $2,
+                 ARRAY['users:read']::text[], 24, false, false,
+                 statement_timestamp() + interval '24 hours', 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(sealed_placeholder)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        &migrated_app,
+        operator,
+        ConstraintCase {
+            module: "slack_schedule",
+            table: "slack_connections",
+            method: Method::POST,
+            path: "/api/connectors/slack/schedule",
+            body: json!({
+                "intervalHours": 24,
+                "maxOwnersAndAdmins": null
+            }),
+        },
+    )
+    .await;
+
     // 32. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
     {
         let tag = &workspace[..12];
@@ -3264,6 +3360,151 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         .await;
     }
 
+    // 19e-k. aws, azure, entra, google-cloud, and slack: internal run-claim, install-state,
+    //        store-connection, and disconnect-health writes stay 500 access_unavailable and
+    //        emit tracing::error!.
+    let migrated_app = layer_migrated_connectors(app.clone(), workspace);
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &migrated_app,
+        InternalConstraintCase {
+            label: "aws_claim_now",
+            table: "aws_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/aws/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    for (label, table, path) in [
+        (
+            "azure_claim_now",
+            "azure_runs",
+            "/api/connectors/azure/runs",
+        ),
+        (
+            "entra_claim_now",
+            "entra_runs",
+            "/api/connectors/entra/runs",
+        ),
+        (
+            "google_cloud_claim_now",
+            "google_cloud_runs",
+            "/api/connectors/google-cloud/runs",
+        ),
+    ] {
+        assert_constraint_returns_500_and_logs(
+            pool,
+            workspace,
+            &migrated_app,
+            InternalConstraintCase {
+                label,
+                table,
+                check_expr: ws_reject.clone(),
+                method: Method::POST,
+                path,
+                cookie: operator,
+                body: Value::Null,
+                expected_code: "access_unavailable",
+            },
+        )
+        .await;
+    }
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &migrated_app,
+        InternalConstraintCase {
+            label: "slack_save_install_state",
+            table: "slack_install_states",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/slack/start",
+            cookie: operator,
+            body: json!({
+                "intervalHours": 24,
+                "maxOwnersAndAdmins": null
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    let (token_file_slack, _) = start_mock_slack(vec![(
+        "auth.test",
+        json!({
+            "ok": true,
+            "team_id": "T0NORTHWIND",
+            "team": "Northwind"
+        }),
+    )])
+    .await;
+    let slack_token_file_config = crate::slack_connector::Config::fixture(
+        workspace.to_owned(),
+        crate::slack_connector::Install::TokenFile(
+            crate::slack_connector::client::UserToken::parse("xoxp-1111-2222-3333-northwind")
+                .unwrap(),
+        ),
+        token_file_slack,
+    );
+    let slack_token_file_app = app.clone().layer(Extension(slack_token_file_config));
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &slack_token_file_app,
+        InternalConstraintCase {
+            label: "slack_store_connection",
+            table: "slack_connections",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/slack/start",
+            cookie: operator,
+            body: json!({
+                "intervalHours": 24,
+                "maxOwnersAndAdmins": null
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO slack_connections
+             (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
+              interval_hours, enterprise_install, sso_enforces_mfa, next_due_at,
+              connected_by_member_id)
+         VALUES ($1, 'T0NORTHWIND', 'T0NORTHWIND', 'Northwind', 'not_enterprise', $2,
+                 ARRAY['users:read']::text[], 24, false, false,
+                 statement_timestamp() + interval '24 hours', 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        &migrated_app,
+        InternalConstraintCase {
+            label: "slack_disconnect_health",
+            table: "connector_health_events",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/slack/disconnect",
+            cookie: operator,
+            body: Value::Null,
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+
     // 20. check_drafts: server-computed `store::close` uses module fallback `draft_unavailable`.
     let draft_id: i64 = sqlx::query_scalar(
         "INSERT INTO check_drafts
@@ -3610,4 +3851,702 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
         (StatusCode::CONFLICT, Some("idempotency_key_reused")),
         "genuine key reuse must return idempotency_key_reused, got {reused_status} {reused_body}"
     );
+}
+
+fn layer_migrated_connectors(app: Router, workspace: &str) -> Router {
+    let aws_values = std::collections::HashMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333".to_owned()),
+    ]);
+    let aws_config = crate::aws_connector::Config::from_settings(
+        |key| aws_values.get(key).cloned(),
+        false,
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    let azure_config = Arc::new(crate::azure::Config {
+        workspace: workspace.to_owned(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        subscriptions: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::azure::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-azure-secret"),
+        },
+        parameters: crate::azure::Parameters::default(),
+    });
+    let entra_config = Arc::new(crate::entra::Config {
+        workspace: workspace.to_owned(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::entra::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-entra-secret"),
+        },
+    });
+    let gcp_config = Arc::new(crate::google_cloud::Config {
+        workspace: workspace.to_owned(),
+        scope: crate::google_cloud::Scope::Projects(vec!["northwind-prod-421".to_owned()]),
+        credentials: crate::google_cloud::auth::Credentials::KeyFile(PathBuf::from(
+            "/nonexistent/open-compliance-gcp.json",
+        )),
+        parameters: crate::google_cloud::Parameters::default(),
+    });
+    let slack_client =
+        crate::slack_connector::client::Slack::new(Url::parse("http://127.0.0.1/").unwrap())
+            .unwrap();
+    let slack_config = crate::slack_connector::Config::fixture(
+        workspace.to_owned(),
+        crate::slack_connector::Install::OAuth {
+            client_id: "1111.2222".to_owned(),
+            client_secret: crate::slack_connector::ClientSecret::new(
+                "northwind-client-secret".to_owned(),
+            ),
+            redirect_uri: "https://compliance.northwind.example/api/connectors/slack/callback"
+                .to_owned(),
+        },
+        slack_client,
+    );
+    app.layer(Extension(aws_config))
+        .layer(Extension(azure_config))
+        .layer(Extension(entra_config))
+        .layer(Extension(gcp_config))
+        .layer(Extension(slack_config))
+}
+
+async fn start_mock_slack(
+    replies: Vec<(&'static str, Value)>,
+) -> (
+    crate::slack_connector::client::Slack,
+    Arc<Mutex<Vec<String>>>,
+) {
+    let mut map: std::collections::HashMap<String, std::collections::VecDeque<Value>> =
+        std::collections::HashMap::new();
+    for (method, body) in replies {
+        map.entry(method.to_owned()).or_default().push_back(body);
+    }
+    let queue = Arc::new(Mutex::new(map));
+    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let q = Arc::clone(&queue);
+    let c = Arc::clone(&calls);
+    let server = Router::new().route(
+        "/api/{method}",
+        axum::routing::post(
+            move |axum::extract::Path(method): axum::extract::Path<String>| {
+                let q = Arc::clone(&q);
+                let c = Arc::clone(&c);
+                async move {
+                    c.lock().unwrap().push(method.clone());
+                    let reply = q
+                        .lock()
+                        .unwrap()
+                        .get_mut(&method)
+                        .and_then(|list| list.pop_front())
+                        .unwrap_or_else(|| json!({ "ok": true }));
+                    axum::Json(reply)
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, server).await.unwrap();
+    });
+    let slack = crate::slack_connector::client::Slack::new(
+        Url::parse(&format!("http://{address}/api/")).unwrap(),
+    )
+    .unwrap();
+    (slack, calls)
+}
+
+async fn send_form_redirect(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    form: &str,
+) -> (StatusCode, Option<String>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let location = response
+        .headers()
+        .get(header::LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    (status, location)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn aws_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let aws_values = std::collections::HashMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", harness.workspace.clone()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333".to_owned()),
+    ]);
+    let aws_config = crate::aws_connector::Config::from_settings(
+        |key| aws_values.get(key).cloned(),
+        false,
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    let app = harness.app.clone().layer(Extension(aws_config));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/schedule",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya",
+            "intervalHours": 0,
+            "enabled": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/runs",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "someone-else"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, json!({ "error": "permission_denied" }));
+
+    sqlx::query(
+        "INSERT INTO aws_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, lease_until, claim_fence,
+              updated_by_member_id)
+         VALUES ($1, 24, true, statement_timestamp() + interval '24 hours',
+                 statement_timestamp() + interval '170 seconds', 1, 'priya')",
+    )
+    .bind(&harness.workspace)
+    .execute(&harness.pool)
+    .await
+    .unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/aws/runs",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "aws_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/aws/schedule",
+        &harness.operator,
+        json!({
+            "workspaceId": harness.workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn azure_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let azure_config = Arc::new(crate::azure::Config {
+        workspace: harness.workspace.clone(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        subscriptions: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::azure::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-azure-secret"),
+        },
+        parameters: crate::azure::Parameters::default(),
+    });
+    let app = harness.app.clone().layer(Extension(azure_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::azure::schedule::claim_requested(&mut tx, &azure_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/azure/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "azure_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::PUT,
+        "/api/connectors/azure/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn entra_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let entra_config = Arc::new(crate::entra::Config {
+        workspace: harness.workspace.clone(),
+        tenant_id: "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356".to_owned(),
+        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::entra::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: PathBuf::from("/nonexistent/open-compliance-entra-secret"),
+        },
+    });
+    let app = harness.app.clone().layer(Extension(entra_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/entra/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/entra/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::entra::schedule::claim_requested(&mut tx, &entra_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/entra/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "entra_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/entra/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn google_cloud_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let gcp_config = Arc::new(crate::google_cloud::Config {
+        workspace: harness.workspace.clone(),
+        scope: crate::google_cloud::Scope::Projects(vec!["northwind-prod-421".to_owned()]),
+        credentials: crate::google_cloud::auth::Credentials::KeyFile(PathBuf::from(
+            "/nonexistent/open-compliance-gcp.json",
+        )),
+        parameters: crate::google_cloud::Parameters::default(),
+    });
+    let app = harness.app.clone().layer(Extension(gcp_config.clone()));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/google-cloud/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_schedule_interval" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::PUT,
+        "/api/connectors/google-cloud/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_request" }));
+
+    let mut tx = harness.pool.begin().await.unwrap();
+    crate::google_cloud::schedule::claim_requested(&mut tx, &gcp_config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/google-cloud/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body, json!({ "error": "google_cloud_run_in_progress" }));
+
+    let (status, body) = send_json(
+        &harness.app,
+        Method::POST,
+        "/api/connectors/google-cloud/runs",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_connector_real_router_error_paths() {
+    let harness = TestHarness::new().await;
+    let slack_client =
+        crate::slack_connector::client::Slack::new(Url::parse("http://127.0.0.1/").unwrap())
+            .unwrap();
+    let slack_config = crate::slack_connector::Config::fixture(
+        harness.workspace.clone(),
+        crate::slack_connector::Install::OAuth {
+            client_id: "1111.2222".to_owned(),
+            client_secret: crate::slack_connector::ClientSecret::new(
+                "northwind-client-secret".to_owned(),
+            ),
+            redirect_uri: "https://compliance.northwind.example/api/connectors/slack/callback"
+                .to_owned(),
+        },
+        slack_client,
+    );
+    let app = harness.app.clone().layer(Extension(slack_config));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/schedule",
+        &harness.operator,
+        json!({ "intervalHours": 0, "maxOwnersAndAdmins": null }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_slack_schedule" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/schedule",
+        &harness.operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, json!({ "error": "invalid_slack_connection" }));
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &harness.operator,
+        json!({
+            "intervalHours": 24,
+            "maxOwnersAndAdmins": null,
+            "enterpriseInstall": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body,
+        json!({ "error": "slack_enterprise_install_unavailable" })
+    );
+
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/connectors/slack/run",
+        &harness.operator,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, json!({ "error": "not_found" }));
+
+    // Real-router OAuth /complete error forwarding: malformed callback, mismatched team, and
+    // upstream Slack identity violating a slack_connections CHECK constraint (must stay
+    // access_unavailable and log tracing::error!, never silently map to invalid_request).
+    let (status, location) = send_form_redirect(
+        &app,
+        "/api/connectors/slack/complete",
+        &harness.operator,
+        "state=not-a-valid-state&code=1111.2222.abcdef",
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location.as_deref(),
+        Some("/slack?slackError=invalid_slack_connection")
+    );
+
+    let (mock_slack, slack_calls) = start_mock_slack(vec![
+        (
+            "oauth.v2.access",
+            json!({
+                "ok": true,
+                "authed_user": {
+                    "access_token": "xoxp-1111-2222-3333-northwind",
+                    "scope": "users:read,users:read.email"
+                },
+                "team": { "id": "T0OTHER" },
+                "enterprise": null,
+                "is_enterprise_install": false
+            }),
+        ),
+        ("auth.revoke", json!({ "ok": true })),
+        (
+            "oauth.v2.access",
+            json!({
+                "ok": true,
+                "authed_user": {
+                    "access_token": "xoxp-1111-2222-3333-northwind",
+                    "scope": "users:read,users:read.email"
+                },
+                "team": { "id": "T0NORTHWIND" },
+                "enterprise": null,
+                "is_enterprise_install": false
+            }),
+        ),
+        (
+            "auth.test",
+            json!({
+                "ok": true,
+                "team_id": "T0NORTHWIND",
+                "team": "A".repeat(300)
+            }),
+        ),
+        ("auth.revoke", json!({ "ok": true })),
+    ])
+    .await;
+    let oauth_config = crate::slack_connector::Config::fixture(
+        harness.workspace.clone(),
+        crate::slack_connector::Install::OAuth {
+            client_id: "1111.2222".to_owned(),
+            client_secret: crate::slack_connector::ClientSecret::new(
+                "northwind-client-secret".to_owned(),
+            ),
+            redirect_uri: "https://compliance.northwind.example/api/connectors/slack/callback"
+                .to_owned(),
+        },
+        mock_slack,
+    );
+    let oauth_app = harness.app.clone().layer(Extension(oauth_config));
+
+    let start_oauth = || async {
+        let (start_status, start_body) = send_json(
+            &oauth_app,
+            Method::POST,
+            "/api/connectors/slack/start",
+            &harness.operator,
+            json!({ "intervalHours": 24, "maxOwnersAndAdmins": null }),
+        )
+        .await;
+        assert_eq!(start_status, StatusCode::OK, "{start_body}");
+        let url = Url::parse(start_body["authorizationUrl"].as_str().unwrap()).unwrap();
+        url.query_pairs()
+            .find(|(key, _)| key == "state")
+            .unwrap()
+            .1
+            .into_owned()
+    };
+
+    let state_mismatch = start_oauth().await;
+    let (status, location) = send_form_redirect(
+        &oauth_app,
+        "/api/connectors/slack/complete",
+        &harness.operator,
+        &format!("state={state_mismatch}&code=1111.2222.abcdef"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location.as_deref(),
+        Some("/slack?slackError=slack_team_mismatch")
+    );
+
+    let state_oversized_team = start_oauth().await;
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::ERROR)
+        .finish();
+    let (status, location) = send_form_redirect(
+        &oauth_app,
+        "/api/connectors/slack/complete",
+        &harness.operator,
+        &format!("state={state_oversized_team}&code=1111.2222.abcdef"),
+    )
+    .with_subscriber(subscriber)
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location.as_deref(),
+        Some("/slack?slackError=access_unavailable"),
+        "OAuth complete DB constraint from Slack identity must report access_unavailable"
+    );
+    let logged = logs.text();
+    assert!(
+        logged.contains("ERROR") && logged.contains("access_unavailable"),
+        "OAuth complete DB constraint failure must log tracing::error!; got: {logged:?}"
+    );
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM slack_connections WHERE workspace_id = $1")
+            .bind(&harness.workspace)
+            .fetch_one(&harness.pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
+    let revokes = slack_calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|method| method.as_str() == "auth.revoke")
+        .count();
+    assert_eq!(revokes, 2);
+
+    // Real-router TokenFile /start when upstream Slack identity violates the slack_connections
+    // team_name length CHECK constraint: must return 500 access_unavailable and log
+    // tracing::error!, never silently map to 400 invalid_request.
+    let (token_file_slack, _) = start_mock_slack(vec![(
+        "auth.test",
+        json!({
+            "ok": true,
+            "team_id": "T0NORTHWIND",
+            "team": "A".repeat(300)
+        }),
+    )])
+    .await;
+    let token_file_config = crate::slack_connector::Config::fixture(
+        harness.workspace.clone(),
+        crate::slack_connector::Install::TokenFile(
+            crate::slack_connector::client::UserToken::parse("xoxp-1111-2222-3333-northwind")
+                .unwrap(),
+        ),
+        token_file_slack,
+    );
+    let token_file_app = harness.app.clone().layer(Extension(token_file_config));
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::ERROR)
+        .finish();
+    let (status, body) = send_json(
+        &token_file_app,
+        Method::POST,
+        "/api/connectors/slack/start",
+        &harness.operator,
+        json!({ "intervalHours": 24, "maxOwnersAndAdmins": null }),
+    )
+    .with_subscriber(subscriber)
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body, json!({ "error": "access_unavailable" }));
+    let logged = logs.text();
+    assert!(
+        logged.contains("ERROR") && logged.contains("access_unavailable"),
+        "TokenFile start DB constraint from Slack identity must log tracing::error!; got: {logged:?}"
+    );
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM slack_connections WHERE workspace_id = $1")
+            .bind(&harness.workspace)
+            .fetch_one(&harness.pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
 }

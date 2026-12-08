@@ -155,7 +155,7 @@ async fn install_state(
         enterprise_choice(Some(5), enterprise),
     )
     .await
-    .map_err(|error| error.0)
+    .map_err(|error| error.status())
     .unwrap();
     let url = url::Url::parse(started.authorization_url.as_deref().unwrap()).unwrap();
     url.query_pairs()
@@ -242,7 +242,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
         choice(Some(1)),
     )
     .await
-    .map_err(|error| error.0)
+    .map_err(|error| error.status())
     .unwrap();
     assert!(started.authorization_url.is_none());
     let stored: Vec<u8> =
@@ -255,7 +255,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
 
     let ran = routes::run_now(State(state.clone()), extension(), operator.clone())
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
     let run = ran.0.latest_run.as_ref().unwrap();
     let outcomes: Vec<(&str, &str)> = run
@@ -284,7 +284,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
 
     let disconnected = routes::disconnect(State(state.clone()), extension(), operator.clone())
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
     assert!(disconnected.0.connection.is_none());
     assert!(
@@ -335,7 +335,7 @@ async fn a_scheduled_run_records_every_test_once_and_waits_for_the_next_due_time
         ),
     )
     .await
-    .map_err(|error| error.0)
+    .map_err(|error| error.status())
     .unwrap();
     assert!(started.authorization_url.is_none());
 
@@ -392,7 +392,7 @@ async fn an_install_into_another_team_is_refused_and_stores_nothing() {
     )
     .await
     .unwrap_err();
-    assert_eq!(refused.0, StatusCode::CONFLICT);
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
     let stored: i64 =
         sqlx::query_scalar("SELECT count(*) FROM slack_connections WHERE workspace_id = $1")
             .bind(&workspace)
@@ -443,8 +443,8 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
                     .unwrap_err(),
             ];
             // A role the routes do not admit is refused by the route guard's rule.
-            for (status, _) in refusals {
-                assert_eq!(status, crate::route_guard::WRONG_ROLE);
+            for error in refusals {
+                assert_eq!(error.status(), crate::route_guard::WRONG_ROLE);
             }
         }
         // An operator of another workspace sees no connector and cannot start one.
@@ -455,7 +455,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
             foreign.clone(),
         )
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
         assert!(!read.0.configured);
         let refused = routes::start(
@@ -466,7 +466,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
         )
         .await
         .unwrap_err();
-        assert_eq!(refused.0, StatusCode::NOT_FOUND);
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND);
 
         // The operator's install URL asks for the read scope only and is bound to the session.
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -477,7 +477,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
             choice(None),
         )
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
         let url = url::Url::parse(started.authorization_url.as_deref().unwrap()).unwrap();
         let scopes = url
@@ -673,7 +673,7 @@ async fn the_enterprise_install_is_offered_only_where_the_server_accepts_the_org
                 choice(Some(5)),
             )
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap()
             .authorization_url
             .is_none()
@@ -684,7 +684,7 @@ async fn the_enterprise_install_is_offered_only_where_the_server_accepts_the_org
             priya.clone(),
         )
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
         let value = serde_json::to_value(&read.0).unwrap();
         assert_eq!(value["connection"]["enterpriseScopeMissing"], true);
@@ -697,7 +697,7 @@ async fn the_enterprise_install_is_offered_only_where_the_server_accepts_the_org
         )
         .await
         .unwrap_err();
-        assert_eq!(refused.0, StatusCode::CONFLICT);
+        assert_eq!(refused.status(), StatusCode::CONFLICT);
     })
     .await;
 
@@ -725,7 +725,7 @@ async fn the_enterprise_install_is_offered_only_where_the_server_accepts_the_org
             priya.clone(),
         )
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
         assert_eq!(
             serde_json::to_value(&read.0).unwrap()["enterpriseInstallOffered"],
@@ -739,7 +739,7 @@ async fn the_enterprise_install_is_offered_only_where_the_server_accepts_the_org
             priya.clone(),
         )
         .await
-        .map_err(|error| error.0)
+        .map_err(|error| error.status())
         .unwrap();
         let value = serde_json::to_value(&read.0).unwrap();
         assert_eq!(value["enterpriseInstallOffered"], true);
@@ -811,14 +811,14 @@ async fn an_org_level_install_records_the_workspace_it_read_and_its_admin_listin
                 enterprise_choice(Some(1), true),
             )
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap()
             .authorization_url
             .is_none()
         );
         let ran = routes::run_now(State(state.clone()), extension(), priya.clone())
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap();
         let run = ran.0.latest_run.as_ref().unwrap();
         assert!(run.complete);
@@ -846,7 +846,7 @@ async fn an_org_level_install_records_the_workspace_it_read_and_its_admin_listin
         // A refused admin listing leaves the run incomplete and the connection not verified.
         let ran = routes::run_now(State(state.clone()), extension(), priya.clone())
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap();
         assert!(!ran.0.latest_run.as_ref().unwrap().complete);
         assert_ne!(serde_json::to_value(&ran.0).unwrap()["health"], "verified");
@@ -884,7 +884,7 @@ async fn a_reconnect_with_another_token_revokes_the_earlier_one() {
                     choice(Some(5)),
                 )
                 .await
-                .map_err(|error| error.0)
+                .map_err(|error| error.status())
                 .unwrap()
                 .authorization_url
                 .is_none()
@@ -935,7 +935,7 @@ async fn a_reconnect_keeps_a_running_runs_lease_and_that_run_records_nothing() {
     assert!(
         connect()
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap()
             .authorization_url
             .is_none()
@@ -954,7 +954,7 @@ async fn a_reconnect_keeps_a_running_runs_lease_and_that_run_records_nothing() {
     assert!(
         connect()
             .await
-            .map_err(|error| error.0)
+            .map_err(|error| error.status())
             .unwrap()
             .authorization_url
             .is_none()
@@ -990,7 +990,7 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
         ),
     )
     .await
-    .map_err(|error| error.0)
+    .map_err(|error| error.status())
     .unwrap();
     assert!(started.authorization_url.is_none());
     let mut connection = pool.acquire().await.unwrap();

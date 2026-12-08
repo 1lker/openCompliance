@@ -13,7 +13,7 @@ use chrono::Utc;
 use sqlx::PgPool;
 
 use crate::{
-    ApiFailure, AppState,
+    AppError, AppState,
     access::{self, AccessPolicy, Role},
     connector_contract::Provider,
     entra::{
@@ -42,7 +42,7 @@ async fn read_as(
     state: &AppState,
     settings: Settings,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let call = read(State(state.clone()), settings, headers);
     serving(&state.access, Method::GET, "/connectors/entra", call).await
 }
@@ -51,7 +51,7 @@ async fn run_as(
     state: &AppState,
     settings: Settings,
     headers: HeaderMap,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+) -> Result<(StatusCode, Json<RunStarted>), AppError> {
     let call = run_now(State(state.clone()), settings, headers);
     serving(&state.access, Method::POST, "/connectors/entra/runs", call).await
 }
@@ -61,7 +61,7 @@ async fn schedule_as(
     settings: Settings,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let call = configure_schedule(State(state.clone()), settings, headers, payload);
     serving(
         &state.access,
@@ -102,8 +102,8 @@ fn without_origin(headers: &HeaderMap) -> HeaderMap {
     headers
 }
 
-fn status<T>(result: Result<T, (StatusCode, axum::Json<crate::ApiError>)>) -> Option<StatusCode> {
-    result.err().map(|(status, _)| status)
+fn status<T>(result: Result<T, AppError>) -> Option<StatusCode> {
+    result.err().map(|error| error.status())
 }
 
 fn every(hours: i32, enabled: bool) -> Result<Json<ScheduleRequest>, JsonRejection> {
@@ -231,8 +231,8 @@ async fn requested(pool: &PgPool, settings: &Config) -> schedule::Claim {
     claim
 }
 
-fn json<T: serde::Serialize>(result: Result<Json<T>, ApiFailure>) -> serde_json::Value {
-    serde_json::to_value(result.map_err(|(status, _)| status).unwrap().0).unwrap()
+fn json<T: serde::Serialize>(result: Result<Json<T>, AppError>) -> serde_json::Value {
+    serde_json::to_value(result.map_err(|error| error.status()).unwrap().0).unwrap()
 }
 
 #[tokio::test]
@@ -310,7 +310,7 @@ async fn only_the_workspace_operator_reads_and_runs_and_the_result_shows_each_ac
     // A second run while one is in progress is refused; the finished run admits a new one.
     let (code, _) = run_as(&state, with(), operator.clone())
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|error| error.status())
         .unwrap();
     assert_eq!(code, StatusCode::ACCEPTED);
     assert_eq!(

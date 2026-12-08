@@ -6147,8 +6147,9 @@ mod routes {
             async {
                 // A role the routes do not admit gets the guard's refusal.
                 for refused in [&reviewer, &tester, &participant] {
-                    let status =
-                        |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
+                    let status = |result: Result<_, crate::AppError>| {
+                        result.err().map(|error| error.status())
+                    };
                     assert_eq!(
                         status(
                             read(State(state.clone()), with(), refused.clone())
@@ -6198,12 +6199,12 @@ mod routes {
                 assert!(
                     verify(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), foreign.clone())
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                        .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 assert!(
                     configure_schedule(
@@ -6213,7 +6214,7 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                    .is_err_and(|error| error.status() == StatusCode::NOT_FOUND)
                 );
                 // Writes need the application origin.
                 assert!(
@@ -6224,17 +6225,17 @@ mod routes {
                         schedule_body(24)
                     )
                     .await
-                    .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                    .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     verify(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 assert!(
                     run_now(State(state.clone()), with(), without_origin(&operator))
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                        .is_err_and(|error| error.status() == StatusCode::FORBIDDEN)
                 );
                 // Not configured for this deployment.
                 let unconfigured = serde_json::to_value(
@@ -6258,7 +6259,7 @@ mod routes {
                             schedule_body(out_of_bounds)
                         )
                         .await
-                        .is_err_and(|(status, _)| status == StatusCode::BAD_REQUEST)
+                        .is_err_and(|error| error.status() == StatusCode::BAD_REQUEST)
                     );
                 }
                 let saved = configure_schedule(
@@ -6685,7 +6686,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // Another server instance is reading: its run holds a lease, so a starting instance
@@ -6792,7 +6793,7 @@ mod routes {
                 ),
             )
             .await
-            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+            .is_err_and(|error| error.status() == StatusCode::CONFLICT)
         };
 
         // The server restarted while a run was reading, before its lease ran out: the start-up
@@ -6945,7 +6946,7 @@ mod routes {
         let credential = tokio::select! {
             answered = &mut verifying => panic!(
                 "verify answered {:?} before it read the credential",
-                answered.err().map(|(status, _)| status)
+                answered.err().map(|error| error.status())
             ),
             opened = reading => opened.unwrap().unwrap(),
         };
@@ -6957,7 +6958,7 @@ mod routes {
             .unwrap();
         drop(credential);
         assert_eq!(
-            verifying.await.err().map(|(status, _)| status),
+            verifying.await.err().map(|error| error.status()),
             Some(StatusCode::UNAUTHORIZED)
         );
         let recorded: i64 = sqlx::query_scalar(

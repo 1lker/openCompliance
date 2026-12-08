@@ -2194,7 +2194,7 @@ mod routes {
         essential_eight_settings, parameters,
     };
     use crate::{
-        ApiFailure, AppState,
+        AppError, AppState,
         access::{self, AccessPolicy, Role},
         azure::{
             Config, Credentials,
@@ -2227,7 +2227,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<Json<Connection>, ApiFailure> {
+    ) -> Result<Json<Connection>, AppError> {
         let call = read(State(state.clone()), settings, headers);
         serving(&state.access, Method::GET, "/connectors/azure", call).await
     }
@@ -2236,7 +2236,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<Json<Verification>, ApiFailure> {
+    ) -> Result<Json<Verification>, AppError> {
         let call = verify(State(state.clone()), settings, headers);
         serving(
             &state.access,
@@ -2251,7 +2251,7 @@ mod routes {
         state: &AppState,
         settings: Settings,
         headers: HeaderMap,
-    ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+    ) -> Result<(StatusCode, Json<RunStarted>), AppError> {
         let call = run_now(State(state.clone()), settings, None, headers);
         serving(&state.access, Method::POST, "/connectors/azure/runs", call).await
     }
@@ -2261,7 +2261,7 @@ mod routes {
         settings: Settings,
         headers: HeaderMap,
         payload: Result<Json<ScheduleRequest>, JsonRejection>,
-    ) -> Result<Json<Connection>, ApiFailure> {
+    ) -> Result<Json<Connection>, AppError> {
         let call = configure_schedule(State(state.clone()), settings, headers, payload);
         serving(
             &state.access,
@@ -2305,10 +2305,8 @@ mod routes {
         headers
     }
 
-    fn status<T>(
-        result: Result<T, (StatusCode, axum::Json<crate::ApiError>)>,
-    ) -> Option<StatusCode> {
-        result.err().map(|(status, _)| status)
+    fn status<T>(result: Result<T, AppError>) -> Option<StatusCode> {
+        result.err().map(|error| error.status())
     }
 
     fn every(
@@ -2376,7 +2374,7 @@ mod routes {
         let seen = serde_json::to_value(
             read_as(&state, with(), foreign.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2410,7 +2408,7 @@ mod routes {
         let unconfigured = serde_json::to_value(
             read_as(&state, None, operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2432,7 +2430,7 @@ mod routes {
         let saved = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, true))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2463,7 +2461,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2496,7 +2494,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2528,7 +2526,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2548,7 +2546,7 @@ mod routes {
         let off = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, false))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2563,7 +2561,7 @@ mod routes {
         let on = serde_json::to_value(
             schedule_as(&state, with(), operator.clone(), every(6, true))
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2609,7 +2607,7 @@ mod routes {
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2662,7 +2660,7 @@ mod routes {
         serde_json::to_value(
             read_as(state, Some(Extension(settings.clone())), operator.clone())
                 .await
-                .map_err(|(status, _)| status)
+                .map_err(|error| error.status())
                 .unwrap()
                 .0,
         )
@@ -2978,7 +2976,7 @@ mod routes {
         assert_eq!(
             started
                 .map(|(status, _)| status)
-                .map_err(|(status, _)| status),
+                .map_err(|error| error.status()),
             Ok(StatusCode::ACCEPTED)
         );
         assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
@@ -3074,7 +3072,7 @@ mod routes {
             assert_eq!(
                 started
                     .map(|(status, _)| status)
-                    .map_err(|(status, _)| status),
+                    .map_err(|error| error.status()),
                 Ok(StatusCode::ACCEPTED)
             );
         }
@@ -3095,7 +3093,7 @@ mod routes {
                 &operator,
                 async |config: &Config| {
                     reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    Ok::<_, ApiFailure>((
+                    Ok::<_, AppError>((
                         CredentialState::Accepted,
                         verify_with(&compliant(), config).await,
                     ))
@@ -3456,7 +3454,7 @@ mod routes {
         );
         let (status, _) = serving(&state.access, Method::POST, "/connectors/azure/runs", call)
             .await
-            .map_err(|(status, _)| status)
+            .map_err(|error| error.status())
             .unwrap();
         assert_eq!(status, StatusCode::ACCEPTED);
         done_rx.await.unwrap().unwrap()
@@ -3851,7 +3849,7 @@ mod routes {
             let foreign_seen = serde_json::to_value(
                 read_as(&state, with(), foreign_operator)
                     .await
-                    .map_err(|(status, _)| status)
+                    .map_err(|error| error.status())
                     .unwrap()
                     .0,
             )

@@ -601,8 +601,6 @@ use open_compliance_views::{
 };
 
 use access::{AccessPolicy, Role};
-#[cfg(test)]
-use api_core::ApiFailure;
 use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
 use checks::{
     Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
