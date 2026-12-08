@@ -162,6 +162,7 @@ function SelectRiskSnapshotDrawer({
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}
+        hasClear
         isDisabled={selectMutation.isPending || snapshots.status === "loading" || options.length === 0}
       />
     </FormDrawer>

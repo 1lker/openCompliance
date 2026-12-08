@@ -169,6 +169,7 @@ function SelectIsoSoaDrawer({
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}
+        hasClear
         isDisabled={selectMutation.isPending || versions.status === "loading" || options.length === 0}
       />
     </FormDrawer>
