@@ -52,6 +52,13 @@ test("every view hides by the capability its route requires in the contract", ()
   ]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.okta?.requires);
   }
+  for (const route of [
+    "POST /api/connectors/jumpcloud/connect", "POST /api/connectors/jumpcloud/verify",
+    "POST /api/connectors/jumpcloud/runs", "POST /api/connectors/jumpcloud/schedule",
+    "POST /api/connectors/jumpcloud/disconnect",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.jumpcloud?.requires);
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -85,6 +92,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "connectors")).toBe(true);
   expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
   expect(lacksViewCapability(controlOwner, "okta")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "jumpcloud")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

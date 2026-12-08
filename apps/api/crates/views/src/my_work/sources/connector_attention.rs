@@ -23,6 +23,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("entra", "Microsoft Entra ID"),
     ("okta", "Okta"),
     ("rippling", "Rippling"),
+    ("jumpcloud", "JumpCloud"),
 ];
 
 fn items() -> String {
