@@ -54814,7 +54814,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Round is closed or policy is retired */
+            /** @description Round is closed, policy is retired, revision is not in force, or requestId was reused */
             409: {
                 headers: {
                     [name: string]: unknown;

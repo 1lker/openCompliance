@@ -1071,6 +1071,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(/\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
   } }));
+  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator,
+    asOf: "2026-12-03T09:30:00Z",
+    limitPerGroup: 10,
+    groups: {
+      overduePolicyAcknowledgements: { total: 0, partial: false, rows: [] },
+      policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
+    },
+  } }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ json: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
     scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,

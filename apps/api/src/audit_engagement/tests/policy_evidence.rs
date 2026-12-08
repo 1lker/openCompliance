@@ -1368,7 +1368,8 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     let policy_id = f
         .publish_v1("immut-v1", "Access Control Policy", "Version 1 approved.")
         .await;
-    f.set_effective_from(&policy_id, 1, today - Days::new(30)).await;
+    f.set_effective_from(&policy_id, 1, today - Days::new(30))
+        .await;
 
     let eng = f
         .create_and_release(json!({
@@ -1438,8 +1439,8 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     );
 
     // 2. Reviewer redaction of approval.reviewedBy.active and approval.publishedBy.active.
-    let (status, rev_detail) = call(&f.app, &format!("{ENGAGEMENTS}/{eng_id}"), &f.auditor, None)
-        .await;
+    let (status, rev_detail) =
+        call(&f.app, &format!("{ENGAGEMENTS}/{eng_id}"), &f.auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{rev_detail}");
     assert!(
         rev_detail["policies"][0]["approval"]["reviewedBy"]
@@ -1477,7 +1478,10 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{op_policy}");
-    assert_eq!(op_policy["policy"]["approval"]["reviewedBy"]["active"], true);
+    assert_eq!(
+        op_policy["policy"]["approval"]["reviewedBy"]["active"],
+        true
+    );
 
     // Export signed handoff ZIP and verify roster.json keeps supersededOn: null and handoff.json
     // omits internal member `active` flags.
@@ -1570,8 +1574,13 @@ async fn frozen_roster_immutability_redaction_dedup_revoked_404_and_zero_day_ref
         }))
         .await;
     let dedup_id = dedup_eng["id"].as_str().unwrap().to_owned();
-    let (status, dedup_detail) =
-        call(&f.app, &format!("{ENGAGEMENTS}/{dedup_id}"), &f.auditor, None).await;
+    let (status, dedup_detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{dedup_id}"),
+        &f.auditor,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{dedup_detail}");
     let dedup_policies = dedup_detail["policies"].as_array().unwrap();
     assert_eq!(dedup_policies.len(), 2, "{dedup_detail}");

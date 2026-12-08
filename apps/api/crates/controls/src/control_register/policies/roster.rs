@@ -351,7 +351,10 @@ pub fn compute_roster_digest(
 /// leading `'`.
 pub fn csv_safe_cell(value: &str) -> String {
     if matches!(value.chars().next(), Some('\t' | '\r' | '\n'))
-        || matches!(value.trim_start().chars().next(), Some('=' | '+' | '-' | '@'))
+        || matches!(
+            value.trim_start().chars().next(),
+            Some('=' | '+' | '-' | '@')
+        )
     {
         format!("'{value}")
     } else {

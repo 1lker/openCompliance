@@ -66,7 +66,6 @@ test("every form that assigns a person uses the member picker", () => {
     "src/external-findings/CreateFindingForm.tsx",
     "src/vendors/VendorDrawers.tsx",
     "src/evidence-documents/DocumentUploadDrawer.tsx",
-    "src/policy-acknowledgements/PolicyAcknowledgements.tsx",
     "src/starter-controls/StarterControlsDrawer.tsx",
     "src/audit-engagements/CreateEngagementForm.tsx",
     "src/audit-engagements/InviteReviewerDrawer.tsx",

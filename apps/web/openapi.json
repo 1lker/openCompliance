@@ -37150,7 +37150,7 @@
             }
           },
           "409": {
-            "description": "Round is closed or policy is retired",
+            "description": "Round is closed, policy is retired, revision is not in force, or requestId was reused",
             "content": {
               "application/json": {
                 "schema": {

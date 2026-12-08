@@ -2658,8 +2658,13 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
     assert!(synced["addedCount"].as_i64().unwrap() >= 3, "{synced}");
 
     // 2. Group + direct deduplication keeps 1 row with sourceKind: "group".
-    let (status, people_page) = call(&f.app, &format!("{AUDIENCE}/people"), Some(&f.operator), None)
-        .await;
+    let (status, people_page) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{people_page}");
     let p1_person_id = people_page["people"]
         .as_array()

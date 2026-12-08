@@ -1772,8 +1772,13 @@ pub async fn open_due_renewals_in_tx(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let digest =
-            revision_digest(&c.workspace_id, c.policy_id, in_force_revision, &title, &content)?;
+        let digest = revision_digest(
+            &c.workspace_id,
+            c.policy_id,
+            in_force_revision,
+            &title,
+            &content,
+        )?;
         let due_on = today
             .checked_add_days(chrono::Days::new(due_days as u64))
             .ok_or_else(invalid)?;
@@ -3252,9 +3257,8 @@ pub async fn reassign_recipient(
                 .await?;
             }
 
-            let detail = reason.unwrap_or_else(|| {
-                format!("Due date updated to {}", due_on.format("%Y-%m-%d"))
-            });
+            let detail = reason
+                .unwrap_or_else(|| format!("Due date updated to {}", due_on.format("%Y-%m-%d")));
             sqlx::query(
                 "INSERT INTO policy_distribution_events
                      (workspace_id, round_id, recipient_id, kind, detail, actor_member_id)
@@ -3322,9 +3326,8 @@ pub async fn reassign_recipient(
             )
             .await?;
 
-            let detail = reason.unwrap_or_else(|| {
-                format!("Due date updated to {}", due_on.format("%Y-%m-%d"))
-            });
+            let detail = reason
+                .unwrap_or_else(|| format!("Due date updated to {}", due_on.format("%Y-%m-%d")));
             sqlx::query(
                 "INSERT INTO policy_distribution_events
                      (workspace_id, round_id, recipient_id, kind, detail, actor_member_id)
