@@ -196,7 +196,7 @@ export function BitbucketEmergencySettingsSection({
         title="Emergency-change settings"
         description="Emergency pull request title marker and retrospective approval window for merged pull request checks."
       >
-        <RegionSkeleton />
+        <RegionSkeleton label="Loading emergency-change settings" rows={2} />
       </Region>
     );
   }

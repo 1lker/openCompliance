@@ -1,23 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import {
-  APPROVAL_RULE_ID,
-  AUTHOR_COMMITTER_RULE_ID,
-  EMERGENCY_LABEL_KEY,
-  MERGED_MR_RULE_ID,
-  REQUIRED_APPROVALS_KEY,
-  RESET_ON_PUSH_RULE_ID,
-  RETROSPECTIVE_APPROVAL_DAYS_KEY,
-  type GitlabConnectionDetails,
-  type GitlabConnectionStatus,
-  type GitlabProjectRecord,
-  type GitlabRetrospectiveApprovalReceipt,
-  type GitlabRunSummary,
+import type {
+  GitlabConnectionDetails,
+  GitlabConnectionStatus,
+  GitlabProjectRecord,
+  GitlabRetrospectiveApprovalReceipt,
+  GitlabRunSummary,
 } from "../src/gitlab-connection/transport";
 import type { ParameterValue, TestSetting } from "../src/test-catalog/settings";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+
+const MERGED_MR_RULE_ID = "gitlab-merged-mr-approved";
+const APPROVAL_RULE_ID = "gitlab-approval-rule-on-production-branch";
+const AUTHOR_COMMITTER_RULE_ID = "gitlab-author-and-committers-cannot-approve";
+const RESET_ON_PUSH_RULE_ID = "gitlab-approvals-reset-on-push";
+const EMERGENCY_LABEL_KEY = "emergency_label";
+const RETROSPECTIVE_APPROVAL_DAYS_KEY = "retrospective_approval_days";
+const REQUIRED_APPROVALS_KEY = "required_approvals";
 
 type TestCatalog = components["schemas"]["TestCatalog"];
 type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];

@@ -9,7 +9,12 @@ import {
 } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { isInterval } from "../github-schedule/ScheduleDrawer";
+
+const MAX_SCHEDULE_INTERVAL_HOURS = 168;
+
+function isScheduleInterval(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_SCHEDULE_INTERVAL_HOURS;
+}
 
 type Schemas = components["schemas"];
 
@@ -105,7 +110,7 @@ function isConnectionDetails(value: unknown): value is GitlabConnectionDetails {
     && isNullableTime(value.tokenExpiresAt)
     && (value.tokenExpiryWarningDays === null || isWarningDays(value.tokenExpiryWarningDays))
     && (value.tokenExpiryWarning === null || isTokenExpiryWarning(value.tokenExpiryWarning))
-    && (value.intervalHours === null || isInterval(value.intervalHours))
+    && (value.intervalHours === null || isScheduleInterval(value.intervalHours))
     && typeof value.scheduleEnabled === "boolean"
     && isNullableTime(value.nextRunAt)
     && isTime(value.connectedAt)

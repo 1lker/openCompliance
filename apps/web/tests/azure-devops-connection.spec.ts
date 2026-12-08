@@ -243,22 +243,21 @@ function makeEmergencyRuleDetail(
       ruleId: "ado-merged-pr-approved",
       provider: "azure_devops",
       title: "Completed pull requests approved",
-      statement: "Every completed pull request into the production branch was approved.",
-      state: "active",
+      state: "run",
+      connectorHealth: "verified",
       cadence: { kind: "scheduled", intervalHours: 24 },
       scopes: [],
-      controlCount: 0,
-      frameworks: [],
       permissions: ["vso.code"],
+      requirements: [],
+      resourceScope: "Completed pull requests into the production branch.",
+      howToFix: "Configure branch policies and emergency-change settings.",
+      version: "ado-merged-pr-approved@1",
+      versions: [],
     },
-    resourceScope: "Completed pull requests into the production branch.",
-    howToFix: "Configure branch policies and emergency-change settings.",
-    versions: [],
     controls: [],
     intendedControls: [],
     starterControls: [],
     detachedControls: [],
-    requirements: [],
     runs: [],
     nextAfter: null,
     settings: [
@@ -285,7 +284,7 @@ function makeEmergencyRuleDetail(
         setAt: null,
       },
     ],
-  } as TestRuleDetail;
+  };
 }
 
 async function mockSession(page: Page, access: WorkspaceAccess) {
