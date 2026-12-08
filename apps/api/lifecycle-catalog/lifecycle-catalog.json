@@ -5397,7 +5397,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "15.3",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2022-12-31",
@@ -5416,7 +5416,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "15.4",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2023-12-31",
@@ -5435,7 +5435,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "15.5",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2024-12-31",
@@ -5454,7 +5454,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "15.6",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2025-12-31",
@@ -5473,7 +5473,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "15.7",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2031-07-31",
@@ -5492,7 +5492,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "16.0",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2027-11-30",
@@ -5511,7 +5511,7 @@
         "SUSE Linux Enterprise Server"
       ],
       "version": "16.1",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2028-11-30",
@@ -5530,7 +5530,7 @@
         "openSUSE Leap"
       ],
       "version": "15.5",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2024-12-31",
@@ -5549,7 +5549,7 @@
         "openSUSE Leap"
       ],
       "version": "15.6",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2026-04-30",
@@ -5568,7 +5568,7 @@
         "openSUSE Leap"
       ],
       "version": "16.0",
-      "versionMatch": "exact",
+      "versionMatch": "prefix",
       "imageFamily": null,
       "licenses": [],
       "endOfSupportDate": "2027-10-31",
@@ -6186,6 +6186,21 @@
       "dateRead": "2026-12-08"
     },
     {
+      "id": "azure-rt-netfx-2-0",
+      "service": "azure-runtime",
+      "vendor": "microsoft",
+      "platform": "app-service",
+      "platformAliases": [],
+      "version": "dotnet:v2.0",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-01-09",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/microsoft-net-framework",
+      "dateRead": "2026-12-08"
+    },
+    {
       "id": "azure-rt-netfx-3-5",
       "service": "azure-runtime",
       "vendor": "microsoft",
@@ -6210,9 +6225,9 @@
       "versionMatch": "exact",
       "imageFamily": null,
       "licenses": [],
-      "endOfSupportDate": "2016-01-12",
-      "noPublishedEndDateReason": null,
-      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/microsoft-net-framework",
+      "endOfSupportDate": null,
+      "noPublishedEndDateReason": "Azure App Service reports netFrameworkVersion v4.0 for the latest installed CLR 4 release (.NET Framework 4.8), which follows the underlying Windows operating system lifecycle without a standalone end-of-support date.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/app-service/configure-language-dotnet-framework",
       "dateRead": "2026-12-08"
     },
     {
@@ -9670,9 +9685,9 @@
       "versionMatch": "exact",
       "imageFamily": null,
       "licenses": [],
-      "endOfSupportDate": "2027-01-19",
+      "endOfSupportDate": "2027-03-02",
       "noPublishedEndDateReason": null,
-      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=161",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=164",
       "dateRead": "2026-12-08"
     }
   ]

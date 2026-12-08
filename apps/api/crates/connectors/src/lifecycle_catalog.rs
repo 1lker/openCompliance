@@ -1086,6 +1086,55 @@ fn extract_azure_ubuntu_pro_license(offer: &str, sku: &str) -> Option<String> {
     .then(|| format!("ubuntu-pro-{compact}-lts"))
 }
 
+fn ubuntu_pro_license_version(license: &str) -> Option<&'static str> {
+    match license {
+        "ubuntu-pro-1604-lts" => Some("16.04"),
+        "ubuntu-pro-1804-lts" => Some("18.04"),
+        "ubuntu-pro-2004-lts" => Some("20.04"),
+        "ubuntu-pro-2204-lts" => Some("22.04"),
+        "ubuntu-pro-2404-lts" => Some("24.04"),
+        "ubuntu-pro-2604-lts" => Some("26.04"),
+        _ => None,
+    }
+}
+
+fn strip_windows_nt_prefix(version: &str) -> Option<&str> {
+    let stripped = version
+        .strip_prefix("microsoft windows nt ")
+        .or_else(|| version.strip_prefix("windows nt "))?
+        .trim();
+    stripped
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_digit)
+        .then_some(stripped)
+}
+
+fn leading_version_token(version: &str) -> Option<&str> {
+    let token = version
+        .split(|ch: char| ch.is_ascii_whitespace() || ch == '(')
+        .next()
+        .unwrap_or("")
+        .trim();
+    (token != version && token.as_bytes().first().is_some_and(u8::is_ascii_digit)).then_some(token)
+}
+
+fn extract_numeric_major_minor(raw: &str) -> Option<String> {
+    let base = raw.split('-').next().unwrap_or(raw);
+    let mut parts = base.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+        && !minor.is_empty()
+        && minor.bytes().all(|b| b.is_ascii_digit())
+    {
+        Some(format!("{major}.{minor}"))
+    } else {
+        None
+    }
+}
+
 fn first_dotted_version(text: &str) -> Option<String> {
     for raw_token in text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '.' || ch == '_'))
     {
@@ -1111,7 +1160,12 @@ fn first_major_number(text: &str, allowed: &[&str]) -> Option<String> {
         if let Some(found) = allowed.iter().find(|&&v| token == v) {
             return Some((*found).to_owned());
         }
-        // Handle tokens like "9lvm" or "ol94" or "8gen2" carefully: only accept explicit "ol<major><minor>"
+        // Handle tokens like "9lvm" (Azure RHEL Marketplace SKUs) and "ol94" (Oracle Linux SKUs).
+        if let Some(before_lvm) = token.strip_suffix("lvm")
+            && let Some(found) = allowed.iter().find(|&&v| before_lvm == v)
+        {
+            return Some((*found).to_owned());
+        }
         if let Some(after_ol) = token.strip_prefix("ol")
             && after_ol.len() >= 2
             && after_ol.bytes().all(|b| b.is_ascii_digit())
@@ -1135,7 +1189,11 @@ fn extract_windows_server_year(text: &str) -> Option<&'static str> {
         Some("2019")
     } else if text.contains("2016") {
         Some("2016")
-    } else if text.contains("2012 r2") || text.contains("2012-r2") || text.contains("2012r2") {
+    } else if text.contains("2012 r2")
+        || text.contains("2012-r2")
+        || text.contains("2012_r2")
+        || text.contains("2012r2")
+    {
         Some("2012 r2")
     } else if text.contains("2012") {
         Some("2012")
@@ -1199,6 +1257,9 @@ pub(crate) fn extract_azure_vm_target(
         if name.contains("windows server") || name.contains("windowsserver") {
             if !version.is_empty() {
                 push_pair("windows server", &version);
+                if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                    push_pair("windows server", nt_ver);
+                }
             }
             if let Some(year) =
                 extract_windows_server_year(&name).or_else(|| extract_windows_server_year(&version))
@@ -1208,6 +1269,9 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("windows 11") || name.contains("windows11") {
             if !version.is_empty() {
                 push_pair("windows 11", &version);
+                if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                    push_pair("windows 11", nt_ver);
+                }
             }
             if let Some(feat) = extract_windows_client_feature(&name)
                 .or_else(|| extract_windows_client_feature(&version))
@@ -1217,6 +1281,9 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("windows 10") || name.contains("windows10") {
             if !version.is_empty() {
                 push_pair("windows 10", &version);
+                if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                    push_pair("windows 10", nt_ver);
+                }
             }
             if let Some(feat) = extract_windows_client_feature(&name)
                 .or_else(|| extract_windows_client_feature(&version))
@@ -1226,14 +1293,27 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("ubuntu") {
             if !version.is_empty() {
                 push_pair("ubuntu", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("ubuntu", tok);
+                }
             }
             if let Some(ver) = first_dotted_version(&name) {
                 push_pair("ubuntu", &ver);
             }
-            license = extract_azure_ubuntu_pro_license(&offer, &sku);
+            if let Some(candidate_lic) = extract_azure_ubuntu_pro_license(&offer, &sku)
+                && let Some(lic_ver) = ubuntu_pro_license_version(&candidate_lic)
+                && pairs.iter().any(|(plat, ver)| {
+                    plat == "ubuntu" && version_matches(ver, lic_ver, VersionMatch::Prefix)
+                })
+            {
+                license = Some(candidate_lic);
+            }
         } else if name.contains("red hat") || name == "rhel" || name.starts_with("rhel ") {
             if !version.is_empty() {
                 push_pair("rhel", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("rhel", tok);
+                }
             } else if let Some(ver) = first_dotted_version(&name)
                 .or_else(|| first_major_number(&name, &["10", "9", "8", "7"]))
             {
@@ -1247,7 +1327,13 @@ pub(crate) fn extract_azure_vm_target(
             };
             if !version.is_empty() {
                 push_pair("sles", &norm_ver);
+                if let Some(tok) = leading_version_token(&norm_ver) {
+                    push_pair("sles", tok);
+                }
                 push_pair("sles", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("sles", tok);
+                }
             } else if let Some(ver) = first_dotted_version(&norm_ver)
                 .or_else(|| first_major_number(&norm_ver, &["16", "15", "12"]))
             {
@@ -1256,18 +1342,27 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("opensuse") {
             if !version.is_empty() {
                 push_pair("opensuse-leap", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("opensuse-leap", tok);
+                }
             } else if let Some(ver) = first_dotted_version(&name) {
                 push_pair("opensuse-leap", &ver);
             }
         } else if name.contains("debian") {
             if !version.is_empty() {
                 push_pair("debian", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("debian", tok);
+                }
             } else if let Some(ver) = first_major_number(&name, &["13", "12", "11", "10"]) {
                 push_pair("debian", &ver);
             }
         } else if name.contains("rocky") {
             if !version.is_empty() {
                 push_pair("rocky linux", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("rocky linux", tok);
+                }
             } else if let Some(ver) =
                 first_dotted_version(&name).or_else(|| first_major_number(&name, &["10", "9", "8"]))
             {
@@ -1276,6 +1371,9 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("alma") {
             if !version.is_empty() {
                 push_pair("almalinux", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("almalinux", tok);
+                }
             } else if let Some(ver) =
                 first_dotted_version(&name).or_else(|| first_major_number(&name, &["10", "9", "8"]))
             {
@@ -1284,6 +1382,9 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("oracle") {
             if !version.is_empty() {
                 push_pair("oracle linux", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("oracle linux", tok);
+                }
             } else if let Some(ver) = first_dotted_version(&name)
                 .or_else(|| first_major_number(&name, &["10", "9", "8", "7"]))
             {
@@ -1292,18 +1393,27 @@ pub(crate) fn extract_azure_vm_target(
         } else if name.contains("centos stream") {
             if !version.is_empty() {
                 push_pair("centos stream", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("centos stream", tok);
+                }
             } else if let Some(ver) = first_major_number(&name, &["10", "9", "8"]) {
                 push_pair("centos stream", &ver);
             }
         } else if name.contains("centos") {
             if !version.is_empty() {
                 push_pair("centos", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("centos", tok);
+                }
             } else if let Some(ver) = first_major_number(&name, &["8", "7"]) {
                 push_pair("centos", &ver);
             }
         } else if name.contains("azure linux") || name.contains("mariner") {
             if !version.is_empty() {
                 push_pair("azure linux", &version);
+                if let Some(tok) = leading_version_token(&version) {
+                    push_pair("azure linux", tok);
+                }
             } else if let Some(ver) = first_dotted_version(&name) {
                 push_pair("azure linux", &ver);
             }
@@ -1438,15 +1548,34 @@ fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
         }
     };
     push(raw_id.to_owned());
-    // Strip Windows App Service leading tilde on Node versions (e.g. `node:~22` -> `node:22`).
+    // Strip Windows App Service leading tilde on Node versions (e.g. `node:~22` -> `node:22`),
+    // and map patch-qualified Windows SiteConfig versions (`node:22.11.0`, `php:8.3.12`,
+    // `python:3.12.4`, `powershell:7.4.6`) to their release-line keys as fallbacks.
     if let Some(rest) = raw_id.strip_prefix("node:~") {
+        let base = rest.strip_suffix("-lts").unwrap_or(rest);
         push(format!("node:{rest}"));
-        push(format!("node|{rest}-lts"));
-        push(format!("node|{rest}"));
+        push(format!("node|{base}-lts"));
+        push(format!("node|{base}"));
+        if let Some(major) = base.split('.').next()
+            && major != base
+            && !major.is_empty()
+            && major.bytes().all(|b| b.is_ascii_digit())
+        {
+            push(format!("node|{major}-lts"));
+            push(format!("node|{major}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("node:") {
         let base = rest.strip_suffix("-lts").unwrap_or(rest);
         push(format!("node|{base}-lts"));
         push(format!("node|{base}"));
+        if let Some(major) = base.split('.').next()
+            && major != base
+            && !major.is_empty()
+            && major.bytes().all(|b| b.is_ascii_digit())
+        {
+            push(format!("node|{major}-lts"));
+            push(format!("node|{major}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("node|") {
         let base = rest.strip_suffix("-lts").unwrap_or(rest);
         if base != rest {
@@ -1454,11 +1583,19 @@ fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
         } else {
             push(format!("node|{base}-lts"));
         }
+        if let Some(major) = base.split('.').next()
+            && major != base
+            && !major.is_empty()
+            && major.bytes().all(|b| b.is_ascii_digit())
+        {
+            push(format!("node|{major}-lts"));
+            push(format!("node|{major}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("dotnet|") {
         push(format!("dotnetcore|{rest}"));
     } else if let Some(rest) = raw_id.strip_prefix("dotnet:v") {
         // Windows `netFrameworkVersion` reports `v6.0`, `v8.0`, `v10.0` for modern .NET and
-        // `v4.0` / `v4.8` / `v3.5` for .NET Framework.
+        // `v4.0` / `v4.8` / `v3.5` / `v2.0` for .NET Framework.
         push(format!("dotnet:{rest}"));
         if matches!(rest, "6.0" | "7.0" | "8.0" | "9.0" | "10.0" | "11.0") {
             push(format!("dotnetcore|{rest}"));
@@ -1470,10 +1607,23 @@ fn azure_app_service_lookup_keys(raw_id: &str) -> Vec<String> {
         }
     } else if let Some(rest) = raw_id.strip_prefix("powershell|") {
         push(format!("powershell:{rest}"));
+        if let Some(mm) = extract_numeric_major_minor(rest) {
+            push(format!("powershell:{mm}"));
+        }
+    } else if let Some(rest) = raw_id.strip_prefix("powershell:") {
+        if let Some(mm) = extract_numeric_major_minor(rest) {
+            push(format!("powershell:{mm}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("python:") {
         push(format!("python|{rest}"));
+        if let Some(mm) = extract_numeric_major_minor(rest) {
+            push(format!("python|{mm}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("php:") {
         push(format!("php|{rest}"));
+        if let Some(mm) = extract_numeric_major_minor(rest) {
+            push(format!("php|{mm}"));
+        }
     } else if let Some(rest) = raw_id.strip_prefix("java:") {
         if rest == "1.8" || rest == "8" {
             push("java|8-jre8".to_owned());

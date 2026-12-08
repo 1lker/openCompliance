@@ -1523,3 +1523,295 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
             .contains("release_currency_overrides")
     );
 }
+
+#[test]
+fn azure_app_service_netfx_v4_0_v2_0_and_patch_version_fallbacks() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // Azure App Service `netFrameworkVersion: "v4.0"` means latest CLR 4 (.NET Framework 4.8),
+    // which follows Windows OS lifecycle with no standalone EOS date (never 2016 EOL).
+    let netfx4 = catalog.evaluate_azure_runtime("app-service", "dotnet:v4.0", run_date, &empty);
+    assert_eq!(netfx4.status, SupportStatus::NoPublishedEndDate);
+    assert!(matches!(
+        netfx4.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            ref source_url,
+            ..
+        } if entry_id == "azure-rt-netfx-4-0"
+            && source_url.contains("configure-language-dotnet-framework")
+    ));
+
+    // Azure App Service `netFrameworkVersion: "v2.0"` selects CLR 2 (.NET Framework 3.5 SP1, EOS 2029-01-09).
+    let netfx2_ok =
+        catalog.evaluate_azure_runtime("app-service", "dotnet:v2.0", date(2029, 1, 9), &empty);
+    assert_eq!(netfx2_ok.status, SupportStatus::Supported);
+    let netfx2_eol =
+        catalog.evaluate_azure_runtime("app-service", "dotnet:v2.0", date(2029, 1, 10), &empty);
+    assert_eq!(netfx2_eol.status, SupportStatus::Unsupported);
+
+    // Windows SiteConfig patch-qualified runtime strings map to release-line catalog entries.
+    for (runtime, expected) in [
+        ("node:22.11.0", SupportStatus::Supported),
+        ("node:~22.11.0", SupportStatus::Supported),
+        ("node:20.18.0", SupportStatus::Unsupported),
+        ("php:8.3.12", SupportStatus::Supported),
+        ("php:8.0.30", SupportStatus::Unsupported),
+        ("python:3.12.4", SupportStatus::Supported),
+        ("python:3.10.14", SupportStatus::Unsupported),
+        ("powershell:7.6.1", SupportStatus::Supported),
+        ("powershell:7.4.6", SupportStatus::Unsupported),
+    ] {
+        assert_eq!(
+            catalog
+                .evaluate_azure_runtime("app-service", runtime, run_date, &empty)
+                .status,
+            expected,
+            "runtime {runtime} must resolve to {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn azure_vm_blank_version_and_stale_ubuntu_pro_override_never_bypass_os_version() {
+    let catalog = shipped();
+    let run_date = date(2026, 12, 8);
+    let mut date_ovr = BTreeMap::new();
+    date_ovr.insert("ubuntu-pro-2004-lts".to_owned(), date(2030, 5, 31));
+    let mut curr_ovr = BTreeMap::new();
+    curr_ovr.insert("ubuntu-pro-2004-lts".to_owned(), ReleaseCurrency::Latest);
+
+    // Blank osVersion on a running Ubuntu VM must never pass via immutable Marketplace Pro license.
+    let blank_eos = catalog.evaluate_azure_vm(
+        "ubuntu",
+        "",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        run_date,
+        &date_ovr,
+    );
+    assert_eq!(blank_eos.status, SupportStatus::Unknown);
+    assert!(blank_eos.matched_license.is_none());
+    assert!(
+        super::LifecycleCatalog::evaluate_azure_vm_override(
+            "ubuntu",
+            "",
+            "0001-com-ubuntu-pro-focal",
+            "pro-20_04-lts-gen2",
+            run_date,
+            &date_ovr,
+        )
+        .is_none()
+    );
+
+    let blank_curr = catalog.evaluate_azure_vm_currency(
+        "ubuntu",
+        "",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        &curr_ovr,
+    );
+    assert_eq!(blank_curr.status, CurrencyStatus::Unknown);
+    assert!(blank_curr.matched_license.is_none());
+    assert!(
+        super::LifecycleCatalog::evaluate_azure_vm_currency_override(
+            "ubuntu",
+            "",
+            "0001-com-ubuntu-pro-focal",
+            "pro-20_04-lts-gen2",
+            &curr_ovr,
+        )
+        .is_none()
+    );
+
+    // In-place upgrade from 20.04 Pro to 24.04 must ignore stale ubuntu-pro-2004-lts overrides.
+    date_ovr.insert("ubuntu:24.04".to_owned(), date(2025, 1, 1));
+    let upgraded_eos = catalog.evaluate_azure_vm(
+        "ubuntu",
+        "24.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        run_date,
+        &date_ovr,
+    );
+    assert_eq!(upgraded_eos.status, SupportStatus::Unsupported);
+    assert!(upgraded_eos.matched_license.is_none());
+
+    curr_ovr.insert("ubuntu:24.04".to_owned(), ReleaseCurrency::Older);
+    let upgraded_curr = catalog.evaluate_azure_vm_currency(
+        "ubuntu",
+        "24.04",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        &curr_ovr,
+    );
+    assert_eq!(upgraded_curr.status, CurrencyStatus::Outdated);
+    assert!(upgraded_curr.matched_license.is_none());
+}
+
+#[test]
+fn azure_vm_real_windows_nt_linux_qualified_versions_sles_prefix_and_skus() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // Real Azure Windows VM Agent `instanceView.osVersion` strings ("Microsoft Windows NT ...").
+    let win11_nt = catalog.evaluate_azure_vm(
+        "Windows 11 Enterprise",
+        "Microsoft Windows NT 10.0.26200.0",
+        "",
+        "",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(win11_nt.status, SupportStatus::Supported);
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency(
+                "Windows 11 Enterprise",
+                "Microsoft Windows NT 10.0.26200.0",
+                "",
+                "",
+                &empty_curr,
+            )
+            .status,
+        CurrencyStatus::Current
+    );
+
+    let win2022_nt = catalog.evaluate_azure_vm(
+        "Windows Server",
+        "Microsoft Windows NT 10.0.20348.2700",
+        "",
+        "",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(win2022_nt.status, SupportStatus::Supported);
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency(
+                "Windows Server",
+                "Microsoft Windows NT 10.0.20348.2700",
+                "",
+                "",
+                &empty_curr,
+            )
+            .status,
+        CurrencyStatus::Current
+    );
+
+    // Linux trailing qualifiers ("24.04 LTS", "12 (bookworm)", "9.4 (Plow)") and SLES/openSUSE patch versions.
+    for (name, ver, expected_eos, expected_curr) in [
+        (
+            "Ubuntu",
+            "24.04 LTS",
+            SupportStatus::Supported,
+            CurrencyStatus::Current,
+        ),
+        (
+            "Debian GNU/Linux",
+            "12 (bookworm)",
+            SupportStatus::Supported,
+            CurrencyStatus::Current,
+        ),
+        (
+            "Red Hat Enterprise Linux",
+            "9.4 (Plow)",
+            SupportStatus::Supported,
+            CurrencyStatus::Current,
+        ),
+        (
+            "SLES",
+            "15.7.1",
+            SupportStatus::Supported,
+            CurrencyStatus::Outdated,
+        ),
+        (
+            "openSUSE Leap",
+            "16.0.1",
+            SupportStatus::Supported,
+            CurrencyStatus::Current,
+        ),
+    ] {
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm(name, ver, "", "", run_date, &empty_dates)
+                .status,
+            expected_eos,
+            "{name} {ver} EOS mismatch"
+        );
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm_currency(name, ver, "", "", &empty_curr)
+                .status,
+            expected_curr,
+            "{name} {ver} currency mismatch"
+        );
+    }
+
+    // Matching Ubuntu 20.04 LTS qualifier still activates Ubuntu Pro 20.04 license.
+    let pro_lts = catalog.evaluate_azure_vm(
+        "Ubuntu",
+        "20.04 LTS",
+        "0001-com-ubuntu-pro-focal",
+        "pro-20_04-lts-gen2",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(pro_lts.status, SupportStatus::Supported);
+    assert_eq!(
+        pro_lts.matched_license.as_deref(),
+        Some("ubuntu-pro-2004-lts")
+    );
+
+    // Deallocated 2012_R2_Datacenter and RHEL 9lvm-gen2 SKUs match their exact catalog entries.
+    let win2012r2_sku = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "WindowsServer",
+        "2012_R2_Datacenter",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(win2012r2_sku.status, SupportStatus::Unsupported);
+    assert!(matches!(
+        win2012r2_sku.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+        if entry_id == "azure-vm-windows-server-2012-r2"
+    ));
+
+    let rhel_lvm = catalog.evaluate_azure_vm("", "", "RHEL", "9lvm-gen2", run_date, &empty_dates);
+    assert_eq!(rhel_lvm.status, SupportStatus::Supported);
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency("", "", "RHEL", "9lvm-gen2", &empty_curr)
+            .status,
+        CurrencyStatus::Current
+    );
+}
+
+#[test]
+fn gws_chrome_160_uses_extended_stable_m164_boundary() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+
+    let supported = catalog.evaluate_gws_chrome(160, date(2027, 3, 2), &empty);
+    assert_eq!(supported.status, SupportStatus::Supported);
+    assert!(matches!(
+        supported.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            ref source_url,
+            ..
+        } if entry_id == "gws-chrome-160" && source_url.ends_with("mstone=164")
+    ));
+    assert_eq!(
+        catalog
+            .evaluate_gws_chrome(160, date(2027, 3, 3), &empty)
+            .status,
+        SupportStatus::Unsupported
+    );
+}

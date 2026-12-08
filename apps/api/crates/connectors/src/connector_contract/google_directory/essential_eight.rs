@@ -1638,7 +1638,7 @@ fn setting_missing(run: &Run<'_>, detail: String) -> Observation {
     )
 }
 
-const TRIM_PREFIXES: [&str; 7] = [
+const TRIM_PREFIXES: [&str; 9] = [
     "ou-violation-",
     "device-fail-",
     "device-gap-",
@@ -1646,23 +1646,29 @@ const TRIM_PREFIXES: [&str; 7] = [
     "browser-unmapped-",
     "app-flagged-",
     "version-unparseable-",
+    "device-os-provenance-",
+    "browser-provenance-",
 ];
 
 fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     if portable::fits(run.workspace, &result) {
         return result;
     }
-    let trimmable: Vec<usize> = result
-        .observations()
-        .iter()
-        .enumerate()
-        .filter(|(_, fact)| {
-            TRIM_PREFIXES
-                .iter()
-                .any(|prefix| fact.key.starts_with(prefix))
-        })
-        .map(|(index, _)| index)
-        .collect();
+    let mut trimmable: Vec<usize> = Vec::new();
+    let mut trimmable_provenance: Vec<usize> = Vec::new();
+    for (index, fact) in result.observations().iter().enumerate() {
+        if fact.key.starts_with("device-os-provenance-")
+            || fact.key.starts_with("browser-provenance-")
+        {
+            trimmable_provenance.push(index);
+        } else if TRIM_PREFIXES
+            .iter()
+            .any(|prefix| fact.key.starts_with(prefix))
+        {
+            trimmable.push(index);
+        }
+    }
+    trimmable.extend(trimmable_provenance);
     let keeping = |kept: usize| {
         let omitted: BTreeSet<usize> = trimmable[kept..].iter().copied().collect();
         let mut trimmed = result.clone();
@@ -1959,6 +1965,8 @@ fn device_os_eol_result(
     let mut oldest_last_sync: Option<DateTime<Utc>> = None;
     let mut observed_versions: BTreeMap<(OsPlatform, u32, Option<u32>), RecordedOsCatalogVersion> =
         BTreeMap::new();
+    let mut supported_provenance: BTreeMap<(OsPlatform, u32, Option<u32>), (usize, String)> =
+        BTreeMap::new();
     let mut failing_obs: Vec<Observation> = Vec::new();
     let mut gap_obs: Vec<Observation> = Vec::new();
 
@@ -2036,7 +2044,12 @@ fn device_os_eol_result(
                             }
                         });
                     match decision.status {
-                        SupportStatus::Supported => {}
+                        SupportStatus::Supported => {
+                            let entry = supported_provenance
+                                .entry((ver.platform, ver.major, ver.minor))
+                                .or_insert_with(|| (0, provenance.clone()));
+                            entry.0 = entry.0.saturating_add(1);
+                        }
                         SupportStatus::Unsupported => failures.push(format!(
                             "chromeos OS version '{raw_os}' is unsupported as of {run_date}; decided by {provenance} (ISM-1501)"
                         )),
@@ -2169,7 +2182,12 @@ fn device_os_eol_result(
                             }
                         });
                     match decision.status {
-                        SupportStatus::Supported => {}
+                        SupportStatus::Supported => {
+                            let entry = supported_provenance
+                                .entry((ver.platform, ver.major, ver.minor))
+                                .or_insert_with(|| (0, provenance.clone()));
+                            entry.0 = entry.0.saturating_add(1);
+                        }
                         SupportStatus::Unsupported => failures.push(format!(
                             "{} OS version '{observed_label}' is unsupported as of {run_date}; decided by {provenance} (ISM-1501)",
                             ver.platform
@@ -2262,6 +2280,24 @@ fn device_os_eol_result(
     ));
     facts.extend(failing_obs);
     facts.extend(gap_obs);
+    for ((platform, major, minor), (count, provenance)) in supported_provenance {
+        let ver_str = format_os_version(major, minor);
+        let noun = if count == 1 { "device" } else { "devices" };
+        let source = if platform == OsPlatform::ChromeOs {
+            CHROMEOS_SOURCE
+        } else {
+            MOBILE_SOURCE
+        };
+        facts.push(obs(
+            run,
+            format!("device-os-provenance-{}-{ver_str}", platform.as_str()),
+            "Lifecycle support provenance",
+            format!(
+                "{platform} {ver_str} ({count} {noun}): vendor-supported as of {run_date}; decided by {provenance}."
+            ),
+            source.to_owned(),
+        ));
+    }
     if chromeos_read && mobile_read && total_active == 0 {
         facts.push(obs(
             run,
@@ -2348,6 +2384,8 @@ fn device_os_currency_result(
     let mut oldest_last_sync: Option<DateTime<Utc>> = None;
     let mut observed_versions: BTreeMap<(OsPlatform, u32, Option<u32>), RecordedOsCurrencyVersion> =
         BTreeMap::new();
+    let mut supported_provenance: BTreeMap<(OsPlatform, u32, Option<u32>), (usize, String)> =
+        BTreeMap::new();
     let mut failing_obs: Vec<Observation> = Vec::new();
     let mut gap_obs: Vec<Observation> = Vec::new();
 
@@ -2406,7 +2444,12 @@ fn device_os_currency_result(
                             }
                         });
                     match decision.status {
-                        CurrencyStatus::Current => {}
+                        CurrencyStatus::Current => {
+                            let entry = supported_provenance
+                                .entry((ver.platform, ver.major, ver.minor))
+                                .or_insert_with(|| (0, provenance.clone()));
+                            entry.0 = entry.0.saturating_add(1);
+                        }
                         CurrencyStatus::Outdated => failures.push(format!(
                             "chromeos OS version '{raw_os}' is older than latest or previous (N / N-1); decided by {provenance} (ISM-1407)"
                         )),
@@ -2537,7 +2580,12 @@ fn device_os_currency_result(
                             }
                         });
                     match decision.status {
-                        CurrencyStatus::Current => {}
+                        CurrencyStatus::Current => {
+                            let entry = supported_provenance
+                                .entry((ver.platform, ver.major, ver.minor))
+                                .or_insert_with(|| (0, provenance.clone()));
+                            entry.0 = entry.0.saturating_add(1);
+                        }
                         CurrencyStatus::Outdated => failures.push(format!(
                             "{} OS version '{observed_label}' is older than latest or previous (N / N-1); decided by {provenance} (ISM-1407)",
                             ver.platform
@@ -2628,6 +2676,24 @@ fn device_os_currency_result(
     ));
     facts.extend(failing_obs);
     facts.extend(gap_obs);
+    for ((platform, major, minor), (count, provenance)) in supported_provenance {
+        let ver_str = format_os_version(major, minor);
+        let noun = if count == 1 { "device" } else { "devices" };
+        let source = if platform == OsPlatform::ChromeOs {
+            CHROMEOS_SOURCE
+        } else {
+            MOBILE_SOURCE
+        };
+        facts.push(obs(
+            run,
+            format!("device-os-provenance-{}-{ver_str}", platform.as_str()),
+            "Release currency provenance",
+            format!(
+                "{platform} {ver_str} ({count} {noun}): latest or previous (N / N-1) OS release; decided by {provenance}."
+            ),
+            source.to_owned(),
+        ));
+    }
     if chromeos_read && mobile_read && total_active == 0 {
         facts.push(obs(
             run,
@@ -2716,6 +2782,7 @@ fn chrome_reports_result(
     let evaluation = chrome_reports::evaluate(snapshot, &params);
 
     let mut observed_majors: BTreeMap<u32, RecordedChromeMajor> = BTreeMap::new();
+    let mut supported_browser_provenance: BTreeMap<u32, (u64, String)> = BTreeMap::new();
     let mut unsupported_browser_obs: Vec<Observation> = Vec::new();
     let mut unmapped_browser_obs: Vec<Observation> = Vec::new();
     for (idx, entry) in snapshot
@@ -2746,7 +2813,12 @@ fn chrome_reports_result(
                 }
             });
             match decision.status {
-                SupportStatus::Supported => {}
+                SupportStatus::Supported => {
+                    let prov_entry = supported_browser_provenance
+                        .entry(major)
+                        .or_insert_with(|| (0, provenance.clone()));
+                    prov_entry.0 = prov_entry.0.saturating_add(entry.count);
+                }
                 SupportStatus::Unsupported => {
                     unsupported_browser_obs.push(obs(
                         run,
@@ -2837,6 +2909,18 @@ fn chrome_reports_result(
     }
     facts.extend(unsupported_browser_obs);
     facts.extend(unmapped_browser_obs);
+    for (major, (count, provenance)) in supported_browser_provenance {
+        let noun = if count == 1 { "install" } else { "installs" };
+        facts.push(obs(
+            run,
+            format!("browser-provenance-{major}"),
+            "Chrome browser lifecycle provenance",
+            format!(
+                "Chrome major {major} ({count} active {noun}): vendor-supported as of {run_date}; decided by {provenance}."
+            ),
+            CHROME_REPORTS_SOURCE.to_owned(),
+        ));
+    }
     for (idx, raw) in evaluation.unparseable_versions.iter().enumerate() {
         facts.push(obs(
             run,

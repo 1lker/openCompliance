@@ -10777,4 +10777,93 @@ async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
             .outcome,
         Outcome::Passed
     );
+
+    // 5. Windows App Service reporting only netFrameworkVersion="v4.0" (Azure's value for CLR 4 /
+    //    .NET Framework 4.8) must evaluate as InsufficientEvidence (NoPublishedEndDate), never
+    //    falsely failing as 2016 .NET Framework 4.0 EOL, and passes once overridden.
+    let mut netfx4_mock = compliant_mock(dec8);
+    netfx4_mock.list(
+        "Microsoft.Web/sites",
+        collect::WEB_APPS_API,
+        json!([{ "id": WEBAPP_ID, "name": "nw-netfx", "kind": "app", "properties": { "reserved": false } }]),
+    );
+    netfx4_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({
+            "name": "web",
+            "properties": {
+                "netFrameworkVersion": "v4.0"
+            }
+        })),
+    );
+    let netfx4_res = evaluate_all(&netfx4_mock, &defaults, dec8).await;
+    let netfx4_check = find_rule(
+        &netfx4_res,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    );
+    assert_eq!(netfx4_check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        portable::export("northwind", netfx4_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    let netfx4_ovr = defaults
+        .clone()
+        .with_runtime_support_date_overrides(&["dotnet:v4.0=2029-01-09"]);
+    let netfx4_ovr_res = evaluate_all(&netfx4_mock, &netfx4_ovr, dec8).await;
+    let netfx4_ovr_check = find_rule(
+        &netfx4_ovr_res,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    );
+    assert_eq!(netfx4_ovr_check.outcome(), Outcome::Passed);
+    assert_eq!(
+        portable::export("northwind", netfx4_ovr_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // 6. Real Azure Windows VM Agent `Microsoft Windows NT 10.0.26200.0` (Windows 11 25H2)
+    //    passes BOTH ISM-1501 and ISM-1407 and replays offline cleanly.
+    let mut win11_nt_mock = compliant_mock(dec8);
+    win11_nt_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_INTERNAL_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Windows 11 Enterprise",
+            "osVersion": "Microsoft Windows NT 10.0.26200.0",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let win11_res = evaluate_all(&win11_nt_mock, &defaults, dec8).await;
+    let win11_eol = find_rule(&win11_res, essential_eight::VM_OS_VERSION_AND_EOL);
+    let win11_curr = find_rule(&win11_res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(win11_eol.outcome(), Outcome::Passed);
+    assert_eq!(win11_curr.outcome(), Outcome::Passed);
+    assert_eq!(
+        portable::export("northwind", win11_eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        portable::export("northwind", win11_curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
 }

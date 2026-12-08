@@ -1017,6 +1017,14 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
         Outcome::Passed,
         "ChromeOS M150 LTS passes ISM-1501"
     );
+    assert_unique_observation_keys(&lts_eol);
+    assert!(
+        lts_eol.observations().iter().any(|o| {
+            o.key == "device-os-provenance-chromeos-150.0"
+                && o.detail.contains("lifecycle catalog")
+        }),
+        "passing ISM-1501 check must record lifecycle catalog provenance"
+    );
     assert_eq!(verify_export_judged(&lts_eol), Outcome::Passed);
     assert_eq!(
         lts_currency.outcome(),
@@ -1042,6 +1050,14 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     };
     let [_, _, _, lts_curr_ovr] = results(&run(&granted), &lts_reading, &lts_ovr);
     assert_eq!(lts_curr_ovr.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&lts_curr_ovr);
+    assert!(
+        lts_curr_ovr.observations().iter().any(|o| {
+            o.key == "device-os-provenance-chromeos-150.0"
+                && o.detail.contains("release_currency_overrides")
+        }),
+        "passing ISM-1407 override must record workspace override provenance"
+    );
     assert_eq!(verify_export_judged(&lts_curr_ovr), Outcome::Passed);
 
     // Tampering release_currency_overrides back to older on a Passed bundle is rejected by Judge!
@@ -1078,6 +1094,13 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
         Outcome::InsufficientEvidence
     );
     assert_eq!(mobile_curr.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&mobile_curr);
+    assert!(
+        mobile_curr.observations().iter().any(|o| {
+            o.key == "device-os-provenance-ios-26.2" && o.detail.contains("lifecycle catalog")
+        }),
+        "passing ISM-1407 mobile check must record lifecycle catalog provenance"
+    );
     assert_eq!(verify_export_judged(&mobile_curr), Outcome::Passed);
 
     // 3. Hardware AUE expiration fails ISM-1501 ONLY and does NOT fail ISM-1407 (when OS is M159)!
@@ -1097,6 +1120,13 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
         "156.0.7500.40".to_owned();
     let [_, _, r156, _] = results(&run(&granted), &chrome_156, &sync_only_settings);
     assert_eq!(r156.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&r156);
+    assert!(
+        r156.observations()
+            .iter()
+            .any(|o| o.key == "browser-provenance-156" && o.detail.contains("lifecycle catalog")),
+        "passing ISM-1704 Chrome check must record lifecycle catalog provenance"
+    );
     assert_eq!(verify_export_judged(&r156), Outcome::Passed);
 
     let mut chrome_157 = passing_reading();
@@ -1119,6 +1149,13 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
         );
     let [_, _, r157_pass, _] = results(&run(&granted), &chrome_157, &lts_ovr);
     assert_eq!(r157_pass.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&r157_pass);
+    assert!(
+        r157_pass.observations().iter().any(|o| {
+            o.key == "browser-provenance-157" && o.detail.contains("support_date_overrides")
+        }),
+        "passing ISM-1704 Chrome override must record workspace override provenance"
+    );
     assert_eq!(verify_export_judged(&r157_pass), Outcome::Passed);
     let tampered_chrome = edited(&r157_pass, |doc| {
         doc["settings"][0]["value"]["names"] = json!(["chrome:157=2026-01-01"]);
