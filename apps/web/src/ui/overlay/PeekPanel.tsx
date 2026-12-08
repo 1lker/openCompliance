@@ -10,6 +10,10 @@ import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
 
+const MENU_OR_LISTBOX_SELECTOR =
+  '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
+const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
+
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
   return target.closest(
@@ -96,7 +100,7 @@ export function PeekPanel({
       active instanceof HTMLElement
       && active !== document.body
       && active !== document.documentElement
-      && !active.closest('dialog, [role="menu"], [role="listbox"]')
+      && !active.closest(TRANSIENT_OPENER_SELECTOR)
     ) {
       openerRef.current = active;
       openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
@@ -176,7 +180,7 @@ export function PeekPanel({
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
       if (document.querySelector('dialog[aria-modal="true"][open]')) return;
-      if (event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"]') !== null) return;
+      if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
       if ((event.key === "j" || event.key === "J") && onNext) {
         event.preventDefault();
         onNext();

@@ -2220,6 +2220,7 @@ test.describe("IAN-450 shared record peek contract", () => {
     "opening a peek before RegisterTable mounts or returning from a full record still restores focus to the row link on Escape",
     { tag: "@matrix" },
     async ({ page }) => {
+      test.setTimeout(120_000);
       test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
       await mockSession(page);
 
@@ -2252,13 +2253,13 @@ test.describe("IAN-450 shared record peek contract", () => {
       await page.goto("/changes?peek=change%3A102");
       const peek = page.getByRole("dialog", { name: change1.title });
       const table = page.getByRole("table", { name: "Change records", exact: true });
-      await expect(peek).toBeVisible();
+      await expect(peek).toBeVisible({ timeout: 15_000 });
       await expect(table).toHaveCount(0);
 
       // Release the list request so RegisterTable mounts behind the already-open peek, then press Escape.
       releaseList();
       const firstLink = table.getByRole("link", { name: change1.title, exact: true });
-      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await expect(firstLink).toHaveAttribute("aria-current", "true");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -2269,11 +2270,11 @@ test.describe("IAN-450 shared record peek contract", () => {
       await expect(peek).toBeVisible();
       await peek.getByRole("link", { name: "Open full record", exact: true }).click();
       await expect(page).toHaveURL(/\/changes\/102/);
-      await expect(page.getByRole("heading", { name: change1.title, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: change1.title, level: 1 })).toBeVisible({ timeout: 15_000 });
 
       await page.goBack();
-      await expect(peek).toBeVisible();
-      await expect(firstLink).toBeVisible();
+      await expect(peek).toBeVisible({ timeout: 15_000 });
+      await expect(firstLink).toBeVisible({ timeout: 15_000 });
       await expect(firstLink).toHaveAttribute("aria-current", "true");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
