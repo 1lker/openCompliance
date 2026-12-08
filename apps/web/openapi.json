@@ -1273,15 +1273,34 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DownloadVariant"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Exact check evidence selected for the engagement",
+            "description": "Exact check evidence (or its immutable redacted derivative when restricted) selected for the engagement",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuditCheckEvidence"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid variant query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1297,7 +1316,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Check access was withdrawn or restricted to redacted derivatives only; refusal is logged in Activity; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1315,9 +1334,139 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Original check receipt was tombstoned under retention, or a redacted derivative is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}/withdraw": {
+      "post": {
+        "tags": [
+          "audit_engagement::withdrawals"
+        ],
+        "operationId": "withdrawAuditCheckRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "check_id",
+            "in": "path",
+            "description": "Selected check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Selected evidence revision digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawSharedRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Auditor access to the selected check revision withdrawn, or already withdrawn; earlier handoffs stay immutable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawnCheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected check revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/complete": {
@@ -1597,11 +1746,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DownloadVariant"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The selected version's bytes, matching the frozen digest, as an attachment",
+            "description": "The selected version's bytes (or its immutable redacted derivative when restricted) as an attachment",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -1616,7 +1774,7 @@
             }
           },
           "400": {
-            "description": "Invalid document ID or version",
+            "description": "Invalid document ID, version, or variant",
             "content": {
               "application/json": {
                 "schema": {
@@ -1636,7 +1794,7 @@
             }
           },
           "403": {
-            "description": "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded; or the route does not admit the member's role",
+            "description": "Access to this version was withdrawn, restricted to redacted derivatives only, or another version was requested; the attempt is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1647,6 +1805,16 @@
           },
           "404": {
             "description": "Engagement or document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared",
             "content": {
               "application/json": {
                 "schema": {
@@ -1718,7 +1886,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EngagementActor"
+                "$ref": "#/components/schemas/WithdrawDocumentVersionRequest"
               }
             }
           },
@@ -1985,7 +2153,7 @@
             }
           },
           "409": {
-            "description": "Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable)",
+            "description": "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2016,6 +2184,108 @@
           }
         },
         "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/export-restrictions": {
+      "put": {
+        "tags": [
+          "audit_engagement::export_restrictions"
+        ],
+        "operationId": "updateAuditEngagementExportRestrictions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExportRestrictionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement export restrictions updated and logged in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementExportRestrictionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is already completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export restrictions could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/exports": {
@@ -2558,7 +2828,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Report access was withdrawn; refusal is logged in Activity; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2643,7 +2913,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Report access was withdrawn; refusal is logged in Activity; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2684,6 +2954,126 @@
           }
         },
         "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/withdraw": {
+      "post": {
+        "tags": [
+          "audit_engagement::withdrawals"
+        ],
+        "operationId": "withdrawAuditExternalReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "finding_id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Selected external report ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawSharedRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Auditor access to the selected external report withdrawn, or already withdrawn; earlier handoffs stay immutable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawnReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected report unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/github-window-sample": {
@@ -7087,7 +7477,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Check access restricted or withdrawn for this reviewer; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7098,6 +7488,16 @@
           },
           "404": {
             "description": "Check or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Receipt was deleted under retention or DSR erasure; its digest tombstone remains",
             "content": {
               "application/json": {
                 "schema": {
@@ -7218,6 +7618,216 @@
           }
         },
         "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/checks/{id}/revisions/{digest}/redactions": {
+      "get": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "listCheckRevisionRedactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Original evidence revision digest (sha256:...)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active immutable redacted derivatives for this check revision, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckRedactionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot list check redactions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check revision not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redactions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "createCheckRevisionRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Original evidence revision digest (sha256:...)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckRedactionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay for the same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Immutable redacted check receipt stored without altering the original receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request fields or digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check revision not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original receipt is tombstoned, requested fields produced no change, or requestId conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redacted derivative could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/connector-coverage": {
@@ -22170,6 +22780,108 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/data-subject-requests/{id}/erasure/execute": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "operationId": "executeDataSubjectRequestErasure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteDsrErasureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrErasureResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID, targets, or legal basis input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data subject request or targeted evidence record not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrErasureBlockedError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erasure execution failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/data-subject-requests/{id}/events": {
       "get": {
         "tags": [
@@ -23813,8 +24525,593 @@
               }
             }
           },
+          "409": {
+            "description": "Stored bytes were deleted under retention or DSR erasure; the digest tombstone remains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/documents/{id}/versions/{version}/redactions": {
+      "get": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "listDocumentVersionRedactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active immutable redacted derivatives for this document version, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRedactionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot list document redactions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redactions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "createDocumentVersionFileRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this redaction",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Redacted derivative file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the redacted bytes prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redactedFields",
+            "in": "query",
+            "description": "Comma-separated list of 1..=50 named fields removed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "description": "Reason for creating this redacted derivative",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Redacted derivative file bytes. Verified against the document allow-list and magic bytes.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay for the same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Immutable redacted derivative stored without altering the original",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, empty file, or declared SHA-256 mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original is tombstoned, bytes are unchanged from original, or requestId conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not allowed or bytes do not match extension",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redacted derivative could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/documents/{id}/versions/{version}/redactions/text": {
+      "post": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "createDocumentVersionTextRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTextDocumentRedactionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay for the same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Server-side redacted text/CSV derivative stored without altering the original",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability or session binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original is tombstoned, no terms matched original text, or requestId conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only text/plain and text/csv originals support server-side text redaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Redacted derivative could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/documents/{id}/versions/{version}/redactions/{redaction_id}/download": {
+      "get": {
+        "tags": [
+          "evidence_retention::redactions"
+        ],
+        "operationId": "downloadDocumentVersionRedaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redaction_id",
+            "in": "path",
+            "description": "Redaction derivative ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redacted derivative bytes as an attachment with redaction provenance headers",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot download document redactions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Redacted derivative not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Redacted derivative was tombstoned under retention or DSR erasure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored redacted bytes are unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -41609,6 +42906,786 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/retention/legal-holds": {
+      "get": {
+        "tags": [
+          "evidence_retention::legal_holds"
+        ],
+        "operationId": "listLegalHolds",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter holds by status (default active)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LegalHoldStatusFilter"
+            }
+          },
+          {
+            "name": "evidenceClass",
+            "in": "query",
+            "description": "Optional filter by evidence class",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceRetentionClass"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Copy nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 legal holds, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read legal holds; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Legal holds could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "evidence_retention::legal_holds"
+        ],
+        "operationId": "placeLegalHold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceLegalHoldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay for the same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Legal hold placed, overriding retention until released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid legal hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal hold capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or targeted record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID was already used for a different legal hold",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Legal hold could not be placed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "legal_hold:workspace"
+      }
+    },
+    "/api/retention/legal-holds/{id}/release": {
+      "post": {
+        "tags": [
+          "evidence_retention::legal_holds"
+        ],
+        "operationId": "releaseLegalHold",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Legal hold ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseLegalHoldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Legal hold released with recorded reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid legal hold ID or release reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal hold capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Legal hold not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Legal hold was already released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Legal hold could not be released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "legal_hold:workspace"
+      }
+    },
+    "/api/retention/overview": {
+      "get": {
+        "tags": [
+          "evidence_retention::rules"
+        ],
+        "operationId": "getRetentionOverview",
+        "responses": {
+          "200": {
+            "description": "Per-class evidence retention rules, hold/tombstone totals, and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read evidence retention settings; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention overview could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
+    "/api/retention/preview": {
+      "get": {
+        "tags": [
+          "evidence_retention::engine"
+        ],
+        "operationId": "previewEvidenceRetention",
+        "parameters": [
+          {
+            "name": "evidenceClass",
+            "in": "query",
+            "description": "Optional filter to one evidence class",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceRetentionClass"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum items returned per bucket (1..=100, default 30)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only preview of records eligible for deletion vs skipped due to active holders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read retention previews; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention preview could not be evaluated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
+    "/api/retention/records/{evidence_class}/{record_id}/status": {
+      "get": {
+        "tags": [
+          "evidence_retention::holders"
+        ],
+        "operationId": "getRecordRetentionStatus",
+        "parameters": [
+          {
+            "name": "evidence_class",
+            "in": "path",
+            "description": "Evidence retention class",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceRetentionClass"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "description": "Record identifier within the evidence class",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled retention date, tombstone timestamp, and active holders for the record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordRetentionStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid evidence class or record identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read retention status; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention status could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
+    "/api/retention/rules/{evidence_class}": {
+      "put": {
+        "tags": [
+          "evidence_retention::rules"
+        ],
+        "operationId": "updateRetentionRule",
+        "parameters": [
+          {
+            "name": "evidence_class",
+            "in": "path",
+            "description": "Evidence retention class to configure",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceRetentionClass"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRetentionRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retention rule updated and scheduled dates recalculated on existing records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid evidence class, retention days, or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace does not match session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention rule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/retention/run": {
+      "post": {
+        "tags": [
+          "evidence_retention::engine"
+        ],
+        "operationId": "runEvidenceRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retention run completed, deleting eligible expired records to digest tombstones and skipping held records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionRunResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Privacy capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace does not match session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another retention run is already in progress for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention run failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
+    "/api/retention/tombstones": {
+      "get": {
+        "tags": [
+          "evidence_retention::engine"
+        ],
+        "operationId": "listRetentionTombstones",
+        "parameters": [
+          {
+            "name": "evidenceClass",
+            "in": "query",
+            "description": "Optional filter by evidence class",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceRetentionClass"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Copy nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable deletion tombstones, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionTombstonePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role cannot read retention tombstones; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retention tombstones could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -48189,6 +50266,17 @@
           "kind": {
             "type": "string"
           },
+          "lifecycleEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LifecycleEventDetail",
+                "description": "Structured non-sensitive metadata for evidence retention, legal hold, redaction, restricted\nexport, auditor withdrawal, denial, and DSR erasure events."
+              }
+            ]
+          },
           "member": {
             "$ref": "#/components/schemas/PersonRef",
             "description": "The recorded member by display name."
@@ -48274,6 +50362,14 @@
                 "description": "The restore drill recorded by a `restore_drill_recorded` event."
               }
             ]
+          },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Scheduled deletion date for this activity event when an `activity_log` retention rule is\nconfigured."
           },
           "reviewer": {
             "oneOf": [
@@ -50326,6 +52422,21 @@
                   }
                 ]
               },
+              "redacted": {
+                "type": "boolean",
+                "description": "True when the returned receipt payload is an immutable redacted derivative."
+              },
+              "redaction": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RedactionSummary",
+                    "description": "Summary of the redacted derivative linking its redacted digest to the original digest."
+                  }
+                ]
+              },
               "remediationClosuresWithoutProof": {
                 "type": "array",
                 "items": {
@@ -50519,6 +52630,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Reviewers the operator removed."
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "Evidence record types restricted to redacted derivatives only in this engagement.\nOmitted when empty to keep pre-restriction handoff exports byte-identical."
           },
           "reviewItems": {
             "type": "integer",
@@ -53550,6 +55668,17 @@
           }
         }
       },
+      "BlockerKind": {
+        "type": "string",
+        "description": "Kind of active holder preventing retention or DSR erasure from deleting a record.",
+        "enum": [
+          "control_pin",
+          "open_engagement",
+          "trust_center_publication",
+          "legal_hold",
+          "active_member"
+        ]
+      },
       "BreachAssessment": {
         "type": "object",
         "required": [
@@ -53943,7 +56072,8 @@
           "contribution",
           "approval",
           "test_settings",
-          "privacy"
+          "privacy",
+          "legal_hold"
         ]
       },
       "CaptureRequest": {
@@ -55431,6 +57561,14 @@
           },
           "check": {
             "$ref": "#/components/schemas/Check"
+          },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Scheduled deletion date under the `connector_receipts` retention rule, when configured."
           }
         }
       },
@@ -55727,6 +57865,29 @@
           }
         }
       },
+      "CheckRedactionListResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/checks/{id}/revisions/{digest}/redactions`.",
+        "required": [
+          "access",
+          "originalDigest",
+          "redactions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "redactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RedactionRecord"
+            }
+          }
+        }
+      },
       "CheckReview": {
         "type": "object",
         "required": [
@@ -55894,6 +58055,14 @@
           },
           "repository": {
             "type": "string"
+          },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Scheduled deletion date under the `connector_receipts` retention rule, when configured."
           },
           "selfReported": {
             "oneOf": [
@@ -59144,6 +61313,13 @@
               "requestId": {
                 "type": "string"
               },
+              "restrictedExportClasses": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RestrictedExportClass"
+                },
+                "description": "Record types restricted to redacted derivatives only in this engagement (default empty)."
+              },
               "reviewerMemberId": {
                 "type": [
                   "string",
@@ -59254,6 +61430,43 @@
             ]
           },
           "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCheckRedactionRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/checks/{id}/revisions/{digest}/redactions`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "redactedFields",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
             "type": "string"
           }
         },
@@ -60431,6 +62644,50 @@
         },
         "additionalProperties": false
       },
+      "CreateTextDocumentRedactionRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/documents/{id}/versions/{version}/redactions/text`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "redactedFields",
+          "redactTerms",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "redactTerms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateVendor": {
         "allOf": [
           {
@@ -61218,7 +63475,9 @@
               "selectedEngagementIds",
               "events",
               "eventsTotal",
-              "eventsNextBefore"
+              "eventsNextBefore",
+              "erasureTombstones",
+              "erasureRetainedItems"
             ],
             "properties": {
               "activePause": {
@@ -61282,6 +63541,20 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureRetainedItems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrErasureRetainedItem"
+                },
+                "description": "Targeted records retained during erasure execution together with their legal basis."
+              },
+              "erasureTombstones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RetentionTombstone"
+                },
+                "description": "Immutable digest tombstones created by executing erasure under this DSR."
               },
               "events": {
                 "type": "array",
@@ -61884,6 +64157,15 @@
             "format": "date"
           }
         }
+      },
+      "DeletionTrigger": {
+        "type": "string",
+        "description": "What triggered a deletion tombstone or retention run.",
+        "enum": [
+          "schedule",
+          "manual",
+          "dsr_erasure"
+        ]
       },
       "Delivery": {
         "type": "object",
@@ -65230,6 +67512,29 @@
           }
         }
       },
+      "DocumentRedactionListResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/documents/{id}/versions/{version}/redactions`.",
+        "required": [
+          "access",
+          "originalDigest",
+          "redactions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "redactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RedactionRecord"
+            }
+          }
+        }
+      },
       "DocumentUpload": {
         "type": "object",
         "required": [
@@ -65259,7 +67564,9 @@
           "fileName",
           "uploadedByMemberId",
           "uploadedAt",
-          "uploadedBy"
+          "uploadedBy",
+          "retentionDueAt",
+          "tombstonedAt"
         ],
         "properties": {
           "contentType": {
@@ -65272,9 +67579,25 @@
           "fileName": {
             "type": "string"
           },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Scheduled retention deletion date computed from the workspace retention rule, or `null`\nwhen no rule is configured for uploaded documents."
+          },
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "tombstonedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Timestamp when retention or DSR erasure deleted the stored bytes to a digest tombstone."
           },
           "uploadedAt": {
             "type": "string",
@@ -65330,6 +67653,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "DownloadVariant": {
+        "type": "string",
+        "description": "Optional download/read variant for engagement documents and checks.",
+        "enum": [
+          "original",
+          "redacted"
+        ]
       },
       "DpiaDecision": {
         "type": "string",
@@ -65909,6 +68240,122 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "DsrErasureBlockedError": {
+        "type": "object",
+        "description": "Payload of `409 retention_legal_basis_required` listing every held target missing a legal basis.",
+        "required": [
+          "error",
+          "blockedItems"
+        ],
+        "properties": {
+          "blockedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrErasureBlockedItem"
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          }
+        }
+      },
+      "DsrErasureBlockedItem": {
+        "type": "object",
+        "description": "Blocked target missing a legal basis when executing DSR erasure.",
+        "required": [
+          "evidenceClass",
+          "recordId",
+          "blockers"
+        ],
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            }
+          },
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "recordId": {
+            "type": "string"
+          }
+        }
+      },
+      "DsrErasureResultResponse": {
+        "type": "object",
+        "description": "Response for `POST /api/data-subject-requests/{id}/erasure/execute`.",
+        "required": [
+          "access",
+          "dsrId",
+          "tombstones",
+          "retainedItems"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "dsrId": {
+            "type": "string"
+          },
+          "retainedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DsrErasureRetainedItem"
+            }
+          },
+          "tombstones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTombstone"
+            }
+          }
+        }
+      },
+      "DsrErasureRetainedItem": {
+        "type": "object",
+        "description": "One targeted record retained during DSR erasure together with its blockers and legal basis.",
+        "required": [
+          "id",
+          "evidenceClass",
+          "recordId",
+          "originalDigest",
+          "holdBlockers",
+          "legalBasis",
+          "recordedBy",
+          "recordedAt"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "holdBlockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "legalBasis": {
+            "type": "string"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },
@@ -66976,6 +69423,29 @@
           }
         }
       },
+      "EngagementExportRestrictionsResponse": {
+        "type": "object",
+        "description": "Response for `PUT /api/audit-engagements/{id}/export-restrictions`.",
+        "required": [
+          "access",
+          "engagementId",
+          "restrictedExportClasses"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            }
+          }
+        }
+      },
       "EngagementItemSelection": {
         "oneOf": [
           {
@@ -67836,6 +70306,25 @@
           "not_adopted"
         ]
       },
+      "ErasureTarget": {
+        "type": "object",
+        "description": "One evidence record targeted by a DSR erasure execution.",
+        "required": [
+          "evidenceClass",
+          "recordId"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "recordId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "ErrorCode": {
         "type": "string",
         "description": "Every machine-readable error code returned by the Open Compliance API.",
@@ -67869,6 +70358,7 @@
           "audit_handoff_too_large",
           "audit_handoff_unavailable",
           "audit_period_unavailable",
+          "audit_record_withdrawn",
           "audit_selection_limit",
           "automated_rule_unknown",
           "aware_at_required",
@@ -67963,6 +70453,7 @@
           "drill_mode_permanent",
           "dsr_export_too_large",
           "dsr_export_unavailable",
+          "dsr_not_erasure",
           "dsr_unavailable",
           "due_date_fixed",
           "due_reason_required",
@@ -67997,6 +70488,7 @@
           "evidence_schedule_missing",
           "evidence_submission_changed",
           "evidence_submission_unchanged",
+          "evidence_tombstoned",
           "evidence_unavailable",
           "example_roster_member",
           "exception_already_decided",
@@ -68194,6 +70686,7 @@
           "jumpcloud_unavailable",
           "last_operator",
           "lead_reviewer_required",
+          "legal_hold_already_released",
           "library_changed",
           "link_already_ended",
           "malformed_csv",
@@ -68272,6 +70765,8 @@
           "rate_limited",
           "rationale_required",
           "reason_required",
+          "redacted_derivative_required",
+          "redaction_unchanged",
           "refusal_reason_required",
           "remediation_conflict",
           "remediation_fix_recorded",
@@ -68307,6 +70802,8 @@
           "requirement_is_section",
           "requirement_unavailable",
           "resolver_unavailable",
+          "retention_legal_basis_required",
+          "retention_run_in_progress",
           "retest_already_linked",
           "retest_precedes_prior_assessment",
           "retirement_before_in_scope_from",
@@ -68392,6 +70889,7 @@
           "unknown_evidence_document",
           "unknown_evidence_target",
           "unknown_system",
+          "unredacted_export_restricted",
           "unsupported_for_provider",
           "unsupported_media_type",
           "unsupported_prowler_provider",
@@ -69529,6 +72027,16 @@
           }
         }
       },
+      "EvidenceRetentionClass": {
+        "type": "string",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.",
+        "enum": [
+          "connector_receipts",
+          "uploaded_documents",
+          "people_records",
+          "activity_log"
+        ]
+      },
       "EvidenceSchedule": {
         "type": "object",
         "description": "The evidence fields of a control definition. All are absent on controls that declare no\nevidence type; such controls keep counting any evidence on their current revision.",
@@ -69975,6 +72483,43 @@
           "lapsed",
           "undecidable"
         ]
+      },
+      "ExecuteDsrErasureRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/erasure/execute`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "targets"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "retainedLegalBases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetainedLegalBasisInput"
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureTarget"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ExerciseFilter": {
         "type": "string",
@@ -73822,7 +76367,7 @@
           "checks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SelectedCheck"
+              "$ref": "#/components/schemas/HandoffCheck"
             }
           },
           "documentVersions": {
@@ -73907,11 +76452,25 @@
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
           },
+          "redactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffRedactionEntry"
+            },
+            "description": "Ledger of redacted derivatives included in this package, linking each redacted digest to\nits original digest and named redacted fields."
+          },
           "reports": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Report"
+              "$ref": "#/components/schemas/HandoffReport"
             }
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "Record types restricted to redacted derivatives only at export time."
           },
           "risks": {
             "type": "array",
@@ -73930,6 +76489,16 @@
           }
         }
       },
+      "HandoffCheck": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SelectedCheck"
+          },
+          {
+            "$ref": "#/components/schemas/OmittedSelectedCheck"
+          }
+        ]
+      },
       "HandoffDocumentVersion": {
         "allOf": [
           {
@@ -73943,7 +76512,21 @@
                   "string",
                   "null"
                 ],
-                "description": "Path of the exact bytes inside the package. Absent once access to the version was withdrawn."
+                "description": "Path of the exact bytes inside the package. Absent once withdrawn or tombstoned."
+              },
+              "redactedDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Redacted derivative digest when `redacted` is true."
+              },
+              "redactedFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Named fields removed in this redacted derivative when `redacted` is true."
               }
             }
           }
@@ -74027,6 +76610,60 @@
             "description": "Fingerprint of the key that signs the next package; none before the workspace's first key exists."
           }
         }
+      },
+      "HandoffRedactionEntry": {
+        "type": "object",
+        "description": "One immutable redacted derivative entry recorded in `handoff.json` and checked offline by\n`verify-handoff`.",
+        "required": [
+          "targetKind",
+          "recordId",
+          "originalDigest",
+          "redactedDigest",
+          "redactedFields",
+          "reason"
+        ],
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path inside the ZIP archive for redacted document versions (`documents/...`)."
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string",
+            "description": "`\"<document_id>:v<version>\"` or `\"<check_id>\"`."
+          },
+          "redactedDigest": {
+            "type": "string"
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "description": "`\"document_version\"` or `\"check_receipt\"`."
+          }
+        }
+      },
+      "HandoffReport": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Report"
+          },
+          {
+            "$ref": "#/components/schemas/WithdrawnHandoffReport"
+          }
+        ]
       },
       "Health": {
         "type": "string",
@@ -74698,10 +77335,12 @@
       },
       "HolderKind": {
         "type": "string",
-        "description": "What keeps a document version: a control pin or evidence request submission, or an audit\nengagement selection.",
+        "description": "What keeps a document version: a control pin or evidence request submission, an open audit\nengagement selection, an active legal hold, or an active Trust Center publication.",
         "enum": [
           "control",
-          "audit_engagement"
+          "audit_engagement",
+          "legal_hold",
+          "trust_center"
         ]
       },
       "HrPerson": {
@@ -79481,6 +82120,128 @@
         },
         "additionalProperties": false
       },
+      "LegalHold": {
+        "type": "object",
+        "description": "One legal hold (active or released) overriding retention until explicitly released.",
+        "required": [
+          "id",
+          "evidenceClass",
+          "recordId",
+          "title",
+          "reason",
+          "placedBy",
+          "placedAt",
+          "releasedBy",
+          "releasedAt",
+          "releaseReason"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "id": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "placedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target record ID, or `null` for a class-wide legal hold."
+          },
+          "releaseReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "releasedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "LegalHoldPage": {
+        "type": "object",
+        "description": "Response for `GET /api/retention/legal-holds`.",
+        "required": [
+          "access",
+          "canManageLegalHolds",
+          "holds",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canManageLegalHolds": {
+            "type": "boolean"
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalHold"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LegalHoldResponse": {
+        "type": "object",
+        "description": "Response for `POST /api/retention/legal-holds` and `POST /api/retention/legal-holds/{id}/release`.",
+        "required": [
+          "access",
+          "hold"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hold": {
+            "$ref": "#/components/schemas/LegalHold"
+          }
+        }
+      },
+      "LegalHoldStatusFilter": {
+        "type": "string",
+        "description": "Filter for listing legal holds by lifecycle state.",
+        "enum": [
+          "active",
+          "released",
+          "all"
+        ]
+      },
       "LibraryEntry": {
         "type": "object",
         "required": [
@@ -79621,6 +82382,41 @@
           "fieldwork",
           "closed"
         ]
+      },
+      "LifecycleEventDetail": {
+        "type": "object",
+        "required": [
+          "metadata"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "LinkItemDocument": {
         "allOf": [
@@ -80983,6 +83779,14 @@
             },
             "description": "The presets of an internal member; empty for an external or deactivated member."
           },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Scheduled deletion date under the `people_records` retention rule for a deactivated member."
+          },
           "role": {
             "oneOf": [
               {
@@ -80993,6 +83797,14 @@
                 "description": "Null once the member is deactivated."
               }
             ]
+          },
+          "tombstonedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When personal profile fields were scrubbed to a retention tombstone."
           }
         }
       },
@@ -86575,6 +89387,53 @@
           "invalid_response"
         ]
       },
+      "OmittedSelectedCheck": {
+        "type": "object",
+        "description": "Marker emitted in `handoff.json` when a selected check was withdrawn or deleted under retention\nso its payload is omitted while its immutable digest and withdrawal/tombstone metadata remain.",
+        "required": [
+          "checkId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "tombstoned": {
+            "type": "boolean"
+          },
+          "withdrawn": {
+            "type": "boolean"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdrawnByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "OneTimeCode": {
         "type": "object",
         "required": [
@@ -87547,6 +90406,32 @@
                   "check"
                 ]
               },
+              "originalDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Original immutable revision digest when `redacted` is true."
+              },
+              "redacted": {
+                "type": "boolean",
+                "description": "True when this check resolves to an immutable redacted derivative."
+              },
+              "redaction": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RedactionSummary",
+                    "description": "Summary of the redacted derivative linked to the original revision digest."
+                  }
+                ]
+              },
+              "redactionMissing": {
+                "type": "boolean",
+                "description": "True when restricted export requires a redacted derivative and none exists yet."
+              },
               "selfReported": {
                 "oneOf": [
                   {
@@ -87560,7 +90445,40 @@
               },
               "title": {
                 "type": "string",
-                "description": "The check's title in the pinned revision."
+                "description": "The check's title in the pinned revision (or redacted payload when restricted)."
+              },
+              "tombstonedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Set when retention or DSR erasure deleted the original receipt to a digest tombstone."
+              },
+              "withdrawnAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "withdrawnByMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawnByName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawnReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -87593,11 +90511,84 @@
               "title": {
                 "type": "string",
                 "description": "The title of the finding the report belongs to."
+              },
+              "withdrawnAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "withdrawnByMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawnByName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawnReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
         ],
         "description": "A selected check revision or external report with the title people know it by."
+      },
+      "PlaceLegalHoldRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/retention/legal-holds`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceClass",
+          "title",
+          "reason"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "PlaceholdersNotFilled": {
         "type": "object",
@@ -92262,6 +95253,49 @@
         },
         "additionalProperties": false
       },
+      "RecordRetentionStatusResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/retention/records/{evidence_class}/{record_id}/status`.",
+        "required": [
+          "access",
+          "evidenceClass",
+          "recordId",
+          "retentionDueAt",
+          "tombstonedAt",
+          "blockers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            }
+          },
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "tombstonedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "RecordVendorReview": {
         "allOf": [
           {
@@ -92557,6 +95591,154 @@
         },
         "additionalProperties": false
       },
+      "RedactionRecord": {
+        "type": "object",
+        "description": "Complete metadata for one immutable redacted derivative record.",
+        "required": [
+          "id",
+          "targetKind",
+          "originalDigest",
+          "redactedDigest",
+          "redactedFields",
+          "reason",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "documentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "redactedContentType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redactedDigest": {
+            "type": "string"
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redactedFileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redactedSizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "targetKind": {
+            "$ref": "#/components/schemas/RedactionTargetKind"
+          }
+        }
+      },
+      "RedactionResponse": {
+        "type": "object",
+        "description": "Response for creating a document or check redacted derivative.",
+        "required": [
+          "access",
+          "redaction"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "redaction": {
+            "$ref": "#/components/schemas/RedactionRecord"
+          }
+        }
+      },
+      "RedactionSummary": {
+        "type": "object",
+        "description": "Compact redaction metadata surfaced on engagement selections, check reads, and handoffs.",
+        "required": [
+          "id",
+          "originalDigest",
+          "redactedDigest",
+          "redactedFields",
+          "reason",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "redactedDigest": {
+            "type": "string"
+          },
+          "redactedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RedactionTargetKind": {
+        "type": "string",
+        "description": "Target evidence type of an immutable redacted derivative.",
+        "enum": [
+          "document_version",
+          "check_receipt"
+        ]
+      },
       "ReenterScopeEntry": {
         "type": "object",
         "required": [
@@ -92822,6 +96004,29 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleaseLegalHoldRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/retention/legal-holds/{id}/release`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -96348,6 +99553,14 @@
           }
         }
       },
+      "RestrictedExportClass": {
+        "type": "string",
+        "description": "Record types that an audit engagement can restrict to redacted derivatives only.",
+        "enum": [
+          "document_versions",
+          "check_receipts"
+        ]
+      },
       "ResumeDsrClock": {
         "type": "object",
         "required": [
@@ -96368,6 +99581,463 @@
           }
         },
         "additionalProperties": false
+      },
+      "RetainedLegalBasisInput": {
+        "type": "object",
+        "description": "Legal basis supplied by the privacy operator for a targeted record that is held or retained.",
+        "required": [
+          "evidenceClass",
+          "recordId",
+          "legalBasis"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "legalBasis": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "recordId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "RetentionBlocker": {
+        "type": "object",
+        "description": "One active holder blocking deletion of an evidence record.",
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlockerKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RetentionHeldItem": {
+        "type": "object",
+        "description": "One record past its retention date that will be skipped because at least one holder blocks it.",
+        "required": [
+          "evidenceClass",
+          "recordId",
+          "label",
+          "recordedAt",
+          "retentionDueAt",
+          "blockers"
+        ],
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            }
+          },
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retentionDueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RetentionOverviewResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/retention/overview`.",
+        "required": [
+          "access",
+          "canConfigureRetention",
+          "canManageLegalHolds",
+          "rules",
+          "activeHoldCount",
+          "tombstoneCount",
+          "lastRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "activeHoldCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "canConfigureRetention": {
+            "type": "boolean"
+          },
+          "canManageLegalHolds": {
+            "type": "boolean"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RetentionRunSummary"
+              }
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionRuleSummary"
+            }
+          },
+          "tombstoneCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RetentionPreviewItem": {
+        "type": "object",
+        "description": "One record past its retention date with no active holder blocking deletion.",
+        "required": [
+          "evidenceClass",
+          "recordId",
+          "label",
+          "originalDigest",
+          "recordedAt",
+          "retentionDueAt"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "label": {
+            "type": "string"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retentionDueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RetentionPreviewResponse": {
+        "type": "object",
+        "description": "Response for `GET /api/retention/preview` (zero database writes).",
+        "required": [
+          "access",
+          "evaluatedAt",
+          "eligibleCount",
+          "heldCount",
+          "eligible",
+          "held"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "eligible": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionPreviewItem"
+            }
+          },
+          "eligibleCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionHeldItem"
+            }
+          },
+          "heldCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RetentionRuleResponse": {
+        "type": "object",
+        "description": "Response for `PUT /api/retention/rules/{evidence_class}`.",
+        "required": [
+          "access",
+          "rule",
+          "updatedRecordCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RetentionRuleSummary"
+          },
+          "updatedRecordCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RetentionRuleSummary": {
+        "type": "object",
+        "description": "Configured retention schedule and summary metrics for one evidence class.",
+        "required": [
+          "evidenceClass",
+          "retentionDays",
+          "recordCount",
+          "nextDueAt",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "nextDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Earliest scheduled deletion date among non-tombstoned records, or `null`."
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of non-tombstoned records currently tracked in this class."
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Configured retention period in days, or `null` when not set (no default period)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "RetentionRunResponse": {
+        "type": "object",
+        "description": "Response for `POST /api/retention/run`.",
+        "required": [
+          "access",
+          "run",
+          "deletedCount",
+          "heldCount",
+          "tombstones"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "deletedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heldCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RetentionRunSummary"
+          },
+          "tombstones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTombstone"
+            }
+          }
+        }
+      },
+      "RetentionRunSummary": {
+        "type": "object",
+        "description": "Summary of a completed manual or scheduled retention run (counts only; no deleted content).",
+        "required": [
+          "id",
+          "trigger",
+          "actor",
+          "reason",
+          "startedAt",
+          "completedAt",
+          "deletedCount",
+          "heldCount",
+          "summary"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heldCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {},
+          "trigger": {
+            "$ref": "#/components/schemas/DeletionTrigger"
+          }
+        }
+      },
+      "RetentionTombstone": {
+        "type": "object",
+        "description": "Immutable verifiable digest tombstone written when a record is deleted under retention or DSR erasure.",
+        "required": [
+          "id",
+          "evidenceClass",
+          "recordId",
+          "originalDigest",
+          "recordedAt",
+          "retentionDueAt",
+          "deletedAt",
+          "deletedBy",
+          "deletionTrigger",
+          "deletionReason",
+          "dsrRequestId"
+        ],
+        "properties": {
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "deletionReason": {
+            "type": "string"
+          },
+          "deletionTrigger": {
+            "$ref": "#/components/schemas/DeletionTrigger"
+          },
+          "dsrRequestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceClass": {
+            "$ref": "#/components/schemas/EvidenceRetentionClass"
+          },
+          "id": {
+            "type": "string"
+          },
+          "originalDigest": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retentionDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RetentionTombstonePage": {
+        "type": "object",
+        "description": "Response for `GET /api/retention/tombstones`.",
+        "required": [
+          "access",
+          "tombstones",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tombstones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTombstone"
+            }
+          }
+        }
       },
       "RetirePolicy": {
         "type": "object",
@@ -98388,6 +102058,40 @@
         },
         "additionalProperties": false
       },
+      "RunRetentionRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/retention/run`.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "evidenceClass": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceRetentionClass"
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ScheduleCadence": {
         "type": "object",
         "required": [
@@ -99376,6 +103080,37 @@
                   }
                 ]
               },
+              "originalDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redacted": {
+                "type": "boolean"
+              },
+              "redactedDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redactedFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "redaction": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RedactionSummary"
+                  }
+                ]
+              },
               "remediationClosuresWithoutProof": {
                 "type": "array",
                 "items": {
@@ -99389,7 +103124,7 @@
       },
       "SelectedDocumentVersion": {
         "type": "object",
-        "description": "The exact version and digest frozen when the engagement was created.",
+        "description": "The exact version and digest frozen when the engagement was created (or its immutable redacted\nderivative when restricted export applies).",
         "required": [
           "controlId",
           "pinId",
@@ -99404,7 +103139,8 @@
           "evidenceOn",
           "withdrawnByMemberId",
           "withdrawnByName",
-          "withdrawnAt"
+          "withdrawnAt",
+          "withdrawnReason"
         ],
         "properties": {
           "contentType": {
@@ -99415,7 +103151,7 @@
           },
           "digest": {
             "type": "string",
-            "description": "SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn."
+            "description": "SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted)."
           },
           "documentId": {
             "type": "string"
@@ -99431,12 +103167,46 @@
           "fileName": {
             "type": "string"
           },
+          "originalDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original immutable SHA-256 digest when `redacted` is true."
+          },
           "pinId": {
             "type": "string"
+          },
+          "redacted": {
+            "type": "boolean",
+            "description": "True when this selection resolves to an immutable redacted derivative."
+          },
+          "redaction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RedactionSummary",
+                "description": "Summary of the redacted derivative linked to the original digest."
+              }
+            ]
+          },
+          "redactionMissing": {
+            "type": "boolean",
+            "description": "True when restricted export requires a redacted derivative and none exists yet."
           },
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "tombstonedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set when retention or DSR erasure deleted the original stored bytes to a digest tombstone."
           },
           "uploadedAt": {
             "type": "string",
@@ -99470,6 +103240,13 @@
               "string",
               "null"
             ]
+          },
+          "withdrawnReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Operator-supplied reason for withdrawing access to this version, if provided."
           }
         }
       },
@@ -103897,6 +107674,36 @@
         },
         "additionalProperties": false
       },
+      "UpdateExportRestrictionsRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/audit-engagements/{id}/export-restrictions`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "restrictedExportClasses",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateField": {
         "type": "string",
         "enum": [
@@ -104152,6 +107959,40 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateRetentionRuleRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/retention/rules/{evidence_class}`.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Retention period in days (`1..=65535`), or `null` to clear the rule and keep indefinitely.",
+            "maximum": 65535,
+            "minimum": 1
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -107026,6 +110867,49 @@
           "incomplete"
         ]
       },
+      "WithdrawDocumentVersionRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              }
+            }
+          }
+        ],
+        "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is optional for backward compatibility with earlier callers; when provided it must\ncontain 1..=2000 non-whitespace characters."
+      },
+      "WithdrawSharedRecordRequest": {
+        "type": "object",
+        "description": "Request body for withdrawing a shared check revision or external report from an engagement.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "WithdrawTrustCenterDocument": {
         "type": "object",
         "description": "Request body to withdraw a published Trust Center document immediately.",
@@ -107043,6 +110927,49 @@
         },
         "additionalProperties": false
       },
+      "WithdrawnCheckResponse": {
+        "type": "object",
+        "description": "Response for `POST /api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}/withdraw`.",
+        "required": [
+          "access",
+          "checkId",
+          "digest",
+          "withdrawnByMemberId",
+          "withdrawnByName",
+          "withdrawnAt",
+          "withdrawnReason"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "WithdrawnDocumentVersion": {
         "type": "object",
         "required": [
@@ -107055,6 +110982,93 @@
           },
           "selection": {
             "$ref": "#/components/schemas/SelectedDocumentVersion"
+          }
+        }
+      },
+      "WithdrawnHandoffReport": {
+        "type": "object",
+        "required": [
+          "findingId",
+          "reportId",
+          "withdrawn"
+        ],
+        "properties": {
+          "findingId": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "withdrawn": {
+            "type": "boolean"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdrawnByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WithdrawnReportResponse": {
+        "type": "object",
+        "description": "Response for `POST /api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/withdraw`.",
+        "required": [
+          "access",
+          "findingId",
+          "reportId",
+          "withdrawnByMemberId",
+          "withdrawnByName",
+          "withdrawnAt",
+          "withdrawnReason"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "findingId": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
