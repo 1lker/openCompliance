@@ -33,6 +33,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   severityLabels,
   sourceLabels,
@@ -163,7 +164,7 @@ export default function VulnerabilitiesView({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const stacked = useIsNarrow();
@@ -212,8 +213,9 @@ export default function VulnerabilitiesView({
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
 
-  const navigateRoute = (next: VulnerabilityRegisterRoute, replace: boolean) => {
-    onNavigateSearch(buildVulnerabilityRegisterSearch(next), { replace });
+  const navigateRoute = (next: VulnerabilityRegisterRoute, options?: boolean | NavigateSearchOptions) => {
+    const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
+    onNavigateSearch(buildVulnerabilityRegisterSearch(next), navOptions);
   };
 
   const updateFilters = (patch: Partial<VulnerabilityListFilters>) => {
@@ -226,12 +228,16 @@ export default function VulnerabilitiesView({
     navigateRoute({ filters: {}, before: null, page: 1, peekId: null }, true);
   };
 
-  const openPeek = (id: string, replace = false) => {
-    navigateRoute({ ...route, peekId: id }, replace);
+  const openPeek = (id: string) => {
+    navigateRoute({ ...route, peekId: id }, { replace: route.peekId !== null, settled: true });
+  };
+
+  const stepPeek = (id: string) => {
+    navigateRoute({ ...route, peekId: id }, { replace: true, settled: true });
   };
 
   const closePeek = () => {
-    navigateRoute({ ...route, peekId: null }, false);
+    navigateRoute({ ...route, peekId: null }, { unwindPeek: true, settled: true });
   };
 
   const getPageHref = (targetPage: number): string => {
@@ -365,7 +371,7 @@ export default function VulnerabilitiesView({
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                   event.preventDefault();
-                  openPeek(item.id, false);
+                  openPeek(item.id);
                 }}
               >
                 {item.title}
@@ -430,7 +436,11 @@ export default function VulnerabilitiesView({
         const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
         return (
           <ItemLines
-            lead={<Link href={recordHref} hasUnderline>{item.title}</Link>}
+            lead={(
+              <Link href={recordHref} hasUnderline aria-current={route.peekId === item.id ? "true" : undefined}>
+                {item.title}
+              </Link>
+            )}
             supporting={(
               <InlineFacts>
                 <InlineFact>{severityLabels[item.severity]}</InlineFact>
@@ -538,7 +548,7 @@ export default function VulnerabilitiesView({
             previousId={previousId}
             nextId={nextId}
             keyboardPaused={modalActive}
-            onSelectSibling={(id) => openPeek(id, true)}
+            onSelectSibling={stepPeek}
             onClose={closePeek}
             onEdit={(vulnerability) => setFormModal(vulnerability)}
             onClosureAction={(action) => setClosureAction(action)}
@@ -557,7 +567,7 @@ export default function VulnerabilitiesView({
                   setFormModal(null);
                   list.patchVulnerabilityInLists(saved);
                   list.invalidateLists();
-                  if (mode === "create" && !stacked) openPeek(saved.id, false);
+                  if (mode === "create" && !stacked) openPeek(saved.id);
                 }}
                 onAccessChange={onAccessChange}
               />

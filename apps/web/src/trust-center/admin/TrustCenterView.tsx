@@ -92,7 +92,7 @@ function focusElement(target: FocusTarget): HTMLElement | null {
 
 /**
  * Operator Trust Center screen (IAN-15, IAN-311):
- * Fill-width register layout paired with DESIGN.md patterns 1 (register + InfoDrawer peek),
+ * Fill-width register layout paired with DESIGN.md patterns 1 (register + PeekPanel peek),
  * 2 (FormDrawer publish), 11 (destructive Withdraw/Turn off in MoreMenu -> ConfirmDialog),
  * and 18 (facts strip + Region).
  */
@@ -128,16 +128,16 @@ export default function TrustCenterView({
     setPublishing(true);
   }
 
-  function openPeek(documentId: string) {
-    onNavigateSearch(trustCenterSearch({ documentId, status: route.status }), { replace: false });
+  function openPeek(documentId: string, replace = route.documentId !== null) {
+    onNavigateSearch(trustCenterSearch({ documentId, status: route.status }), { replace, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(trustCenterSearch({ documentId: null, status: route.status }), { replace: false });
+    onNavigateSearch(trustCenterSearch({ documentId: null, status: route.status }), { unwindPeek: true, settled: true });
   }
 
   function setStatusFilter(status: TrustCenterDocumentFilter) {
-    onNavigateSearch(trustCenterSearch({ documentId: route.documentId, status }), { replace: true });
+    onNavigateSearch(trustCenterSearch({ documentId: route.documentId, status }), { replace: true, settled: true });
   }
 
   async function handlePublish(input: PublishDocumentInput) {
@@ -227,10 +227,20 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const publicUrl = publicTrustCenterHref(overview.settings.slug);
+  const filteredDocuments = route.status === "all"
+    ? overview.documents
+    : overview.documents.filter((doc) => doc.status === route.status);
   const openedDocument = route.documentId
     ? overview.documents.find((doc) => doc.id === route.documentId)
     : undefined;
   const peekNotFound = route.documentId !== null && openedDocument === undefined;
+  const peekIndex = route.documentId
+    ? filteredDocuments.findIndex((doc) => doc.id === route.documentId)
+    : -1;
+  const previousDocument = peekIndex > 0 ? filteredDocuments[peekIndex - 1] : undefined;
+  const nextDocument = peekIndex >= 0 && peekIndex < filteredDocuments.length - 1
+    ? filteredDocuments[peekIndex + 1]
+    : undefined;
 
   return (
     <Page
@@ -294,9 +304,13 @@ export default function TrustCenterView({
           {!publishing && (
             <PublishedDocumentPeek
               slug={overview.settings.slug}
+              documentId={route.documentId}
               document={openedDocument}
               notFound={peekNotFound}
               isBusy={vm.isWithdrawing}
+              hasNavigation={Boolean(previousDocument || nextDocument)}
+              onPrevious={previousDocument ? () => openPeek(previousDocument.id, true) : undefined}
+              onNext={nextDocument ? () => openPeek(nextDocument.id, true) : undefined}
               onClose={closePeek}
               onRequestWithdraw={(doc) => {
                 toast.clearFailures();
@@ -353,7 +367,7 @@ export default function TrustCenterView({
         filter={route.status}
         openedId={route.documentId}
         onFilterChange={setStatusFilter}
-        onOpenPeek={openPeek}
+        onOpenPeek={(documentId) => openPeek(documentId)}
         onRequestWithdraw={(doc) => {
           toast.clearFailures();
           setTask({ kind: "withdraw", document: doc, source: "table" });

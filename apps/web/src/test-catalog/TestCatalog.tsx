@@ -246,7 +246,7 @@ function CatalogList({
   );
 
   const closePeek = useCallback(() => {
-    onNavigateSearch(buildCatalogSearch(filters, null), { replace: true, settled: true });
+    onNavigateSearch(buildCatalogSearch(filters, null), { unwindPeek: true, settled: true });
   }, [filters, onNavigateSearch]);
 
   if (catalog.status === "unavailable") {
@@ -330,7 +330,7 @@ function CatalogList({
                     if (!isPlainLinkClick(event)) return;
                     event.preventDefault();
                     // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
-                    openPeek(entry.ruleId, peekEntry !== null);
+                    openPeek(entry.ruleId, peekRuleId !== null);
                   }}
                 >
                   {entry.title}

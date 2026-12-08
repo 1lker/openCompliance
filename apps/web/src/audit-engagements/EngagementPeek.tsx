@@ -14,8 +14,8 @@ import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Facts, InlineRow, Rows } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
@@ -40,6 +40,9 @@ export function EngagementPeek({
   peekId,
   summary,
   onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onOpenFullRecord,
   onMissing,
   onAuthFailure,
@@ -48,6 +51,9 @@ export function EngagementPeek({
   peekId: string;
   summary?: AuditEngagement;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onOpenFullRecord: () => void;
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -150,11 +156,15 @@ export function EngagementPeek({
 
   return (
     <>
-      <InfoDrawer
+      <PeekPanel
         title={title}
         subtitle={subtitle}
         isOpen={!exporting}
         onClose={onClose}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        hasNavigation={hasNavigation}
+        focusKey={peekId}
         footer={load.status !== "missing" ? (
           <>
             <Button
@@ -260,7 +270,7 @@ export function EngagementPeek({
             </PeekBlock>
           </>
         )}
-      </InfoDrawer>
+      </PeekPanel>
 
       <HandoffExportPanel
         access={access}

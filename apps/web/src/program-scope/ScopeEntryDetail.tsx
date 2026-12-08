@@ -9,8 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFact, InlineFacts, Rows, TightStack } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { personInSentence } from "./ScopeRecords";
@@ -118,12 +118,18 @@ function Loaded({ state: { detail: { entry, periods }, revisions } }: {
 }
 
 /** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history and actions. */
-export default function ScopeEntryDetail({ isOpen, state, preview, busy, onClose, onEdit, onRetire, onRetry }: {
+export default function ScopeEntryDetail({
+  isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onRetire, onRetry,
+}: {
   isOpen: boolean;
+  focusKey?: string | null;
   state: DetailState;
   preview?: ScopeRegisterEntry;
   busy: boolean;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onEdit: () => void;
   onRetire: () => void;
   onRetry: () => void;
@@ -142,31 +148,36 @@ export default function ScopeEntryDetail({ isOpen, state, preview, busy, onClose
   const canRetire = ready?.detail.entry.status === "active";
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={header.title}
       subtitle={header.subtitle}
       isOpen={isOpen}
       isBusy={busy}
       wholeTimes
+      focusKey={focusKey}
       onClose={onClose}
-      footer={ready ? (
-        <>
-          <MoreMenu
-            label={`More actions for ${ready.detail.entry.name}`}
-            alignment="end"
-            items={[
-              {
-                id: "retire",
-                label: "Retire entry",
-                variant: "destructive",
-                onClick: onRetire,
-                isDisabled: !canRetire,
-                description: canRetire ? undefined : "Only an entry in scope with no retirement date can be retired.",
-              },
-            ]}
-          />
-          <Button label="Edit" variant="primary" onClick={onEdit} />
-        </>
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      headerEndContent={isOpen && ready ? (
+        <MoreMenu
+          label={`More actions for ${ready.detail.entry.name}`}
+          alignment="end"
+          isDisabled={busy}
+          items={[
+            {
+              id: "retire",
+              label: "Retire entry",
+              variant: "destructive",
+              onClick: onRetire,
+              isDisabled: !canRetire,
+              description: canRetire ? undefined : "Only an entry in scope with no retirement date can be retired.",
+            },
+          ]}
+        />
+      ) : undefined}
+      footer={isOpen && ready ? (
+        <Button label="Edit" variant="primary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
     >
       {isOpen && state.status === "loading" && (
@@ -189,6 +200,6 @@ export default function ScopeEntryDetail({ isOpen, state, preview, busy, onClose
         />
       )}
       {isOpen && ready && <Loaded state={ready} />}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

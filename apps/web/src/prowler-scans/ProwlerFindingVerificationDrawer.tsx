@@ -11,8 +11,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineRow, MachineText } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -32,6 +32,9 @@ export type ProwlerFindingVerificationDrawerProps = {
   findingId: string | null;
   finding: ProwlerFindingView | null;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -66,6 +69,9 @@ export function ProwlerFindingVerificationDrawer({
   findingId,
   finding,
   onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onAccessChange,
 }: ProwlerFindingVerificationDrawerProps) {
   const toast = useActionToast();
@@ -103,26 +109,25 @@ export function ProwlerFindingVerificationDrawer({
 
   const suppressed = finding?.scannerSuppressed ?? receipt?.finding.scannerSuppressed ?? false;
 
-  const footer = (
-    <>
-      <Button label="Close" variant="ghost" onClick={onClose} />
-      {receipt && (
-        <Button
-          label="Download receipt JSON"
-          variant="secondary"
-          onClick={handleDownloadReceipt}
-        />
-      )}
-    </>
-  );
+  const footer = receipt ? (
+    <Button
+      label="Download receipt JSON"
+      variant="secondary"
+      onClick={handleDownloadReceipt}
+    />
+  ) : undefined;
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={title}
       subtitle={subtitle}
       isOpen={isOpen}
       wholeTimes
+      focusKey={findingId}
       onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
       footer={footer}
     >
       {verification.state.kind === "loading" && (
@@ -293,6 +298,6 @@ export function ProwlerFindingVerificationDrawer({
           </PeekBlock>
         </>
       )}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

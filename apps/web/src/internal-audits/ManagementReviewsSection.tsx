@@ -24,11 +24,13 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { MANAGEMENT_REVIEW_INPUTS, REVIEW_STATUS_LABELS } from "./constants";
 import { governanceKeys, managementReviewDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, managementReviewHref, type GovernanceRoute } from "./route";
@@ -50,6 +52,9 @@ function ReviewPeek({
   access,
   reviewId,
   operator,
+  hasNavigation,
+  onPrevious,
+  onNext,
   onClose,
   onOpenFull,
   onEdit,
@@ -58,6 +63,9 @@ function ReviewPeek({
   access: WorkspaceAccess;
   reviewId: string;
   operator: boolean;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onEdit: (id: string) => void;
@@ -75,10 +83,14 @@ function ReviewPeek({
   const completedInputs = review ? review.addressedCount + review.notApplicableCount : 0;
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={review?.title ?? "Management review"}
       subtitle={review ? `MR-${review.id} · Revision ${review.revision}` : undefined}
       isOpen
+      focusKey={reviewId}
+      hasNavigation={hasNavigation}
+      onPrevious={onPrevious}
+      onNext={onNext}
       onClose={onClose}
       footer={review ? (
         <>
@@ -87,6 +99,7 @@ function ReviewPeek({
             variant="secondary"
             href={fullHref}
             onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
               event.preventDefault();
               onOpenFull(review.id);
             }}
@@ -139,7 +152,14 @@ function ReviewPeek({
           )}
           <PeekBlock>
             <TightStack>
-              <Link href={managementReviewHref(review.id, "inputs")} onClick={(event) => { event.preventDefault(); onOpenFull(review.id); }}>
+              <Link
+                href={managementReviewHref(review.id, "inputs")}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onOpenFull(review.id);
+                }}
+              >
                 Inputs checklist · {completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length} covered
               </Link>
               <Link href={managementReviewHref(review.id, "decisions")}>
@@ -152,7 +172,7 @@ function ReviewPeek({
           </PeekBlock>
         </>
       ) : null}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }
 
@@ -169,7 +189,7 @@ export default function ManagementReviewsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
-  onNavigate: (next: Partial<GovernanceRoute>, replace?: boolean) => void;
+  onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onCreateReview: () => void;
   onEditReview: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -195,12 +215,15 @@ export default function ManagementReviewsSection({
   });
 
   const peekId = route.peek?.kind === "review" ? route.peek.id : null;
+  const peekIndex = peekId ? list.items.findIndex((review) => review.id === peekId) : -1;
+  const previousReview = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
+  const nextReview = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
 
   function openRow(review: ManagementReview) {
     if (narrow) {
       onNavigate({ reviewId: review.id, revision: null, engagementId: null, peek: null, tab: null });
     } else {
-      onNavigate({ peek: { kind: "review", id: review.id } });
+      onNavigate({ peek: { kind: "review", id: review.id } }, { replace: peekId !== null, settled: true });
     }
   }
 
@@ -213,9 +236,17 @@ export default function ManagementReviewsSection({
         <ItemLines
           lead={(
             <Link
-              href={governanceHref({ section: "reviews", peek: { kind: "review", id: review.id } })}
+              href={governanceHref({
+                ...route,
+                section: "reviews",
+                auditId: null,
+                reviewId: null,
+                nonconformityId: null,
+                peek: { kind: "review", id: review.id },
+              })}
               aria-current={peekId === review.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 openRow(review);
               }}
@@ -273,7 +304,9 @@ export default function ManagementReviewsSection({
             lead={(
               <Link
                 href={managementReviewHref(review.id)}
+                aria-current={peekId === review.id ? "true" : undefined}
                 onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
                   event.preventDefault();
                   openRow(review);
                 }}
@@ -413,10 +446,17 @@ export default function ManagementReviewsSection({
           access={access}
           reviewId={peekId}
           operator={operator}
-          onClose={() => onNavigate({ peek: null })}
+          hasNavigation={previousReview !== null || nextReview !== null}
+          onPrevious={previousReview
+            ? () => onNavigate({ peek: { kind: "review", id: previousReview.id } }, { replace: true, settled: true })
+            : undefined}
+          onNext={nextReview
+            ? () => onNavigate({ peek: { kind: "review", id: nextReview.id } }, { replace: true, settled: true })
+            : undefined}
+          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
           onOpenFull={(id) => onNavigate({ reviewId: id, revision: null, engagementId: null, peek: null, tab: null })}
           onEdit={(id) => {
-            onNavigate({ peek: null }, true);
+            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
             onEditReview(id);
           }}
           onAccessChange={onAccessChange}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
   mergeUniqueReports,
@@ -31,7 +32,7 @@ export interface UseExternalFindingsOptions {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 
@@ -452,11 +453,25 @@ export function useExternalFindings({
     );
   }, [onNavigateSearch, route]);
 
+  const openPeek = useCallback((findingId: string) => {
+    onNavigateSearch(
+      buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
+      { replace: route.peekId !== null, settled: true },
+    );
+  }, [onNavigateSearch, route]);
+
+  const stepPeek = useCallback((findingId: string) => {
+    onNavigateSearch(
+      buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
+      { replace: true, settled: true },
+    );
+  }, [onNavigateSearch, route]);
+
   const closePeek = useCallback(() => {
     if (!route.peekId) return;
     onNavigateSearch(
       buildFindingsRouteSearch({ ...route, findingId: null, peekId: null }),
-      { replace: true, settled: true },
+      { unwindPeek: true, settled: true },
     );
   }, [onNavigateSearch, route]);
 
@@ -491,6 +506,8 @@ export function useExternalFindings({
     setSearch: (q: string) => updateFilters({ q }),
     setStatuses: (status: FindingStatus[]) => updateFilters({ status }),
     clearFilters: () => updateFilters({ q: "", status: [] }),
+    openPeek,
+    stepPeek,
     closePeek,
     setTab,
     retryList: () => {

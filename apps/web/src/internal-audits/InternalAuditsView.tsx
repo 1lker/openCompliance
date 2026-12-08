@@ -14,6 +14,7 @@ import { Facts, Page } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CadenceDialog from "./CadenceDialog";
 import { INTERNAL_AUDITS_DESCRIPTION } from "./constants";
 import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
@@ -74,7 +75,7 @@ export default function InternalAuditsView({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
@@ -87,8 +88,9 @@ export default function InternalAuditsView({
   const canReadCadence = canReadProgramRecords && reachesSection(access, "governanceCadence");
   const [drawer, setDrawer] = useState<ActiveDrawer | null>(null);
 
-  const navigate = (next: Partial<GovernanceRoute>, replace = false) => {
-    onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), { replace });
+  const navigate = (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => {
+    const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
+    onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), navOptions);
   };
 
   const pinnedRead = useMemo<PinnedGovernanceRead | undefined>(
