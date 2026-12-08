@@ -357,6 +357,59 @@ export const connections = {
       },
     },
   },
+  crowdstrikeFalcon: {
+    path: "**/api/connectors/crowdstrike-falcon",
+    notSetUp: {
+      access: operator, configured: false, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "Hosts: READ", purpose: "List every host in the Falcon tenant with its serial number, hostname, agent version and last_seen timestamp.", granted: null }],
+      parameters: { maxDaysSinceLastSeen: null, maxComputersWithoutSerial: null, excludedSerialNumbers: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, baseUrl: "https://api.crowdstrike.com", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [{ scope: "Hosts: READ", purpose: "List every host in the Falcon tenant with its serial number, hostname, agent version and last_seen timestamp.", granted: true }],
+      parameters: { maxDaysSinceLastSeen: 7, maxComputersWithoutSerial: 0, excludedSerialNumbers: [] },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-crowdstrike-falcon-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          rosterSource: "Rippling", rosterComplete: true,
+          inScope: 1, covered: 1, stale: 0, unmatched: 0, undecided: 0, excluded: 0, withoutSerial: 0,
+          computers: [], unmatchedComputers: [], unmatchedHosts: [],
+        },
+      },
+    },
+  },
+  microsoftDefenderEndpoint: {
+    path: "**/api/connectors/microsoft-defender-endpoint",
+    notSetUp: {
+      access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: null }],
+      settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, tenantId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", clientId: "11111111-2222-3333-4444-555555555555",
+      credentialSource: "client_secret", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: true }],
+      settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: [] },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-defender-endpoint-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          rosterSource: "Microsoft Intune", rosterAsOf: "2026-12-05T08:00:00Z",
+          inScope: 1, onboarded: 1, notOnboarded: 0, stale: 0, unmatched: 0, undecided: 0, excluded: 0,
+          computers: [], unmatchedComputers: [], unmatchedMachines: [],
+        },
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1052,6 +1105,8 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.azureDevOps.path, (route) => route.fulfill({ json: connections.azureDevOps.notSetUp }));
   await page.route(connections.bitbucket.path, (route) => route.fulfill({ json: connections.bitbucket.notSetUp }));
   await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.notSetUp }));
+  await page.route(connections.crowdstrikeFalcon.path, (route) => route.fulfill({ json: connections.crowdstrikeFalcon.notSetUp }));
+  await page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.notSetUp }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
   await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
   await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));

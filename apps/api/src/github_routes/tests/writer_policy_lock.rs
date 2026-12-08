@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 100] {
+fn writers() -> [Writer; 104] {
     [
         Writer {
             name: "record a remediation fix",
@@ -416,6 +416,34 @@ fn writers() -> [Writer; 100] {
             path: "/api/connectors/jamf-pro/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("jamf_pro_schedule_configured"),
+        },
+        Writer {
+            name: "run the CrowdStrike Falcon check",
+            method: Method::POST,
+            path: "/api/connectors/crowdstrike-falcon/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("crowdstrike_falcon_collected"),
+        },
+        Writer {
+            name: "configure the CrowdStrike Falcon schedule",
+            method: Method::POST,
+            path: "/api/connectors/crowdstrike-falcon/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("crowdstrike_falcon_schedule_configured"),
+        },
+        Writer {
+            name: "run the Microsoft Defender for Endpoint check",
+            method: Method::POST,
+            path: "/api/connectors/microsoft-defender-endpoint/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("microsoft_defender_endpoint_collected"),
+        },
+        Writer {
+            name: "configure the Microsoft Defender for Endpoint schedule",
+            method: Method::POST,
+            path: "/api/connectors/microsoft-defender-endpoint/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("microsoft_defender_endpoint_schedule_configured"),
         },
         Writer {
             name: "record a control review",

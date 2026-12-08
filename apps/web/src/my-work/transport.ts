@@ -122,6 +122,8 @@ const connectionViews = {
   azure_devops: "azure-devops",
   bitbucket: "bitbucket",
   gitlab: "gitlab",
+  crowdstrike_falcon: "crowdstrike-falcon",
+  microsoft_defender_endpoint: "microsoft-defender-endpoint",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */
