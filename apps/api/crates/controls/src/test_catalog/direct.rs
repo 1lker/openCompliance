@@ -2116,4 +2116,66 @@ mod tests {
             assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
         }
     }
+
+    #[test]
+    fn ian_526_essential_eight_cross_cutting_candidates_stay_unmapped_with_documented_review_notes()
+    {
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        let review_of = |rule_id: &str| -> &str {
+            file.rules
+                .iter()
+                .find(|entry| entry.rule == rule_id)
+                .unwrap_or_else(|| panic!("missing rule {rule_id} in requirements.json"))
+                .review
+                .as_str()
+        };
+
+        for rule in ["aws-guardduty-enabled", "azure-defender-plans-enabled"] {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            let mapped = codes_in(rule, "au-essential-eight");
+            assert!(
+                mapped.is_empty(),
+                "{rule} must have no au-essential-eight mappings: {mapped:?}"
+            );
+            let review = review_of(rule);
+            for code in ["ISM-1906", "ISM-1907"] {
+                assert!(
+                    review.contains(code),
+                    "{rule} review note must cite {code}: {review}"
+                );
+            }
+        }
+
+        let expected_vuln_e8: BTreeSet<String> = ["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        for rule in [
+            "azure-defender-vulnerability-scanning-coverage",
+            "google-cloud.vulnerability-scanning-cadence",
+        ] {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            let mapped = codes_in(rule, "au-essential-eight");
+            assert_eq!(mapped, expected_vuln_e8, "{rule}");
+            for rejected in ["ISM-1807", "ISM-1808"] {
+                assert!(
+                    !mapped.contains(rejected),
+                    "{rule} must not map {rejected}: {mapped:?}"
+                );
+            }
+            let review = review_of(rule);
+            for code in ["ISM-1807", "ISM-1808"] {
+                assert!(
+                    review.contains(code),
+                    "{rule} review note must cite {code}: {review}"
+                );
+            }
+        }
+    }
 }
