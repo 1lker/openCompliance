@@ -824,7 +824,10 @@ async fn unlisted_redacted_entries_in_checks_or_document_versions_are_rejected()
         let mut rogue = handoff["documentVersions"][0].clone();
         rogue["documentId"] = json!("99");
         rogue["file"] = json!("documents/99-v1-rogue.pdf");
-        handoff["documentVersions"].as_array_mut().unwrap().push(rogue);
+        handoff["documentVersions"]
+            .as_array_mut()
+            .unwrap()
+            .push(rogue);
     });
     assert!(!check(&extra_doc, Some(&fp)).passed());
 }
@@ -916,7 +919,10 @@ async fn document_redaction_pointing_outside_documents_folder_is_rejected() {
     let report = check(&archive(&entries), Some(&fp));
     assert!(!report.passed(), "{}", report.render());
     assert!(
-        report.problems.iter().any(|line| line.contains("documents/")),
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documents/")),
         "{}",
         report.render()
     );

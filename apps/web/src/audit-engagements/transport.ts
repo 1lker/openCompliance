@@ -57,7 +57,7 @@ import {
   type ManualEvidenceSelection,
   type MissingRedaction,
   type PinnedManualEvidenceSelection,
-  type RecordPeriod,
+  type RedactionSummary,
   type RestrictedExportClass,
   type SelectedDocumentVersion,
   type ReviewResponse,

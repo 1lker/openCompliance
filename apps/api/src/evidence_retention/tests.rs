@@ -2065,7 +2065,10 @@ async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survi
     .unwrap();
     assert_eq!(chk_red_rows.len(), 2);
     for (tombstoned_at, orig_digest, red_digest, payload) in &chk_red_rows {
-        assert!(tombstoned_at.is_some(), "check redaction must be tombstoned");
+        assert!(
+            tombstoned_at.is_some(),
+            "check redaction must be tombstoned"
+        );
         let payload = payload
             .as_ref()
             .expect("tombstoned check redaction keeps object marker");
@@ -4652,14 +4655,8 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
     }
 
     // 1. GET /api/check-summaries and GET /api/overview exclude restricted & withdrawn checks.
-    let (status, summaries) = send_json(
-        &app,
-        Method::GET,
-        "/api/check-summaries",
-        &auditor,
-        None,
-    )
-    .await;
+    let (status, summaries) =
+        send_json(&app, Method::GET, "/api/check-summaries", &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{summaries}");
     let summary_ids: Vec<&str> = summaries["checks"]
         .as_array()
@@ -4746,7 +4743,11 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
         .find(|s| s["checkId"] == "chk-p11-custom-restr")
         .unwrap();
     assert_eq!(custom_missing["redactionMissing"], true);
-    assert!(custom_missing.get("selfReported").is_none_or(Value::is_null));
+    assert!(
+        custom_missing
+            .get("selfReported")
+            .is_none_or(Value::is_null)
+    );
     assert!(
         !custom_missing["title"]
             .as_str()
@@ -4759,7 +4760,11 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
         .find(|s| s["checkId"] == "chk-p11-custom-wd")
         .unwrap();
     assert!(custom_withdrawn["withdrawnAt"].is_string());
-    assert!(custom_withdrawn.get("selfReported").is_none_or(Value::is_null));
+    assert!(
+        custom_withdrawn
+            .get("selfReported")
+            .is_none_or(Value::is_null)
+    );
     assert!(
         !custom_withdrawn["title"]
             .as_str()
@@ -4936,7 +4941,12 @@ async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline
         PDF_REDACTED.to_vec(),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&red_body));
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&red_body)
+    );
 
     let (status, wd_resp) = send_json(
         &app,
@@ -4961,7 +4971,12 @@ async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline
         Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&zip_bytes));
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&zip_bytes)
+    );
 
     let report = handoff_package::verify::verify(&mut Cursor::new(&zip_bytes), None);
     assert!(

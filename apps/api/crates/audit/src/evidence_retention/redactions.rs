@@ -1652,7 +1652,11 @@ pub fn replace_case_insensitive_terms_bounded(
 ) -> Result<(String, bool), AppError> {
     let mut needles: Vec<Vec<char>> = terms
         .iter()
-        .map(|term| term.chars().flat_map(char::to_lowercase).collect::<Vec<_>>())
+        .map(|term| {
+            term.chars()
+                .flat_map(char::to_lowercase)
+                .collect::<Vec<_>>()
+        })
         .filter(|needle| !needle.is_empty())
         .collect();
     needles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));

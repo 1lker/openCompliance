@@ -436,7 +436,11 @@ fn restricts_class(handoff: &Value, class_name: &str) -> bool {
     handoff
         .get("restrictedExportClasses")
         .and_then(Value::as_array)
-        .is_some_and(|classes| classes.iter().any(|class| class.as_str() == Some(class_name)))
+        .is_some_and(|classes| {
+            classes
+                .iter()
+                .any(|class| class.as_str() == Some(class_name))
+        })
 }
 
 fn check_redactions(
