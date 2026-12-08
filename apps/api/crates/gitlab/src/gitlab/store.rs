@@ -2925,6 +2925,10 @@ async fn collect_single_project(
         protected_branches,
         approval_rules,
         project_approvals_error,
+        disable_overriding_approvers_per_merge_request: project_approvals
+            .as_ref()
+            .ok()
+            .and_then(|cfg| cfg.disable_overriding_approvers_per_merge_request),
     };
     let project_approvals_reading = ProjectApprovalsReading {
         project_id: project.project_id,
@@ -3046,6 +3050,7 @@ fn project_error_outcome(
             error: None,
         },
         project_approvals_error: None,
+        disable_overriding_approvers_per_merge_request: None,
     };
     let approvals_reading = ProjectApprovalsReading {
         project_id: project.project_id,

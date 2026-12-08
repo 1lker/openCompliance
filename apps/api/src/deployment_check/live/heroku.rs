@@ -1,5 +1,5 @@
 //! Setup check of the Heroku connector: required settings, encryption secret, regular readable
-//! token file, and live identity verification (`GET /account`).
+//! token file, and live identity and read-scope verification (`GET /account` and `GET /apps`).
 
 use std::{io, sync::Arc};
 

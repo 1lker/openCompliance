@@ -92,7 +92,7 @@ const participant = {
 const REQUIRED_SCOPES = [
   {
     scope: "read:pullrequest:bitbucket",
-    reason: "Read merged pull requests, participants, and activity logs for change-approval checks.",
+    reason: "Read merged pull requests, participants, and activity logs for change-approval checks (Atlassian's narrowest PR read scope also permits commenting on pull requests; Open Compliance issues GET requests only).",
   },
   {
     scope: "read:repository:bitbucket",

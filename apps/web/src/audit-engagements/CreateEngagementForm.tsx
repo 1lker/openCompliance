@@ -2,80 +2,70 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
+import { parsePackKey } from "../framework-packs/transport";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
-import { ContentStack, FormRow } from "../ui/layout";
+import { ContentStack, FormRow, InlineRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
+import type { TrayItem } from "../ui/pickers/RecordPicker";
+import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import CreateEngagementWindow from "./CreateEngagementWindow";
-import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
-import EngagementStatementPicker from "./EngagementStatementPicker";
+import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
+import {
+  emptyEvidenceSelectionBundle,
+  EngagementEvidencePicker,
+  type EvidenceSelectionBundle,
+} from "./EngagementEvidencePicker";
+import { RefusedMarker } from "./EngagementStates";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
-import DocumentVersionPicker, { documentRecord, type SelectedDocumentPin } from "./DocumentVersionPicker";
-import ManualEvidencePicker from "./ManualEvidencePicker";
-import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
   canonicalizeProwlerSelections,
   canonicalizeSelections,
   isValidIsoDate,
   isValidTitle,
-  manualRecord,
   periodKey,
-  prowlerRecord,
-  prowlerRecordKey,
+  selectionKey,
   selectionMatches,
   selectionRecord,
-  selectionKey,
   type SelectionTitles,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
-import { AsOfDateContext, dayAfter, isPointInTime, type EngagementScopeEntry } from "./assurance";
-import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
-import { parsePackKey } from "../framework-packs/transport";
-import { useAssuranceChoices } from "./useAssuranceChoices";
 import {
   EngagementApiError,
   MAX_ENGAGEMENT_SELECTIONS,
   type AuditEngagement,
   type AuditSelection,
-  type PinnedProwlerCandidate,
+  type PeriodRecord,
   type RecordPeriod,
-  type SelectedManualEvidence,
 } from "./types";
-import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
+import { useAssuranceChoices } from "./useAssuranceChoices";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
-
-type EngagementPins = {
-  policyIds: string[];
-  selections: AuditSelection[];
-  manualEvidence: SelectedManualEvidence[];
-  prowlerEvidence: PinnedProwlerCandidate[];
-  documents: SelectedDocumentPin[];
-  statement?: Statement;
-  windowSample?: WindowSample;
-};
 
 function effectiveSelections(selections: AuditSelection[], samples: WindowSample["samples"] = []) {
   return canonicalizeSelections([...selections, ...samples.map((sample) => ({ kind: "check" as const, ...sample }))]);
 }
 
-function countSelections(pins: EngagementPins) {
-  return effectiveSelections(pins.selections, pins.windowSample?.samples).length
-    + pins.policyIds.length
+function countEvidenceSelections(pins: EvidenceSelectionBundle, windowSample?: WindowSample): number {
+  return effectiveSelections(pins.selections, windowSample?.samples).length
     + pins.manualEvidence.length
     + pins.prowlerEvidence.length
     + pins.documents.length
+    + pins.policies.length
+    + pins.internalAudits.length
+    + pins.managementReviews.length
+    + pins.nonconformities.length
     + Number(Boolean(pins.statement))
-    + Number(Boolean(pins.windowSample));
+    + Number(Boolean(windowSample));
 }
 
 function refusalSummary(count: number) {
@@ -120,19 +110,15 @@ function CreateEngagementForm({
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
-  const [assurance, setAssurance] = useState<Omit<AssuranceInput, "policyIds">>({ firm: "", scopeIds: [] });
+  const [assurance, setAssurance] = useState<AssuranceInput>({ firm: "", scopeEntries: [] });
   const [asOfOn, setAsOfOn] = useState("");
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
-  const [pinned, setPinned] = useState<EngagementPins>({
-    policyIds: [],
-    selections: [],
-    manualEvidence: [],
-    prowlerEvidence: [],
-    documents: [],
-  });
-  const { selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
+  const [pinned, setPinned] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
+  const [windowSample, setWindowSample] = useState<WindowSample>();
+  const [pendingCheckCount, setPendingCheckCount] = useState(0);
+
   const pointInTime = isPointInTime(assurance.type);
   // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
   // stored period is that one day.
@@ -145,22 +131,48 @@ function CreateEngagementForm({
   const [scopeRefusal, setScopeRefusal] = useState<{ period: string; entries: readonly EngagementScopeEntry[] }>();
   const formRef = useRef<HTMLFormElement>(null);
   const refusalBannerRef = useRef<HTMLDivElement>(null);
+  const lifetimeRef = useRef<AbortController | null>(null);
   const submittingRef = useRef(false);
   const scopeInvalid = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetimeRef.current = controller;
+    return () => controller.abort();
+  }, []);
+
   const guardAccess = useCallback((failure?: ApiError) => {
     scopeInvalid.current = true;
     onAuthFailure(failure);
   }, [onAuthFailure]);
 
+  const handleScopeAccessError = useCallback((failure: unknown) => {
+    if (isAuthError(failure)) guardAccess(failure);
+    else if (failure instanceof ControlScopeError) guardAccess();
+  }, [guardAccess]);
+
+  const scopeCountRef = useRef(assurance.scopeEntries.length);
+  scopeCountRef.current = assurance.scopeEntries.length;
+  const windowSampleRef = useRef(windowSample);
+  windowSampleRef.current = windowSample;
+  const pendingCheckCountRef = useRef(pendingCheckCount);
+  pendingCheckCountRef.current = pendingCheckCount;
+
   const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
   const rememberSelectionLabel = useCallback((selection: AuditSelection, label: string) => {
     setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
   }, []);
+
   const addSelection = useCallback((selection: AuditSelection, label?: string) => {
     if (label) setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
     setPinned((prev) => {
       const next = { ...prev, selections: [...prev.selections, selection] };
-      if (prev.selections.some((entry) => selectionMatches(entry, selection)) || countSelections(next) > MAX_ENGAGEMENT_SELECTIONS) return prev;
+      if (
+        prev.selections.some((entry) => selectionMatches(entry, selection))
+        || countEvidenceSelections(next, windowSampleRef.current) + scopeCountRef.current > MAX_ENGAGEMENT_SELECTIONS
+      ) {
+        return prev;
+      }
       return next;
     });
   }, []);
@@ -169,89 +181,68 @@ function CreateEngagementForm({
     setPinned((prev) => ({
       ...prev,
       selections: prev.selections.filter((entry) => !selectionMatches(entry, selection)),
-      windowSample: prev.windowSample && {
-        ...prev.windowSample,
-        samples: prev.windowSample.samples.filter((sample) => !selectionMatches({ kind: "check", ...sample }, selection)),
-      },
     }));
-  }, []);
-
-  function pinManualEvidence(item: SelectedManualEvidence) {
-    setPinned((prev) => {
-      if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
-        || prev.manualEvidence.some(({ selection }) => selection.controlId === item.selection.controlId
-          && selection.manualEvidenceId === item.selection.manualEvidenceId)) return prev;
-      return { ...prev, manualEvidence: [...prev.manualEvidence, item] };
-    });
-  }
-
-  const pinProwlerEvidence = useCallback((item: PinnedProwlerCandidate) => {
-    const key = prowlerRecordKey(item.selection.controlId, item.selection.prowlerEvidenceId);
-    setPinned((prev) => {
-      if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
-        || prev.prowlerEvidence.some(({ selection }) =>
-          prowlerRecordKey(selection.controlId, selection.prowlerEvidenceId) === key)) {
-        return prev;
-      }
-      return { ...prev, prowlerEvidence: [...prev.prowlerEvidence, item] };
-    });
-  }, []);
-
-  const removeProwlerEvidence = useCallback((item: PinnedProwlerCandidate) => {
-    const key = prowlerRecordKey(item.selection.controlId, item.selection.prowlerEvidenceId);
-    setPinned((prev) => ({
+    setWindowSample((prev) => prev && {
       ...prev,
-      prowlerEvidence: prev.prowlerEvidence.filter(
-        ({ selection }) => prowlerRecordKey(selection.controlId, selection.prowlerEvidenceId) !== key,
-      ),
-    }));
+      samples: prev.samples.filter((sample) => !selectionMatches({ kind: "check", ...sample }, selection)),
+    });
   }, []);
 
-  const canonicalSelections = useMemo(() => effectiveSelections(selections, windowSample?.samples), [selections, windowSample]);
-  const {
-    signal,
-    checkState,
-    findingState,
-    selectChecks,
-    unselectChecks,
-    searchChecks,
-    filterChecks,
-    retryChecks,
-    loadMoreChecks,
-    loadFindingReports,
-    loadMoreFindings,
-  } = useCreateEngagementCandidates({
-    access,
-    selections: canonicalSelections,
-    onAddSelection: addSelection,
-    onRemoveSelection: removeSelection,
-    onAuthFailure: guardAccess,
-  });
-
-  const canonicalManualSelections = useMemo(() => manualEvidence.map(({ selection }) => selection)
-    .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId)), [manualEvidence]);
-  const effectiveSelectionLabels = useMemo<SelectionTitles>(() => {
-    const labels = new Map(selectionLabels);
-    for (const check of checkState.checks) {
-      for (const entry of canonicalSelections) {
-        if (entry.kind === "check" && entry.checkId === check.id && !labels.has(selectionKey(entry))) {
-          labels.set(selectionKey(entry), check.title);
-        }
-      }
-    }
-    return labels;
-  }, [canonicalSelections, checkState.checks, selectionLabels]);
-  const canonicalProwlerSelections = useMemo(
-    () => canonicalizeProwlerSelections(prowlerEvidence.map(({ selection }) => selection)),
-    [prowlerEvidence],
+  const canonicalSelections = useMemo(
+    () => effectiveSelections(pinned.selections, windowSample?.samples),
+    [pinned.selections, windowSample],
   );
-  const canonicalDocumentSelections = useMemo(() => documents
-    .map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id }))
-    .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)), [documents]);
+  const canonicalManualSelections = useMemo(
+    () => pinned.manualEvidence
+      .map(({ controlId, manualEvidenceId }) => ({ controlId, manualEvidenceId }))
+      .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId)),
+    [pinned.manualEvidence],
+  );
+  const canonicalProwlerSelections = useMemo(
+    () => canonicalizeProwlerSelections(
+      pinned.prowlerEvidence.map(({ controlId, controlRevision, prowlerEvidenceId }) => ({
+        controlId,
+        controlRevision,
+        prowlerEvidenceId,
+      })),
+    ),
+    [pinned.prowlerEvidence],
+  );
+  const canonicalDocumentSelections = useMemo(
+    () => pinned.documents
+      .map(({ controlId, pinId }) => ({ controlId, pinId }))
+      .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)),
+    [pinned.documents],
+  );
+  const sortedScopeIds = useMemo(
+    () => assurance.scopeEntries.map(({ id }) => id).sort(),
+    [assurance.scopeEntries],
+  );
+  const sortedPolicyIds = useMemo(
+    () => pinned.policies.map(({ id }) => id).sort(),
+    [pinned.policies],
+  );
+  const sortedInternalAuditIds = useMemo(
+    () => pinned.internalAudits.map(({ id }) => id).sort(),
+    [pinned.internalAudits],
+  );
+  const sortedManagementReviewIds = useMemo(
+    () => pinned.managementReviews.map(({ id }) => id).sort(),
+    [pinned.managementReviews],
+  );
+  const sortedNonconformityIds = useMemo(
+    () => pinned.nonconformities.map(({ id }) => id).sort(),
+    [pinned.nonconformities],
+  );
+
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
-  const choices = useAssuranceChoices(access, onAuthFailure, periodValid ? { from: periodFrom, until: periodUntil } : undefined);
+  const validPeriod = useMemo(
+    () => (periodValid ? { from: periodFrom, until: periodUntil } : undefined),
+    [periodFrom, periodUntil, periodValid],
+  );
+  const choices = useAssuranceChoices(access, onAuthFailure);
   const firm = assurance.firm.trim();
   const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
@@ -265,18 +256,34 @@ function CreateEngagementForm({
       }))
     : [];
   const titleValid = isValidTitle(normalizedTitle);
-  const selectionCount = countSelections(pinned);
+  const evidenceCount = countEvidenceSelections(pinned, windowSample);
+  const committedCount = evidenceCount + assurance.scopeEntries.length;
+  const effectiveCount = committedCount + pendingCheckCount;
+
   // A refusal answers the period that was submitted and applies to the records still selected: once the
   // period changes the rows show the new answers, and a removed record no longer counts as refused.
   const selectedRecordKeys = useMemo(
     () => new Set([
       ...canonicalSelections.map(selectionRecord),
-      ...manualEvidence.map(manualRecord),
-      ...prowlerEvidence.map(prowlerRecord),
-      ...documents.map(documentRecord),
-      ...pinned.policyIds.map((policyId) => ({ kind: "policy" as const, policyId })),
+      ...pinned.manualEvidence.map((item): PeriodRecord => ({
+        kind: "manual_evidence",
+        controlId: item.controlId,
+        manualEvidenceId: item.manualEvidenceId,
+      })),
+      ...pinned.prowlerEvidence.map((item): PeriodRecord => ({
+        kind: "prowler",
+        controlId: item.controlId,
+        controlRevision: item.controlRevision,
+        prowlerEvidenceId: item.prowlerEvidenceId,
+      })),
+      ...pinned.documents.map((doc): PeriodRecord => ({
+        kind: "document_version",
+        controlId: doc.controlId,
+        pinId: doc.pinId,
+      })),
+      ...pinned.policies.map((policy): PeriodRecord => ({ kind: "policy", policyId: policy.id })),
     ].map(periodKey)),
-    [canonicalSelections, documents, manualEvidence, pinned.policyIds, prowlerEvidence],
+    [canonicalSelections, pinned.documents, pinned.manualEvidence, pinned.policies, pinned.prowlerEvidence],
   );
   const refused = useMemo(
     () => refusal?.period === `${periodFrom}/${periodUntil}`
@@ -287,36 +294,74 @@ function CreateEngagementForm({
   // A scope refusal answers the submitted dates and applies to the entries still chosen.
   const refusedScopeEntries = useMemo(
     () => scopeRefusal?.period === `${periodFrom}/${periodUntil}`
-      ? scopeRefusal.entries.filter((entry) => assurance.scopeIds.includes(entry.id))
+      ? scopeRefusal.entries.filter((entry) => sortedScopeIds.includes(entry.id))
       : [],
-    [assurance.scopeIds, periodFrom, periodUntil, scopeRefusal],
+    [periodFrom, periodUntil, scopeRefusal, sortedScopeIds],
+  );
+  const refusedScopeById = useMemo(
+    () => new Map(refusedScopeEntries.map((entry) => [entry.id, entry])),
+    [refusedScopeEntries],
   );
   const refusals = useMemo(
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
     [refused],
   );
+
+  const scopeTrayItems: TrayItem[] = useMemo(() => assurance.scopeEntries.map((entry) => {
+    const refusedEntry = refusedScopeById.get(entry.id);
+    const datesText = refusedEntry ? inScopeText(refusedEntry) : undefined;
+    return {
+      key: `scope:${entry.id}`,
+      label: entry.name,
+      detail: <Text type="supporting" color="secondary">Program scope</Text>,
+      warning: refusedEntry ? (
+        <InlineRow>
+          <RefusedMarker />
+          <Text type="supporting" color="secondary">
+            {datesText ? `In scope ${datesText}` : "Not in scope on any day"}
+          </Text>
+        </InlineRow>
+      ) : undefined,
+      isRefused: refusedEntry !== undefined,
+      onRemove: () => setAssurance((prev) => ({
+        ...prev,
+        scopeEntries: prev.scopeEntries.filter(({ id }) => id !== entry.id),
+      })),
+    };
+  }), [assurance.scopeEntries, refusedScopeById]);
+
   const windowFrom = pointInTime ? undefined : periodFrom;
   const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
-  const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
+  const canonicalWindow = useMemo(() => (windowSample ? canonicalWindowSample(windowSample) : undefined), [windowSample]);
   const canSubmit = titleValid
     && assuranceValid
     && periodValid
     && accessValid
-    && selectionCount >= 1
-    && selectionCount <= MAX_ENGAGEMENT_SELECTIONS
+    && evidenceCount >= 1
+    && pendingCheckCount === 0
+    && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
   const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
-    || assurance.pack !== undefined || assurance.scopeIds.length > 0 || asOfOn !== "" || periodDates.from !== ""
-    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || selectionCount > 0;
+    || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
+    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || effectiveCount > 0;
   const missing = [
     !titleValid && "a title",
     !assuranceValid && "the audit type",
     !periodValid && (pointInTime ? "the as-of date" : "a valid UTC period"),
     !accessValid && "the audit team's access dates",
-    selectionCount < 1 && "at least one evidence selection",
+    evidenceCount < 1 && pendingCheckCount === 0 && "at least one evidence selection",
     !windowValid && "a collection window that fits the period with its sample",
   ].filter((entry): entry is string => Boolean(entry));
+  const submitDisabledReason = !canSubmit
+    ? (effectiveCount > MAX_ENGAGEMENT_SELECTIONS
+      ? `Choose at most ${MAX_ENGAGEMENT_SELECTIONS} selections.`
+      : missing.length > 0
+        ? `Add ${missing.join(", ")} to create the engagement.`
+        : pendingCheckCount > 0
+          ? "Waiting for selected checks to finish loading."
+          : undefined)
+    : undefined;
 
   const normalizedKey = useMemo(
     () =>
@@ -331,22 +376,51 @@ function CreateEngagementForm({
         periodUntil: pointInTime ? undefined : periodUntil,
         auditorFirm: firm,
         frameworkPack: pack,
-        scopeEntryIds: [...assurance.scopeIds].sort(),
-        policyIds: [...pinned.policyIds].sort(),
+        scopeEntryIds: sortedScopeIds,
+        policyIds: sortedPolicyIds,
+        internalAuditIds: sortedInternalAuditIds,
+        managementReviewIds: sortedManagementReviewIds,
+        nonconformityIds: sortedNonconformityIds,
         accessStartsOn,
         accessEndsOn,
         selections: canonicalSelections,
         manualEvidenceSelections: canonicalManualSelections,
         prowlerEvidenceSelections: canonicalProwlerSelections,
-        applicabilityStatementId: statement?.id,
+        applicabilityStatementId: pinned.statement?.id,
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
+    [
+      access.memberId,
+      access.workspaceId,
+      accessEndsOn,
+      accessStartsOn,
+      asOfOn,
+      assurance.type,
+      canonicalDocumentSelections,
+      canonicalManualSelections,
+      canonicalProwlerSelections,
+      canonicalSelections,
+      canonicalWindow,
+      firm,
+      normalizedReviewer,
+      normalizedTitle,
+      pack,
+      periodFrom,
+      periodUntil,
+      pinned.statement?.id,
+      pointInTime,
+      sortedInternalAuditIds,
+      sortedManagementReviewIds,
+      sortedNonconformityIds,
+      sortedPolicyIds,
+      sortedScopeIds,
+    ],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
   async function handleSubmit() {
+    const signal = lifetimeRef.current?.signal;
     if (!signal || signal.aborted || scopeInvalid.current || submittingRef.current || !canSubmit) return;
 
     submittingRef.current = true;
@@ -367,14 +441,17 @@ function CreateEngagementForm({
           ...(assurance.type ? { assuranceType: assurance.type } : {}),
           ...(firm ? { auditorFirm: firm } : {}),
           ...(pack ? { frameworkPack: pack } : {}),
-          ...(assurance.scopeIds.length ? { scopeEntryIds: [...assurance.scopeIds].sort() } : {}),
-          ...(pinned.policyIds.length ? { policyIds: [...pinned.policyIds].sort() } : {}),
+          ...(sortedScopeIds.length ? { scopeEntryIds: sortedScopeIds } : {}),
+          ...(sortedPolicyIds.length ? { policyIds: sortedPolicyIds } : {}),
+          ...(sortedInternalAuditIds.length ? { internalAuditIds: sortedInternalAuditIds } : {}),
+          ...(sortedManagementReviewIds.length ? { managementReviewIds: sortedManagementReviewIds } : {}),
+          ...(sortedNonconformityIds.length ? { nonconformityIds: sortedNonconformityIds } : {}),
           accessStartsOn,
           accessEndsOn,
           selections: canonicalSelections,
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(canonicalProwlerSelections.length ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
-          ...(statement ? { applicabilityStatementId: statement.id } : {}),
+          ...(pinned.statement ? { applicabilityStatementId: pinned.statement.id } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
         },
@@ -438,7 +515,7 @@ function CreateEngagementForm({
       subtitle="The audit team sees it after you release it, during its access window."
       onClose={onCancel} onSubmit={() => void handleSubmit()} submitLabel="Create engagement" isSubmitting={submitting}
       isDirty={isDirty} isSubmitDisabled={!canSubmit}
-      disabledReason={!canSubmit && missing.length > 0 ? `Add ${missing.join(", ")} to create the engagement.` : undefined}
+      disabledReason={submitDisabledReason}
       error={submitError || undefined} formRef={formRef}>
       {refused.length > 0 && (
         <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
@@ -472,16 +549,15 @@ function CreateEngagementForm({
       />
 
       <EngagementAssuranceFields
-        value={{ ...assurance, policyIds: pinned.policyIds }}
-        onChange={({ policyIds, ...next }) => {
-          setAssurance(next);
-          setPinned((previous) => ({ ...previous, policyIds }));
-        }}
+        access={access}
+        value={assurance}
+        onChange={setAssurance}
         choices={choices}
+        period={validPeriod}
+        effectiveCount={effectiveCount}
         disabled={submitting}
-        atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-        refusedPolicyIds={refused.flatMap(({ record }) => record.kind === "policy" ? [record.policyId] : [])}
         refusedScopeEntries={refusedScopeEntries}
+        onScopeAccessError={handleScopeAccessError}
         dates={(
           pointInTime ? (
             <DateField
@@ -560,111 +636,62 @@ function CreateEngagementForm({
       <Divider />
 
       <AsOfDateContext.Provider value={pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined}>
-        <CreateEngagementSelectionPicker
+        <EngagementEvidencePicker
+          access={access}
+          mode="create"
           periodFrom={periodFrom}
           periodUntil={periodUntil}
-          selections={canonicalSelections}
+          bundle={pinned}
           canonicalSelections={canonicalSelections}
-          selectionLabels={effectiveSelectionLabels}
-          manualEvidence={manualEvidence}
-          prowlerEvidence={prowlerEvidence}
-          selectionCount={selectionCount}
-          manualEvidencePicker={(
-            <ManualEvidencePicker
-              access={access}
-              periodFrom={periodFrom}
-              periodUntil={periodUntil}
-              selected={manualEvidence}
-              atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-              disabled={submitting}
-              onPin={pinManualEvidence}
-              onAuthFailure={guardAccess}
-            />
-          )}
-          checkState={checkState}
-          findingState={findingState}
+          selectionLabels={selectionLabels}
+          committedCount={committedCount}
+          refusals={refusals}
+          extraTrayItems={scopeTrayItems}
           submitting={submitting}
-          onSelectChecks={(checks) => void selectChecks(checks)}
-          onUnselectChecks={unselectChecks}
-          onSearchChecks={searchChecks}
-          onFilterChecks={filterChecks}
-          onRetryChecks={retryChecks}
-          onLoadMoreChecks={() => void loadMoreChecks()}
-          onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
-          onLoadMoreFindings={() => void loadMoreFindings()}
+          onChangeBundle={setPinned}
           onAddSelection={addSelection}
           onRemoveSelection={removeSelection}
-          onRemoveManualEvidence={(item) => setPinned((prev) => ({
-            ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
-          }))}
-          onRemoveProwlerEvidence={removeProwlerEvidence}
-          refusals={refusals}
+          onPendingCountChange={setPendingCheckCount}
           onAuthFailure={guardAccess}
-        />
-
-        <Divider />
-
-        <DocumentVersionPicker
-          access={access}
-          periodFrom={periodFrom}
-          periodUntil={periodUntil}
-          selected={documents}
-          atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-          disabled={submitting}
-          inDrawer
-          onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
-            ? prev : { ...prev, documents: [...prev.documents, item] })}
-          onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
-          onAuthFailure={guardAccess}
-        />
-
-        <Divider />
-
-        <CreateEngagementProwler
-          access={access}
-          periodFrom={periodFrom}
-          periodUntil={periodUntil}
-          selected={prowlerEvidence}
-          selections={canonicalSelections}
-          atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-          disabled={submitting}
-          onPin={pinProwlerEvidence}
-          onRemove={removeProwlerEvidence}
-          onPinCheck={addSelection}
-          onRemoveCheck={removeSelection}
-          onAuthFailure={guardAccess}
-        />
-
-        <Divider />
-
-        <EngagementStatementPicker
-          access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-          onAuthFailure={guardAccess}
-          onPin={(selected) => setPinned((previous) =>
-            !previous.statement && countSelections(previous) < MAX_ENGAGEMENT_SELECTIONS
-              ? { ...previous, statement: selected } : previous)}
-          onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
         />
 
         <Divider />
 
         <CreateEngagementWindow
-          access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
-          periodFrom={windowFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
+          access={access}
+          pinned={windowSample}
+          disabled={submitting}
+          atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+          periodFrom={windowFrom}
+          periodUntil={periodUntil}
+          onAuthFailure={guardAccess}
           onResolveCheckTitle={rememberSelectionLabel}
           canPin={(samples) =>
-            effectiveSelections(selections, samples).length
-            + pinned.policyIds.length
-            + manualEvidence.length
-            + prowlerEvidence.length
-            + documents.length
-            + Number(Boolean(statement))
+            effectiveSelections(pinned.selections, samples).length
+            + pinned.manualEvidence.length
+            + pinned.prowlerEvidence.length
+            + pinned.documents.length
+            + pinned.policies.length
+            + pinned.internalAudits.length
+            + pinned.managementReviews.length
+            + pinned.nonconformities.length
+            + Number(Boolean(pinned.statement))
+            + assurance.scopeEntries.length
+            + pendingCheckCount
             < MAX_ENGAGEMENT_SELECTIONS}
-          onPin={(sample) => setPinned((previous) => {
-            const next = { ...previous, windowSample: sample };
-            return previous.windowSample || countSelections(next) > MAX_ENGAGEMENT_SELECTIONS ? previous : next;
-          })}
-          onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
+          onPin={(sample) => {
+            if (windowSample) return;
+            if (
+              countEvidenceSelections(pinned, sample)
+              + assurance.scopeEntries.length
+              + pendingCheckCountRef.current
+              > MAX_ENGAGEMENT_SELECTIONS
+            ) {
+              return;
+            }
+            setWindowSample(sample);
+          }}
+          onRemove={() => setWindowSample(undefined)}
         />
       </AsOfDateContext.Provider>
     </FormDrawer>

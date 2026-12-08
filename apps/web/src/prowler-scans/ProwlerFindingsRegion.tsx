@@ -82,6 +82,12 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
 
 function suppressionSummary(finding: ProwlerFindingView): string | undefined {
   if (!finding.scannerSuppressed) return undefined;
+  if (finding.reportedVerdict === "pass") {
+    return "Suppressed in Prowler · underlying check passed";
+  }
+  if (finding.reportedVerdict === "insufficient_evidence") {
+    return "Suppressed in Prowler · manual verification required";
+  }
   return finding.exceptionActive
     ? "Suppressed in Prowler · exception active"
     : "Suppressed in Prowler (counts as failed)";
@@ -351,7 +357,7 @@ export function ProwlerFindingsRegion({
               />
             )}
             body={(
-              <InlineRow justify="between">
+              <InlineRow justify="between" vAlign="start" fill="start" wrap="nowrap">
                 <ItemLines
                   lead={(
                     <InlineRow>

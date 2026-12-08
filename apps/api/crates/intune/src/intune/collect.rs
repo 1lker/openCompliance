@@ -5,11 +5,15 @@
 //! call is a read-only GET against Microsoft Graph v1.0 (never Graph beta, never writes, and never
 //! requests BitLocker or FileVault recovery keys).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    time::Duration,
+};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError};
-use reqwest::StatusCode;
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
@@ -347,12 +351,42 @@ pub(crate) fn decode_graph_response(status: StatusCode, bytes: &[u8]) -> Result<
     }
 }
 
+/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
+/// (IMF-fixdate, asctime, or obsolete RFC 850). A date already in the past returns zero.
+/// Source: <https://learn.microsoft.com/en-us/graph/throttling>.
+pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
+    if year > now.year() + 50 {
+        year -= 100;
+    }
+    at.with_year(year).map(|at| at.and_utc())
+}
+
 /// Read-only Microsoft Graph v1.0 client for Intune that enforces a run deadline on every HTTP
-/// call and handles HTTP `204 No Content` without modifying `open-compliance-entra`.
+/// call, retries HTTP `429 Too Many Requests` honouring `Retry-After` with bounded exponential
+/// backoff, and handles HTTP `204 No Content` without modifying `open-compliance-entra`.
 pub struct IntuneGraph {
     client: reqwest::Client,
     token: String,
     deadline: Instant,
+    allowed_prefix: String,
+    backoff_unit: Duration,
 }
 
 impl IntuneGraph {
@@ -361,38 +395,87 @@ impl IntuneGraph {
             client,
             token,
             deadline,
+            allowed_prefix: format!("{GRAPH}/"),
+            backoff_unit: BACKOFF_UNIT,
         }
+    }
+
+    /// Overrides the allowed URL prefix for synthetic loopback HTTP tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_origin(mut self, origin: &str) -> Self {
+        let trimmed = origin.trim_end_matches('/');
+        self.allowed_prefix = format!("{trimmed}/");
+        self
+    }
+
+    /// Overrides the exponential backoff base unit for synthetic HTTP tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 }
 
 impl Fetch for IntuneGraph {
     async fn get(&self, url: String) -> Result<Value, GraphError> {
-        if Instant::now() >= self.deadline {
+        // A nextLink names its own host; only the configured Graph origin receives the bearer token.
+        if !url.starts_with(&self.allowed_prefix) {
             return Err(GraphError::Unavailable);
         }
-        // A nextLink names its own host; only Microsoft Graph v1.0 receives the bearer token.
-        if !url.starts_with(&format!("{GRAPH}/")) {
-            return Err(GraphError::Unavailable);
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        loop {
+            if Instant::now() >= self.deadline {
+                return Err(if rate_limited {
+                    GraphError::RateLimited
+                } else {
+                    GraphError::Unavailable
+                });
+            }
+            let request = self
+                .client
+                .get(&url)
+                .bearer_auth(&self.token)
+                .build()
+                .map_err(|_| GraphError::Unavailable)?;
+            let response =
+                match tokio::time::timeout_at(self.deadline, self.client.execute(request)).await {
+                    Ok(Ok(response)) => response,
+                    Ok(Err(_)) => return Err(GraphError::Unavailable),
+                    Err(_) if rate_limited => return Err(GraphError::RateLimited),
+                    Err(_) => return Err(GraphError::Unavailable),
+                };
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                rate_limited = true;
+                if retries > BACKOFF_DOUBLINGS {
+                    return Err(GraphError::RateLimited);
+                }
+                let wait = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| retry_after(value, Utc::now()))
+                    .filter(|wait| !wait.is_zero())
+                    .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                if wait >= self.deadline.saturating_duration_since(Instant::now()) {
+                    return Err(GraphError::RateLimited);
+                }
+                tokio::time::sleep(wait).await;
+                retries += 1;
+                continue;
+            }
+            if status == StatusCode::NO_CONTENT {
+                return Ok(Value::Object(serde_json::Map::new()));
+            }
+            let bytes = match tokio::time::timeout_at(self.deadline, response.bytes()).await {
+                Ok(Ok(bytes)) => bytes,
+                Ok(Err(_)) => return Err(GraphError::Unavailable),
+                Err(_) if rate_limited => return Err(GraphError::RateLimited),
+                Err(_) => return Err(GraphError::Unavailable),
+            };
+            return decode_graph_response(status, &bytes);
         }
-        let request = self
-            .client
-            .get(&url)
-            .bearer_auth(&self.token)
-            .build()
-            .map_err(|_| GraphError::Unavailable)?;
-        let response = tokio::time::timeout_at(self.deadline, self.client.execute(request))
-            .await
-            .map_err(|_| GraphError::Unavailable)?
-            .map_err(|_| GraphError::Unavailable)?;
-        let status = response.status();
-        if status == StatusCode::NO_CONTENT {
-            return Ok(Value::Object(serde_json::Map::new()));
-        }
-        let bytes = tokio::time::timeout_at(self.deadline, response.bytes())
-            .await
-            .map_err(|_| GraphError::Unavailable)?
-            .map_err(|_| GraphError::Unavailable)?;
-        decode_graph_response(status, &bytes)
     }
 }
 
@@ -443,7 +526,7 @@ async fn list_all_until(fetch: &impl Fetch, url: String, deadline: Instant) -> L
                     }
                 }
             }
-            Ok(Err(_)) if Instant::now() >= deadline => {
+            Ok(Err(error)) if Instant::now() >= deadline && error != GraphError::RateLimited => {
                 deadline_exceeded = true;
                 gap = Some(GraphError::Unavailable);
                 break;
@@ -514,6 +597,18 @@ fn parse_optional_timestamp(value: Option<&Value>) -> (Option<DateTime<Utc>>, bo
 
 fn parse_optional_bool(value: Option<&Value>) -> Option<bool> {
     value.and_then(Value::as_bool)
+}
+
+/// Preserves `windowsProtectionState.productStatus` from either a JSON string (flag names or
+/// decimal bitmask) or a raw JSON number, while keeping unexpected non-null JSON values or empty
+/// strings as `Some(...)` so rule evaluation fails closed rather than treating them as absent.
+fn parse_product_status_field(value: Option<&Value>) -> Option<String> {
+    match value {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => Some(raw.trim().to_owned()),
+        Some(Value::Number(number)) => Some(number.to_string()),
+        Some(other) => Some(other.to_string()),
+    }
 }
 
 fn parse_u32(value: Option<&Value>) -> Result<u32, SourceError> {
@@ -657,7 +752,7 @@ pub(crate) fn parse_windows_protection_state(
         tamper_protection_enabled: parse_optional_bool(body.get("tamperProtectionEnabled")),
         signature_update_overdue: parse_optional_bool(body.get("signatureUpdateOverdue")),
         quick_scan_overdue: parse_optional_bool(body.get("quickScanOverdue")),
-        product_status: text(body, "productStatus"),
+        product_status: parse_product_status_field(body.get("productStatus")),
         signature_version: text(body, "signatureVersion"),
         last_reported_date_time,
         last_reported_unparseable,
@@ -917,7 +1012,7 @@ pub async fn snapshot(
             Ok(Err(GraphError::NotFound)) => {
                 protection_states.insert(device_id.to_owned(), None);
             }
-            Ok(Err(_)) if Instant::now() >= deadline => {
+            Ok(Err(error)) if Instant::now() >= deadline && error != GraphError::RateLimited => {
                 deadline_hit = true;
                 protection_state_errors.insert(device_id.to_owned(), SourceError::DeadlineExceeded);
                 protection_states_error.get_or_insert(SourceError::DeadlineExceeded);

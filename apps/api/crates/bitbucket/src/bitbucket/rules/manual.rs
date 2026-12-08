@@ -1,7 +1,7 @@
 //! Manual evidence rules for Bitbucket Cloud settings that have no read-only API:
 //! - `bitbucket-production-branch-restricted` (branch restrictions require `admin:repository:bitbucket`, which is excluded)
 //! - `bitbucket-approvals-required-to-merge` (merge checks / branch restrictions require `admin:repository:bitbucket`, which is excluded; enforced merge checks also require Premium)
-//! - `bitbucket-workspace-2fa-required` (no Bitbucket Cloud API exposes workspace-wide two-step verification enforcement; enforcement requires Premium)
+//! - `bitbucket-workspace-2fa-required` (no Bitbucket Cloud API exposes workspace Access controls two-step verification enforcement for private repositories and snippets; enforcement requires Premium)
 //!
 //! Each rule evaluates an operator-recorded manual evidence record (such as a settings-page
 //! screenshot uploaded to Open Compliance private evidence documents, with title, evidence date,
@@ -59,7 +59,7 @@ pub const WORKSPACE_2FA_REQUIRED: RuleIdentity = RuleIdentity {
     check_prefix: "bb-ws-2fa-required",
     record_addressed: true,
     title: "Bitbucket workspace two-step verification required",
-    statement: "The Bitbucket Cloud workspace requires two-step verification for all members, verified by current manual evidence (Bitbucket Cloud has no API endpoint exposing workspace 2SV enforcement).",
+    statement: "The Bitbucket Cloud workspace enforces Require two-step verification in Access controls for private repositories and snippets (source code and Git data only; public content and metadata such as pull request titles, comments, and repository names are not restricted), verified by current manual evidence (Bitbucket Cloud has no API endpoint exposing this setting).",
 };
 
 pub const MANUAL_RULE_IDS: [&str; 3] = [
@@ -132,7 +132,7 @@ const APPROVALS_REQUIRED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
 
 const WORKSPACE_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: WORKSPACE_2FA_REQUIRED.version,
-    checks: "Checks that current manual evidence (such as a Workspace settings -> Access controls screenshot) verifies that two-step verification is required for the Bitbucket Cloud workspace.",
+    checks: "Checks that current manual evidence (such as a Workspace settings > Access Management > Access controls screenshot) verifies that Require two-step verification is enabled for private repositories and snippets (source code and Git data; public content and metadata such as pull request titles, comments, and repository names are not restricted by Access controls).",
     passes_when: "A manual evidence record for the Bitbucket workspace is recorded within the validity period with outcome passed.",
     fails_when: "The latest current manual evidence record for the Bitbucket workspace records outcome failed.",
     insufficient_when: "The manual evidence validity period is unset, no manual evidence record exists for the workspace, the latest record is expired, or its outcome is insufficient_evidence.",
@@ -154,7 +154,7 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: WORKSPACE_2FA_REQUIRED,
         resource_scope: "The connected Bitbucket Cloud workspace (manual evidence).",
-        how_to_fix: "Enable Required two-step verification in Bitbucket Cloud Workspace settings -> Access controls (requires Bitbucket Premium), upload a screenshot to Open Compliance Evidence documents, set the validity period, and record the manual evidence.",
+        how_to_fix: "Enable Require two-step verification in Bitbucket Cloud Workspace settings > Access Management > Access controls (requires Bitbucket Premium; restricts source code and Git data on private repositories and snippets only, not public content or metadata such as pull request titles, comments, and repository names), upload a screenshot to Open Compliance Evidence documents, set the validity period, and record the manual evidence.",
         versions: &WORKSPACE_2FA_VERSIONS,
     },
 ];

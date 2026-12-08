@@ -359,8 +359,8 @@ function decodeCatalogCheck(raw: unknown): ProwlerCatalogCheckView {
     || !isString(raw.scopeKind)
     || !VALID_CHECK_SCOPES.has(raw.scopeKind)
     || !isNonEmptyString(raw.minProwlerVersion)
-    || !isNonEmptyString(raw.catalogRuleId)
-    || !isNonEmptyString(raw.catalogRuleVersion)
+    || (raw.catalogRuleId !== null && !isNonEmptyString(raw.catalogRuleId))
+    || (raw.catalogRuleVersion !== null && !isNonEmptyString(raw.catalogRuleVersion))
     || !Array.isArray(raw.matchedControls)
   ) {
     throw new Error("Invalid Prowler catalog check payload");

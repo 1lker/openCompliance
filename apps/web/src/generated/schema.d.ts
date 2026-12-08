@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/evidence-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditEngagementEvidenceCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/github-windows": {
         parameters: {
             query?: never;
@@ -12974,6 +12990,189 @@ export interface components {
         };
         /** @enum {string} */
         EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
+        EvidenceCandidate: {
+            /** @description Discriminated metadata and identifiers required to pin the record and run period preview. */
+            detail: components["schemas"]["EvidenceCandidateDetail"];
+            /** @description Stable unique key within (workspace, kind); matches cursor `key`. */
+            key: string;
+            /**
+             * Format: date-time
+             * @description Ordering timestamp used by server pagination (newest first).
+             */
+            sortAt: string;
+            /** @description Primary display title for the row. */
+            title: string;
+        };
+        EvidenceCandidateCursor: {
+            key: string;
+            kind: components["schemas"]["EvidenceCandidateItemKind"];
+            /** Format: date-time */
+            sortAt: string;
+        };
+        EvidenceCandidateDetail: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            /** @enum {string} */
+            kind: "check";
+            provider?: components["schemas"]["ConnectorProvider"];
+            repository: string;
+            selfReported?: components["schemas"]["SelfReportedSource"];
+            status: components["schemas"]["CheckStatus"];
+        } | {
+            /** Format: date */
+            assessedOn: string;
+            documentReference?: string;
+            fileName?: string;
+            findingId: string;
+            findingTitle: string;
+            /** @enum {string} */
+            kind: "report";
+            outcome: components["schemas"]["ReportOutcome"];
+            reportId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            /** @enum {string} */
+            kind: "manual_evidence";
+            manualEvidenceId: string;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            documentId: string;
+            /** Format: date */
+            evidenceOn: string;
+            fileName: string;
+            /** @enum {string} */
+            kind: "document_version";
+            newerVersionExists: boolean;
+            pinId: string;
+            uploadedThrough?: string;
+            /** Format: int32 */
+            version: number;
+        } | {
+            checkId: string;
+            effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"];
+            exceptionActive: boolean;
+            findingId: string;
+            /** @enum {string} */
+            kind: "prowler_finding";
+            /** Format: date-time */
+            observedAt: string;
+            prowlerCheckId: string;
+            rawStatusCode: string;
+            region: string;
+            reportedVerdict: components["schemas"]["ProwlerReportedVerdict"];
+            resourceId: string;
+            scanId: string;
+            scannerSuppressed: boolean;
+            service: string;
+            status: components["schemas"]["CheckStatus"];
+            superseded: boolean;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            freshnessAtImport: components["schemas"]["FreshnessAtImport"];
+            /** @enum {string} */
+            kind: "prowler_evidence";
+            /** Format: date-time */
+            observedAt: string;
+            prowlerCheckId: string;
+            prowlerEvidenceId: string;
+            reportedCoverage: components["schemas"]["ReportedCoverage"];
+            reportedVerdict: components["schemas"]["ReportedVerdict"];
+            resourceId: string;
+        } | {
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** @enum {string} */
+            kind: "policy";
+            /** Format: date-time */
+            lastPublishedAt: string;
+            /** Format: int32 */
+            latestPublishedRevision: number;
+            policyId: string;
+            /** Format: date-time */
+            retiredAt: string | null;
+        } | {
+            impact: null | components["schemas"]["RiskLevel"];
+            /** @enum {string} */
+            kind: "risk";
+            likelihood: null | components["schemas"]["RiskLevel"];
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            riskId: string;
+            treatmentStrategy: null | components["schemas"]["RiskTreatmentStrategy"];
+        } | {
+            /** Format: date */
+            auditDate: string | null;
+            auditId: string;
+            /** @enum {string} */
+            kind: "internal_audit";
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["InternalAuditStatus"];
+        } | {
+            /** @enum {string} */
+            kind: "management_review";
+            /** Format: date */
+            reviewDate: string;
+            reviewId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["ManagementReviewStatus"];
+        } | {
+            /** Format: date */
+            discoveredOn: string;
+            /** Format: date */
+            dueOn: string;
+            /** @enum {string} */
+            kind: "nonconformity";
+            nonconformityId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+            severity: components["schemas"]["Severity"];
+            status: components["schemas"]["NonconformityStatus"];
+        } | {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            entryCount: number;
+            /** @enum {string} */
+            kind: "applicability_statement";
+            statementId: string;
+        };
+        /**
+         * @description Concrete item kind discriminator returned on each candidate and cursor.
+         * @enum {string}
+         */
+        EvidenceCandidateItemKind: "check" | "report" | "manual_evidence" | "document_version" | "prowler_finding" | "prowler_evidence" | "policy" | "risk" | "internal_audit" | "management_review" | "nonconformity" | "applicability_statement";
+        EvidenceCandidatePage: {
+            access: components["schemas"]["Member"];
+            items: components["schemas"]["EvidenceCandidate"][];
+            nextCursor: null | components["schemas"]["EvidenceCandidateCursor"];
+        };
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
          *     record covers its evidence date only; with one, the evidence date falls within it.
@@ -16944,6 +17143,11 @@ export interface components {
             cloudProvider?: string;
             regionName?: string;
             shouldCopyOplogs?: boolean | null;
+            /**
+             * @description Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)
+             *     identifying the zone whose snapshots are copied to `regionName`.
+             */
+            zoneId?: string | null;
         };
         MongodbAtlasBackupPolicy: {
             policyItems?: components["schemas"]["MongodbAtlasBackupPolicyItem"][];
@@ -16994,11 +17198,24 @@ export interface components {
             name: string;
             paused?: boolean;
             pitEnabled?: boolean | null;
+            /**
+             * @description Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`
+             *     where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
             processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
             processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
             providerNames?: string[];
             redactClientLogData?: boolean | null;
+            /** @description Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`). */
+            regionNames?: string[];
+            /**
+             * @description Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,
+             *     used to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.
+             *     Empty when omitted or ambiguous.
+             */
+            replicationZones?: components["schemas"]["MongodbAtlasReplicationZone"][];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
             restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             rootCertType?: string | null;
@@ -17315,6 +17532,7 @@ export interface components {
         };
         MongodbAtlasPrivateEndpointService: {
             cloudProvider?: string;
+            endpointGroupNames?: string[];
             id: string;
             interfaceEndpoints?: string[];
             portMappingEnabled?: boolean | null;
@@ -17335,6 +17553,15 @@ export interface components {
         MongodbAtlasReceipt: {
             assessments: components["schemas"]["MongodbAtlasRuleAssessment"][];
             inputs: components["schemas"]["MongodbAtlasInputs"];
+        };
+        MongodbAtlasReplicationZone: {
+            /**
+             * @description Sorted unique unambiguous primary (highest-priority electable) Atlas region names for
+             *     this zone's replication spec(s). Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
+            /** @description Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present. */
+            zoneId?: string | null;
         };
         MongodbAtlasResourcePolicy: {
             description?: string | null;
@@ -17370,6 +17597,11 @@ export interface components {
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
             ruleId: string;
+            /**
+             * @description Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).
+             *     Omitted (`None`) on legacy pre-versioning `@1` receipts.
+             */
+            ruleVersion?: string | null;
             summary: string;
         };
         /**
@@ -18963,8 +19195,8 @@ export interface components {
          */
         ProwlerAssessmentState: "assessed" | "not_assessed";
         ProwlerCatalogCheckView: {
-            catalogRuleId: string;
-            catalogRuleVersion: string;
+            catalogRuleId: string | null;
+            catalogRuleVersion: string | null;
             matchedControls: components["schemas"]["ProwlerCatalogMatchedControl"][];
             minProwlerVersion: string;
             prowlerCheckId: string;
@@ -20058,7 +20290,7 @@ export interface components {
             snapshots?: components["schemas"]["RenderDiskSnapshot"][];
         };
         /**
-         * @description Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
+         * @description Environment group metadata from `GET /v1/env-groups` (never contains variable values or
          *     secret file contents).
          */
         RenderEnvGroup: {
@@ -20099,7 +20331,7 @@ export interface components {
             headers?: components["schemas"]["RenderHeaderRule"][];
         };
         /**
-         * @description Complete non-secret snapshot of one Render collection run, stored in every receipt for
+         * @description Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for
          *     deterministic offline replay.
          */
         RenderInputs: {
@@ -24415,6 +24647,84 @@ export interface operations {
                 };
             };
             /** @description Engagement could not be recorded, or selected evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditEngagementEvidenceCandidates: {
+        parameters: {
+            query?: {
+                /** @description Page size from 1 to 100. Defaults to 25. */
+                limit?: number;
+                /** @description Text matched case-insensitively across candidate titles, references and identifiers. */
+                search?: string;
+                /**
+                 * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
+                 *     prowler, policy, risk, internal_audit, management_review, nonconformity,
+                 *     applicability_statement. Absent keeps every kind.
+                 */
+                kind?: string;
+                /**
+                 * @description Comma-separated check results to keep: passed, failed, insufficient_evidence,
+                 *     not_applicable. Restricts results to check-backed kinds while active.
+                 */
+                result?: string;
+                /** @description Copy sortAt verbatim from nextCursor. Requires afterKind and afterKey. */
+                afterSortAt?: string;
+                /** @description Copy kind from nextCursor. Requires afterSortAt and afterKey. */
+                afterKind?: components["schemas"]["EvidenceCandidateItemKind"];
+                /** @description Copy key from nextCursor. Requires afterSortAt and afterKind. */
+                afterKey?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Searchable, filterable page of evidence candidates across all engagement evidence kinds, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceCandidatePage"];
+                };
+            };
+            /** @description Invalid page size, search, kind, result or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence candidates could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -55049,6 +55359,10 @@ export interface operations {
                 periodFrom?: string;
                 /** @description The first UTC day after the period. */
                 periodUntil?: string;
+                /** @description Case-insensitive substring matched against entry name or description (trimmed; empty ignored). */
+                search?: string;
+                /** @description Comma-separated scope kinds to keep: system, entity, environment. Absent keeps every kind. */
+                kind?: string;
             };
             header?: never;
             path?: never;
@@ -55065,7 +55379,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScopeEntryPage"];
                 };
             };
-            /** @description Invalid page cursor, status filter or period */
+            /** @description Invalid page cursor, status filter, period, search or kind */
             400: {
                 headers: {
                     [name: string]: unknown;

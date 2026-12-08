@@ -8,11 +8,11 @@ import type { MongodbAtlasRuleAssessment, MongodbAtlasRun, MongodbAtlasRunFailur
 export const MONGODB_ATLAS_RULES: readonly { ruleId: string; title: string }[] = [
   {
     ruleId: "mongodb-atlas-org-mfa-required",
-    title: "MongoDB Atlas organization requires multi-factor authentication (MFA) for all users",
+    title: "MongoDB Atlas organization requires multi-factor authentication (MFA) for Atlas-managed users",
   },
   {
     ruleId: "mongodb-atlas-org-owners-bounded",
-    title: "Organization Owner and Project Owner privileges are limited to approved principals within bounds",
+    title: "Organization Owner privileges are limited to approved principals within bounds",
   },
   {
     ruleId: "mongodb-atlas-leavers-removed",
@@ -40,11 +40,11 @@ export const MONGODB_ATLAS_RULES: readonly { ruleId: string; title: string }[] =
   },
   {
     ruleId: "mongodb-atlas-database-users-auth-method",
-    title: "Production database users avoid static SCRAM passwords where supported and Atlas-managed X.509 certificates are not near expiry",
+    title: "Database users avoid unapproved static SCRAM passwords and Atlas-managed X.509 certificates are not near expiry",
   },
   {
     ruleId: "mongodb-atlas-org-session-timeouts-and-support-access",
-    title: "Organization enforces session timeouts, restricts unsolicited MongoDB Support access, and configures a security contact",
+    title: "Organization enforces Atlas UI session timeouts (Public Preview), restricts unsolicited MongoDB Support access, and configures a security contact",
   },
   {
     ruleId: "mongodb-atlas-control-plane-events-no-unremediated-weakening",
