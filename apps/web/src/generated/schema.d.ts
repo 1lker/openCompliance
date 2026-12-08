@@ -3252,6 +3252,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignControlOwners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/document-pins": {
         parameters: {
             query?: never;
@@ -9003,6 +9019,11 @@ export interface components {
         BreachProcessingRole: "controller" | "processor" | "both";
         /** @enum {string} */
         BreachRiskLevel: "unlikely" | "likely" | "high_risk";
+        BulkControlOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            skipped: components["schemas"]["SkippedControlOwner"][];
+            updated: components["schemas"]["ReassignedControl"][];
+        };
         BulkDueDate: {
             /** Format: date */
             dueOn: string;
@@ -9026,6 +9047,15 @@ export interface components {
             requestId: string;
             /** @description One to 30 distinct requests. */
             requests: components["schemas"]["RegisterRequestKey"][];
+            workspaceId: string;
+        };
+        BulkReassignControlOwner: {
+            /** @description One to 30 distinct control IDs. */
+            controlIds: string[];
+            memberId: string;
+            /** @description Active member admitted to own controls. */
+            ownerMemberId: string;
+            requestId: string;
             workspaceId: string;
         };
         /**
@@ -10155,6 +10185,11 @@ export interface components {
             controlId: string;
             title: string;
         };
+        /**
+         * @description Why a bulk control owner reassignment left a control as it was.
+         * @enum {string}
+         */
+        ControlOwnerSkipReason: "unchanged";
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
@@ -19416,6 +19451,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        ReassignedControl: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -21965,6 +22005,10 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "not_open" | "unchanged";
+        SkippedControlOwner: {
+            id: string;
+            reason: components["schemas"]["ControlOwnerSkipReason"];
+        };
         SkippedRequest: {
             controlId: string;
             id: string;
@@ -23771,7 +23815,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "open_management_review" | "open_internal_audit" | "open_corrective_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -23847,7 +23891,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "management_review" | "internal_audit" | "corrective_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -38563,6 +38607,93 @@ export interface operations {
                 };
             };
             /** @description Control definition could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignControlOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignControlOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkControlOwnerOutcome"];
+                };
+            };
+            /** @description Each control with a different owner moved to the new owner as a new revision recorded in Activity; controls already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkControlOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or control list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A control or the requested owner is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or a control reached the revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -57324,7 +57455,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note */
+            /** @description The connector is still connected (connector_connected), a fix document is already recorded awaiting verification (remediation_fix_recorded), the source closes only by fix evidence (remediation_not_eligible), or the task was already verified or closed by proof or another note (remediation_conflict) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -128,6 +128,7 @@ export default function TestPeek({
         onPrevious={onPrevious}
         onNext={onNext}
         hasNavigation={hasNavigation}
+        focusKey={entry.ruleId}
       >
         <EmptyState
           title="Test unavailable"
@@ -170,6 +171,7 @@ export default function TestPeek({
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
+      focusKey={entry.ruleId}
       footer={<Link href={fullRecordHref} hasUnderline>Open full record</Link>}
     >
       <ContentStack>

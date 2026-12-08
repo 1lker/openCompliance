@@ -15,7 +15,7 @@ use crate::control_register::{policies::TITLE_MAX as POLICY_TITLE_MAX, starter_c
 /// Why a framework lists a policy.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum PolicyNeed {
+pub enum PolicyNeed {
     /// The framework text demands the policy.
     Required,
     /// Required while the control is applicable; an excluded control removes the need.
@@ -31,8 +31,8 @@ pub(crate) enum PolicyNeed {
 #[serde(rename_all = "camelCase")]
 pub struct RequiredPolicyItem {
     pub policy: String,
-    pub(crate) title: String,
-    pub(crate) need: PolicyNeed,
+    pub title: String,
+    pub need: PolicyNeed,
     /// Pack requirements the policy answers.
     pub requirements: Vec<String>,
     /// Starter library entry whose adopted control carries the policy.

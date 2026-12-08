@@ -874,3 +874,11 @@ test("a change of presets alone makes the check review read its session again", 
   expect(sameSession(complianceManager, { ...complianceManager })).toBe(true);
   expect(sameSession(complianceManager, narrowed)).toBe(false);
 });
+
+test("only program management holds the capability to bulk reassign control owners", () => {
+  const requirement = sectionRequirements.reassignControlOwners.requires;
+  expect(meets(complianceManager, requirement)).toBe(true);
+  expect(meets(controlOwner, requirement)).toBe(false);
+  expect(meets(contributor, requirement)).toBe(false);
+  expect(meets(administrator, requirement)).toBe(false);
+});

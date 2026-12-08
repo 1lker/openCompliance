@@ -51,7 +51,8 @@
         "product-user-security-instructions",
         "product-conformity-assessment",
         "product-eu-doc-and-ce-marking",
-        "product-authorised-representative"
+        "product-authorised-representative",
+        "documented-information-control"
       ],
       "frameworkMappings": [
         {
@@ -589,7 +590,9 @@
         "privileged-access",
         "leavers-and-movers",
         "source-code-access",
-        "separation-of-duties"
+        "separation-of-duties",
+        "non-human-identities",
+        "privileged-operating-environments"
       ],
       "frameworkMappings": [
         {
@@ -823,7 +826,8 @@
         "high-risk-ai-conformity-and-ce-marking",
         "product-support-and-updates",
         "product-conformity-assessment",
-        "product-traceability-and-modifications"
+        "product-traceability-and-modifications",
+        "non-code-change-management"
       ],
       "frameworkMappings": [
         {
@@ -1210,7 +1214,8 @@
       "starterControls": [
         "business-continuity-policy",
         "business-continuity",
-        "capacity-and-redundancy"
+        "capacity-and-redundancy",
+        "key-person-and-break-glass-continuity"
       ],
       "frameworkMappings": [
         {
@@ -1986,7 +1991,8 @@
       "starterControls": [
         "acceptable-use",
         "asset-inventory",
-        "malware-protection"
+        "malware-protection",
+        "ai-governance-and-acceptable-use"
       ],
       "frameworkMappings": [
         {
@@ -2365,7 +2371,9 @@
         "high-risk-ai-data-governance",
         "ai-fundamental-rights-impact-assessment",
         "ai-law-enforcement-biometric-safeguards",
-        "research-archiving-and-statistics-safeguards"
+        "research-archiving-and-statistics-safeguards",
+        "special-category-data-security",
+        "verbis-registry-and-representative"
       ],
       "frameworkMappings": [
         {
@@ -2538,7 +2546,8 @@
         "code-of-conduct",
         "confidentiality-terms",
         "roles-and-responsibilities",
-        "ai-infringement-reporting"
+        "ai-infringement-reporting",
+        "whistleblowing-and-fraud-reporting"
       ],
       "frameworkMappings": [
         {
@@ -2771,7 +2780,9 @@
       "starterControls": [
         "authentication-standard",
         "admin-two-step-verification",
-        "privileged-access"
+        "privileged-access",
+        "phishing-resistant-and-customer-mfa",
+        "centralised-identity-and-session-controls"
       ],
       "frameworkMappings": [
         {
@@ -2905,7 +2916,8 @@
         "deletion-and-disposal",
         "ai-risk-classification",
         "ai-database-registration",
-        "supported-software-lifecycle"
+        "supported-software-lifecycle",
+        "iot-and-embedded-device-security"
       ],
       "frameworkMappings": [
         {
@@ -3165,7 +3177,10 @@
         "encryption",
         "data-leakage-prevention",
         "information-transfer",
-        "product-data-access-and-telemetry"
+        "product-data-access-and-telemetry",
+        "secrets-management",
+        "domain-dns-and-certificates",
+        "cryptographic-module-and-key-custody"
       ],
       "frameworkMappings": [
         {
@@ -3311,7 +3326,8 @@
         "processing-records",
         "high-risk-ai-technical-documentation",
         "product-data-access-and-telemetry",
-        "product-technical-documentation"
+        "product-technical-documentation",
+        "data-storage-and-disposal-governance"
       ],
       "frameworkMappings": [
         {
@@ -3454,7 +3470,10 @@
         "product-secure-design-and-defaults",
         "product-data-access-and-telemetry",
         "product-resilience-and-hardening",
-        "product-technical-documentation"
+        "product-technical-documentation",
+        "software-supply-chain-integrity",
+        "tenant-isolation",
+        "web-application-and-server-hardening"
       ],
       "frameworkMappings": [
         {
@@ -3741,7 +3760,11 @@
         "malware-protection",
         "asset-inventory",
         "acceptable-use",
-        "endpoint-software-firewall"
+        "endpoint-software-firewall",
+        "application-control",
+        "office-macro-controls",
+        "user-application-hardening",
+        "video-conferencing-and-messaging-security"
       ],
       "frameworkMappings": [
         {
@@ -3884,7 +3907,12 @@
         "network-security",
         "configuration-management",
         "information-transfer",
-        "product-resilience-and-hardening"
+        "product-resilience-and-hardening",
+        "api-and-ddos-protection",
+        "email-domain-and-mail-security",
+        "network-access-and-device-hardening",
+        "energy-sector-ot-security",
+        "telecom-sector-infrastructure-security"
       ],
       "frameworkMappings": [
         {
@@ -4009,7 +4037,8 @@
         "physical-access",
         "equipment-protection",
         "deletion-and-disposal",
-        "acceptable-use"
+        "acceptable-use",
+        "tempest-electromagnetic-security"
       ],
       "frameworkMappings": [
         {
@@ -4167,7 +4196,11 @@
         "configuration-management",
         "network-security",
         "encryption",
-        "supplier-security"
+        "supplier-security",
+        "oauth-and-shadow-saas-governance",
+        "virtualisation-and-hypervisor-hardening",
+        "os-and-database-server-hardening",
+        "national-sovereignty-and-localisation"
       ],
       "frameworkMappings": [
         {
@@ -4548,7 +4581,9 @@
         "international-transfers",
         "processing-arrangements",
         "information-transfer",
-        "impact-assessments"
+        "impact-assessments",
+        "authority-and-legal-data-requests",
+        "cross-border-transfer-authority-filings"
       ],
       "frameworkMappings": [
         {

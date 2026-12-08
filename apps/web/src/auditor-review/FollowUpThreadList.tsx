@@ -3,7 +3,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
@@ -23,6 +23,7 @@ import type {
 } from "./types";
 
 function FollowUpCard({
+  checkId,
   viewer,
   followUp,
   currentDigest,
@@ -32,10 +33,12 @@ function FollowUpCard({
   responds,
   busy,
   inspectedDigest,
+  requestedFollowUpId,
   onInspectSnapshot,
   onRespond,
   onResolve,
 }: {
+  checkId: string;
   viewer: MemberViewer;
   followUp: ReviewFollowUp;
   currentDigest: string;
@@ -46,6 +49,7 @@ function FollowUpCard({
   responds: boolean;
   busy: boolean;
   inspectedDigest?: string;
+  requestedFollowUpId?: string | null;
   onInspectSnapshot: (digest: string, trigger: HTMLButtonElement | null) => void;
   onRespond: (
     followUpId: string,
@@ -67,6 +71,9 @@ function FollowUpCard({
   const [resolveOpen, setResolveOpen] = useState(false);
   const [resolutionNote, setResolutionNote] = useState("");
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  const handledDeepLinkRef = useRef<string | null>(null);
+  const pendingReplyFocusRef = useRef(false);
   const replyTriggerRef = useRef<HTMLButtonElement>(null);
   const resolveTriggerRef = useRef<HTMLButtonElement>(null);
   const snapshotTriggerRef = useRef<HTMLButtonElement>(null);
@@ -77,6 +84,34 @@ function FollowUpCard({
   const target = resolveFollowUpTarget(followUp, currentDigest, observations, historicalReceipt);
   const isActionable = followUp.status === "open" || followUp.status === "responded";
   const isHistoricalDigest = followUp.evidenceRevisionDigest !== currentDigest;
+
+  useEffect(() => {
+    if (requestedFollowUpId !== followUp.id) {
+      handledDeepLinkRef.current = null;
+      pendingReplyFocusRef.current = false;
+      return;
+    }
+    const deepLinkKey = `${checkId}:${requestedFollowUpId}`;
+    if (handledDeepLinkRef.current === deepLinkKey) return;
+    handledDeepLinkRef.current = deepLinkKey;
+    cardRef.current?.scrollIntoView({ block: "nearest" });
+    if (role === "operator" && responds && followUp.status === "open") {
+      replyRequestRef.current ??= { id: createRequestId(), attempts: 0 };
+      pendingReplyFocusRef.current = true;
+      setReplyOpen(true);
+    } else {
+      cardRef.current?.focus();
+    }
+  }, [checkId, followUp.id, followUp.status, requestedFollowUpId, responds, role]);
+
+  useEffect(() => {
+    if (!replyOpen || !pendingReplyFocusRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      pendingReplyFocusRef.current = false;
+      cardRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [checkId, replyOpen, requestedFollowUpId]);
 
   async function submitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +141,11 @@ function FollowUpCard({
   }
 
   return (
-    <ContentStack>
+    <ContentStack
+      id={`review-follow-up-${followUp.id}`}
+      tabIndex={-1}
+      containerRef={cardRef}
+    >
       <InlineRow justify="between">
         <InlineRow>
           <LifecycleText kind="follow_up" state={followUp.status} />
@@ -286,6 +325,7 @@ function FollowUpCard({
 }
 
 export function FollowUpThreadList({
+  checkId,
   viewer,
   followUps,
   currentDigest,
@@ -295,10 +335,12 @@ export function FollowUpThreadList({
   responds,
   busy,
   inspectedDigest,
+  requestedFollowUpId,
   onInspectSnapshot,
   onRespond,
   onResolve,
 }: {
+  checkId: string;
   viewer: MemberViewer;
   followUps: ReviewFollowUp[];
   currentDigest: string;
@@ -308,6 +350,7 @@ export function FollowUpThreadList({
   responds: boolean;
   busy: boolean;
   inspectedDigest?: string;
+  requestedFollowUpId?: string | null;
   onInspectSnapshot: (digest: string, trigger: HTMLButtonElement | null) => void;
   onRespond: (
     followUpId: string,
@@ -329,6 +372,7 @@ export function FollowUpThreadList({
       {followUps.map((followUp) => (
         <FollowUpCard
           key={followUp.id}
+          checkId={checkId}
           viewer={viewer}
           followUp={followUp}
           currentDigest={currentDigest}
@@ -338,6 +382,7 @@ export function FollowUpThreadList({
           responds={responds}
           busy={busy}
           inspectedDigest={inspectedDigest}
+          requestedFollowUpId={requestedFollowUpId}
           onInspectSnapshot={onInspectSnapshot}
           onRespond={onRespond}
           onResolve={onResolve}

@@ -53,13 +53,15 @@ export default function EvidenceScreen() {
     );
   }
   if (session.selected || session.openingId !== null) {
+    const evidenceRoute = parseEvidenceRoute(search);
     return (
       <EvidenceWorkspace
         checks={session.checks}
-        cursor={parseEvidenceRoute(search).cursor}
+        cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
         check={session.selected}
         openingId={session.openingId ?? undefined}
+        followUpId={evidenceRoute.followUpId}
         access={access}
         confirmedReview404={session.confirmedReview404}
         openDetail={session.requested !== undefined}
