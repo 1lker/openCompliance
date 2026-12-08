@@ -141,6 +141,20 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Instance and projects",
     setup: { href: workspaceHref("gitlab"), label: "Open GitLab", guideAnchor: "gitlab-setup" },
   },
+  crowdstrike_falcon: {
+    label: "CrowdStrike Falcon",
+    resources: "Tenant",
+    setup: { href: workspaceHref("crowdstrike-falcon"), label: "Open CrowdStrike Falcon", guideAnchor: "crowdstrike-falcon-setup" },
+  },
+  microsoft_defender_endpoint: {
+    label: "Microsoft Defender for Endpoint",
+    resources: "Tenant",
+    setup: {
+      href: workspaceHref("microsoft-defender-endpoint"),
+      label: "Open Microsoft Defender for Endpoint",
+      guideAnchor: "microsoft-defender-for-endpoint-setup",
+    },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

@@ -1227,15 +1227,15 @@ checksum = "2ebdda89edc534bf8d5dd2857562633b6495557e5846552ade994b99ed13c36a"
 
 [[package]]
 name = "const-oid"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
-
-[[package]]
-name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "const-oid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "core-foundation"
@@ -2923,6 +2923,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-crowdstrike-falcon",
  "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
@@ -2938,6 +2939,7 @@ dependencies = [
  "open-compliance-intune",
  "open-compliance-jamf-pro",
  "open-compliance-jumpcloud",
+ "open-compliance-microsoft-defender-endpoint",
  "open-compliance-migrations",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
@@ -3174,6 +3176,7 @@ dependencies = [
  "open-compliance-cloudflare",
  "open-compliance-connectors",
  "open-compliance-core",
+ "open-compliance-crowdstrike-falcon",
  "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
@@ -3187,6 +3190,7 @@ dependencies = [
  "open-compliance-intune",
  "open-compliance-jamf-pro",
  "open-compliance-jumpcloud",
+ "open-compliance-microsoft-defender-endpoint",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-okta",
@@ -3227,6 +3231,27 @@ dependencies = [
  "tower",
  "tower-http",
  "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-crowdstrike-falcon"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -3527,6 +3552,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-microsoft-defender-endpoint"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "jsonwebtoken",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "rcgen",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-migrations"
 version = "0.1.0"
 dependencies = [
@@ -3710,6 +3760,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-crowdstrike-falcon",
  "open-compliance-digitalocean",
  "open-compliance-entra",
  "open-compliance-github",
@@ -3721,6 +3772,7 @@ dependencies = [
  "open-compliance-intune",
  "open-compliance-jamf-pro",
  "open-compliance-jumpcloud",
+ "open-compliance-microsoft-defender-endpoint",
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-okta",
@@ -4098,17 +4150,6 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rand"
-version = "0.8.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
-dependencies = [
- "libc",
- "rand_chacha",
- "rand_core 0.6.4",
-]
-
-[[package]]
-name = "rand"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
@@ -4116,6 +4157,17 @@ dependencies = [
  "chacha20",
  "getrandom 0.4.3",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
+dependencies = [
+ "libc",
+ "rand_chacha",
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -4130,18 +4182,18 @@ dependencies = [
 
 [[package]]
 name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.17",
 ]
-
-[[package]]
-name = "rand_core"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rand_pcg"

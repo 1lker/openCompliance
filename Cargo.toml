@@ -105,6 +105,8 @@ open-compliance-jamf-pro = { path = "apps/api/crates/jamf-pro" }
 open-compliance-azure-devops = { path = "apps/api/crates/azure-devops" }
 open-compliance-bitbucket = { path = "apps/api/crates/bitbucket" }
 open-compliance-gitlab = { path = "apps/api/crates/gitlab" }
+open-compliance-crowdstrike-falcon = { path = "apps/api/crates/crowdstrike-falcon" }
+open-compliance-microsoft-defender-endpoint = { path = "apps/api/crates/microsoft-defender-endpoint" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 
