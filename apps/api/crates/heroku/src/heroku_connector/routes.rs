@@ -256,15 +256,23 @@ pub async fn connect(
         .ok_or_else(|| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
 
     let run_deadline = super::deadline();
+    // Verify both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`)
+    // scopes before sealing and persisting the token.
+    let map_verify_err = |err| match err {
+        SourceError::Authentication => errors::conflict(ErrorCode::HerokuTokenRefused),
+        SourceError::PermissionDenied => errors::conflict(ErrorCode::HerokuScopeMissing),
+        _ => AppError::bad_gateway(ErrorCode::HerokuUnavailable),
+    };
     let account = config
         .heroku()
         .account(&token, run_deadline)
         .await
-        .map_err(|err| match err {
-            SourceError::Authentication => errors::conflict(ErrorCode::HerokuTokenRefused),
-            SourceError::PermissionDenied => errors::conflict(ErrorCode::HerokuScopeMissing),
-            _ => AppError::bad_gateway(ErrorCode::HerokuUnavailable),
-        })?;
+        .map_err(map_verify_err)?;
+    config
+        .heroku()
+        .verify_read_scope(&token, run_deadline)
+        .await
+        .map_err(map_verify_err)?;
 
     let plan = match payload.plan {
         Some(plan) => plan,
@@ -397,7 +405,16 @@ pub async fn verify(
         .ok_or_else(|| errors::conflict(ErrorCode::HerokuTokenUnreadable))?;
 
     let run_deadline = super::deadline();
-    let verified = config.heroku().account(&token, run_deadline).await;
+    // Verify both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`)
+    // scopes so `identity`-only tokens record `Degraded(MissingPermission)` (`heroku_scope_missing`).
+    let verified = match config.heroku().account(&token, run_deadline).await {
+        Ok(account) => config
+            .heroku()
+            .verify_read_scope(&token, run_deadline)
+            .await
+            .map(|()| account),
+        Err(err) => Err(err),
+    };
     match verified {
         Ok(account) => {
             let plan = super::infer_plan(config.heroku(), &token, run_deadline).await;

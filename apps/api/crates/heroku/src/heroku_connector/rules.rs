@@ -63,8 +63,16 @@ pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
         "Minimal strictly read-only RBAC preset covering member MFA/SSO, leavers, collaborators, invitations, preferences, app locks, stacks, spaces, custom domains, and Cedar TLS features.",
     ),
     (
-        "rbac:team-admin-or-app-manage-deploy-operate",
-        "Optional role tier (still constrained to OAuth read scope) needed to read SNI endpoints, log/telemetry drains, app/team add-ons, inbound rulesets, and SAML IdP certificates.",
+        "rbac:team-member",
+        "Team member role (minimum): reads SAML Identity Provider configuration and signing certificates via GET /teams/{team}/identity-providers.",
+    ),
+    (
+        "rbac:app-manage+deploy-or-operate",
+        "Per-app permissions (optional for non-admin accounts): Manage reads SNI endpoints and log/telemetry drains; Deploy or Operate reads per-app add-ons.",
+    ),
+    (
+        "rbac:team-admin",
+        "Team admin role (optional): reads Private Space inbound rulesets, team add-ons, and Team Add-on Controls allowlists.",
     ),
     (
         "rbac:enterprise-manage",
@@ -80,10 +88,10 @@ pub(crate) const OPAQUE_IMAGE_STACKS: &[&str] = &["cnb", "container"];
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
 pub(crate) const DEPRECATED_SPACE_TLS_FEATURES: &[&str] =
     &["spaces-tls-legacy", "spaces-strict-tls"];
-/// Approved modern Cedar Private Space TLS cipher features.
+/// Approved modern Cedar Private Space TLS cipher feature (`spaces-tls-modern` only;
+/// `spaces-tls-salesforce` retains static-RSA and CBC-SHA1 cipher suites).
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] =
-    &["spaces-tls-modern", "spaces-tls-salesforce"];
+pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-modern"];
 
 // ============================================================================
 // All 28 RuleIdentity constants
@@ -135,13 +143,13 @@ pub(crate) const ADMIN_COUNT_BOUNDED: RuleIdentity = RuleIdentity {
 
 pub(crate) const TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     id: "heroku-team-default-role-least-privilege",
-    version: "heroku-team-default-role-least-privilege@1",
+    version: "heroku-team-default-role-least-privilege@2",
     provider: Provider::Heroku,
     permissions: IDENTITY_AND_READ,
     check_prefix: "heroku-team-default-role",
     record_addressed: true,
     title: "Heroku Teams do not assign the admin role by default",
-    statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members.",
+    statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members; an unset (null) default-permission defaults to member and must be permitted by allowedDefaultRoles when configured.",
 };
 
 pub(crate) const APP_COLLABORATORS_AUTHORIZED: RuleIdentity = RuleIdentity {
@@ -256,13 +264,13 @@ pub(crate) const CONNECTOR_NO_STALE_SSH_KEYS: RuleIdentity = RuleIdentity {
 
 pub(crate) const PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-inbound-ruleset-restricted",
-    version: "heroku-private-space-inbound-ruleset-restricted@1",
+    version: "heroku-private-space-inbound-ruleset-restricted@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-space-inbound",
     record_addressed: true,
     title: "Private Spaces do not allow unrestricted inbound traffic from the entire internet",
-    statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges and forbid 0.0.0.0/0 or ::/0 allow rules.",
+    statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges (or use an empty deny-all ruleset) and forbid 0.0.0.0/0 or ::/0 allow rules.",
 };
 
 pub(crate) const PRODUCTION_APPS_IN_PRIVATE_SPACE: RuleIdentity = RuleIdentity {
@@ -322,13 +330,13 @@ pub(crate) const SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = RuleIde
 
 pub(crate) const PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-tls-cipher-suite-modern",
-    version: "heroku-private-space-tls-cipher-suite-modern@1",
+    version: "heroku-private-space-tls-cipher-suite-modern@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-space-tls-ciphers",
     record_addressed: true,
-    title: "Cedar Private Space apps enable an approved modern TLS cipher suite feature",
-    statement: "Active Cedar Private Space apps must enable spaces-tls-modern or spaces-tls-salesforce and must not enable deprecated TLS cipher features.",
+    title: "Cedar Private Space apps enable the modern TLS cipher suite feature (spaces-tls-modern)",
+    statement: "Active Cedar Private Space apps must enable spaces-tls-modern and must not enable deprecated TLS cipher features (spaces-tls-legacy, spaces-strict-tls) or rely on spaces-tls-salesforce.",
 };
 
 pub(crate) const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleIdentity {
@@ -344,13 +352,13 @@ pub(crate) const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleI
 
 pub(crate) const POSTGRES_HIGH_AVAILABILITY_TIER: RuleIdentity = RuleIdentity {
     id: "heroku-postgres-high-availability-tier",
-    version: "heroku-postgres-high-availability-tier@1",
+    version: "heroku-postgres-high-availability-tier@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-pg-ha",
     record_addressed: true,
-    title: "Production Heroku Postgres databases run on a High Availability plan tier",
-    statement: "Production Heroku Postgres databases in HA-enabled workspaces must run on a High Availability multi-AZ failover plan tier.",
+    title: "Production Heroku Postgres databases run on an HA-eligible Classic plan tier",
+    statement: "Non-exempt Classic Heroku Postgres add-ons on production apps in HA-enabled workspaces must run on a provisioned HA-eligible Premium, Private, or Shield plan tier (Platform API v3 /addons cannot distinguish read followers or live HA Status; exempt known followers via exemptAddons and verify live HA via heroku pg:info).",
 };
 
 pub(crate) const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
@@ -366,13 +374,13 @@ pub(crate) const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
 
 pub(crate) const APPS_SUPPORTED_STACK: RuleIdentity = RuleIdentity {
     id: "heroku-apps-supported-stack",
-    version: "heroku-apps-supported-stack@1",
+    version: "heroku-apps-supported-stack@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-supported-stack",
     record_addressed: true,
     title: "Active Heroku apps run on a supported, non-deprecated operating system stack",
-    statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks.",
+    statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks; opaque container/CNB runtime or build stacks evaluate as insufficient evidence.",
 };
 
 pub(crate) const APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED: RuleIdentity = RuleIdentity {
@@ -427,6 +435,61 @@ pub const RULES: &[RuleIdentity] = &[
     APPS_SUPPORTED_STACK,
     APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
     TEAM_ADDON_CONTROLS_ENFORCED,
+];
+
+/// Historical `@1` rule identities retained for offline replay and export verification of
+/// pre-existing `@1` records for the 5 Heroku rules bumped to `@2`.
+pub const V1_RULES: &[RuleIdentity] = &[
+    RuleIdentity {
+        id: "heroku-team-default-role-least-privilege",
+        version: "heroku-team-default-role-least-privilege@1",
+        provider: Provider::Heroku,
+        permissions: IDENTITY_AND_READ,
+        check_prefix: "heroku-team-default-role",
+        record_addressed: true,
+        title: "Heroku Teams do not assign the admin role by default",
+        statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members.",
+    },
+    RuleIdentity {
+        id: "heroku-private-space-inbound-ruleset-restricted",
+        version: "heroku-private-space-inbound-ruleset-restricted@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-space-inbound",
+        record_addressed: true,
+        title: "Private Spaces do not allow unrestricted inbound traffic from the entire internet",
+        statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges and forbid 0.0.0.0/0 or ::/0 allow rules.",
+    },
+    RuleIdentity {
+        id: "heroku-private-space-tls-cipher-suite-modern",
+        version: "heroku-private-space-tls-cipher-suite-modern@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-space-tls-ciphers",
+        record_addressed: true,
+        title: "Cedar Private Space apps enable an approved modern TLS cipher suite feature",
+        statement: "Active Cedar Private Space apps must enable spaces-tls-modern or spaces-tls-salesforce and must not enable deprecated TLS cipher features.",
+    },
+    RuleIdentity {
+        id: "heroku-postgres-high-availability-tier",
+        version: "heroku-postgres-high-availability-tier@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-pg-ha",
+        record_addressed: true,
+        title: "Production Heroku Postgres databases run on a High Availability plan tier",
+        statement: "Production Heroku Postgres databases in HA-enabled workspaces must run on a High Availability multi-AZ failover plan tier.",
+    },
+    RuleIdentity {
+        id: "heroku-apps-supported-stack",
+        version: "heroku-apps-supported-stack@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-supported-stack",
+        record_addressed: true,
+        title: "Active Heroku apps run on a supported, non-deprecated operating system stack",
+        statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks.",
+    },
 ];
 
 // ============================================================================

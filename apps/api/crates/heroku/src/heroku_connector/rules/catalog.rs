@@ -68,13 +68,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE,
         resource_scope: "Team default-permission preference for every accessible Heroku Team.",
         how_to_fix: "In Heroku Dashboard Team Settings, set the default role for new users to viewer or member rather than admin.",
-        versions: &[RuleVersion {
-            version: TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.version,
-            checks: "Reads default-permission from GET /teams/{team}/preferences for every accessible Heroku Team.",
-            passes_when: "Every Heroku Team has default-permission not set to admin and within allowedDefaultRoles when configured.",
-            fails_when: "Any Heroku Team assigns admin by default or uses a default role outside allowedDefaultRoles.",
-            insufficient_when: "No Heroku Team exists (personal account) or team preferences could not be read.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE.version,
+                checks: "Reads default-permission from GET /teams/{team}/preferences for every accessible Heroku Team, treating unset (null) as Heroku's implicit 'member' default.",
+                passes_when: "Every Heroku Team's effective default role (treating unset/null as 'member') is not admin and is listed in allowedDefaultRoles when configured.",
+                fails_when: "Any Heroku Team assigns admin by default or has an effective default role (including implicit 'member' when unset/null) outside allowedDefaultRoles.",
+                insufficient_when: "No Heroku Team exists (personal account) or team preferences could not be read.",
+            },
+            RuleVersion {
+                version: "heroku-team-default-role-least-privilege@1",
+                checks: "Reads default-permission from GET /teams/{team}/preferences for every accessible Heroku Team.",
+                passes_when: "Every Heroku Team has default-permission not set to admin and within allowedDefaultRoles when configured.",
+                fails_when: "Any Heroku Team assigns admin by default or uses a default role outside allowedDefaultRoles.",
+                insufficient_when: "No Heroku Team exists (personal account) or team preferences could not be read.",
+            },
+        ],
     },
     CatalogRule {
         rule: APP_COLLABORATORS_AUTHORIZED,
@@ -198,15 +207,24 @@ pub const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED,
-        resource_scope: "Current Trusted IP Ranges inbound rulesets of non-public Heroku Private Spaces and Shield Private Spaces.",
-        how_to_fix: "Replace default 0.0.0.0/0 and ::/0 inbound rules with specific corporate, VPN, or CDN CIDRs via heroku trusted-ips.",
-        versions: &[RuleVersion {
-            version: PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.version,
-            checks: "Reads GET /spaces/{space}/inbound-ruleset for each non-exempt allocated Private Space and checks for unrestricted internet CIDRs or overly broad prefixes.",
-            passes_when: "Every non-exempt allocated Private Space has explicit CIDR rules with no 0.0.0.0/0 or ::/0 allow rule and no IPv4 prefix shorter than minIpv4PrefixLength.",
-            fails_when: "Any non-exempt Private Space allows 0.0.0.0/0 or ::/0, or allows an IPv4 CIDR broader than minIpv4PrefixLength.",
-            insufficient_when: "Workspace has no Private Spaces (plan gated), inbound-ruleset returns 403 or fails, or a space has an empty ruleset.",
-        }],
+        resource_scope: "Current Trusted IP Ranges inbound rulesets of non-public Heroku Private Spaces and Shield Private Spaces (Cedar applies Trusted IP Ranges to web processes only; Fir applies them to all routable processes, heroku run, and logs).",
+        how_to_fix: "Replace default 0.0.0.0/0 and ::/0 inbound rules with specific corporate, VPN, or CDN CIDRs via heroku trusted-ips (or leave rules empty for deny-all).",
+        versions: &[
+            RuleVersion {
+                version: PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED.version,
+                checks: "Reads GET /spaces/{space}/inbound-ruleset for each non-exempt allocated Private Space and checks for unrestricted internet CIDRs or overly broad prefixes. Note: Cedar spaces apply Trusted IP Ranges to web processes only, whereas Fir spaces apply them to all routable processes, heroku run, and logs.",
+                passes_when: "Every non-exempt allocated Private Space either has an empty deny-all inbound ruleset (rules: []) or explicit CIDR rules with no 0.0.0.0/0 or ::/0 allow rule and no IPv4 prefix shorter than minIpv4PrefixLength.",
+                fails_when: "Any non-exempt Private Space allows 0.0.0.0/0 or ::/0, or allows an IPv4 CIDR broader than minIpv4PrefixLength.",
+                insufficient_when: "Workspace has no Private Spaces (plan gated) or inbound-ruleset returns 403 or fails.",
+            },
+            RuleVersion {
+                version: "heroku-private-space-inbound-ruleset-restricted@1",
+                checks: "Reads GET /spaces/{space}/inbound-ruleset for each non-exempt allocated Private Space and checks for unrestricted internet CIDRs or overly broad prefixes.",
+                passes_when: "Every non-exempt allocated Private Space has explicit CIDR rules with no 0.0.0.0/0 or ::/0 allow rule and no IPv4 prefix shorter than minIpv4PrefixLength.",
+                fails_when: "Any non-exempt Private Space allows 0.0.0.0/0 or ::/0, or allows an IPv4 CIDR broader than minIpv4PrefixLength.",
+                insufficient_when: "Workspace has no Private Spaces (plan gated), inbound-ruleset returns 403 or fails, or a space has an empty ruleset.",
+            },
+        ],
     },
     CatalogRule {
         rule: PRODUCTION_APPS_IN_PRIVATE_SPACE,
@@ -234,14 +252,14 @@ pub const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: PRIVATE_SPACE_DATA_ADDONS_ISOLATED,
-        resource_scope: "Heroku Postgres, Key-Value Store, and Apache Kafka add-ons attached to Private Space or Shield Space apps.",
+        resource_scope: "Non-exempt Heroku Postgres, Key-Value Store, and Apache Kafka add-ons attached to Private Space or Shield Space apps. Note: exemptAddons is shared with heroku-postgres-high-availability-tier, so listing a Postgres follower in exemptAddons exempts it from both isolation and HA tier checks; only exempt followers already confirmed isolated in Private/Shield Spaces.",
         how_to_fix: "Migrate Common Runtime data add-ons attached to Private Space apps onto private-* or shield-* isolated plans.",
         versions: &[RuleVersion {
             version: PRIVATE_SPACE_DATA_ADDONS_ISOLATED.version,
-            checks: "Checks plan.name of heroku-postgresql, heroku-redis, and heroku-kafka add-ons attached to Private Space apps.",
+            checks: "Checks plan.name of non-exempt heroku-postgresql, heroku-redis, and heroku-kafka add-ons attached to Private Space apps (exemptAddons is shared with heroku-postgres-high-availability-tier).",
             passes_when: "Every non-exempt classic data add-on on Private Space apps uses a private-* or shield-* plan (shield-* on Shield Spaces when requireShieldDataPlans is true).",
             fails_when: "Any non-exempt classic data add-on on a Private Space app runs on a public Common Runtime plan (or non-shield plan when Shield is required).",
-            insufficient_when: "Workspace has no Private Spaces (plan gated), add-on listings return 403 (requires Team admin or App Deploy/Operate), or a Postgres Advanced add-on hides network isolation.",
+            insufficient_when: "Workspace has no Private Spaces (plan gated), add-on listings return 403 (GET /apps/{app}/addons requires Team admin or App Deploy/Operate; GET /teams/{team}/addons requires Team admin), or a Postgres Advanced add-on hides network isolation.",
         }],
     },
     CatalogRule {
@@ -271,14 +289,23 @@ pub const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN,
         resource_scope: "Active apps running in Cedar-generation Private Spaces or Shield Private Spaces.",
-        how_to_fix: "Enable spaces-tls-modern or spaces-tls-salesforce on each Cedar Private Space app via heroku features:enable.",
-        versions: &[RuleVersion {
-            version: PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.version,
-            checks: "Reads GET /apps/{app}/features on active Cedar Private Space apps for modern vs deprecated TLS cipher suite features.",
-            passes_when: "Every active Cedar Private Space app enables spaces-tls-modern or spaces-tls-salesforce and disables legacy suites.",
-            fails_when: "Any active Cedar Private Space app enables spaces-tls-legacy/spaces-strict-tls or disables both modern suites.",
-            insufficient_when: "Workspace has no Cedar Private Space apps (Common Runtime and Fir TLS ciphers are platform-managed) or app features cannot be read.",
-        }],
+        how_to_fix: "Enable spaces-tls-modern on each Cedar Private Space app via heroku features:enable spaces-tls-modern --app <app> and disable deprecated TLS cipher features (spaces-tls-legacy, spaces-strict-tls). Do not rely on spaces-tls-salesforce, which retains static-RSA and CBC-SHA1 cipher suites.",
+        versions: &[
+            RuleVersion {
+                version: PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN.version,
+                checks: "Reads GET /apps/{app}/features on active Cedar Private Space apps to verify spaces-tls-modern is enabled and deprecated TLS cipher suite features (spaces-tls-legacy, spaces-strict-tls) are disabled.",
+                passes_when: "Every active Cedar Private Space app enables spaces-tls-modern and disables deprecated suites (spaces-tls-legacy, spaces-strict-tls).",
+                fails_when: "Any active Cedar Private Space app disables spaces-tls-modern (including apps relying only on spaces-tls-salesforce, which retains static-RSA and CBC-SHA1 ciphers) or enables spaces-tls-legacy or spaces-strict-tls.",
+                insufficient_when: "Workspace has no Cedar Private Space apps (Common Runtime and Fir TLS ciphers are platform-managed) or app features cannot be read.",
+            },
+            RuleVersion {
+                version: "heroku-private-space-tls-cipher-suite-modern@1",
+                checks: "Reads GET /apps/{app}/features on active Cedar Private Space apps for modern vs deprecated TLS cipher suite features.",
+                passes_when: "Every active Cedar Private Space app enables spaces-tls-modern or spaces-tls-salesforce and disables legacy suites.",
+                fails_when: "Any active Cedar Private Space app enables spaces-tls-legacy/spaces-strict-tls or disables both modern suites.",
+                insufficient_when: "Workspace has no Cedar Private Space apps (Common Runtime and Fir TLS ciphers are platform-managed) or app features cannot be read.",
+            },
+        ],
     },
     CatalogRule {
         rule: POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE,
@@ -294,15 +321,24 @@ pub const CATALOG: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: POSTGRES_HIGH_AVAILABILITY_TIER,
-        resource_scope: "Heroku Postgres add-ons on production apps in workspaces using HA-capable Postgres tiers.",
-        how_to_fix: "Upgrade production databases requiring automatic multi-AZ failover to a documented Premium, Private, or Shield plan (Postgres Advanced HA toggles are not exposed via Platform API v3 and evaluate as insufficient evidence).",
-        versions: &[RuleVersion {
-            version: POSTGRES_HIGH_AVAILABILITY_TIER.version,
-            checks: "Inspects plan.name of production heroku-postgresql add-ons for multi-AZ High Availability eligibility.",
-            passes_when: "Every classic production Postgres add-on runs on a provisioned Premium, Private, or Shield plan.",
-            fails_when: "In a workspace with HA-capable Postgres tiers and requireProductionHa true, any production database runs on Essential or Standard.",
-            insufficient_when: "Workspace has no HA-capable Postgres tiers provisioned (plan gated), a database uses an unrecognized or Postgres Advanced plan slug (live HA toggle unreadable via API), parameters are unset, or add-on listings return 403.",
-        }],
+        resource_scope: "Non-exempt Classic Heroku Postgres add-ons on production apps in workspaces using HA-eligible Postgres tiers. Platform API v3 /addons cannot distinguish read followers (which lack standby failover until unfollowed) or verify live HA Status (run heroku pg:info). Listing a follower in exemptAddons exempts it from both this rule and heroku-private-space-data-addons-isolated; only exempt followers already confirmed isolated in Private/Shield Spaces.",
+        how_to_fix: "Upgrade non-exempt production databases requiring automatic multi-AZ failover to a provisioned Classic Premium, Private, or Shield plan, exempt confirmed read followers via exemptAddons (shared with Private Space data add-on isolation), and verify live HA Status via heroku pg:info. Postgres Advanced HA toggles are not exposed via Platform API v3 and evaluate as insufficient evidence.",
+        versions: &[
+            RuleVersion {
+                version: POSTGRES_HIGH_AVAILABILITY_TIER.version,
+                checks: "Inspects plan.name and provisioning state of non-exempt Classic heroku-postgresql add-ons on productionApps for HA-eligible tier (Premium, Private, or Shield). Platform API v3 /addons cannot distinguish read followers or verify live HA Status (use heroku pg:info for live failover verification; exempt known followers via exemptAddons, which also exempts them from Private Space data add-on isolation).",
+                passes_when: "At least one non-exempt Classic production Postgres add-on is inspected and every such add-on runs on a provisioned HA-eligible Premium, Private, or Shield plan.",
+                fails_when: "In a workspace with HA-eligible Classic Postgres tiers and requireProductionHa true, any non-exempt production database runs on Essential or Standard or is not provisioned.",
+                insufficient_when: "Workspace has no HA-eligible Classic Postgres tiers provisioned (plan gated), all production Postgres add-ons are exempted via exemptAddons, a database uses an unrecognized or Postgres Advanced plan slug (live HA toggle unreadable via API), parameters are unset, or add-on listings return 403.",
+            },
+            RuleVersion {
+                version: "heroku-postgres-high-availability-tier@1",
+                checks: "Inspects plan.name of production heroku-postgresql add-ons for multi-AZ High Availability eligibility.",
+                passes_when: "Every classic production Postgres add-on runs on a provisioned Premium, Private, or Shield plan.",
+                fails_when: "In a workspace with HA-capable Postgres tiers and requireProductionHa true, any production database runs on Essential or Standard.",
+                insufficient_when: "Workspace has no HA-capable Postgres tiers provisioned (plan gated), a database uses an unrecognized or Postgres Advanced plan slug (live HA toggle unreadable via API), parameters are unset, or add-on listings return 403.",
+            },
+        ],
     },
     CatalogRule {
         rule: KVS_PERSISTENCE_AND_HA_TIER,
@@ -320,13 +356,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: APPS_SUPPORTED_STACK,
         resource_scope: "All active (non-archived) Heroku apps and the live GET /stacks lifecycle catalog.",
         how_to_fix: "Upgrade apps on end-of-life or deprecated stacks to a supported stack (such as heroku-24 or heroku-26) via heroku stack:set and redeploy.",
-        versions: &[RuleVersion {
-            version: APPS_SUPPORTED_STACK.version,
-            checks: "Cross-references stack and build_stack on every active app against GET /stacks states (public, beta, deprecated).",
-            passes_when: "Every active Cedar buildpack app uses a supported non-EOL stack (and non-deprecated when failOnDeprecatedStack is true).",
-            fails_when: "Any active app uses an end-of-life stack absent from GET /stacks or a deprecated stack when failOnDeprecatedStack is true.",
-            insufficient_when: "Apps or stacks cannot be listed, an app uses opaque stack cnb or container, or a deprecated stack exists while failOnDeprecatedStack is unset.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: APPS_SUPPORTED_STACK.version,
+                checks: "Cross-references stack and build_stack on every active app against GET /stacks states (public, beta, deprecated), treating opaque image stacks (cnb, container) on either stack or build_stack as unverifiable via API.",
+                passes_when: "Every active Cedar buildpack app uses a supported non-EOL stack on both runtime stack and build_stack (and non-deprecated when failOnDeprecatedStack is true).",
+                fails_when: "Any active app uses an end-of-life non-opaque stack absent from GET /stacks on stack or build_stack, or a deprecated stack when failOnDeprecatedStack is true.",
+                insufficient_when: "Apps or stacks cannot be listed, an app uses opaque stack cnb or container on runtime stack or build_stack, or a deprecated stack exists while failOnDeprecatedStack is unset.",
+            },
+            RuleVersion {
+                version: "heroku-apps-supported-stack@1",
+                checks: "Cross-references stack and build_stack on every active app against GET /stacks states (public, beta, deprecated).",
+                passes_when: "Every active Cedar buildpack app uses a supported non-EOL stack (and non-deprecated when failOnDeprecatedStack is true).",
+                fails_when: "Any active app uses an end-of-life stack absent from GET /stacks or a deprecated stack when failOnDeprecatedStack is true.",
+                insufficient_when: "Apps or stacks cannot be listed, an app uses opaque stack cnb or container, or a deprecated stack exists while failOnDeprecatedStack is unset.",
+            },
+        ],
     },
     CatalogRule {
         rule: APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
@@ -349,7 +394,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Reads addons-controls from GET /teams/{team}/preferences and compares provisioned team add-ons against GET /teams/{team}/allowed-addon-services.",
             passes_when: "Every Heroku Team enables addons-controls and has zero unapproved add-on exceptions when failOnAllowlistExceptions is true.",
             fails_when: "Any Team disables addons-controls or has active add-ons outside allowed-addon-services when failOnAllowlistExceptions is true.",
-            insufficient_when: "Workspace has no Heroku Teams (personal account), endpoints return 403 (add-on listings require Team admin or App Deploy/Operate), or exceptions exist while failOnAllowlistExceptions is unset.",
+            insufficient_when: "Workspace has no Heroku Teams (personal account), endpoints return 403 (GET /teams/{team}/addons and GET /teams/{team}/allowed-addon-services require Team admin role with OAuth scope read), or exceptions exist while failOnAllowlistExceptions is unset.",
         }],
     },
 ];

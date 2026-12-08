@@ -60,7 +60,7 @@ fn addon_belongs_to_app(addon: &Addon, app: &App) -> bool {
 /// Sources:
 /// - https://devcenter.heroku.com/articles/heroku-postgres-plans
 /// - https://devcenter.heroku.com/articles/heroku-postgres-and-private-spaces
-/// - https://blog.heroku.com/heroku-postgres-essential-tier
+/// - https://devcenter.heroku.com/articles/heroku-postgres-plans#essential-tier
 ///
 /// Any unrecognized or undocumented plan name (including Heroku Postgres Advanced plan levels
 /// whose API slug is not documented and whose HA/isolation toggles are not exposed via Platform
@@ -78,8 +78,8 @@ enum PostgresPlanClass {
 
 fn classify_postgres_plan(tier: &str) -> PostgresPlanClass {
     match tier {
+        // https://devcenter.heroku.com/articles/heroku-postgres-plans
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#essential-tier
-        // https://blog.heroku.com/heroku-postgres-essential-tier
         "essential-0" | "essential-1" | "essential-2" | "mini" | "basic" | "hobby-dev"
         | "hobby-basic" => PostgresPlanClass::Essential,
         // https://devcenter.heroku.com/articles/heroku-postgres-plans#standard-tier
@@ -216,7 +216,6 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
 
     let mut checked = 0u32;
     let mut failed = 0u32;
-    let mut undecided = 0u32;
     let mut exempted = 0u32;
 
     for space in &inputs.spaces {
@@ -247,12 +246,11 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
         };
         checked = checked.saturating_add(1);
         if ruleset.rules.is_empty() {
-            undecided = undecided.saturating_add(1);
             facts.push(ctx.obs(
-                format!("empty-ruleset-{}", space.id),
-                "Empty inbound ruleset",
+                format!("ok-empty-ruleset-{}", space.id),
+                "Deny-all Private Space inbound ruleset",
                 format!(
-                    "Private Space {} has an empty inbound ruleset; confirm explicit CIDR allowlisting.",
+                    "Private Space {} has an empty inbound ruleset (rules: []), which denies all inbound traffic — compliant.",
                     space.name
                 ),
                 format!("{SOURCE}, space {} inbound-ruleset", space.name),
@@ -316,7 +314,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
             "summary",
             "Private Space inbound rulesets summary",
             format!(
-                "Checked {checked} non-public Private Space(s) ({exempted} public-facing exempted): {failed} failed, {undecided} undecided."
+                "Checked {checked} non-public Private Space(s) ({exempted} public-facing exempted): {failed} failed."
             ),
             SOURCE,
         ),
@@ -324,7 +322,7 @@ pub(crate) fn eval_private_space_inbound_ruleset(ctx: &EvalContext<'_>) -> Check
 
     let outcome = if failed > 0 {
         Outcome::Failed
-    } else if coverage.state() != CoverageState::Complete || undecided > 0 {
+    } else if coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else if checked == 0 && exempted > 0 {
         Outcome::NotApplicable
@@ -935,7 +933,7 @@ pub(crate) fn eval_private_space_data_addons_isolated(ctx: &EvalContext<'_>) -> 
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -1432,6 +1430,9 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
                     .iter()
                     .any(|name| feat.name.eq_ignore_ascii_case(name))
         });
+        let has_salesforce_tls = features.iter().any(|feat| {
+            feat.enabled && feat.name.eq_ignore_ascii_case("spaces-tls-salesforce")
+        });
         let deprecated_enabled: Vec<&str> = features
             .iter()
             .filter(|feat| {
@@ -1450,8 +1451,10 @@ pub(crate) fn eval_private_space_tls_cipher_suite(ctx: &EvalContext<'_>) -> Chec
                     "deprecated TLS cipher feature(s) enabled: {}",
                     deprecated_enabled.join(", ")
                 )
+            } else if has_salesforce_tls {
+                "spaces-tls-salesforce is enabled without spaces-tls-modern (spaces-tls-salesforce retains static-RSA and CBC-SHA1 cipher suites and does not meet modern TLS requirements)".to_owned()
             } else {
-                "neither spaces-tls-modern nor spaces-tls-salesforce is enabled (reverts to legacy CBC-SHA defaults)".to_owned()
+                "spaces-tls-modern is not enabled (reverts to legacy CBC-SHA defaults)".to_owned()
             };
             facts.push(ctx.obs(
                 format!("fail-tls-ciphers-{}", app.id),
@@ -1611,7 +1614,7 @@ pub(crate) fn eval_postgres_rollback_capable(ctx: &EvalContext<'_>) -> CheckResu
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -1672,7 +1675,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -1791,6 +1794,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     }
 
     let prod_list = prod_list.unwrap_or(&[]);
+    let exempt = ctx.params.exempt_addons.as_deref().unwrap_or(&[]);
     let prod_apps: Vec<App> = ctx
         .active_apps()
         .into_iter()
@@ -1800,6 +1804,7 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
     let mut compliant = 0u32;
     let mut failed = 0u32;
     let mut undecided = 0u32;
+    let mut exempted = 0u32;
 
     for app in &prod_apps {
         if !inputs.app_addons.contains_key(&app.id)
@@ -1821,6 +1826,10 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
             .copied()
             .filter(|addon| addon_belongs_to_app(addon, app))
         {
+            if is_exempt_addon(addon, exempt) {
+                exempted = exempted.saturating_add(1);
+                continue;
+            }
             let tier = plan_tier(&addon.plan_name);
             match classify_postgres_plan(&tier) {
                 PostgresPlanClass::Unknown => {
@@ -1874,9 +1883,9 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
                     failed = failed.saturating_add(1);
                     facts.push(ctx.obs(
                         format!("fail-pg-ha-{}", addon.id),
-                        "Production Postgres lacks multi-AZ High Availability",
+                        "Production Postgres lacks HA-eligible Classic plan tier",
                         format!(
-                            "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers lack automatic multi-AZ HA failover).",
+                            "Heroku Postgres add-on {} on production app {} runs on '{}' (Essential/Standard tiers are not HA-eligible Classic plans; exempt known read followers via exemptAddons).",
                             addon.name, app.name, addon.plan_name
                         ),
                         format!("{SOURCE}, app {} add-on {}", app.name, addon.name),
@@ -1891,9 +1900,9 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         0,
         ctx.obs(
             "summary",
-            "Production Postgres High Availability summary",
+            "Production Postgres HA-eligible tier summary",
             format!(
-                "Inspected {total} production Postgres add-on(s): {compliant} classic HA, {failed} non-HA, {undecided} undecided."
+                "Inspected {total} non-exempt Classic production Postgres add-on(s) ({exempted} exempted via exemptAddons): {compliant} HA-eligible (Premium/Private/Shield, provisioned), {failed} non-HA, {undecided} undecided. Note: Platform API v3 /addons cannot distinguish read followers (which lack standby failover until unfollowed) or verify live HA Status (run heroku pg:info for live failover verification)."
             ),
             SOURCE,
         ),
@@ -1913,7 +1922,9 @@ pub(crate) fn eval_postgres_high_availability(ctx: &EvalContext<'_>) -> CheckRes
         coverage,
         outcome,
         facts,
-        format!("Evaluated Postgres HA across {total} production add-on(s) ({failed} non-HA)."),
+        format!(
+            "Evaluated HA-eligible Classic Postgres tier across {total} non-exempt production add-on(s) ({exempted} exempted, {failed} non-HA)."
+        ),
     )
 }
 
@@ -1942,7 +1953,7 @@ pub(crate) fn eval_kvs_persistence_and_ha(ctx: &EvalContext<'_>) -> CheckResult 
         facts.push(ctx.error_obs(
             format!("gap-team-addons-{team_id}"),
             &format!("GET /teams/{team_id}/addons"),
-            "Team admin or App Deploy/Operate permission with OAuth scope read",
+            "Team admin role with OAuth scope read",
             *err,
         ));
     }
@@ -2267,23 +2278,6 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
             continue;
         };
 
-        if OPAQUE_IMAGE_STACKS
-            .iter()
-            .any(|opaque| runtime_stack == *opaque)
-        {
-            undecided = undecided.saturating_add(1);
-            facts.push(ctx.obs(
-                format!("opaque-stack-{}", app.id),
-                "Base OS image unreadable via API",
-                format!(
-                    "Active app {} runs on stack '{runtime_stack}', whose underlying OS base image is defined outside Platform API v3.",
-                    app.name
-                ),
-                format!("{SOURCE}, app {}", app.name),
-            ));
-            continue;
-        }
-
         let mut stacks_to_check = vec![("stack", runtime_stack.as_str())];
         let build_stack = app
             .build_stack
@@ -2299,6 +2293,19 @@ pub(crate) fn eval_apps_supported_stack(ctx: &EvalContext<'_>) -> CheckResult {
         let mut app_failed = false;
         let mut app_undecided = false;
         for (field, name) in stacks_to_check {
+            if OPAQUE_IMAGE_STACKS.iter().any(|opaque| name == *opaque) {
+                app_undecided = true;
+                facts.push(ctx.obs(
+                    format!("opaque-stack-{field}-{}", app.id),
+                    "Base OS image unreadable via API",
+                    format!(
+                        "Active app {} uses {field} '{name}', which relies on an opaque container/CNB base image defined outside Platform API v3.",
+                        app.name
+                    ),
+                    format!("{SOURCE}, app {}", app.name),
+                ));
+                continue;
+            }
             match stack_states.get(name).map(String::as_str) {
                 None => {
                     app_failed = true;
@@ -2832,7 +2839,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             facts.push(ctx.error_obs(
                 format!("gap-allowed-addons-{}", team.id),
                 &format!("GET /teams/{}/allowed-addon-services", team.name),
-                "Team admin or App Deploy/Operate permission with OAuth scope read",
+                "Team admin role with OAuth scope read",
                 err,
             ));
         }
@@ -2841,7 +2848,7 @@ pub(crate) fn eval_team_addon_controls(ctx: &EvalContext<'_>) -> CheckResult {
             facts.push(ctx.error_obs(
                 format!("gap-team-addons-{}", team.id),
                 &format!("GET /teams/{}/addons", team.name),
-                "Team admin or App Deploy/Operate permission with OAuth scope read",
+                "Team admin role with OAuth scope read",
                 err,
             ));
         }

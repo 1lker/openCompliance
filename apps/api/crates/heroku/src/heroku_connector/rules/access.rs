@@ -965,32 +965,45 @@ pub(crate) fn eval_team_default_role_least_privilege(ctx: &EvalContext<'_>) -> C
             .as_deref()
             .map(|val| val.trim().to_ascii_lowercase())
             .filter(|val| !val.is_empty());
-        let violates = match default_role.as_deref() {
-            Some("admin") => true,
-            Some(role_val) => allowed.is_some_and(|list| !list.iter().any(|item| item == role_val)),
-            None => false,
-        };
+        let is_implicit = default_role.is_none();
+        let effective_role = default_role.as_deref().unwrap_or("member");
+        let violates = effective_role == "admin"
+            || allowed.is_some_and(|list| !list.iter().any(|item| item == effective_role));
         if violates {
             failed = failed.saturating_add(1);
+            let detail = if is_implicit {
+                format!(
+                    "Team {} leaves default-permission unset (Heroku defaults to implicit 'member'), which is outside allowedDefaultRoles.",
+                    team.name
+                )
+            } else {
+                format!(
+                    "Team {} sets default-permission to '{}'.",
+                    team.name, effective_role
+                )
+            };
             facts.push(ctx.obs(
                 format!("fail-team-default-role-{}", team.id),
                 "Overprivileged default team role",
-                format!(
-                    "Team {} sets default-permission to '{}'.",
-                    team.name,
-                    default_role.as_deref().unwrap_or("null")
-                ),
+                detail,
                 format!("{SOURCE}, team {} preferences", team.name),
             ));
         } else {
+            let detail = if is_implicit {
+                format!(
+                    "Team {} default-permission is unset (Heroku defaults to 'member').",
+                    team.name
+                )
+            } else {
+                format!(
+                    "Team {} sets default-permission to '{}'.",
+                    team.name, effective_role
+                )
+            };
             facts.push(ctx.obs(
                 format!("ok-team-default-role-{}", team.id),
                 "Least-privilege default team role",
-                format!(
-                    "Team {} sets default-permission to '{}'.",
-                    team.name,
-                    default_role.as_deref().unwrap_or("none")
-                ),
+                detail,
                 format!("{SOURCE}, team {} preferences", team.name),
             ));
         }
