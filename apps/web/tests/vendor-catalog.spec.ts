@@ -1537,6 +1537,8 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     "microsoft-entra-id": "entra",
     okta: "okta",
     rippling: "rippling",
+    "microsoft-intune": "intune",
+    jamf: "jamf_pro",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 
