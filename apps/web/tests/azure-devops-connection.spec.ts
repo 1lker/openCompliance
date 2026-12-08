@@ -365,7 +365,7 @@ test("connects via server-configured Entra credentials with no secret fields in 
   await expect(drawer.locator('input[type="password"]')).toHaveCount(0);
   await expect(drawer.getByLabel(/secret|token|pat|password/i)).toHaveCount(0);
 
-  await drawer.getByLabel("Organisation").fill("northwind");
+  await drawer.getByLabel("Organisation", { exact: true }).fill("northwind");
   await drawer.getByLabel("Microsoft Entra tenant ID").fill(TENANT_GUID);
   await drawer.getByLabel("Microsoft Entra application (client) ID").fill(CLIENT_GUID);
   await drawer.getByRole("checkbox", { name: /Enable scheduled collection/i }).check();
@@ -431,7 +431,7 @@ test("managed identity connect form hides tenant and client ID fields and omits 
   await expect(drawer.getByLabel("Microsoft Entra tenant ID")).toHaveCount(0);
   await expect(drawer.getByLabel("Microsoft Entra application (client) ID")).toHaveCount(0);
 
-  await drawer.getByLabel("Organisation").fill("northwind");
+  await drawer.getByLabel("Organisation", { exact: true }).fill("northwind");
   await drawer.getByRole("button", { name: "Connect and verify" }).click();
   await expect(drawer).toBeHidden();
 
@@ -463,7 +463,7 @@ test("409 different_organization_connected conflict names both organisations wit
   await page.getByRole("button", { name: "Azure DevOps connection actions" }).click();
   await page.getByRole("menuitem", { name: "Verify or change connection" }).click();
   const drawer = page.getByRole("dialog", { name: "Verify or change connection" });
-  await drawer.getByLabel("Organisation").fill("fabrikam");
+  await drawer.getByLabel("Organisation", { exact: true }).fill("fabrikam");
   await drawer.getByRole("button", { name: "Verify and save" }).click();
 
   await expect(drawer).toBeVisible();

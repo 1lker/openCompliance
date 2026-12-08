@@ -878,7 +878,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   ] as const;
   const events = kinds.map((kind, index) => ({
     ...first,
-    id: String(9007199254740999 - index),
+    id: String(9007199254740999n - BigInt(index)),
     kind,
     memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"),
@@ -890,8 +890,14 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   const rows = activityRows(page);
   await expect(rows).toHaveCount(kinds.length);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  const actionTexts = await rows.evaluateAll((items) => items.map((item) => item.querySelector("td")?.textContent?.trim() ?? ""));
+  const actionTexts = await rows.evaluateAll((items) =>
+    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+  );
+  expect(actionTexts.every((text) => text.length > 0)).toBe(true);
   expect(new Set(actionTexts).size).toBe(kinds.length);
+  expect(actionTexts).toContain("Azure DevOps connected");
+  expect(actionTexts).toContain("Bitbucket Cloud manual evidence recorded");
+  expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", { tag: "@matrix" }, async ({ page }) => {

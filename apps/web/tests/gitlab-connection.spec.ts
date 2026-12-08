@@ -799,7 +799,7 @@ test("handles 401 session expiry, 403 refusal, 404 load failure with Retry, and 
   // 403 on GET routes to access refused state.
   getStatus = 403;
   await page.goto("/gitlab");
-  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
