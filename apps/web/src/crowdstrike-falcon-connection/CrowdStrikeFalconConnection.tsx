@@ -31,7 +31,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -192,7 +192,7 @@ function buildTestRows(
 
 function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; running: boolean }) {
   const resultCell = (row: FalconTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
     return (
       <TightStack>
@@ -218,7 +218,7 @@ function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; r
   );
 
   const checkedCell = (row: FalconTestRow) => {
-    if (row.status === "loading") return <EntryPendingSkeleton label="" />;
+    if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
     return row.checkedAt ? (
       <TightStack>

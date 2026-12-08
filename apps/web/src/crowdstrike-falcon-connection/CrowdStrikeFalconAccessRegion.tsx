@@ -40,9 +40,7 @@ export default function CrowdStrikeFalconAccessRegion({ scopes, description, con
       {configured && (
         <Facts placement="page" aria-label="Credential model">
           <MetadataListItem label="Signs in with">Client secret file on the server</MetadataListItem>
-          <MetadataListItem label="Supported clouds">
-            <BreakAtSeparators value="api.crowdstrike.com, api.us-2.crowdstrike.com, api.eu-1.crowdstrike.com, api.laggar.gcw.crowdstrike.com" />
-          </MetadataListItem>
+          <MetadataListItem label="Supported clouds">US-1, US-2, EU-1, US-GOV-1</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
@@ -60,7 +58,7 @@ export default function CrowdStrikeFalconAccessRegion({ scopes, description, con
                 label={<MachineText><BreakAtSeparators value={item.scope} /></MachineText>}
                 description={(
                   <TightStack>
-                    <Text type="supporting" color="secondary">{item.purpose}</Text>
+                    <Text color="secondary">{item.purpose}</Text>
                     {narrow && status}
                   </TightStack>
                 )}
