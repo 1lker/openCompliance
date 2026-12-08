@@ -735,8 +735,8 @@ fn digitalocean_and_heroku_v2_rules_keep_v1_catalog_history_and_replay_support()
         .collect();
     let library = shipped_library();
     assert!(
-        library.version >= 39,
-        "DigitalOcean and Heroku @2 bumps require starter library version >= 39"
+        library.version >= 40,
+        "DigitalOcean and Heroku @2 bumps require starter library version >= 40"
     );
     let library_rules: BTreeSet<&str> = library
         .entries
